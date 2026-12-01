@@ -232,3 +232,60 @@ def test_h4_still_evaluates_when_the_data_can_answer_it() -> None:
             ClipObservation("factory_2", "worker_4", 7.1)]
     components = variance_components(real)
     assert components.evaluable and components.holds and components.ratio > 1.0
+
+
+# --- D083's factory-level sensitivity interval reaches the outcome (D087) --------------------
+
+def test_an_unsuppressed_stratum_carries_the_factory_level_interval() -> None:
+    """`build_aggregate` computes the factory-level interval with the registered seed and
+    replicate count and puts it beside the record. Setting it to `None` there used to pass the
+    whole suite: the estimator was tested and its wiring was not."""
+    from cyclegraph.estimation.bootstrap import (
+        BOOTSTRAP_B,
+        BOOTSTRAP_SEED,
+        composite_cluster_ids,
+        factory_bootstrap_ci,
+    )
+
+    obs = _corpus()
+    outcome = _build(obs)
+    assert outcome.aggregate is not None
+    assert outcome.factory_ci95_sensitivity is not None
+    lo, hi = outcome.factory_ci95_sensitivity
+
+    # It is the factory resample of these observations, not a copy of the registered interval.
+    expected = factory_bootstrap_ci(
+        [o.hal for o in obs],
+        composite_cluster_ids([o.factory_id for o in obs], [o.worker_id for o in obs]),
+        B=BOOTSTRAP_B, seed=BOOTSTRAP_SEED)
+    assert (lo, hi) == (expected.lo, expected.hi)
+    assert (lo, hi) != tuple(outcome.aggregate.hal_ci95)
+    assert lo <= outcome.aggregate.hal_mean <= hi
+
+
+def test_the_factory_level_interval_is_wider_when_sites_differ() -> None:
+    """The reason the field exists: with all the variance between factories, resampling
+    workers inside fixed factories understates it and resampling factories does not."""
+    obs = [ClipObservation(factory_id=f"factory_{f:03d}", worker_id=f"worker_{w:03d}",
+                           hal=3.0 + 0.4 * (f % 7))
+           for f in range(1, 11) for w in range(1, 9) for _ in range(3)]
+    outcome = _build(obs)
+    assert outcome.aggregate is not None and outcome.factory_ci95_sensitivity is not None
+    lo, hi = outcome.factory_ci95_sensitivity
+    registered = outcome.aggregate.hal_ci95[1] - outcome.aggregate.hal_ci95[0]
+    assert hi - lo > 2 * registered
+
+
+def test_the_factory_level_interval_is_not_on_the_published_record() -> None:
+    """It is post hoc (D083), so it sits on the outcome and never on `ExposureAggregate`,
+    whose schema `CONTRACTS.md` fixes."""
+    outcome = _build(_corpus())
+    assert outcome.aggregate is not None
+    assert "factory_ci95" not in outcome.aggregate.model_dump_json()
+
+
+def test_a_suppressed_stratum_carries_no_factory_level_interval_either() -> None:
+    """A stratum below the D019 floor reports nothing, and the sensitivity interval is not a
+    way round that."""
+    outcome = _build(_corpus(n_factories=4, workers_per=20))
+    assert outcome.suppressed and outcome.factory_ci95_sensitivity is None

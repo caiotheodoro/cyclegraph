@@ -10,7 +10,9 @@ from `src/`; these run on a clone with no dependencies installed beyond the stan
 
 from __future__ import annotations
 
+import csv
 import hashlib
+import io
 import re
 import subprocess
 import sys
@@ -415,13 +417,38 @@ def gate_no_identifier_in_results() -> list[str]:
 PILOT_FIELDS: tuple[str, ...] = (
     "pairs_per_s", "pairs_per_s_unbatched", "pairs_per_s_batched_8",
     "flow_null_rate", "clips_probed", "open_failure_rate", "truncation")
-# In a data file, a pilot field is a leak when it is a key holding a value. The field's name
-# in a schema, a docstring or a test is not. Prefix match, as the release test's is.
-_PILOT_KEY = re.compile(r'"((?:%s)\w*)"\s*:\s*(?:-?\d|\[|\{)' % "|".join(PILOT_FIELDS))
+# In a data file, a pilot field is a leak when it is a key (or a column) holding a value. The
+# field's name in a schema, a docstring or a test is not. The match is on the field name
+# anywhere inside the key, so `n_clips_probed` is caught as `clips_probed` is; the release
+# test's is a substring match too. Each format in `_DATA_SUFFIXES` has its own reader below,
+# because a suffix on this list with no reader behind it is a claim the gate does not keep
+# (`docs/DECISIONS.md` D087: `.csv`, `.yaml` and `.yml` were listed and read as JSON, which
+# never matched).
+_PILOT_NAME = r"\w*(?:%s)\w*" % "|".join(PILOT_FIELDS)
+_PILOT_NAME_RE = re.compile(_PILOT_NAME)
+# JSON and JSON Lines: a double-quoted key followed by a colon. In JSON a key always has a
+# value, and a quoted number or a `null` is as much a published cell as a bare number.
+_PILOT_JSON_KEY = re.compile(r'"(%s)"\s*:' % _PILOT_NAME)
+# YAML: a key at the start of a line (after indentation or a `- ` item marker) or inside a
+# flow mapping, optionally quoted.
+_PILOT_YAML_KEY = re.compile(
+    r"""(?:^[ \t]*(?:-[ \t]+)*|[{,][ \t]*)["']?(%s)["']?[ \t]*:(?=[ \t]|$)""" % _PILOT_NAME,
+    re.MULTILINE)
 # "676" alone is the release test's figure; across a whole repository it matches unrelated
 # numbers, so here it is anchored to its unit.
 PILOT_FIGURES: tuple[str, ...] = ("7.568", "21.494", "676 px", "120 pilot")
-_DATA_SUFFIXES = frozenset({".json", ".jsonl", ".csv", ".yaml", ".yml"})
+# The same figures as they are written elsewhere: the unit closed up, and the two throughputs
+# rounded for prose. Anchored to a unit for the reason above. A rounding nobody has listed
+# still passes.
+_PILOT_FIGURE_VARIANTS: tuple[tuple[str, re.Pattern[str]], ...] = (
+    ("676px", re.compile(r"\b676px\b")),
+    ("7.57 pairs/s", re.compile(r"\b7\.57\s*pairs\s*/\s*s\b")),
+    ("21.5 pairs/s", re.compile(r"\b21\.5\s*pairs\s*/\s*s\b")),
+)
+_JSON_SUFFIXES = frozenset({".json", ".jsonl"})
+_DELIMITED_SUFFIXES = {".csv": ",", ".tsv": "\t"}
+_YAML_SUFFIXES = frozenset({".yaml", ".yml"})
+_DATA_SUFFIXES = _JSON_SUFFIXES | frozenset(_DELIMITED_SUFFIXES) | _YAML_SUFFIXES
 # A fitted model is a derivative of whatever it was fitted on. One is tracked; a second would
 # need its own line.
 _MODEL_SUFFIXES = frozenset({".joblib", ".pkl", ".pickle", ".pt", ".pth", ".ckpt",
@@ -449,6 +476,36 @@ def pilot_allowlist() -> tuple[dict[str, str], list[str]]:
     return allowed, failures
 
 
+def _delimited_pilot_fields(text: str, delimiter: str) -> set[str]:
+    """Pilot fields a CSV or TSV gives a value to.
+
+    Wide: a header cell names the field and some row has a non-empty cell under it. Long: a
+    row's first cell names the field and another cell in that row is non-empty. A header with
+    no rows under it is a schema, not a value.
+    """
+    rows = [r for r in csv.reader(io.StringIO(text), delimiter=delimiter) if r]
+    if not rows:
+        return set()
+    found: set[str] = set()
+    for col, cell in enumerate(rows[0]):
+        m = _PILOT_NAME_RE.fullmatch(cell.strip().strip("\"'"))
+        if m and any(len(r) > col and r[col].strip() for r in rows[1:]):
+            found.add(m.group(0))
+    for r in rows[1:]:
+        m = _PILOT_NAME_RE.fullmatch(r[0].strip().strip("\"'"))
+        if m and any(c.strip() for c in r[1:]):
+            found.add(m.group(0))
+    return found
+
+
+def _yaml_pilot_fields(text: str) -> set[str]:
+    """Pilot fields that are keys in a YAML file. A key with an inline value, a key with a
+    block under it and a key with nothing after it (YAML's null) are all counted, as JSON's
+    are. No YAML parser is imported: this file runs before any dependency is installed, and a
+    pattern is enough for a key and a colon."""
+    return {m.group(1) for m in _PILOT_YAML_KEY.finditer(text)}
+
+
 def pilot_hits(rel: str, data: bytes) -> list[str]:
     """What in one tracked file looks like a pilot value. Empty for a clean file."""
     suffix = Path(rel).suffix.lower()
@@ -459,10 +516,16 @@ def pilot_hits(rel: str, data: bytes) -> list[str]:
     except UnicodeDecodeError:
         return []
     hits = [f"figure {fig!r}" for fig in PILOT_FIGURES if fig in text]
-    if suffix in _DATA_SUFFIXES:
-        hits += [f"field {name!r} with a value"
-                 for name in sorted({m.group(1) for m in _PILOT_KEY.finditer(text)})]
-    return hits
+    hits += [f"figure {name!r}" for name, pattern in _PILOT_FIGURE_VARIANTS
+             if pattern.search(text)]
+    fields: set[str] = set()
+    if suffix in _JSON_SUFFIXES:
+        fields = {m.group(1) for m in _PILOT_JSON_KEY.finditer(text)}
+    elif suffix in _DELIMITED_SUFFIXES:
+        fields = _delimited_pilot_fields(text, _DELIMITED_SUFFIXES[suffix])
+    elif suffix in _YAML_SUFFIXES:
+        fields = _yaml_pilot_fields(text)
+    return hits + [f"field {name!r} with a value" for name in sorted(fields)]
 
 
 def gate_no_pilot_value_in_tracked_tree() -> list[str]:

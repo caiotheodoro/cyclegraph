@@ -13,6 +13,7 @@
 results/decode_probe.json            D084  decode rates over pilot-factory clips (D023); withheld from the release by D071
 results/flow_benchmark.json          D084  throughput and null rate over decoded pilot pairs (D059); D072 leak 2
 docs/RUBRIC.md                       D084  the v1.5.0 amendment quotes a pilot measurement (D048); D072 leak 1; amendment text is not rewritten
+docs/METHOD.md                       D087  E3 quotes the two pilot throughputs, rounded, since D059; D084's scan looked for the unrounded figures and missed it
 
 # Quotations of the same figure, in files that explain or test the fix for it.
 docs/DECISIONS.md                    D072  the log quotes the leaked sentence in order to record the leak

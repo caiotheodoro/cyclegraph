@@ -198,6 +198,8 @@ class StratumOutcome:
     # Post hoc sensitivity interval, resampling whole factories (`docs/DECISIONS.md` D083). It
     # sits on the outcome and not on `ExposureAggregate`: the published record's interval is
     # the registered one, and this never replaces it. None exactly when the row is suppressed.
+    # Simulated coverage is below nominal and falls with the factory count: 0.93 at 85, 0.83
+    # at the floor of five (`results/bootstrap_coverage.json`, D087).
     factory_ci95_sensitivity: tuple[float, float] | None = None
 
     @property

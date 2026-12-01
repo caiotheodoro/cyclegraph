@@ -190,3 +190,21 @@ def test_the_card_check_can_fail(tmp_path: Path) -> None:
                           check=False)
     assert proc.returncode == 1
     assert flipped["id"] in proc.stderr
+
+
+# The five pilot statuses as `MEASUREMENT_CARD.json` carried them at 7eccde8, when D085 copied
+# them into the ledger. Pinned by D087.
+PILOT_STATUSES_AT_D085 = {
+    "H1b": "HOLDS", "H2": "FAILED", "H2a": "FAILED", "H2b": "HOLDS", "H2c": "HOLDS"}
+
+
+def test_the_ledger_and_the_card_still_say_what_they_said_when_the_ledger_was_copied() -> None:
+    """`refresh_card.py --check` proves the card and the ledger agree, so flipping one status
+    in both passed everything. This makes that edit loud. It is not evidence the statuses are
+    right: only the withheld pilot files are, and a real re-derivation that changes one should
+    change this dict in the same commit, under a decision entry."""
+    ledger = json.loads((ROOT / "results" / "pilot_verdicts.json").read_text())
+    assert {k: v["status"] for k, v in ledger["verdicts"].items()} == PILOT_STATUSES_AT_D085
+    card = json.loads((ROOT / "MEASUREMENT_CARD.json").read_text())
+    by_id = {c["id"]: c["status"] for c in card["claims"]}
+    assert {k: by_id[k] for k in PILOT_STATUSES_AT_D085} == PILOT_STATUSES_AT_D085

@@ -89,5 +89,56 @@
     }
    }
   }
- ]
+ ],
+ "few_factories": {
+  "what_this_is": "The h4_true scenario again with fewer factories, everything else as in `design`. Post hoc, added by docs/DECISIONS.md D087 because D083 said the factory-level interval would be worse in a small stratum and gave no figure. 5 is the D019 floor, the smallest stratum build_aggregate reports.",
+  "rows": [
+   {
+    "n_factories": 10,
+    "scenario": "h4_true",
+    "factory_sd": 1.0,
+    "worker_sd": 0.5,
+    "arms": {
+     "worker_cluster": {
+      "coverage": 0.303,
+      "coverage_mc_se": 0.0145,
+      "mean_width": 0.2883
+     },
+     "two_stage": {
+      "coverage": 0.909,
+      "coverage_mc_se": 0.0091,
+      "mean_width": 1.1597
+     },
+     "factory_only": {
+      "coverage": 0.906,
+      "coverage_mc_se": 0.0092,
+      "mean_width": 1.144
+     }
+    }
+   },
+   {
+    "n_factories": 5,
+    "scenario": "h4_true",
+    "factory_sd": 1.0,
+    "worker_sd": 0.5,
+    "arms": {
+     "worker_cluster": {
+      "coverage": 0.334,
+      "coverage_mc_se": 0.0149,
+      "mean_width": 0.3878
+     },
+     "two_stage": {
+      "coverage": 0.846,
+      "coverage_mc_se": 0.0114,
+      "mean_width": 1.4855
+     },
+     "factory_only": {
+      "coverage": 0.834,
+      "coverage_mc_se": 0.0118,
+      "mean_width": 1.4548
+     }
+    }
+   }
+  ]
+ }
 }

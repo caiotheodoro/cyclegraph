@@ -22,7 +22,12 @@ that is not simulated here.
 Coverage is the share of replicates whose interval contains `TRUTH`. Its Monte Carlo standard
 error is written beside it.
 
-Writes `results/bootstrap_coverage.json`. No corpus, no token, no GPU; about a minute on CPU.
+A second block, `few_factories` (`docs/DECISIONS.md` D087), repeats the H4 scenario with 10
+factories and with 5, the D019 floor at which `build_aggregate` still computes the factory-level
+interval. A percentile interval over five resampled units is short of nominal, and the block
+says by how much.
+
+Writes `results/bootstrap_coverage.json`. No corpus, no token, no GPU; a few minutes on CPU.
 """
 
 from __future__ import annotations
@@ -63,6 +68,11 @@ SCENARIOS: tuple[tuple[str, float, float, str], ...] = (
     ("h4_true", 1.0, 0.5,
      "between-site variance dominates, which is what H4 hypothesises"),
 )
+
+# Strata are smaller than the corpus. D019's floor is five factories, and a size tercile of 85
+# has about 28. Same H4 scenario, same workers and observations per factory.
+FEW_FACTORIES: tuple[int, ...] = (10, 5)
+FEW_FACTORIES_SCENARIO = "h4_true"
 
 
 def simulate(rng: np.random.Generator, factory_sd: float, worker_sd: float, *,
@@ -128,6 +138,15 @@ def build(replicates: int, B: int) -> dict[str, Any]:
         scenarios.append({"scenario": name, "factory_sd": factory_sd, "worker_sd": worker_sd,
                           "meaning": meaning, "arms": arms})
         print(name, json.dumps(arms), flush=True)
+    _, few_factory_sd, few_worker_sd, _ = next(
+        sc for sc in SCENARIOS if sc[0] == FEW_FACTORIES_SCENARIO)
+    few = []
+    for n in FEW_FACTORIES:
+        arms = run_scenario(few_factory_sd, few_worker_sd, replicates=replicates, B=B,
+                            n_factories=n)
+        few.append({"n_factories": n, "scenario": FEW_FACTORIES_SCENARIO,
+                    "factory_sd": few_factory_sd, "worker_sd": few_worker_sd, "arms": arms})
+        print(f"{FEW_FACTORIES_SCENARIO} at {n} factories", json.dumps(arms), flush=True)
     return {
         "what_this_is": (
             "Coverage of three percentile bootstrap intervals for a mean on simulated nested "
@@ -153,6 +172,14 @@ def build(replicates: int, B: int) -> dict[str, Any]:
             "factory_only": "factory_bootstrap_means: whole factories resampled",
         },
         "scenarios": scenarios,
+        "few_factories": {
+            "what_this_is": (
+                "The h4_true scenario again with fewer factories, everything else as in "
+                "`design`. Post hoc, added by docs/DECISIONS.md D087 because D083 said the "
+                "factory-level interval would be worse in a small stratum and gave no figure. "
+                "5 is the D019 floor, the smallest stratum build_aggregate reports."),
+            "rows": few,
+        },
     }
 
 

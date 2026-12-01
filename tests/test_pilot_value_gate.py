@@ -105,3 +105,116 @@ def test_the_readme_and_model_card_no_longer_deny_what_is_tracked() -> None:
     assert "PILOT-VALUE-ALLOWLIST.txt" in readme
     model_card = (ROOT / "docs" / "MODEL_CARD.md").read_text()
     assert "results/probe_manipulation.joblib" in model_card
+
+
+# --- D087: every suffix the gate lists has a reader, and the verifier's evasions are cases ----
+
+# One leak per data suffix. `test_every_data_suffix_the_gate_lists_is_actually_read` fails if
+# a suffix is added to the gate without a case here, and if a case here stops tripping.
+LEAK_BY_SUFFIX: dict[str, bytes] = {
+    ".json": b'{"clips_probed": 12}',
+    ".jsonl": b'{"arm": "a", "pairs_per_s": 3.1}\n{"arm": "b", "pairs_per_s": 4.0}\n',
+    ".csv": b"arm,clips_probed\nfarneback,12\n",
+    ".tsv": b"arm\tclips_probed\nfarneback\t12\n",
+    ".yaml": b"arm: farneback\nclips_probed: 12\n",
+    ".yml": b"arm: farneback\nclips_probed: 12\n",
+}
+
+
+def test_every_data_suffix_the_gate_lists_is_actually_read() -> None:
+    """`.csv`, `.yaml` and `.yml` were on the list and matched by a JSON pattern, so a leak in
+    any of them passed (the verification pass staged all three). A suffix nobody reads is a
+    claim nobody keeps."""
+    assert set(LEAK_BY_SUFFIX) == set(validate._DATA_SUFFIXES)
+    for suffix, leak in LEAK_BY_SUFFIX.items():
+        hits = validate.pilot_hits(f"results/leak{suffix}", leak)
+        assert any("with a value" in h for h in hits), suffix
+
+
+@pytest.mark.parametrize("rel, leak", [
+    # The four JSON evasions the verification pass staged, each of which passed the old gate.
+    ("results/leak.json", b'{"clips_probed": "12"}'),
+    ("results/leak.json", b'{"flow_null_rate": null}'),
+    ("results/leak.json", b'{"n_clips_probed": 12}'),
+    ("results/leak.json", b'{"flow_null_rate" : 0.0}'),
+    ("results/leak.json", b'{"open_failure_rate": false}'),
+    # CSV: wide with a quoted header, wide with the column last, long.
+    ("results/leak.csv", b'"arm","pairs_per_s"\n"farneback","3.1"\n'),
+    ("results/leak.csv", b"arm,width,n_clips_probed\nfarneback,960,12\n"),
+    ("results/leak.csv", b"field,value\nflow_null_rate,0.0\n"),
+    ("results/LEAK.CSV", b"arm,clips_probed\nfarneback,12\n"),
+    # YAML: nested, quoted key, list item, flow mapping, block value, quoted value.
+    ("results/leak.yaml", b"farneback:\n  pairs_per_s: 3.1\n"),
+    ("results/leak.yaml", b'"clips_probed": 12\n'),
+    ("results/leak.yaml", b"arms:\n  - pairs_per_s: 3.1\n    name: farneback\n"),
+    ("results/leak.yaml", b"arm: {name: farneback, pairs_per_s: 3.1}\n"),
+    ("results/leak.yml", b"truncation:\n  missing: 0\n"),
+    ("results/leak.yml", b"clips_probed: '12'\n"),
+    # Prose: the unit closed up, and the two throughputs as rounded for prose.
+    ("docs/NEW.md", b"a box 676px wide"),
+    ("docs/NEW.md", b"Farneback 7.57 pairs/s on CPU"),
+    ("docs/NEW.md", b"RAFT-small **21.5 pairs/s** on an A10G"),
+])
+def test_the_evasions_the_verification_pass_found_now_trip_the_gate(rel: str, leak: bytes) -> None:
+    assert validate.pilot_hits(rel, leak), (rel, leak)
+
+
+@pytest.mark.parametrize("rel, clean", [
+    # A header with no row under it is a schema.
+    ("results/x.csv", b"arm,clips_probed\n"),
+    ("results/x.csv", b"arm,clips_probed\nfarneback,\n"),
+    # The name in a cell, a comment or a string is not a key.
+    ("results/x.csv", b"arm,note\nfarneback,clips_probed is withheld\n"),
+    ("results/x.yaml", b"# clips_probed: 12 is withheld\nnote: clips_probed is withheld\n"),
+    ("results/x.yaml", b"note: 'pairs_per_s: withheld'\n"),
+    ("results/x.yaml", b"clears_null_ceiling: true\ngain: 0.99\n"),
+    ("results/x.json", b'{"fields": ["clips_probed", "pairs_per_s"]}'),
+    # Not data suffixes: the schema and the docs name these fields with example values.
+    ("CONTRACTS.md", b"clips_probed: 12\n"),
+    ("scripts/x.py", b'row = {"pairs_per_s": rate}\n'),
+    # Numbers that only resemble the figures.
+    ("docs/X.md", b"27.57 pairs/s and 121.5 pairs/s and 1676px"),
+])
+def test_what_the_wider_gate_still_does_not_fire_on(rel: str, clean: bytes) -> None:
+    assert not validate.pilot_hits(rel, clean), (rel, clean)
+
+
+def test_what_the_gate_is_known_to_miss() -> None:
+    """Written down as a test so the limit in D087 is a measured one and not a hope: a pilot
+    value under a name the gate was not given, or rounded in a way nobody listed, passes. If
+    one of these starts tripping, the gate got wider and D087's limits paragraph is stale."""
+    assert not validate.pilot_hits("results/x.json", b'{"probed_clips": 12}')
+    assert not validate.pilot_hits("results/x.json", b'{"throughput": 7.6}')
+    assert not validate.pilot_hits("docs/X.md", b"about 7.6 pairs/s on one worker")
+    assert not validate.pilot_hits("docs/X.md", b"| farneback-cv2 (CPU) | 7.57 | 0.000 |")
+    assert not validate.pilot_hits("results/x.toml", b"clips_probed = 12\n")
+    assert not validate.pilot_hits("results/x.txt", b"clips_probed: 12\n")
+
+
+def test_a_new_tracked_csv_or_yaml_with_a_pilot_value_fails_the_gate(
+    monkeypatch: pytest.MonkeyPatch, tmp_path: Path,
+) -> None:
+    """End to end, for the two formats that used to pass."""
+    (tmp_path / "docs").mkdir()
+    (tmp_path / "results").mkdir()
+    (tmp_path / "docs" / "DECISIONS.md").write_text("## D084 — the allowlist\n")
+    (tmp_path / validate.PILOT_ALLOWLIST).write_text("")
+    (tmp_path / "results" / "leak.csv").write_text("arm,clips_probed\nfarneback,12\n")
+    (tmp_path / "results" / "leak.yaml").write_text("clips_probed: 12\n")
+    (tmp_path / "results" / "schema.csv").write_text("arm,clips_probed\n")
+    tracked = ["docs/DECISIONS.md", "results/leak.csv", "results/leak.yaml",
+               "results/schema.csv"]
+    monkeypatch.setattr(validate, "ROOT", tmp_path)
+    monkeypatch.setattr(validate, "_git", lambda *a: "\n".join(tracked) + "\n")
+    failures = validate.gate_no_pilot_value_in_tracked_tree()
+    assert len(failures) == 2
+    assert any("results/leak.csv" in f for f in failures)
+    assert any("results/leak.yaml" in f for f in failures)
+
+
+def test_the_decision_states_the_formats_the_gate_reads() -> None:
+    """D087 is where the narrower truth is written; it must name every suffix and no other."""
+    decisions = (ROOT / "docs" / "DECISIONS.md").read_text()
+    entry = decisions[decisions.index("## D087"):]
+    for suffix in validate._DATA_SUFFIXES:
+        assert f"`{suffix}`" in entry, suffix

@@ -15,6 +15,16 @@ exists. `paper/cyclegraph.tex` is the short paper on the instrument check; D076 
 three single-seed claims retracted in `docs/RETRACTIONS.md`. `docs/SURVEY.md`'s two unopened
 reviews stay `[S]` and load-bearing on nothing.
 
+**Added 2026-12-01 (D083 to D087), all post hoc, nothing registered changed:** a factory-level
+interval printed beside the registered one, whose simulated coverage is 0.93 at 85 factories and
+0.83 at five (`results/bootstrap_coverage.json`); a tracked-tree pilot-value gate in
+`scripts/validate.py` with `PILOT-VALUE-ALLOWLIST.txt`, which is a tripwire for known field
+names and figures in JSON, CSV, TSV and YAML and not a proof of absence; a pass-or-fail ledger
+(`results/pilot_verdicts.json`) from which the card rebuilds, copied from the card and
+unaudited; a sparse-tracking arm labelled "mixed" (`docs/RETRACTIONS.md` R4). Rule 3 below
+says pilot values never leave `results/`; D084 records that some pilot-derived operational
+figures were already tracked and public before the gate existed.
+
 ## The claim
 
 Build AI's *active manipulation* figure is duty cycle. Duty cycle is a primary input to the

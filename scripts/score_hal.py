@@ -208,6 +208,11 @@ def main(argv: list[str] | None = None) -> int:
         lo, hi = outcome.factory_ci95_sensitivity
         print(f"  factory-level interval, post hoc sensitivity (D083): [{lo:.3f}, {hi:.3f}] "
               f"beside the registered [{aggregate.hal_ci95[0]:.3f}, {aggregate.hal_ci95[1]:.3f}]")
+        # Simulated coverage of this interval is 0.93 at 85 factories, 0.91 at 10 and 0.83 at
+        # 5 (`results/bootstrap_coverage.json`, D087). It is printed with its factory count so
+        # that nobody reads a five-factory interval as a 95% one.
+        print(f"    over {aggregate.n_factories} factories; in simulation it covers below "
+              f"nominal, and further below with fewer factories (D087)")
     return 0
 
 

@@ -126,8 +126,10 @@ permission and no prohibition is an open question, not a licence. `docs/DECISION
   identifier or factory identifier is in this repository (`docs/ETHICS.md`, D018, D019). Pilot
   values are a different matter and this line used to deny them: a handful of pilot-derived
   operational figures and one fitted probe are tracked in git, withheld from the release
-  trees only. Every such file is listed with its decision in `PILOT-VALUE-ALLOWLIST.txt`, and
-  `make validate` fails on a new one (D084).
+  trees only. The ones a scan for known field names and figures finds are listed with their decisions in
+  `PILOT-VALUE-ALLOWLIST.txt`, and `make validate` fails on a new file of those shapes (D084).
+  The scan is a tripwire, not a proof of absence: D087 records one file it had missed and
+  what it still cannot see.
 - `results/vendor_claim.json` copies what the vendor's own public pages say about the
   active-manipulation figure, with the retrieval date and the card's hash. The corpus itself is the
   vendor's, gated, and released by them under Apache-2.0; that is their licence to grant and not

@@ -2902,6 +2902,8 @@ later entry.
 
 ## D083 — A factory-level interval is reported beside the registered one, post hoc; the registered interval is unchanged
 
+> **2026-12-01, D087.** Coverage at 10 and at 5 factories is now measured (0.906 and 0.834 for the factory-level interval); see D087. The text below is as written.
+
 2026-12-01. **Post hoc.** Nothing here was registered, no corpus record was read, and no
 registered choice changes. `docs/PRE-REGISTRATION.md` is not edited and needs no amendment,
 because the registered interval, its seed, its replicate count and H5's threshold are all as
@@ -2957,6 +2959,8 @@ or a coverage simulation with the corpus's actual factory sizes shows the factor
 interval under-covering by more than five points, in which case it is replaced, not kept.
 
 ## D084 — Pilot-derived values are tracked in git; the tree is now gated against new ones and two sentences are corrected
+
+> **2026-12-01, D087.** The gate did not read `.csv`, `.yaml` or `.yml` as this entry implies, and its scan missed `docs/METHOD.md`; see D087. The text below is as written.
 
 2026-12-01. `README.md` said "No corpus frame, worker, factory or pilot value is in this
 repository" and `docs/MODEL_CARD.md` said the project "releases no model". Both were true of
@@ -3123,3 +3127,104 @@ holding gain where this one does not, in which case R4 is answered by that measu
 this table is kept as the fixed-window result; or the paper is rebuilt, in which case the
 third rule is rewritten there against whichever artifact then exists and this entry is cited
 as the reason.
+
+## D087 — Corrections to D083 and D084 after independent verification: the pilot gate reads the formats it lists, and the factory interval's small-stratum coverage is measured
+
+2026-12-01. **Post hoc**, like the entries it corrects. An independent verification of the
+D083 to D086 pass re-ran it from a fresh clone and found the gates narrower than their names.
+Nothing registered changes, `docs/PRE-REGISTRATION.md` is not edited, no corpus record was
+read, and no test was removed or loosened. D083 and D084 are left as written, with one dated
+line under each pointing here.
+
+**1. The pilot-value gate (corrects D084).** D084 said the gate matched "seven field names,
+four figures and ten file suffixes". The model-binary suffixes worked. Of the five data
+suffixes, three did nothing: `.csv`, `.yaml` and `.yml` were on the list and
+were read with a pattern that needs a double-quoted key and a colon, so a CSV column or a
+YAML key named `clips_probed` passed. In JSON the pattern also needed a bare number or a
+container after the colon, so a quoted number or a `null` passed, and it matched a field name
+only at the start of a key, so `n_clips_probed` passed. The verifier staged five leaks and
+one tripped the gate.
+
+What `scripts/validate.py` reads now, each with a case in `tests/test_pilot_value_gate.py`
+that fails if the reader is removed:
+
+- `.json`, `.jsonl`: a quoted key containing a pilot field name, followed by a colon, with
+  any value.
+- `.csv`, `.tsv`: a header cell containing a pilot field name with a non-empty cell under it
+  in some row, or a row whose first cell is such a name with another non-empty cell. A header
+  with no rows is a schema and passes.
+- `.yaml`, `.yml`: a key containing a pilot field name at the start of a line, after a list
+  marker, or inside a flow mapping, quoted or not. A pattern, not a YAML parser: the script
+  runs before anything is installed.
+- Any text file: the four figures as before, and three written variants of them, each
+  anchored to its unit: the box width with its unit closed up, and the two throughputs as
+  rounded for prose.
+
+**What that scan found.** `docs/METHOD.md` E3 has carried the two pilot throughputs, rounded,
+since D059. D084's scan looked for the unrounded figures and missed them, so
+`PILOT-VALUE-ALLOWLIST.txt` was one file short and the README's "every such file is listed"
+was not true. The file is now listed, against this entry. By D084's own rule nothing is
+removed: the sentence has been public since the commit that added it, and whether it should
+go is the owner's call. It is not in either release tree (`scripts/export_hf_dataset.py`
+does not copy it), and `tests/test_release_leakage.py` is unchanged.
+
+**What the gate still cannot see**, and `test_what_the_gate_is_known_to_miss` holds each of
+these as a passing case so this paragraph cannot drift from the code:
+
+- a pilot value under a field name that contains none of the seven (`probed_clips`);
+- a figure rounded or formatted in a way nobody listed, including the throughput in a table
+  cell with its unit in the column header, as D059's table has it;
+- a pilot value in a format with no reader: TOML, plain text, a Markdown table, a Python
+  literal, a notebook, a spreadsheet, an image;
+- any pilot value that has no name and is not one of the listed figures.
+
+It remains a tripwire for known shapes. "No pilot value is tracked beyond the allowlist" is
+not something this gate can show, and no document should say it does.
+
+**2. The factory-level interval in a small stratum (corrects D083).** D083 said the interval
+"will be worse" with few factories and gave no figure, while `build_aggregate` computes it
+for any stratum that clears D019's floor of five. `scripts/measure_bootstrap_coverage.py`
+now repeats the H4 scenario at 10 and at 5 factories and writes the result to the
+`few_factories` block of `results/bootstrap_coverage.json` (1,000 replicates, B = 1,000,
+seed 777; coverage of a nominal 95% interval):
+
+| Factories | worker-cluster (registered) | two-stage | factory-only |
+|---|---|---|---|
+| 85 (D083's row, regenerated identically) | 0.375 | 0.941 | 0.933 |
+| 10 | 0.303 | 0.909 | 0.906 |
+| 5 | 0.334 | 0.846 | 0.834 |
+
+Monte Carlo standard error is at most 0.016 in any cell; the artifact carries each. The verifier's independent simulation, with its own bootstrap code, gave 0.913 and
+0.818 for factory-only. So at the floor the factory-level interval is about twelve points
+short of nominal: far closer than the registered one and still not a 95% interval. A
+percentile interval over five resampled units cannot be; a t-interval on factory means would
+be the usual remedy and is not implemented or tested here. `scripts/score_hal.py` now prints
+the factory count and this caveat beside the interval. The simulation is still balanced; the
+verifier's unequal-size run (2 to 111 workers per factory, 85 factories) gave 0.925 and is
+not reproduced in this repository.
+
+**3. Tests for wiring that had none.** Three mutants passed the suite and now fail it:
+
+- `factory_ci95_sensitivity=None` in `build_aggregate`: `tests/test_aggregate.py` now
+  asserts the field is present on an unsuppressed stratum, equals `factory_bootstrap_ci` on
+  the same observations with the registered seed and replicate count, and is absent on a
+  suppressed one.
+- the `_carry_over_raft` call removed from `scripts/measure_flow_gain_seeds.py`'s `main`:
+  `tests/test_seed_intervals.py` now runs `main` with a stubbed sweep and `--raft-seeds 0`
+  and checks the arm on disk survives.
+- a consistent edit of the card and the ledger together: `tests/test_card.py` now pins the
+  five pilot statuses to the values the card carried when D085 copied them. This makes a
+  silent edit loud. It does not make the statuses correct; only the withheld pilot files
+  can, and D085's statement that the ledger is unaudited stands.
+
+**Not done, and not claimed.** The line `scripts/score_hal.py --aggregate` prints is not
+under test: the aggregate path needs a corpus that clears the floor and writes under
+`results/`. The Amendments question D083 left to the owner is still the owner's. The
+orientation documents (`AGENTS.md`, `docs/HANDOFF.md`, `docs/ARCHITECTURE.md`) now mention
+D083 to D087.
+
+**Reverses if:** the owner removes the tracked pilot-derived text, in which case the
+allowlist lines go with it and the variants stay as tripwires; or a small-stratum interval
+with measured coverage within three points of nominal at five factories is added, in which
+case it replaces the factory-only percentile interval as the sensitivity interval under its
+own entry, and this table is kept as the reason.

@@ -103,11 +103,30 @@ carry an identifier, its validator rejects any string that looks like one, and t
 is checked on construction — the constraint is in the schema, not in this module's
 discipline. `docs/ETHICS.md` is the reason; `docs/DECISIONS.md` D019 is the rule.
 
+**Beside the record, not on it (D083, D087).** `build_aggregate` also returns
+`StratumOutcome.factory_ci95_sensitivity`, a percentile interval from `factory_bootstrap_ci`,
+which resamples whole factories. It is post hoc, it is not a field of `ExposureAggregate`, the
+card cannot carry it, and `design_effect` refuses it. It is `None` exactly when the stratum is
+suppressed. Its simulated coverage is below nominal and falls with the factory count
+(`results/bootstrap_coverage.json`), so it is a sensitivity reading and not a second
+registered interval.
+
 ## `card`
 
 **Owns.** `MeasurementCard`. Every claim cites a path under `results/` that must contain no
 identifier (`scripts/validate.py`, enforced now) and — once `make card` exists at W8 — must
 exist and contain the number the claim states. A pilot-gated claim carries no value.
+
+A pilot-gated claim whose source file is withheld takes its status from
+`results/pilot_verdicts.json`, a ledger of pass or fail and nothing else (D085). The ledger was
+copied from the committed card, so `scripts/refresh_card.py --check` shows the card and the
+tracked tree agree and does not show that either is right.
+
+**The tracked tree.** `scripts/validate.py` gate `no-pilot-value-in-tracked-tree` scans every
+tracked file for seven pilot field names as keys or columns in JSON, JSON Lines, CSV, TSV and
+YAML, for a short list of pilot figures in any text, and for model binaries; anything it finds
+must be in `PILOT-VALUE-ALLOWLIST.txt` against a decision (D084, D087). It catches known shapes
+only. A value under another name or in another format passes, and D087 lists what it misses.
 
 **Depends on.** Everything, and nothing depends on it.
 
