@@ -204,6 +204,10 @@ def main(argv: list[str] | None = None) -> int:
     print(f"  H4 variance ratio: {h4}")
     print(f"  H5 design effect:  {aggregate.design_effect:.3f} "
           f"(width ratio {aggregate.design_effect_width_ratio:.3f})")
+    if outcome.factory_ci95_sensitivity is not None:
+        lo, hi = outcome.factory_ci95_sensitivity
+        print(f"  factory-level interval, post hoc sensitivity (D083): [{lo:.3f}, {hi:.3f}] "
+              f"beside the registered [{aggregate.hal_ci95[0]:.3f}, {aggregate.hal_ci95[1]:.3f}]")
     return 0
 
 

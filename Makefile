@@ -5,7 +5,7 @@
 
 NOT_YET = @echo "not yet implemented -- see docs/HANDOFF.md for the wave that lands this" >&2 && exit 1
 
-.PHONY: help validate privacy-gate check-placeholders check-claims test typecheck lock \
+.PHONY: help validate privacy-gate check-placeholders check-claims card-check test typecheck lock \
         survey manifest signal cycles hal estimate card paper paper-check
 
 help:  ## This list.
@@ -13,7 +13,7 @@ help:  ## This list.
 
 # --- gates -------------------------------------------------------------------
 
-validate: privacy-gate check-placeholders check-claims test typecheck  ## All gates. The exit condition for every wave.
+validate: privacy-gate check-placeholders check-claims card-check test typecheck  ## All gates. The exit condition for every wave.
 
 privacy-gate:  ## Fail loudly if anything under docs/private/ is stageable.
 	@if git add -A --dry-run 2>/dev/null | grep -q 'docs/private'; then \
@@ -38,6 +38,9 @@ check-placeholders:  ## No placeholder tokens in tracked files. Unknowns are nam
 check-claims:  ## Every cited path resolves, the spine is present, the pre-registration matches its hash.
 	python3 scripts/validate.py
 
+card-check:  ## The committed card is what the tracked tree regenerates, timestamp aside (D085).
+	python3 scripts/refresh_card.py --check
+
 test:  ## Offline test suite. No network.
 	python3 -m pytest tests -q
 
@@ -52,7 +55,7 @@ typecheck:  ## mypy --strict over tests and scripts, and over src once it exists
 		python3 -m mypy --strict tests scripts; \
 	fi
 
-lock:  ## Regenerate constraints from pyproject.
+lock:  ## Regenerate constraints.txt from pyproject. CI installs under it; see docs/REPRODUCTION.md.
 	uv pip compile --all-extras --universal --python-version 3.11 -o constraints.txt pyproject.toml
 
 # --- the short paper -----------------------------------------------------------

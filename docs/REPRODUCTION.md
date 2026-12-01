@@ -4,12 +4,19 @@ How a third party re-runs this end to end. The standard cyclegraph applies to a 
 measurement applies here first: if this document does not let a stranger obtain commensurable
 numbers, the project has failed on its own terms.
 
-**Current state: there is nothing to reproduce.** W0 is documentation only. What follows is
-the path as it is being built, and the free portion of it is already real.
+**Current state: the synthetic instrument check reproduces; the corpus measurement does not
+exist.** The flow-gain artifacts under `results/` and the paper's tables regenerate on a CPU
+with no token (below). No exposure value has been computed, so there is no corpus number to
+reproduce (`docs/BLOCKED.md`). The pilot's verdicts are published as pass or fail and its
+values are withheld, so a third party can rebuild the card from the tree but cannot audit the
+pilot (`docs/DECISIONS.md` D018, D085).
 
 ## Prerequisites
 
-- Python 3.11 or later.
+- Python 3.11 (`.python-version`). `constraints.txt` is resolved for 3.11 and later, and CI
+  runs 3.11 only; the measured outcomes below are on 3.11.
+- `pdftotext` (`poppler-utils`) for the tests that read the committed PDF. Without it they
+  skip, and a skip is a check that did not run; CI installs it and fails on any skip.
 - `ffmpeg` on `PATH`, built with `https` and `tls` protocol support. Check with
   `ffmpeg -protocols | grep -E 'https|subfile'`; the corpus path needs both.
 - For anything touching the corpus: a Hugging Face token with `builddotai/Egocentric-10K`'s
@@ -21,20 +28,51 @@ the path as it is being built, and the free portion of it is already real.
   in `docs/SURVEY.md` S3, transcribed into `src/cyclegraph/exposure/hal.py` with golden
   tests against the papers' table cells.
 
-## The free path — $0, no token, no network
-
-Everything that verifies the repository's internal consistency runs offline.
+## The free path — $0, no token, no network after install
 
 ```
-git clone <this repo> && cd cyclegraph
-pip install -e ".[dev]"
+git clone <this repo> && cd cyclegraph          # full history; a shallow clone fails a gate
+pip install -c constraints.txt -e ".[dev,corpus,signal,cycles,exposure,estimation]"
 make validate
 ```
 
-That runs the privacy gate, the placeholder gate, the cited-path gate, the test suite and
-`mypy --strict`. It is the whole of W0's deliverable and it passes with `src/` empty — which
-is the point: the gates work on documentation alone, so the ordering claim is checkable
-before any code exists.
+`make validate` runs the privacy gate, the placeholder gate, the nine checks in
+`scripts/validate.py` (cited paths, the frozen pre-registration, the tracked-tree pilot-value
+gate among them), `scripts/refresh_card.py --check`, the test suite and `mypy --strict`. The
+extras are the ones `.github/workflows/ci.yml` installs. `pip install -e ".[dev]"`, which
+this file used to give, does not install OpenCV or scikit-learn and fails at collection.
+
+### The instrument check
+
+```
+python3 scripts/measure_flow_gain_seeds.py --raft-seeds 0   # Farneback arms; CPU, see below
+python3 scripts/export_paper_tables.py --check              # the paper's macros still match
+python3 scripts/summarise_seed_intervals.py --check         # seed-bootstrap intervals, post hoc
+python3 scripts/refresh_card.py --check                     # the card is what the tree rebuilds
+```
+
+- `--raft-seeds 0` re-measures the Farneback arms and **keeps** the RAFT arm already in
+  `results/flow_gain_seeds.json`, printing that it did. Before D086's pass the same command
+  dropped the `raft` key and the next command died on a `KeyError`.
+- Run on 2026-12-01 in a scratch copy of the tree: the first command took about three
+  quarters of an hour on eight cores shared with other jobs, the second exited 0, and the
+  rewritten `results/flow_gain_seeds.json` differed from the committed one in **one value by
+  one unit in the fourth decimal** (D086). Expect agreement to the last stored digit, not a
+  byte-identical file.
+- The RAFT arms need `pip install -r requirements-flow.txt` (torch and torchvision, CPU
+  wheels are enough). They are not a declared extra (`docs/DECISIONS.md` D022). The file's
+  header says which versions were run by whom; the artifacts written before it do not record
+  the versions that produced them, which is a gap this document cannot close after the fact.
+- `python3 scripts/measure_bootstrap_coverage.py` and
+  `python3 scripts/measure_flow_gain_sparse.py` regenerate the two post hoc artifacts
+  (D083, D086); a few minutes and about a quarter of an hour on eight cores.
+- The paper is not rebuilt by any of this. `make paper` needs `tectonic`; `make paper-check`
+  compares the committed sources with the artifacts and needs nothing.
+
+Farneback and the sparse trackers are OpenCV code, and their output can depend on the build
+and the machine. `constraints.txt` pins the build the post hoc artifacts were written with;
+`tests/test_flow_gain_sparse.py` holds exact equality only on that build and a tolerance on
+the sub-knee points otherwise.
 
 ## Compute
 
@@ -78,8 +116,13 @@ before it is.
 
 ## Known footguns
 
-- **`make hal` still fails** at W1–W2 because the stage is not written, not because anything
-  is blocked. The mapping is resolved (`docs/DECISIONS.md` D013).
+- **`make hal` and every stage before it need corpus records that are not in the tree.** The
+  code for each stage is written and tested on synthetic fixtures; what is missing is the
+  paid run (`docs/BLOCKED.md`), so the paid path below is unexercised end to end.
+- **Two intervals come out of `scripts/score_hal.py`.** The registered one resamples workers
+  and decides H5. The second resamples factories, is post hoc, and is printed beside it
+  because the first under-covers when factories differ (`results/bootstrap_coverage.json`,
+  D083). Neither replaces the other.
 - **The evaluation release will not work.** Its `frame_id` carries no clip linkage, so no
   duty cycle can be computed from it. Use the raw release. `docs/DECISIONS.md` D011.
 - **A shallow clone breaks the ordering check.** `git log --diff-filter=A` needs full

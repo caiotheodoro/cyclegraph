@@ -401,6 +401,95 @@ def gate_no_identifier_in_results() -> list[str]:
     return failures
 
 
+# --- pilot values in the tracked tree (`docs/DECISIONS.md` D084) ----------------------------
+#
+# `tests/test_release_leakage.py` holds the two *release* trees to "no pilot value". Nothing
+# held the repository itself to it, and the repository is public: a scan of `git ls-files` at
+# 7eccde8 found the same fields and figures that test forbids, in files tracked since before
+# the rule was applied. They cannot be unpublished by deleting them from HEAD, so they are
+# listed, each against the decision that accounts for it, and the gate's job is the future:
+# **no new pilot value in any tracked file.**
+#
+# A pilot value carries no identifier and cannot be recognised by shape, so it is caught by
+# name. The two tuples mirror the test's; `tests/test_pilot_value_gate.py` fails if they drift.
+PILOT_FIELDS: tuple[str, ...] = (
+    "pairs_per_s", "pairs_per_s_unbatched", "pairs_per_s_batched_8",
+    "flow_null_rate", "clips_probed", "open_failure_rate", "truncation")
+# In a data file, a pilot field is a leak when it is a key holding a value. The field's name
+# in a schema, a docstring or a test is not. Prefix match, as the release test's is.
+_PILOT_KEY = re.compile(r'"((?:%s)\w*)"\s*:\s*(?:-?\d|\[|\{)' % "|".join(PILOT_FIELDS))
+# "676" alone is the release test's figure; across a whole repository it matches unrelated
+# numbers, so here it is anchored to its unit.
+PILOT_FIGURES: tuple[str, ...] = ("7.568", "21.494", "676 px", "120 pilot")
+_DATA_SUFFIXES = frozenset({".json", ".jsonl", ".csv", ".yaml", ".yml"})
+# A fitted model is a derivative of whatever it was fitted on. One is tracked; a second would
+# need its own line.
+_MODEL_SUFFIXES = frozenset({".joblib", ".pkl", ".pickle", ".pt", ".pth", ".ckpt",
+                             ".safetensors", ".onnx", ".npz", ".npy"})
+PILOT_ALLOWLIST = "PILOT-VALUE-ALLOWLIST.txt"
+_ALLOW_LINE = re.compile(r"^(\S+)\s+(D\d{3})\s+\S.*$")
+
+
+def pilot_allowlist() -> tuple[dict[str, str], list[str]]:
+    """`path -> decision id`, and every malformed line. A line is `path  Dnnn  reason`."""
+    allowed: dict[str, str] = {}
+    failures: list[str] = []
+    p = ROOT / PILOT_ALLOWLIST
+    if not p.exists():
+        return allowed, [f"pilot-values: {PILOT_ALLOWLIST} is missing"]
+    for i, line in enumerate(p.read_text().splitlines(), 1):
+        line = line.strip()
+        if not line or line.startswith("#"):
+            continue
+        m = _ALLOW_LINE.match(line)
+        if not m:
+            failures.append(f"pilot-values: {PILOT_ALLOWLIST}:{i} is not `path  Dnnn  reason`")
+            continue
+        allowed[m.group(1)] = m.group(2)
+    return allowed, failures
+
+
+def pilot_hits(rel: str, data: bytes) -> list[str]:
+    """What in one tracked file looks like a pilot value. Empty for a clean file."""
+    suffix = Path(rel).suffix.lower()
+    if suffix in _MODEL_SUFFIXES:
+        return ["a fitted-model or array binary"]
+    try:
+        text = data.decode("utf-8")
+    except UnicodeDecodeError:
+        return []
+    hits = [f"figure {fig!r}" for fig in PILOT_FIGURES if fig in text]
+    if suffix in _DATA_SUFFIXES:
+        hits += [f"field {name!r} with a value"
+                 for name in sorted({m.group(1) for m in _PILOT_KEY.finditer(text)})]
+    return hits
+
+
+def gate_no_pilot_value_in_tracked_tree() -> list[str]:
+    """No pilot value in any tracked file that the allowlist does not account for."""
+    allowed, failures = pilot_allowlist()
+    decisions = set(DECISION_HEADING.findall((ROOT / DECISIONS).read_text()))
+    tracked = [f for f in _git("ls-files").splitlines() if f]
+    for rel, decision in sorted(allowed.items()):
+        if decision not in decisions:
+            failures.append(f"pilot-values: {rel} is allowed under {decision}, which is not "
+                            f"an entry in {DECISIONS}")
+        if rel not in tracked:
+            failures.append(f"pilot-values: {PILOT_ALLOWLIST} lists {rel}, which is not "
+                            "tracked; remove the line, an allowance outlives its file otherwise")
+    for rel in tracked:
+        p = ROOT / rel
+        if not p.is_file():
+            continue
+        hits = pilot_hits(rel, p.read_bytes())
+        if hits and rel not in allowed:
+            failures.append(f"pilot-values: {rel}: {'; '.join(hits)}")
+        if not hits and rel in allowed:
+            failures.append(f"pilot-values: {rel} is on the allowlist and no longer trips the "
+                            "gate; remove the line")
+    return failures
+
+
 GATES = (
     ("spine", gate_spine),
     ("privacy", gate_privacy),
@@ -410,6 +499,7 @@ GATES = (
     ("prereg-version", gate_prereg_version),
     ("docs-before-code", gate_docs_before_code),
     ("no-identifier-in-results", gate_no_identifier_in_results),
+    ("no-pilot-value-in-tracked-tree", gate_no_pilot_value_in_tracked_tree),
 )
 
 

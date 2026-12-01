@@ -58,8 +58,12 @@ measurable precisely so that this asymmetry could not influence anything.
 
 ### H1a itself — and why cheap may be worse than nothing
 
-The judge is a second, independent label source. The probe's own fidelity is **0.6933 against a
-pre-registered ≥0.90**, and H1 exists because a labeller can be stable and wrong — H1b holding
+The judge is a second, independent label source. The probe is the reason: the sibling project's
+rung-1 probe reached a teacher fidelity of **0.6933 against a pre-registered ≥0.90**
+(`../vernier/docs/DECISIONS.md` D061, as inherited in `docs/LINEAGE.md`). That figure is the
+sibling's probe and not this repository's; an earlier revision of this line attributed it to
+"the probe's own fidelity". This repository's manipulation probe has its own held-out figures
+in `results/probe_fidelity.json`, which are not H1a's statistic either. H1 exists because a labeller can be stable and wrong — H1b holding
 (D069) shows duty cycle is stable across sampling rates and says nothing about whether it is
 right.
 

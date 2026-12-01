@@ -1,0 +1,229 @@
+{
+ "what_this_is": "Percentile bootstrap intervals over texture seeds for the mean half-crossing, knee and floor gain of each arm in results/flow_gain_seeds.json. Computed from the committed per-seed rows; nothing was re-rendered.",
+ "what_this_is_not": "Uncertainty about real video, about other textures, or about the grid: a half-crossing is interpolated between grid points, so on the nine-point grid its resolution is the grid's and the interval is narrower than that error.",
+ "post_hoc": true,
+ "decision": "docs/DECISIONS.md D086",
+ "source": "results/flow_gain_seeds.json",
+ "unit_of_resampling": "texture seed",
+ "level": 0.95,
+ "bootstrap_b": 10000,
+ "seed": 777,
+ "arms": {
+  "farneback_480": {
+   "n_seeds": 20,
+   "half_crossing_px": {
+    "n": 20,
+    "mean": 17.559,
+    "ci": [
+     15.84,
+     19.432
+    ],
+    "min": 11.377,
+    "max": 27.206,
+    "n_seeds_without": 0
+   },
+   "knee_px": {
+    "n": 20,
+    "mean": 7.692,
+    "ci": [
+     6.553,
+     8.831
+    ],
+    "min": 5.698,
+    "max": 11.395,
+    "n_seeds_without": 0
+   },
+   "floor_gain": {
+    "n": 20,
+    "mean": 0.198,
+    "ci": [
+     0.191,
+     0.207
+    ],
+    "min": 0.158,
+    "max": 0.252,
+    "n_seeds_without": 0
+   }
+  },
+  "farneback_960": {
+   "n_seeds": 20,
+   "half_crossing_px": {
+    "n": 20,
+    "mean": 29.445,
+    "ci": [
+     28.763,
+     30.1
+    ],
+    "min": 26.099,
+    "max": 32.42,
+    "n_seeds_without": 0
+   },
+   "knee_px": {
+    "n": 20,
+    "mean": 18.806,
+    "ci": [
+     16.527,
+     21.085
+    ],
+    "min": 11.399,
+    "max": 22.794,
+    "n_seeds_without": 0
+   },
+   "floor_gain": {
+    "n": 20,
+    "mean": 0.186,
+    "ci": [
+     0.182,
+     0.191
+    ],
+    "min": 0.166,
+    "max": 0.211,
+    "n_seeds_without": 0
+   }
+  },
+  "farneback_1440": {
+   "n_seeds": 20,
+   "half_crossing_px": {
+    "n": 20,
+    "mean": 30.252,
+    "ci": [
+     28.857,
+     31.844
+    ],
+    "min": 27.327,
+    "max": 38.334,
+    "n_seeds_without": 0
+   },
+   "knee_px": {
+    "n": 20,
+    "mean": 17.098,
+    "ci": [
+     17.098,
+     17.098
+    ],
+    "min": 17.098,
+    "max": 17.098,
+    "n_seeds_without": 0
+   },
+   "floor_gain": {
+    "n": 20,
+    "mean": 0.179,
+    "ci": [
+     0.173,
+     0.187
+    ],
+    "min": 0.163,
+    "max": 0.242,
+    "n_seeds_without": 0
+   }
+  },
+  "farneback_1920": {
+   "n_seeds": 20,
+   "half_crossing_px": {
+    "n": 20,
+    "mean": 37.305,
+    "ci": [
+     37.088,
+     37.576
+    ],
+    "min": 36.571,
+    "max": 39.179,
+    "n_seeds_without": 0
+   },
+   "knee_px": {
+    "n": 20,
+    "mean": 22.798,
+    "ci": [
+     22.798,
+     22.798
+    ],
+    "min": 22.798,
+    "max": 22.798,
+    "n_seeds_without": 0
+   },
+   "floor_gain": {
+    "n": 20,
+    "mean": 0.169,
+    "ci": [
+     0.163,
+     0.175
+    ],
+    "min": 0.133,
+    "max": 0.194,
+    "n_seeds_without": 0
+   }
+  },
+  "farneback_fine_960": {
+   "n_seeds": 20,
+   "half_crossing_px": {
+    "n": 20,
+    "mean": 28.222,
+    "ci": [
+     27.055,
+     29.376
+    ],
+    "min": 23.632,
+    "max": 32.577,
+    "n_seeds_without": 0
+   },
+   "knee_px": {
+    "n": 13,
+    "mean": 24.809,
+    "ci": [
+     24.02,
+     25.685
+    ],
+    "min": 22.794,
+    "max": 27.349,
+    "n_seeds_without": 7
+   },
+   "floor_gain": {
+    "n": 20,
+    "mean": 0.297,
+    "ci": [
+     0.263,
+     0.331
+    ],
+    "min": 0.147,
+    "max": 0.445,
+    "n_seeds_without": 0
+   }
+  },
+  "raft_small_960": {
+   "n_seeds": 11,
+   "half_crossing_px": {
+    "n": 11,
+    "mean": 40.378,
+    "ci": [
+     39.415,
+     41.36
+    ],
+    "min": 37.416,
+    "max": 43.224,
+    "n_seeds_without": 0
+   },
+   "knee_px": {
+    "n": 11,
+    "mean": 25.9,
+    "ci": [
+     22.794,
+     29.005
+    ],
+    "min": 22.794,
+    "max": 34.181,
+    "n_seeds_without": 0
+   },
+   "floor_gain": {
+    "n": 11,
+    "mean": 0.18,
+    "ci": [
+     0.179,
+     0.181
+    ],
+    "min": 0.176,
+    "max": 0.181,
+    "n_seeds_without": 0
+   }
+  }
+ }
+}

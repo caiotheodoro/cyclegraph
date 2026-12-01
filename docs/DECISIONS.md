@@ -2899,3 +2899,227 @@ later entry.
 - **Repo pointers.** `README.md` and `CITATION.cff` now name the v2 DOI. The v1 DOI `10.5281/zenodo.24455090` remains on its own record.
 
 **Reverses if:** the owner withdraws the v2 deposit or directs a different publication date, in which case the record is edited (metadata only) and this entry is superseded by a later one.
+
+## D083 — A factory-level interval is reported beside the registered one, post hoc; the registered interval is unchanged
+
+2026-12-01. **Post hoc.** Nothing here was registered, no corpus record was read, and no
+registered choice changes. `docs/PRE-REGISTRATION.md` is not edited and needs no amendment,
+because the registered interval, its seed, its replicate count and H5's threshold are all as
+they were.
+
+**What was found.** The registered interval resamples `factory_id/worker_id` clusters, which
+resamples workers and holds the set of factories fixed. H4 hypothesises that between-factory
+variance exceeds between-worker variance. If H4 is true, the registered interval is an
+interval for *these* factories and is read as one for the corpus. The simulation in
+`scripts/measure_bootstrap_coverage.py` puts a number on that, on synthetic data with a known
+mean and the corpus's shape (factory count as published, workers and observations per worker
+as round stand-ins). `results/bootstrap_coverage.json`, 1,000 replicates, B = 1,000:
+
+| Scenario (`factory_sd`, `worker_sd`) | worker-cluster (registered) | two-stage | factory-only |
+|---|---|---|---|
+| no factory effect (0, 1) | 0.957 | 0.994 | 0.946 |
+| equal components (0.5, 0.5) | 0.491 | 0.947 | 0.936 |
+| H4 true (1, 0.5) | 0.375 | 0.941 | 0.933 |
+
+Each cell is the share of nominal-95% intervals that contained the true mean; the artifact
+carries the Monte Carlo standard error of each (under 0.016) and the mean widths. Under the
+H4 scenario the registered interval is about a quarter the width of the factory-level one.
+
+**What changes.**
+
+- `cyclegraph.estimation.bootstrap.factory_bootstrap_ci` resamples whole factories.
+  `build_aggregate` computes it with the registered seed and replicate count and puts it on
+  `StratumOutcome.factory_ci95_sensitivity`; `scripts/score_hal.py --aggregate` prints it
+  beside the registered interval and labels it.
+- It is **not** on `ExposureAggregate`, so no schema in `CONTRACTS.md` changes and the card
+  cannot carry it. `design_effect` refuses it: H5 is decided on the registered interval.
+- Factory-only was chosen over two-stage by the table: two-stage over-covers and is about
+  40% wider when there is no factory effect, and is no better when there is one.
+- The interval level is now a named constant (`CI_LEVEL`) and a test pins it. Before this,
+  changing the percentiles to `[5, 95]` passed the whole suite under the name `ci95`.
+
+**What it does not show.** The simulation is balanced, Gaussian and has no stratum
+structure; real factories differ in size by an order of magnitude and the corpus is not a
+random sample of factories. With 85 clusters the factory interval itself runs one to two
+points under nominal. In a stratum with few factories it will be worse, and the function
+refuses below two. The table says the registered interval can be far too narrow; it does not
+say the factory-level one is right.
+
+**Reading rule for the corpus run.** Both intervals are reported. The registered one decides
+H5 and is the one the card carries. A reader generalising beyond the 85 factories should read
+the factory-level one, and a write-up that quotes only the narrower interval without saying
+which population it is for is the defect this entry exists to prevent.
+
+**Reverses if:** the owner amends the pre-registration to make a factory-level or two-stage
+interval primary, under a dated Amendments entry quoting the prior value, in which case this
+sensitivity field becomes the registered one and the worker-level interval moves beside it;
+or a coverage simulation with the corpus's actual factory sizes shows the factory-only
+interval under-covering by more than five points, in which case it is replaced, not kept.
+
+## D084 — Pilot-derived values are tracked in git; the tree is now gated against new ones and two sentences are corrected
+
+2026-12-01. `README.md` said "No corpus frame, worker, factory or pilot value is in this
+repository" and `docs/MODEL_CARD.md` said the project "releases no model". Both were true of
+the two release trees, which `tests/test_release_leakage.py` holds, and false of the
+repository, which is public. A scan of the tracked tree for the fields and figures that test
+names finds them in the files `PILOT-VALUE-ALLOWLIST.txt` now lists: two result files with
+pilot-derived operational rates, two pilot-derived figures quoted in `docs/RUBRIC.md` and in
+this file (D072 already named both as leaks from the release), the same figure in a detector
+script and its test, and one fitted probe, `results/probe_manipulation.joblib`. Rule 3 in
+`AGENTS.md` reads "pilot values never leave `results/`"; a public repository's `results/` is
+not a place values stay.
+
+**Decision.**
+
+- **Nothing is removed and history is not rewritten.** The values have been public since the
+  commits that added them; deleting them from the tip would change what a reader sees and not
+  what was disclosed, and rewriting history would break every hash this project cites. What
+  they are is operational (decode rates, throughput, a box width, a frame count), not a duty
+  cycle, an exposure value or anything at an identifiable unit, so D019's floor is not
+  touched. Whether to remove them anyway is the owner's call.
+- **No new pilot value enters a tracked file.** `scripts/validate.py` gains the
+  `no-pilot-value-in-tracked-tree` gate, run by `make validate`. It fails on a tracked data
+  file that gives a value to one of the release gate's pilot fields, on any tracked text that
+  contains one of its pilot figures, and on any tracked model binary, unless the path is in
+  `PILOT-VALUE-ALLOWLIST.txt` with a decision id that exists here. An allowance for a file
+  that is gone, or that no longer trips the gate, is itself a failure, so the list can only
+  shrink without a new entry. `tests/test_pilot_value_gate.py` shows the gate failing.
+- **The two sentences are corrected** to say what is tracked and where it is listed.
+- **`docs/BLOCKED.md` attributed 0.6933 to "the probe's own fidelity".** That is the sibling
+  project's rung-1 probe (`docs/LINEAGE.md`). This repository's probe has its own figures in
+  `results/probe_fidelity.json`. The line now says so.
+
+**What the gate cannot see.** It matches seven field names, four figures and ten file
+suffixes. A pilot value under a new field name, or typed into prose as a number it has not
+been told about, passes. It is a tripwire for the known shapes, not a proof of absence, and
+the two lists are the same lists the release gate uses so that extending one extends both
+(`tests/test_pilot_value_gate.py` fails if they drift).
+
+**Reverses if:** the owner decides the tracked values should not be public, in which case
+the files are removed or redacted under a later entry and their allowlist lines go with them
+(the gate forces that); or the withholding rule in D018 is relaxed for operational values,
+in which case the gate narrows to exposure-bearing fields under that entry.
+
+## D085 — The card's pilot verdicts regenerate from a tracked pass-or-fail ledger
+
+2026-12-01. `MEASUREMENT_CARD.json` publishes five pilot verdicts whose source files are
+under `results/pilot/`, which is withheld (D018). On any clone but the author's,
+`scripts/refresh_card.py` therefore rebuilt those five as UNTESTED: the committed card could
+not be regenerated from the committed tree, and nothing checked that it still matched.
+
+**Decision.**
+
+- `results/pilot_verdicts.json` records, for each pilot-gated claim that has a verdict, the
+  status and nothing else. `cyclegraph.card.build` reads it when the pilot file is absent,
+  refuses an entry with any key but `status`, refuses a status other than HOLDS or FAILED,
+  refuses an id that is not pilot-gated, and raises when a pilot file is present and
+  disagrees with the ledger.
+- `scripts/refresh_card.py --check` rebuilds the card in memory and fails on any difference
+  from the committed one other than the timestamp. `make validate` runs it.
+
+**What the ledger is not.** It was copied from the status fields of the card as committed
+at `7eccde8`, by a pass that did not have the pilot files. It makes the card *rebuildable*;
+it does not make the pilot *auditable*, and it is one more place a verdict could be typed by
+hand. It carries no hash of the withheld sources because none was available. No status
+changed, and the committed card was not rewritten.
+
+**Reverses if:** the owner supplies sha256 hashes of the withheld pilot files, in which case
+they are added beside each status and the build checks them where the files are present; or
+the pilot values are published under a later decision, in which case the ledger is deleted
+and the card reads the files again.
+
+## D086 — Post hoc: the sparse-tracking alternative measured, seed intervals added, and the reproduction path repaired
+
+2026-12-01. **Post hoc**, all of it. The paper is not rebuilt and none of this is in it.
+No published value in `results/flow_gain_seeds.json`, `results/flow_gain_v2.json` or any
+other committed artifact changes; three files are added.
+
+**1. The sparse arm.** The paper's third practical rule says to "prefer sparse keypoint
+tracking or global-matching methods over box-median dense flow" near a third of the box
+width. No sparse tracker had been run on the harness. `scripts/measure_flow_gain_sparse.py`
+runs pyramidal Lucas-Kanade at two window and pyramid settings, each with and without a
+forward-backward check, and a whole-box template match, over the same 20 seeds and nine
+displacements as the published 960x540 Farneback arm, which it re-runs as its reference.
+The decision rule was written into the script before the 20-seed run and is stored in the
+artifact: every KLT arm below a mean gain of 0.5 at the 45.5 px point reads "collapses"; any
+KLT arm at or above 0.9 through 68.0 px on at least 90% of seeds reads "candidate"; anything
+else reads "mixed".
+
+`results/flow_gain_sparse.json`, 20 seeds, mean gain (seeds at or above 0.9):
+
+| Arm | 22.8 px | 34.2 px | 45.5 px | 68.0 px |
+|---|---|---|---|---|
+| Farneback (reference) | 0.881 (13) | 0.249 (0) | 0.211 (0) | 0.196 (0) |
+| KLT 21 px, 4 levels | 0.997 (20) | 0.544 (5) | 0.257 (0) | 0.198 (0) |
+| KLT 21 px, 4 levels, forward-backward | 1.001 (20) | 0.829 (16) | 0.574 (7) | 0.212 (0) |
+| KLT 41 px, 5 levels | 0.951 (18) | 0.317 (0) | 0.205 (0) | 0.187 (0) |
+| KLT 41 px, 5 levels, forward-backward | 1.000 (20) | 0.629 (11) | 0.292 (1) | 0.197 (0) |
+
+**The label is "mixed"**, and what is under it is this:
+
+- No KLT arm holds 0.9 through 68.0 px on any seed. By 68.0 px every arm is on the same
+  shelf as dense flow, which is the background's motion.
+- The forward-backward check moves the transition out by about one grid point and does not
+  remove it. One arm of four stays above the 0.5 line at 45.5 px, which is why the label is
+  not "collapses".
+- **No arm abstained at any point on any seed.** The forward-backward check was the
+  candidate guard: a point captured by the background should fail to track back. It did not
+  fail. The points that survive past the knee are tracking the background consistently in
+  both directions, so the tracker returns a confident, wrong vector, exactly as dense flow
+  does. That is the paper's second rule again, for a guard it did not test.
+- The larger window is worse, not better: a 41 px window on a 97 px box sees more
+  background.
+- The template arm is not evidence either way. Its gains past the knee run from under 1 to
+  over 7 on single seeds; it is matching the wrong thing, and the reason is the renderer.
+
+**What this cannot show.** The synthetic hand is a fixed window in image space whose texture
+moves inside it (`src/cyclegraph/signal/synthetic.py`), not an object that travels and
+occludes. A feature displaced past the window's edge has no correspondence in the second
+frame, so at displacement d only the trailing part of the box is trackable at all, and an
+honest tracker would have to abstain on the rest. On a real moving hand the features travel
+with the hand. So this result is about sparse tracking *in this renderer*, and whether it
+carries to video is exactly what `docs/DESIGN-V2.md` workstream B exists to find out. Four
+KLT settings are not a tuning study, and no learned point tracker was run.
+
+**What follows.** The paper's third rule is a recommendation without a measurement behind
+it, and the one measurement now available does not support it as written.
+`docs/RETRACTIONS.md` R4 records that. `paper/cyclegraph.tex` and the PDF are not edited:
+there is no TeX toolchain on the machine that ran this, and the deposit is fixed (D082).
+
+**2. Seed-bootstrap intervals.** The paper reports seed means, standard deviations and
+ranges. `scripts/summarise_seed_intervals.py` resamples seeds from the committed per-seed
+rows and writes `results/flow_gain_seed_intervals.json`. On the fine grid Farneback's mean
+half-crossing is 28.2 px, 95% interval [27.1, 29.4] over 20 seeds; RAFT-small's on the
+nine-point grid is 40.4 px, [39.4, 41.4] over 11. The intervals do not overlap. They are
+intervals over textures on this renderer and carry no grid error: on the nine-point grid a
+half-crossing is interpolated between points about 11 px apart, which the artifact says.
+
+**3. The reproduction path.** Four defects, each found by running the documented command:
+
+- `scripts/measure_flow_gain_seeds.py --raft-seeds 0`, the README's torch-free command,
+  rewrote the artifact without its `raft` key, after which
+  `scripts/export_paper_tables.py --check` died on a `KeyError`. The script now keeps the
+  RAFT arm already on disk and says so.
+- `constraints.txt` was named by `make lock` and never committed, and CI installed
+  unconstrained. It is committed and CI installs under it. `.python-version` says 3.11.
+- CI had no `pdftotext`, so the tests that read the committed PDF skipped on every run. CI
+  installs it and fails on any skip.
+- `docs/REPRODUCTION.md` said there was nothing to reproduce, that validation passes with
+  `src/` empty, and gave an install line that fails at collection. Rewritten from commands
+  that were run.
+
+`requirements-flow.txt` pins the torch and torchvision with which RAFT-small reproduced two
+committed seeds exactly; its header says how little that is. Model runtimes stay undeclared
+(D022).
+
+**One thing the re-run found.** On the machine that ran this, the Farneback reference
+differs from the committed artifact in one value of 180 by one unit in the fourth decimal
+(`farneback_reference` in `results/flow_gain_sparse.json`). So "regenerates exactly" is true
+of the author's machine and "regenerates to the last stored digit" is what a third party
+should expect. The sparse script holds its reference to that and records the difference.
+
+**Reverses if:** an occluding-object renderer (`docs/DESIGN-V2.md` B) shows a sparse arm
+holding gain where this one does not, in which case R4 is answered by that measurement and
+this table is kept as the fixed-window result; or the paper is rebuilt, in which case the
+third rule is rewritten there against whichever artifact then exists and this entry is cited
+as the reason.

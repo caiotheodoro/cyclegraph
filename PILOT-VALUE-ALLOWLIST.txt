@@ -1,0 +1,26 @@
+# Tracked files that carry a pilot-derived value, a quotation of one, or a fitted model, and
+# the decision that accounts for each. `scripts/validate.py` gate
+# `no-pilot-value-in-tracked-tree` fails on any tracked file that trips it and is not here,
+# on any line here whose file no longer trips it, and on any decision id that does not exist.
+#
+# Being on this list is not permission. It is a record that the bytes were already public in
+# git when the gate was written (docs/DECISIONS.md D084): removing them from HEAD would not
+# unpublish them, and whether to remove them anyway is the owner's call, recorded there.
+#
+# Format: path, decision id, reason. Whitespace-separated; the reason is free text.
+
+# Pilot measurements, tracked since before D072 named their fields as leaks.
+results/decode_probe.json            D084  decode rates over pilot-factory clips (D023); withheld from the release by D071
+results/flow_benchmark.json          D084  throughput and null rate over decoded pilot pairs (D059); D072 leak 2
+docs/RUBRIC.md                       D084  the v1.5.0 amendment quotes a pilot measurement (D048); D072 leak 1; amendment text is not rewritten
+
+# Quotations of the same figure, in files that explain or test the fix for it.
+docs/DECISIONS.md                    D072  the log quotes the leaked sentence in order to record the leak
+scripts/detectors/egohos.py          D084  a docstring repeats the D048 figure as the reason for the largest-component rule
+tests/test_egohos_detector.py        D084  a docstring repeats the D048 figure as the reason for the test
+tests/test_release_leakage.py        D072  the release gate's own list of forbidden figures, and its "the gate can fail" cases
+tests/test_pilot_value_gate.py       D084  this gate's "the gate can fail" cases
+scripts/validate.py                  D084  this gate's own list of forbidden figures
+
+# A fitted model. docs/MODEL_CARD.md says none is released; this one is tracked and not shipped.
+results/probe_manipulation.joblib    D084  linear probe fitted on a sibling repository's judge labels; withheld from the release by D071, redistribution status open

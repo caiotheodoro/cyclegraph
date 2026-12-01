@@ -1,6 +1,14 @@
 # Model card
 
-**cyclegraph releases no model, and v1 will not.**
+**cyclegraph releases no model on its hosted surfaces, and v1 will not.**
+
+One fitted object is tracked in this git repository and is therefore public to anyone who
+clones it: `results/probe_manipulation.joblib`, the manipulation probe's weights, with its
+held-out figures in `results/probe_fidelity.json`. It is withheld from the dataset and Space
+release trees (`docs/DECISIONS.md` D071) and is not offered as a model: it has no card, no
+licence statement for its training labels, and a fidelity below the registered bar. An earlier
+revision of this file said no model existed here at all, which was true of the release and
+false of the repository (D084).
 
 This file exists to say that plainly rather than to leave a reader wondering whether one is
 coming.

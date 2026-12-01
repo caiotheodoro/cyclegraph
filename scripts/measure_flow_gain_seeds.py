@@ -117,6 +117,25 @@ def _load_raft_cpu() -> Any:
     return RaftFlow(model, "cpu", torch)
 
 
+def _carry_over_raft(payload: dict[str, Any], out: Path) -> int:
+    """Keep the `raft` arm already in `out` when this run did not measure one.
+
+    `--raft-seeds 0` is the torch-free path the README gives, and before this it rewrote the
+    file without the `raft` key, after which `scripts/export_paper_tables.py --check` died on
+    a `KeyError`. A skipped arm is not a deleted arm. Returns the number of seeds kept.
+    """
+    if "raft" in payload or not out.exists():
+        return 0
+    try:
+        previous = json.loads(out.read_text()).get("raft")
+    except (json.JSONDecodeError, AttributeError):
+        return 0
+    if not isinstance(previous, dict):
+        return 0
+    payload["raft"] = previous
+    return len(previous.get("seeds", []))
+
+
 def main(argv: list[str] | None = None) -> int:
     p = argparse.ArgumentParser(description=__doc__)
     p.add_argument("--seeds", type=int, default=20, help="Farneback seeds, 0..n-1")
@@ -160,6 +179,9 @@ def main(argv: list[str] | None = None) -> int:
             "by_width": {"960": _arm(raft, 960, TRANSLATIONS_M, raft_seeds)},
         }
     out = ROOT / args.out
+    kept = _carry_over_raft(payload, out)
+    if kept:
+        print(f"kept the existing raft arm in {args.out} ({kept} seeds); it was not re-measured")
     out.parent.mkdir(parents=True, exist_ok=True)
     out.write_text(json.dumps(payload, indent=1) + "\n")
     print(f"wrote {args.out}")

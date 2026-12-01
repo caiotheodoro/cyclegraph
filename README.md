@@ -122,8 +122,12 @@ permission and no prohibition is an open question, not a licence. `docs/DECISION
 
 ## Data and license
 
-- Code and the committed results are `Apache-2.0` (`LICENSE`). No corpus frame, worker, factory
-  or pilot value is in this repository (`docs/ETHICS.md`, D018, D019).
+- Code and the committed results are `Apache-2.0` (`LICENSE`). No corpus frame, worker
+  identifier or factory identifier is in this repository (`docs/ETHICS.md`, D018, D019). Pilot
+  values are a different matter and this line used to deny them: a handful of pilot-derived
+  operational figures and one fitted probe are tracked in git, withheld from the release
+  trees only. Every such file is listed with its decision in `PILOT-VALUE-ALLOWLIST.txt`, and
+  `make validate` fails on a new one (D084).
 - `results/vendor_claim.json` copies what the vendor's own public pages say about the
   active-manipulation figure, with the retrieval date and the card's hash. The corpus itself is the
   vendor's, gated, and released by them under Apache-2.0; that is their licence to grant and not
@@ -133,9 +137,19 @@ permission and no prohibition is an open question, not a licence. `docs/DECISION
 - The paper (`paper/cyclegraph.tex`, v2.0, PDF and `.bbl` committed, built with `tectonic`) is
   `CC BY 4.0`, set in `.zenodo.json` and `CITATION.cff`, and v2 is deposited on
   [Zenodo](https://doi.org/10.5281/zenodo.24481779) (D082; v1 was D077, v2 revamp and experiments in D078--D081). It is not peer reviewed.
-- Reproduce the paper's numbers with no corpus, no token and no GPU:
-  `python3 scripts/measure_flow_gain_seeds.py --raft-seeds 0` (the RAFT arms need torch) and
-  `python3 scripts/measure_flow_gain_v2.py`, then `python3 scripts/export_paper_tables.py`;
-  `make validate` and `make paper-check` check that the paper still says what the artifacts say.
+- Reproduce the paper's Farneback numbers with no corpus, no token and no GPU. Install with
+  `pip install -c constraints.txt -e ".[dev,corpus,signal,cycles,exposure,estimation]"` on
+  Python 3.11, then `python3 scripts/measure_flow_gain_seeds.py --raft-seeds 0` and
+  `python3 scripts/export_paper_tables.py --check`. The RAFT arms need torch and torchvision,
+  which are not declared (D022) and are pinned in `requirements-flow.txt`; with
+  `--raft-seeds 0` the RAFT arm already in the artifact is kept, not re-measured, and the
+  script says so. `make validate` and `make paper-check` check that the paper still says what
+  the artifacts say. `docs/REPRODUCTION.md` has the measured outcomes of each command.
+- Three artifacts were added after the paper and are **post hoc**; the paper does not cite
+  them and was not rebuilt. `results/bootstrap_coverage.json` is a simulation of what the
+  registered worker-level interval covers when factories differ (D083).
+  `results/flow_gain_seed_intervals.json` puts seed-bootstrap intervals on the half-crossing,
+  knee and floor, and `results/flow_gain_sparse.json` measures the sparse-tracking
+  alternative the paper recommends without having tested (D086, `docs/RETRACTIONS.md` R4).
 
 Apache-2.0.
