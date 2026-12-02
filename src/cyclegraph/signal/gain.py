@@ -185,18 +185,40 @@ def scaled_camera(width: int) -> "Camera":
 
 def sweep(width: int, estimator: EstimatorLike, pair_interval_s: float,
           *, translations_m: tuple[float, ...] = TRANSLATIONS_M,
-          seed: int = SEED) -> dict[str, Any]:
+          seed: int = SEED,
+          hand_distance_m: float | None = None,
+          background_distance_m: float | None = None,
+          texture_image: npt.NDArray[np.uint8] | None = None) -> dict[str, Any]:
     """One decode scale of the displacement sweep.
 
     Moved here from `scripts/measure_flow_gain.py` so the harness and the script run the same
-    code. Behaviour is unchanged; `results/flow_gain_by_resolution.json` reproduces from it.
+    code. With the keyword defaults behaviour is unchanged and
+    `results/flow_gain_by_resolution.json` reproduces from it.
+
+    The three scene arguments exist so a control does not have to rebuild the scene by hand
+    or patch the renderer (`docs/DECISIONS.md` D090). `background_distance_m` equal to the
+    hand's distance is the single-plane control: there is then no depth discontinuity, and a
+    collapse that survives it is not caused by one. `texture_image` replaces the generated
+    texture and must already be the camera's size.
     """
     from cyclegraph.signal.ports import box_mask
     from cyclegraph.signal.speed import HAND_BREADTH_MM
-    from cyclegraph.signal.synthetic import Scene, analytic_flow, hand_box_for, render_pair
+    from cyclegraph.signal.synthetic import (
+        BACKGROUND_DISTANCE_M,
+        HAND_DISTANCE_M,
+        Scene,
+        analytic_flow,
+        hand_box_for,
+        render_pair,
+    )
 
     cam = scaled_camera(width)
-    scene = Scene(camera=cam, hand_box=hand_box_for(cam))
+    hand_m = HAND_DISTANCE_M if hand_distance_m is None else hand_distance_m
+    back_m = BACKGROUND_DISTANCE_M if background_distance_m is None else background_distance_m
+    if hand_m <= 0 or back_m < hand_m:
+        raise ValueError("distances are positive and the background is not nearer than the hand")
+    scene = Scene(camera=cam, hand_box=hand_box_for(cam, distance_m=hand_m),
+                  hand_distance_m=hand_m, background_distance_m=back_m)
     mask = box_mask((cam.height, cam.width), [scene.hand_box])
     mm_per_px = HAND_BREADTH_MM / scene.hand_box.width
     dt = pair_interval_s
@@ -204,7 +226,8 @@ def sweep(width: int, estimator: EstimatorLike, pair_interval_s: float,
     rows = []
     for metres in translations_m:
         truth = analytic_flow(scene, translation_m=(metres, 0.0, 0.0))
-        first, second = render_pair(scene, translation_m=(metres, 0.0, 0.0), seed=seed)
+        first, second = render_pair(scene, translation_m=(metres, 0.0, 0.0), seed=seed,
+                                    texture_image=texture_image)
         field = call(first, second)
         true_px = float(np.median(np.linalg.norm(truth[mask], axis=-1)))
         got_px = (float(np.median(np.linalg.norm(field[mask], axis=-1)))
@@ -227,15 +250,25 @@ def sweep(width: int, estimator: EstimatorLike, pair_interval_s: float,
 
 
 def gain_curve(estimator: EstimatorLike, *, width: int = 960,
-               pair_interval_s: float = 1.0 / 30.0) -> GainCurve:
+               pair_interval_s: float = 1.0 / 30.0,
+               translations_m: tuple[float, ...] = TRANSLATIONS_M,
+               seed: int = SEED,
+               hand_distance_m: float | None = None,
+               background_distance_m: float | None = None,
+               texture_image: npt.NDArray[np.uint8] | None = None) -> GainCurve:
     """Run the sweep against `estimator` and return the curve with its verdict inputs.
 
     Needs no corpus, no token and no network. `pair_interval_s` only rescales the reported
     speeds; it does not change the displacements or the gains, which is why the curve is keyed
-    on displacement in pixels.
+    on displacement in pixels. The scene arguments are `sweep`'s; left alone they give the
+    published scene, so a third party's default curve stays comparable to the published one.
     """
+    scale = sweep(width, estimator, pair_interval_s, translations_m=translations_m, seed=seed,
+                  hand_distance_m=hand_distance_m, background_distance_m=background_distance_m,
+                  texture_image=texture_image)
     from cyclegraph.signal.synthetic import BACKGROUND_DISTANCE_M, HAND_DISTANCE_M
 
-    scale = sweep(width, estimator, pair_interval_s)
     rows: list[dict[str, Any]] = scale["rows"]
-    return curve_from_rows(rows, HAND_DISTANCE_M / BACKGROUND_DISTANCE_M)
+    hand_m = HAND_DISTANCE_M if hand_distance_m is None else hand_distance_m
+    back_m = BACKGROUND_DISTANCE_M if background_distance_m is None else background_distance_m
+    return curve_from_rows(rows, hand_m / back_m)

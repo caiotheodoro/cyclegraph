@@ -77,3 +77,34 @@ a claim of the opposite. **How found:** an outside review asked what the rule re
 **What changed:** the measurement exists and is tested; the paper and the PDF are not
 edited, because the deposit is fixed (D082) and nothing here rebuilt it. A reader of the
 paper should treat the third rule as untested advice.
+
+One entry dated 2026-12-02, again of a different kind: a mechanism stated more strongly than
+the controls behind it allowed.
+
+### R5. "The crossing is governed by the velocity discontinuity across the hand-box boundary"
+
+**As published** (`paper/cyclegraph.tex`, the abstract, and the sentence after the
+static-camera control that the crossing is governed by the relative velocity jump "rather than
+absolute hand displacement alone"; the same reading in `docs/COVERAGE.md`, where dense flow
+"smooths across the hand/background depth discontinuity once the hand's displacement exceeds
+its window"). **What is true, for Farneback:** the gain collapses with no discontinuity in
+the scene at all. `results/flow_gain_controls.json` repeats the 960x540 sweep over 20 seeds
+with the background moved to the hand's own distance, so the whole frame translates as one
+plane and the velocity jump is zero. On the published texture the mean gain at 45.5 px is
+then 0.25 and all 20 seeds are below one half; the half-crossing moves from a mean of 29.4 px
+with two planes to 35.6 px with one. So the discontinuity brings the crossing forward by a
+few pixels and is not what causes it: Farneback with these parameters stops following a
+uniform translation somewhere between 34 and 46 px, which is a search-range limit. The same
+holds on three other texture families in that file, with the single-plane crossing between
+31 and 44 px in the mean. **What still stands:** the shelf. With two planes the gain settles
+near the depth ratio and stays there through 133 px; with one plane it keeps falling and
+settles nowhere, so the reading of the shelf as the background's motion is supported by this
+control, not weakened. **What this does not establish:** anything about RAFT or DIS, which
+were not run on one plane, or about real video. **How found:** an outside reviewer rendered
+one plane on seven seeds and saw the collapse; `docs/DECISIONS.md` D090 fixed the reading
+before the 20-seed run, and this entry is what that reading requires. **What changed:**
+`sweep` and `gain_curve` take the scene's distances and a texture, so a one-plane control
+is one argument and not a patched module; the measurement is tracked and tested. The paper
+and the PDF are not edited, because the deposit is fixed (D082). A reader should take the
+Farneback crossing as a search-range limit that a discontinuity moves earlier, and the
+"governed by" sentence as shown only for the direction of the shift.
