@@ -10,13 +10,20 @@ claiming more than the project has.
 No value is passed in. Every claim names a file under `results/` and its verdict is read from
 that file; a claim whose file does not exist is `UNTESTED`, which is what it is.
 
+Pilot-gated claims are the one exception to "a missing file is UNTESTED": their files are
+withheld (D018), so `results/pilot_verdicts.json` carries their pass or fail and nothing else
+(`docs/DECISIONS.md` D085).
+
 Usage:
-    python3 scripts/refresh_card.py
+    python3 scripts/refresh_card.py            # rewrite the card; exits 1 unless VERIFIED
+    python3 scripts/refresh_card.py --check    # exit 0 iff the committed card is what the
+                                               # tracked tree regenerates, timestamp aside
 """
 
 from __future__ import annotations
 
 import argparse
+import json
 import sys
 from datetime import datetime, timezone
 from pathlib import Path
@@ -53,11 +60,42 @@ CLAIMS: tuple[ClaimSource, ...] = (
 )
 
 
+def _check(regenerated: dict[str, object], committed_path: Path) -> int:
+    """The committed card against the one the tracked tree regenerates. `generated` is a
+    wall-clock stamp and is the only field allowed to differ."""
+    committed = json.loads(committed_path.read_text())
+    committed.pop("generated", None)
+    regenerated.pop("generated", None)
+    if committed == regenerated:
+        print(f"card-check: {committed_path.name} is what the tree regenerates "
+              "(timestamp aside).")
+        return 0
+    print(f"card-check: {committed_path.name} differs from the regenerated card:",
+          file=sys.stderr)
+    for key in sorted(set(committed) | set(regenerated)):
+        if committed.get(key) == regenerated.get(key):
+            continue
+        if key == "claims":
+            old = {c["id"]: c for c in committed.get("claims", [])}
+            new = {c["id"]: c for c in regenerated.get("claims", [])}  # type: ignore[attr-defined]
+            for cid in sorted(set(old) | set(new)):
+                if old.get(cid) != new.get(cid):
+                    print(f"  claim {cid}: committed {old.get(cid)} -> regenerated "
+                          f"{new.get(cid)}", file=sys.stderr)
+        else:
+            print(f"  {key}: committed {committed.get(key)!r} -> regenerated "
+                  f"{regenerated.get(key)!r}", file=sys.stderr)
+    return 1
+
+
 def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--out", default="MEASUREMENT_CARD.json")
     parser.add_argument("--corpus-rev", default=PILOT_REV)
     parser.add_argument("--arm", default=None, choices=["A", "B"])
+    parser.add_argument("--check", action="store_true",
+                        help="write nothing; fail if the committed card differs from the "
+                             "regenerated one in anything but `generated`")
     args = parser.parse_args(argv)
 
     card = build_card(
@@ -68,6 +106,8 @@ def main(argv: list[str] | None = None) -> int:
         generated=datetime.now(timezone.utc),
         arm=args.arm,
     )
+    if args.check:
+        return _check(json.loads(card.model_dump_json()), ROOT / args.out)
     (ROOT / args.out).write_text(card.model_dump_json(indent=2) + "\n")
 
     print(f"wrote {args.out}")

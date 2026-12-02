@@ -10,7 +10,9 @@ from `src/`; these run on a clone with no dependencies installed beyond the stan
 
 from __future__ import annotations
 
+import csv
 import hashlib
+import io
 import re
 import subprocess
 import sys
@@ -401,6 +403,156 @@ def gate_no_identifier_in_results() -> list[str]:
     return failures
 
 
+# --- pilot values in the tracked tree (`docs/DECISIONS.md` D084) ----------------------------
+#
+# `tests/test_release_leakage.py` holds the two *release* trees to "no pilot value". Nothing
+# held the repository itself to it, and the repository is public: a scan of `git ls-files` at
+# 7eccde8 found the same fields and figures that test forbids, in files tracked since before
+# the rule was applied. They cannot be unpublished by deleting them from HEAD, so they are
+# listed, each against the decision that accounts for it, and the gate's job is the future:
+# **no new pilot value in any tracked file.**
+#
+# A pilot value carries no identifier and cannot be recognised by shape, so it is caught by
+# name. The two tuples mirror the test's; `tests/test_pilot_value_gate.py` fails if they drift.
+PILOT_FIELDS: tuple[str, ...] = (
+    "pairs_per_s", "pairs_per_s_unbatched", "pairs_per_s_batched_8",
+    "flow_null_rate", "clips_probed", "open_failure_rate", "truncation")
+# In a data file, a pilot field is a leak when it is a key (or a column) holding a value. The
+# field's name in a schema, a docstring or a test is not. The match is on the field name
+# anywhere inside the key, so `n_clips_probed` is caught as `clips_probed` is; the release
+# test's is a substring match too. Each format in `_DATA_SUFFIXES` has its own reader below,
+# because a suffix on this list with no reader behind it is a claim the gate does not keep
+# (`docs/DECISIONS.md` D087: `.csv`, `.yaml` and `.yml` were listed and read as JSON, which
+# never matched).
+_PILOT_NAME = r"\w*(?:%s)\w*" % "|".join(PILOT_FIELDS)
+_PILOT_NAME_RE = re.compile(_PILOT_NAME)
+# JSON and JSON Lines: a double-quoted key followed by a colon. In JSON a key always has a
+# value, and a quoted number or a `null` is as much a published cell as a bare number.
+_PILOT_JSON_KEY = re.compile(r'"(%s)"\s*:' % _PILOT_NAME)
+# YAML: a key at the start of a line (after indentation or a `- ` item marker) or inside a
+# flow mapping, optionally quoted.
+_PILOT_YAML_KEY = re.compile(
+    r"""(?:^[ \t]*(?:-[ \t]+)*|[{,][ \t]*)["']?(%s)["']?[ \t]*:(?=[ \t]|$)""" % _PILOT_NAME,
+    re.MULTILINE)
+# "676" alone is the release test's figure; across a whole repository it matches unrelated
+# numbers, so here it is anchored to its unit.
+PILOT_FIGURES: tuple[str, ...] = ("7.568", "21.494", "676 px", "120 pilot")
+# The same figures as they are written elsewhere: the unit closed up, and the two throughputs
+# rounded for prose. Anchored to a unit for the reason above. A rounding nobody has listed
+# still passes.
+_PILOT_FIGURE_VARIANTS: tuple[tuple[str, re.Pattern[str]], ...] = (
+    ("676px", re.compile(r"\b676px\b")),
+    ("7.57 pairs/s", re.compile(r"\b7\.57\s*pairs\s*/\s*s\b")),
+    ("21.5 pairs/s", re.compile(r"\b21\.5\s*pairs\s*/\s*s\b")),
+)
+_JSON_SUFFIXES = frozenset({".json", ".jsonl"})
+_DELIMITED_SUFFIXES = {".csv": ",", ".tsv": "\t"}
+_YAML_SUFFIXES = frozenset({".yaml", ".yml"})
+_DATA_SUFFIXES = _JSON_SUFFIXES | frozenset(_DELIMITED_SUFFIXES) | _YAML_SUFFIXES
+# A fitted model is a derivative of whatever it was fitted on. One is tracked; a second would
+# need its own line.
+_MODEL_SUFFIXES = frozenset({".joblib", ".pkl", ".pickle", ".pt", ".pth", ".ckpt",
+                             ".safetensors", ".onnx", ".npz", ".npy"})
+PILOT_ALLOWLIST = "PILOT-VALUE-ALLOWLIST.txt"
+_ALLOW_LINE = re.compile(r"^(\S+)\s+(D\d{3})\s+\S.*$")
+
+
+def pilot_allowlist() -> tuple[dict[str, str], list[str]]:
+    """`path -> decision id`, and every malformed line. A line is `path  Dnnn  reason`."""
+    allowed: dict[str, str] = {}
+    failures: list[str] = []
+    p = ROOT / PILOT_ALLOWLIST
+    if not p.exists():
+        return allowed, [f"pilot-values: {PILOT_ALLOWLIST} is missing"]
+    for i, line in enumerate(p.read_text().splitlines(), 1):
+        line = line.strip()
+        if not line or line.startswith("#"):
+            continue
+        m = _ALLOW_LINE.match(line)
+        if not m:
+            failures.append(f"pilot-values: {PILOT_ALLOWLIST}:{i} is not `path  Dnnn  reason`")
+            continue
+        allowed[m.group(1)] = m.group(2)
+    return allowed, failures
+
+
+def _delimited_pilot_fields(text: str, delimiter: str) -> set[str]:
+    """Pilot fields a CSV or TSV gives a value to.
+
+    Wide: a header cell names the field and some row has a non-empty cell under it. Long: a
+    row's first cell names the field and another cell in that row is non-empty. A header with
+    no rows under it is a schema, not a value.
+    """
+    rows = [r for r in csv.reader(io.StringIO(text), delimiter=delimiter) if r]
+    if not rows:
+        return set()
+    found: set[str] = set()
+    for col, cell in enumerate(rows[0]):
+        m = _PILOT_NAME_RE.fullmatch(cell.strip().strip("\"'"))
+        if m and any(len(r) > col and r[col].strip() for r in rows[1:]):
+            found.add(m.group(0))
+    for r in rows[1:]:
+        m = _PILOT_NAME_RE.fullmatch(r[0].strip().strip("\"'"))
+        if m and any(c.strip() for c in r[1:]):
+            found.add(m.group(0))
+    return found
+
+
+def _yaml_pilot_fields(text: str) -> set[str]:
+    """Pilot fields that are keys in a YAML file. A key with an inline value, a key with a
+    block under it and a key with nothing after it (YAML's null) are all counted, as JSON's
+    are. No YAML parser is imported: this file runs before any dependency is installed, and a
+    pattern is enough for a key and a colon."""
+    return {m.group(1) for m in _PILOT_YAML_KEY.finditer(text)}
+
+
+def pilot_hits(rel: str, data: bytes) -> list[str]:
+    """What in one tracked file looks like a pilot value. Empty for a clean file."""
+    suffix = Path(rel).suffix.lower()
+    if suffix in _MODEL_SUFFIXES:
+        return ["a fitted-model or array binary"]
+    try:
+        text = data.decode("utf-8")
+    except UnicodeDecodeError:
+        return []
+    hits = [f"figure {fig!r}" for fig in PILOT_FIGURES if fig in text]
+    hits += [f"figure {name!r}" for name, pattern in _PILOT_FIGURE_VARIANTS
+             if pattern.search(text)]
+    fields: set[str] = set()
+    if suffix in _JSON_SUFFIXES:
+        fields = {m.group(1) for m in _PILOT_JSON_KEY.finditer(text)}
+    elif suffix in _DELIMITED_SUFFIXES:
+        fields = _delimited_pilot_fields(text, _DELIMITED_SUFFIXES[suffix])
+    elif suffix in _YAML_SUFFIXES:
+        fields = _yaml_pilot_fields(text)
+    return hits + [f"field {name!r} with a value" for name in sorted(fields)]
+
+
+def gate_no_pilot_value_in_tracked_tree() -> list[str]:
+    """No pilot value in any tracked file that the allowlist does not account for."""
+    allowed, failures = pilot_allowlist()
+    decisions = set(DECISION_HEADING.findall((ROOT / DECISIONS).read_text()))
+    tracked = [f for f in _git("ls-files").splitlines() if f]
+    for rel, decision in sorted(allowed.items()):
+        if decision not in decisions:
+            failures.append(f"pilot-values: {rel} is allowed under {decision}, which is not "
+                            f"an entry in {DECISIONS}")
+        if rel not in tracked:
+            failures.append(f"pilot-values: {PILOT_ALLOWLIST} lists {rel}, which is not "
+                            "tracked; remove the line, an allowance outlives its file otherwise")
+    for rel in tracked:
+        p = ROOT / rel
+        if not p.is_file():
+            continue
+        hits = pilot_hits(rel, p.read_bytes())
+        if hits and rel not in allowed:
+            failures.append(f"pilot-values: {rel}: {'; '.join(hits)}")
+        if not hits and rel in allowed:
+            failures.append(f"pilot-values: {rel} is on the allowlist and no longer trips the "
+                            "gate; remove the line")
+    return failures
+
+
 GATES = (
     ("spine", gate_spine),
     ("privacy", gate_privacy),
@@ -410,6 +562,7 @@ GATES = (
     ("prereg-version", gate_prereg_version),
     ("docs-before-code", gate_docs_before_code),
     ("no-identifier-in-results", gate_no_identifier_in_results),
+    ("no-pilot-value-in-tracked-tree", gate_no_pilot_value_in_tracked_tree),
 )
 
 

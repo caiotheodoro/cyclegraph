@@ -33,6 +33,7 @@ from cyclegraph.estimation.bootstrap import (
     cluster_bootstrap_means,
     composite_cluster_ids,
     design_effect,
+    factory_bootstrap_ci,
     iid_bootstrap_ci,
 )
 from cyclegraph.models import (
@@ -194,6 +195,12 @@ class StratumOutcome:
     stratum: Stratum
     aggregate: ExposureAggregate | None
     suppressed_reason: str | None
+    # Post hoc sensitivity interval, resampling whole factories (`docs/DECISIONS.md` D083). It
+    # sits on the outcome and not on `ExposureAggregate`: the published record's interval is
+    # the registered one, and this never replaces it. None exactly when the row is suppressed.
+    # Simulated coverage is below nominal and falls with the factory count: 0.93 at 85, 0.83
+    # at the floor of five (`results/bootstrap_coverage.json`, D087).
+    factory_ci95_sensitivity: tuple[float, float] | None = None
 
     @property
     def suppressed(self) -> bool:
@@ -231,11 +238,13 @@ def build_aggregate(
     clustered = cluster_bootstrap_ci(values, clusters, B=b, seed=seed)
     iid = iid_bootstrap_ci(values, B=b, seed=seed)
     effect = design_effect(clustered, iid)
+    by_factory = factory_bootstrap_ci(values, clusters, B=b, seed=seed)
     mean = statistics.fmean(values)
 
     return StratumOutcome(
         stratum=stratum,
         suppressed_reason=None,
+        factory_ci95_sensitivity=(by_factory.lo, by_factory.hi),
         aggregate=ExposureAggregate(
             aggregate_id=aggregate_id or f"{stratum.replace('_', '-')}-v1",
             stratum=stratum,

@@ -101,3 +101,110 @@ def test_the_committed_card_is_not_verified_and_says_why() -> None:
     assert card["verdict"] == "NOT_VERIFIED"
     assert card["known_gaps"]
     assert all(c["interval"] is None for c in card["claims"] if c["pilot_gate"])
+
+
+# --- the pilot verdict ledger (`docs/DECISIONS.md` D085) -----------------------------------
+
+PILOT_CLAIM = CLAIMS[1]  # H1, pilot-gated
+
+
+def _ledger(tmp_path: Path, verdicts: dict[str, object]) -> None:
+    (tmp_path / "pilot_verdicts.json").write_text(json.dumps({"verdicts": verdicts}))
+
+
+def test_a_withheld_pilot_file_falls_back_to_the_ledgers_pass_or_fail(tmp_path: Path) -> None:
+    """On any clone but the author's the pilot files are absent. Without the ledger the
+    published verdicts regenerate as UNTESTED and the card cannot be rebuilt."""
+    assert read_claim(PILOT_CLAIM, tmp_path).status == "UNTESTED"
+    _ledger(tmp_path, {"H1": {"status": "FAILED"}})
+    claim = read_claim(PILOT_CLAIM, tmp_path)
+    assert claim.status == "FAILED" and claim.interval is None and claim.pilot_gate
+
+
+def test_the_ledger_and_a_present_pilot_file_must_agree(tmp_path: Path) -> None:
+    """The disagreement is the only tamper evidence the ledger has, so it is an error and not
+    a tie to break."""
+    (tmp_path / "pilot").mkdir()
+    (tmp_path / "pilot" / "h1.json").write_text(json.dumps({"status": "HOLDS"}))
+    _ledger(tmp_path, {"H1": {"status": "HOLDS"}})
+    assert read_claim(PILOT_CLAIM, tmp_path).status == "HOLDS"
+    _ledger(tmp_path, {"H1": {"status": "FAILED"}})
+    with pytest.raises(ValueError, match="which of the two was edited"):
+        read_claim(PILOT_CLAIM, tmp_path)
+
+
+def test_the_ledger_cannot_decide_a_claim_that_is_not_pilot_gated(tmp_path: Path) -> None:
+    """Otherwise it is a way to type a corpus verdict in by hand."""
+    _ledger(tmp_path, {"H3": {"status": "HOLDS"}})
+    with pytest.raises(ValueError, match="not a pilot-gated claim"):
+        read_claim(PILOT_CLAIM, tmp_path)
+    (tmp_path / "pilot_verdicts.json").unlink()
+    assert read_claim(CLAIMS[0], tmp_path).status == "UNTESTED"
+
+
+@pytest.mark.parametrize("entry", [
+    {"status": "HOLDS", "value": 0.03},
+    {"status": "HOLDS", "interval": [0.03, 0.04]},
+    {"status": "UNTESTED"},
+    {"status": "PASSED"},
+    "HOLDS",
+])
+def test_a_ledger_entry_is_a_status_and_nothing_else(tmp_path: Path, entry: object) -> None:
+    """D018: pass or fail only. Any other key is a place a pilot value could ride along."""
+    _ledger(tmp_path, {"H1": entry})
+    with pytest.raises(ValueError):
+        read_claim(PILOT_CLAIM, tmp_path)
+
+
+def test_the_committed_ledger_holds_statuses_only() -> None:
+    doc = json.loads((ROOT / "results" / "pilot_verdicts.json").read_text())
+    assert doc["verdicts"]
+    for claim_id, entry in doc["verdicts"].items():
+        assert claim_id.startswith("H")
+        assert set(entry) == {"status"} and entry["status"] in ("HOLDS", "FAILED")
+
+
+def test_the_committed_card_regenerates_from_the_tracked_tree() -> None:
+    """`scripts/refresh_card.py --check`: the published card is what a clean clone rebuilds,
+    timestamp aside. Before the ledger, five pilot verdicts came back UNTESTED."""
+    import subprocess
+    import sys
+
+    proc = subprocess.run([sys.executable, "scripts/refresh_card.py", "--check"], cwd=ROOT,
+                          capture_output=True, text=True, check=False)
+    assert proc.returncode == 0, proc.stderr
+
+
+def test_the_card_check_can_fail(tmp_path: Path) -> None:
+    """A check nobody has seen fail is not evidence."""
+    import subprocess
+    import sys
+
+    card = json.loads((ROOT / "MEASUREMENT_CARD.json").read_text())
+    flipped = next(c for c in card["claims"] if c["status"] == "FAILED")
+    flipped["status"] = "HOLDS"
+    forged = tmp_path / "card.json"
+    forged.write_text(json.dumps(card))
+    proc = subprocess.run([sys.executable, "scripts/refresh_card.py", "--check",
+                           "--out", str(forged)], cwd=ROOT, capture_output=True, text=True,
+                          check=False)
+    assert proc.returncode == 1
+    assert flipped["id"] in proc.stderr
+
+
+# The five pilot statuses as `MEASUREMENT_CARD.json` carried them at 7eccde8, when D085 copied
+# them into the ledger. Pinned by D087.
+PILOT_STATUSES_AT_D085 = {
+    "H1b": "HOLDS", "H2": "FAILED", "H2a": "FAILED", "H2b": "HOLDS", "H2c": "HOLDS"}
+
+
+def test_the_ledger_and_the_card_still_say_what_they_said_when_the_ledger_was_copied() -> None:
+    """`refresh_card.py --check` proves the card and the ledger agree, so flipping one status
+    in both passed everything. This makes that edit loud. It is not evidence the statuses are
+    right: only the withheld pilot files are, and a real re-derivation that changes one should
+    change this dict in the same commit, under a decision entry."""
+    ledger = json.loads((ROOT / "results" / "pilot_verdicts.json").read_text())
+    assert {k: v["status"] for k, v in ledger["verdicts"].items()} == PILOT_STATUSES_AT_D085
+    card = json.loads((ROOT / "MEASUREMENT_CARD.json").read_text())
+    by_id = {c["id"]: c["status"] for c in card["claims"]}
+    assert {k: by_id[k] for k in PILOT_STATUSES_AT_D085} == PILOT_STATUSES_AT_D085

@@ -6,6 +6,16 @@
 > no exposure value exists and the corpus measurement is blocked on cost. See D076 and
 > `docs/RETRACTIONS.md`.
 
+> **2026-12-01 addition (D083 to D087).** Post hoc work since the paper, none of it a corpus
+> measurement: a factory-level sensitivity interval beside the registered one
+> (`factory_bootstrap_ci`; simulated coverage 0.93 at 85 factories, 0.83 at five); the
+> `no-pilot-value-in-tracked-tree` gate and `PILOT-VALUE-ALLOWLIST.txt`; the verdict ledger
+> `results/pilot_verdicts.json` and `scripts/refresh_card.py --check`; the sparse-tracking arm
+> and `docs/RETRACTIONS.md` R4; `constraints.txt` and a CI step that fails on a skipped test.
+> Open for the owner: which interval is registered, whether the tracked pilot-derived files
+> stay, hashes for the ledger, the paper rebuild for R4. Open as work: an occluding-object
+> renderer (`docs/DESIGN-V2.md` B), a small-stratum interval that covers, a test of the line
+> `scripts/score_hal.py --aggregate` prints.
 
 The resume point. A fresh session should be able to continue from this file without
 re-deriving anything.

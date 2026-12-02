@@ -2899,3 +2899,526 @@ later entry.
 - **Repo pointers.** `README.md` and `CITATION.cff` now name the v2 DOI. The v1 DOI `10.5281/zenodo.24455090` remains on its own record.
 
 **Reverses if:** the owner withdraws the v2 deposit or directs a different publication date, in which case the record is edited (metadata only) and this entry is superseded by a later one.
+
+## D083 — A factory-level interval is reported beside the registered one, post hoc; the registered interval is unchanged
+
+> **2026-12-01, D087.** Coverage at 10 and at 5 factories is now measured (0.906 and 0.834 for the factory-level interval); see D087. The text below is as written.
+
+2026-12-01. **Post hoc.** Nothing here was registered, no corpus record was read, and no
+registered choice changes. `docs/PRE-REGISTRATION.md` is not edited and needs no amendment,
+because the registered interval, its seed, its replicate count and H5's threshold are all as
+they were.
+
+**What was found.** The registered interval resamples `factory_id/worker_id` clusters, which
+resamples workers and holds the set of factories fixed. H4 hypothesises that between-factory
+variance exceeds between-worker variance. If H4 is true, the registered interval is an
+interval for *these* factories and is read as one for the corpus. The simulation in
+`scripts/measure_bootstrap_coverage.py` puts a number on that, on synthetic data with a known
+mean and the corpus's shape (factory count as published, workers and observations per worker
+as round stand-ins). `results/bootstrap_coverage.json`, 1,000 replicates, B = 1,000:
+
+| Scenario (`factory_sd`, `worker_sd`) | worker-cluster (registered) | two-stage | factory-only |
+|---|---|---|---|
+| no factory effect (0, 1) | 0.957 | 0.994 | 0.946 |
+| equal components (0.5, 0.5) | 0.491 | 0.947 | 0.936 |
+| H4 true (1, 0.5) | 0.375 | 0.941 | 0.933 |
+
+Each cell is the share of nominal-95% intervals that contained the true mean; the artifact
+carries the Monte Carlo standard error of each (under 0.016) and the mean widths. Under the
+H4 scenario the registered interval is about a quarter the width of the factory-level one.
+
+**What changes.**
+
+- `cyclegraph.estimation.bootstrap.factory_bootstrap_ci` resamples whole factories.
+  `build_aggregate` computes it with the registered seed and replicate count and puts it on
+  `StratumOutcome.factory_ci95_sensitivity`; `scripts/score_hal.py --aggregate` prints it
+  beside the registered interval and labels it.
+- It is **not** on `ExposureAggregate`, so no schema in `CONTRACTS.md` changes and the card
+  cannot carry it. `design_effect` refuses it: H5 is decided on the registered interval.
+- Factory-only was chosen over two-stage by the table: two-stage over-covers and is about
+  40% wider when there is no factory effect, and is no better when there is one.
+- The interval level is now a named constant (`CI_LEVEL`) and a test pins it. Before this,
+  changing the percentiles to `[5, 95]` passed the whole suite under the name `ci95`.
+
+**What it does not show.** The simulation is balanced, Gaussian and has no stratum
+structure; real factories differ in size by an order of magnitude and the corpus is not a
+random sample of factories. With 85 clusters the factory interval itself runs one to two
+points under nominal. In a stratum with few factories it will be worse, and the function
+refuses below two. The table says the registered interval can be far too narrow; it does not
+say the factory-level one is right.
+
+**Reading rule for the corpus run.** Both intervals are reported. The registered one decides
+H5 and is the one the card carries. A reader generalising beyond the 85 factories should read
+the factory-level one, and a write-up that quotes only the narrower interval without saying
+which population it is for is the defect this entry exists to prevent.
+
+**Reverses if:** the owner amends the pre-registration to make a factory-level or two-stage
+interval primary, under a dated Amendments entry quoting the prior value, in which case this
+sensitivity field becomes the registered one and the worker-level interval moves beside it;
+or a coverage simulation with the corpus's actual factory sizes shows the factory-only
+interval under-covering by more than five points, in which case it is replaced, not kept.
+
+## D084 — Pilot-derived values are tracked in git; the tree is now gated against new ones and two sentences are corrected
+
+> **2026-12-01, D087.** The gate did not read `.csv`, `.yaml` or `.yml` as this entry implies, and its scan missed `docs/METHOD.md`; see D087. The text below is as written.
+
+2026-12-01. `README.md` said "No corpus frame, worker, factory or pilot value is in this
+repository" and `docs/MODEL_CARD.md` said the project "releases no model". Both were true of
+the two release trees, which `tests/test_release_leakage.py` holds, and false of the
+repository, which is public. A scan of the tracked tree for the fields and figures that test
+names finds them in the files `PILOT-VALUE-ALLOWLIST.txt` now lists: two result files with
+pilot-derived operational rates, two pilot-derived figures quoted in `docs/RUBRIC.md` and in
+this file (D072 already named both as leaks from the release), the same figure in a detector
+script and its test, and one fitted probe, `results/probe_manipulation.joblib`. Rule 3 in
+`AGENTS.md` reads "pilot values never leave `results/`"; a public repository's `results/` is
+not a place values stay.
+
+**Decision.**
+
+- **Nothing is removed and history is not rewritten.** The values have been public since the
+  commits that added them; deleting them from the tip would change what a reader sees and not
+  what was disclosed, and rewriting history would break every hash this project cites. What
+  they are is operational (decode rates, throughput, a box width, a frame count), not a duty
+  cycle, an exposure value or anything at an identifiable unit, so D019's floor is not
+  touched. Whether to remove them anyway is the owner's call.
+- **No new pilot value enters a tracked file.** `scripts/validate.py` gains the
+  `no-pilot-value-in-tracked-tree` gate, run by `make validate`. It fails on a tracked data
+  file that gives a value to one of the release gate's pilot fields, on any tracked text that
+  contains one of its pilot figures, and on any tracked model binary, unless the path is in
+  `PILOT-VALUE-ALLOWLIST.txt` with a decision id that exists here. An allowance for a file
+  that is gone, or that no longer trips the gate, is itself a failure, so the list can only
+  shrink without a new entry. `tests/test_pilot_value_gate.py` shows the gate failing.
+- **The two sentences are corrected** to say what is tracked and where it is listed.
+- **`docs/BLOCKED.md` attributed 0.6933 to "the probe's own fidelity".** That is the sibling
+  project's rung-1 probe (`docs/LINEAGE.md`). This repository's probe has its own figures in
+  `results/probe_fidelity.json`. The line now says so.
+
+**What the gate cannot see.** It matches seven field names, four figures and ten file
+suffixes. A pilot value under a new field name, or typed into prose as a number it has not
+been told about, passes. It is a tripwire for the known shapes, not a proof of absence, and
+the two lists are the same lists the release gate uses so that extending one extends both
+(`tests/test_pilot_value_gate.py` fails if they drift).
+
+**Reverses if:** the owner decides the tracked values should not be public, in which case
+the files are removed or redacted under a later entry and their allowlist lines go with them
+(the gate forces that); or the withholding rule in D018 is relaxed for operational values,
+in which case the gate narrows to exposure-bearing fields under that entry.
+
+## D085 — The card's pilot verdicts regenerate from a tracked pass-or-fail ledger
+
+2026-12-01. `MEASUREMENT_CARD.json` publishes five pilot verdicts whose source files are
+under `results/pilot/`, which is withheld (D018). On any clone but the author's,
+`scripts/refresh_card.py` therefore rebuilt those five as UNTESTED: the committed card could
+not be regenerated from the committed tree, and nothing checked that it still matched.
+
+**Decision.**
+
+- `results/pilot_verdicts.json` records, for each pilot-gated claim that has a verdict, the
+  status and nothing else. `cyclegraph.card.build` reads it when the pilot file is absent,
+  refuses an entry with any key but `status`, refuses a status other than HOLDS or FAILED,
+  refuses an id that is not pilot-gated, and raises when a pilot file is present and
+  disagrees with the ledger.
+- `scripts/refresh_card.py --check` rebuilds the card in memory and fails on any difference
+  from the committed one other than the timestamp. `make validate` runs it.
+
+**What the ledger is not.** It was copied from the status fields of the card as committed
+at `7eccde8`, by a pass that did not have the pilot files. It makes the card *rebuildable*;
+it does not make the pilot *auditable*, and it is one more place a verdict could be typed by
+hand. It carries no hash of the withheld sources because none was available. No status
+changed, and the committed card was not rewritten.
+
+**Reverses if:** the owner supplies sha256 hashes of the withheld pilot files, in which case
+they are added beside each status and the build checks them where the files are present; or
+the pilot values are published under a later decision, in which case the ledger is deleted
+and the card reads the files again.
+
+## D086 — Post hoc: the sparse-tracking alternative measured, seed intervals added, and the reproduction path repaired
+
+2026-12-01. **Post hoc**, all of it. The paper is not rebuilt and none of this is in it.
+No published value in `results/flow_gain_seeds.json`, `results/flow_gain_v2.json` or any
+other committed artifact changes; three files are added.
+
+**1. The sparse arm.** The paper's third practical rule says to "prefer sparse keypoint
+tracking or global-matching methods over box-median dense flow" near a third of the box
+width. No sparse tracker had been run on the harness. `scripts/measure_flow_gain_sparse.py`
+runs pyramidal Lucas-Kanade at two window and pyramid settings, each with and without a
+forward-backward check, and a whole-box template match, over the same 20 seeds and nine
+displacements as the published 960x540 Farneback arm, which it re-runs as its reference.
+The decision rule was written into the script before the 20-seed run and is stored in the
+artifact: every KLT arm below a mean gain of 0.5 at the 45.5 px point reads "collapses"; any
+KLT arm at or above 0.9 through 68.0 px on at least 90% of seeds reads "candidate"; anything
+else reads "mixed".
+
+`results/flow_gain_sparse.json`, 20 seeds, mean gain (seeds at or above 0.9):
+
+| Arm | 22.8 px | 34.2 px | 45.5 px | 68.0 px |
+|---|---|---|---|---|
+| Farneback (reference) | 0.881 (13) | 0.249 (0) | 0.211 (0) | 0.196 (0) |
+| KLT 21 px, 4 levels | 0.997 (20) | 0.544 (5) | 0.257 (0) | 0.198 (0) |
+| KLT 21 px, 4 levels, forward-backward | 1.001 (20) | 0.829 (16) | 0.574 (7) | 0.212 (0) |
+| KLT 41 px, 5 levels | 0.951 (18) | 0.317 (0) | 0.205 (0) | 0.187 (0) |
+| KLT 41 px, 5 levels, forward-backward | 1.000 (20) | 0.629 (11) | 0.292 (1) | 0.197 (0) |
+
+**The label is "mixed"**, and what is under it is this:
+
+- No KLT arm holds 0.9 through 68.0 px on any seed. By 68.0 px every arm is on the same
+  shelf as dense flow, which is the background's motion.
+- The forward-backward check moves the transition out by about one grid point and does not
+  remove it. One arm of four stays above the 0.5 line at 45.5 px, which is why the label is
+  not "collapses".
+- **No arm abstained at any point on any seed.** The forward-backward check was the
+  candidate guard: a point captured by the background should fail to track back. It did not
+  fail. The points that survive past the knee are tracking the background consistently in
+  both directions, so the tracker returns a confident, wrong vector, exactly as dense flow
+  does. That is the paper's second rule again, for a guard it did not test.
+- The larger window is worse, not better: a 41 px window on a 97 px box sees more
+  background.
+- The template arm is not evidence either way. Its gains past the knee run from under 1 to
+  over 7 on single seeds; it is matching the wrong thing, and the reason is the renderer.
+
+**What this cannot show.** The synthetic hand is a fixed window in image space whose texture
+moves inside it (`src/cyclegraph/signal/synthetic.py`), not an object that travels and
+occludes. A feature displaced past the window's edge has no correspondence in the second
+frame, so at displacement d only the trailing part of the box is trackable at all, and an
+honest tracker would have to abstain on the rest. On a real moving hand the features travel
+with the hand. So this result is about sparse tracking *in this renderer*, and whether it
+carries to video is exactly what `docs/DESIGN-V2.md` workstream B exists to find out. Four
+KLT settings are not a tuning study, and no learned point tracker was run.
+
+**What follows.** The paper's third rule is a recommendation without a measurement behind
+it, and the one measurement now available does not support it as written.
+`docs/RETRACTIONS.md` R4 records that. `paper/cyclegraph.tex` and the PDF are not edited:
+there is no TeX toolchain on the machine that ran this, and the deposit is fixed (D082).
+
+**2. Seed-bootstrap intervals.** The paper reports seed means, standard deviations and
+ranges. `scripts/summarise_seed_intervals.py` resamples seeds from the committed per-seed
+rows and writes `results/flow_gain_seed_intervals.json`. On the fine grid Farneback's mean
+half-crossing is 28.2 px, 95% interval [27.1, 29.4] over 20 seeds; RAFT-small's on the
+nine-point grid is 40.4 px, [39.4, 41.4] over 11. The intervals do not overlap. They are
+intervals over textures on this renderer and carry no grid error: on the nine-point grid a
+half-crossing is interpolated between points about 11 px apart, which the artifact says.
+
+**3. The reproduction path.** Four defects, each found by running the documented command:
+
+- `scripts/measure_flow_gain_seeds.py --raft-seeds 0`, the README's torch-free command,
+  rewrote the artifact without its `raft` key, after which
+  `scripts/export_paper_tables.py --check` died on a `KeyError`. The script now keeps the
+  RAFT arm already on disk and says so.
+- `constraints.txt` was named by `make lock` and never committed, and CI installed
+  unconstrained. It is committed and CI installs under it. `.python-version` says 3.11.
+- CI had no `pdftotext`, so the tests that read the committed PDF skipped on every run. CI
+  installs it and fails on any skip.
+- `docs/REPRODUCTION.md` said there was nothing to reproduce, that validation passes with
+  `src/` empty, and gave an install line that fails at collection. Rewritten from commands
+  that were run.
+
+`requirements-flow.txt` pins the torch and torchvision with which RAFT-small reproduced two
+committed seeds exactly; its header says how little that is. Model runtimes stay undeclared
+(D022).
+
+**One thing the re-run found.** On the machine that ran this, the Farneback reference
+differs from the committed artifact in one value of 180 by one unit in the fourth decimal
+(`farneback_reference` in `results/flow_gain_sparse.json`). So "regenerates exactly" is true
+of the author's machine and "regenerates to the last stored digit" is what a third party
+should expect. The sparse script holds its reference to that and records the difference.
+
+**Reverses if:** an occluding-object renderer (`docs/DESIGN-V2.md` B) shows a sparse arm
+holding gain where this one does not, in which case R4 is answered by that measurement and
+this table is kept as the fixed-window result; or the paper is rebuilt, in which case the
+third rule is rewritten there against whichever artifact then exists and this entry is cited
+as the reason.
+
+## D087 — Corrections to D083 and D084 after independent verification: the pilot gate reads the formats it lists, and the factory interval's small-stratum coverage is measured
+
+2026-12-01. **Post hoc**, like the entries it corrects. An independent verification of the
+D083 to D086 pass re-ran it from a fresh clone and found the gates narrower than their names.
+Nothing registered changes, `docs/PRE-REGISTRATION.md` is not edited, no corpus record was
+read, and no test was removed or loosened. D083 and D084 are left as written, with one dated
+line under each pointing here.
+
+**1. The pilot-value gate (corrects D084).** D084 said the gate matched "seven field names,
+four figures and ten file suffixes". The model-binary suffixes worked. Of the five data
+suffixes, three did nothing: `.csv`, `.yaml` and `.yml` were on the list and
+were read with a pattern that needs a double-quoted key and a colon, so a CSV column or a
+YAML key named `clips_probed` passed. In JSON the pattern also needed a bare number or a
+container after the colon, so a quoted number or a `null` passed, and it matched a field name
+only at the start of a key, so `n_clips_probed` passed. The verifier staged five leaks and
+one tripped the gate.
+
+What `scripts/validate.py` reads now, each with a case in `tests/test_pilot_value_gate.py`
+that fails if the reader is removed:
+
+- `.json`, `.jsonl`: a quoted key containing a pilot field name, followed by a colon, with
+  any value.
+- `.csv`, `.tsv`: a header cell containing a pilot field name with a non-empty cell under it
+  in some row, or a row whose first cell is such a name with another non-empty cell. A header
+  with no rows is a schema and passes.
+- `.yaml`, `.yml`: a key containing a pilot field name at the start of a line, after a list
+  marker, or inside a flow mapping, quoted or not. A pattern, not a YAML parser: the script
+  runs before anything is installed.
+- Any text file: the four figures as before, and three written variants of them, each
+  anchored to its unit: the box width with its unit closed up, and the two throughputs as
+  rounded for prose.
+
+**What that scan found.** `docs/METHOD.md` E3 has carried the two pilot throughputs, rounded,
+since D059. D084's scan looked for the unrounded figures and missed them, so
+`PILOT-VALUE-ALLOWLIST.txt` was one file short and the README's "every such file is listed"
+was not true. The file is now listed, against this entry. By D084's own rule nothing is
+removed: the sentence has been public since the commit that added it, and whether it should
+go is the owner's call. It is not in either release tree (`scripts/export_hf_dataset.py`
+does not copy it), and `tests/test_release_leakage.py` is unchanged.
+
+**What the gate still cannot see**, and `test_what_the_gate_is_known_to_miss` holds each of
+these as a passing case so this paragraph cannot drift from the code:
+
+- a pilot value under a field name that contains none of the seven (`probed_clips`);
+- a figure rounded or formatted in a way nobody listed, including the throughput in a table
+  cell with its unit in the column header, as D059's table has it;
+- a pilot value in a format with no reader: TOML, plain text, a Markdown table, a Python
+  literal, a notebook, a spreadsheet, an image;
+- any pilot value that has no name and is not one of the listed figures.
+
+It remains a tripwire for known shapes. "No pilot value is tracked beyond the allowlist" is
+not something this gate can show, and no document should say it does.
+
+**2. The factory-level interval in a small stratum (corrects D083).** D083 said the interval
+"will be worse" with few factories and gave no figure, while `build_aggregate` computes it
+for any stratum that clears D019's floor of five. `scripts/measure_bootstrap_coverage.py`
+now repeats the H4 scenario at 10 and at 5 factories and writes the result to the
+`few_factories` block of `results/bootstrap_coverage.json` (1,000 replicates, B = 1,000,
+seed 777; coverage of a nominal 95% interval):
+
+| Factories | worker-cluster (registered) | two-stage | factory-only |
+|---|---|---|---|
+| 85 (D083's row, regenerated identically) | 0.375 | 0.941 | 0.933 |
+| 10 | 0.303 | 0.909 | 0.906 |
+| 5 | 0.334 | 0.846 | 0.834 |
+
+Monte Carlo standard error is at most 0.016 in any cell; the artifact carries each. The verifier's independent simulation, with its own bootstrap code, gave 0.913 and
+0.818 for factory-only. So at the floor the factory-level interval is about twelve points
+short of nominal: far closer than the registered one and still not a 95% interval. A
+percentile interval over five resampled units cannot be; a t-interval on factory means would
+be the usual remedy and is not implemented or tested here. `scripts/score_hal.py` now prints
+the factory count and this caveat beside the interval. The simulation is still balanced; the
+verifier's unequal-size run (2 to 111 workers per factory, 85 factories) gave 0.925 and is
+not reproduced in this repository.
+
+**3. Tests for wiring that had none.** Three mutants passed the suite and now fail it:
+
+- `factory_ci95_sensitivity=None` in `build_aggregate`: `tests/test_aggregate.py` now
+  asserts the field is present on an unsuppressed stratum, equals `factory_bootstrap_ci` on
+  the same observations with the registered seed and replicate count, and is absent on a
+  suppressed one.
+- the `_carry_over_raft` call removed from `scripts/measure_flow_gain_seeds.py`'s `main`:
+  `tests/test_seed_intervals.py` now runs `main` with a stubbed sweep and `--raft-seeds 0`
+  and checks the arm on disk survives.
+- a consistent edit of the card and the ledger together: `tests/test_card.py` now pins the
+  five pilot statuses to the values the card carried when D085 copied them. This makes a
+  silent edit loud. It does not make the statuses correct; only the withheld pilot files
+  can, and D085's statement that the ledger is unaudited stands.
+
+**Not done, and not claimed.** The line `scripts/score_hal.py --aggregate` prints is not
+under test: the aggregate path needs a corpus that clears the floor and writes under
+`results/`. The Amendments question D083 left to the owner is still the owner's. The
+orientation documents (`AGENTS.md`, `docs/HANDOFF.md`, `docs/ARCHITECTURE.md`) now mention
+D083 to D087.
+
+**Reverses if:** the owner removes the tracked pilot-derived text, in which case the
+allowlist lines go with it and the variants stay as tripwires; or a small-stratum interval
+with measured coverage within three points of nominal at five factories is added, in which
+case it replaces the factory-only percentile interval as the sensitivity interval under its
+own entry, and this table is kept as the reason.
+
+## D088 — Post hoc: the registered path is made runnable (seeded draw, H3/H4/H5 verdict files), a stdout count is removed, and H1a gets a null-labeller control
+
+2026-12-02. **Post hoc.** Nothing registered changes and `docs/PRE-REGISTRATION.md` is not
+edited. No corpus record, pilot record or frame was read; every input was synthetic. No
+claim on the card changes status: `MEASUREMENT_CARD.json` regenerates identically.
+
+**Why.** `docs/BLOCKED.md` says the main draw is blocked on money. It was also blocked on
+code. Nothing in the tree drew the sample, `scripts/score_hal.py --aggregate` printed H4 and
+the design effect and wrote neither, and H3's check was computed nowhere. A paid draw would
+have left H3, H4 and H5 `UNTESTED` on the card (the defect D062 fixed for H2).
+
+**1. The draw.** `src/cyclegraph/corpus/draw.py` and `scripts/draw_sample.py` draw the
+registered N across factories, then workers within factory, then at random within a worker,
+from a manifest and nothing else. The draw is seeded (777 by default, recorded), independent
+of manifest order, and byte-identical when repeated (`tests/test_draw.py`). It checks D019 on
+the drawn clips before anything is decoded and writes nothing for a draw that fails. The
+record carries corpus-level counts, the drawn hours and the planned 4 Hz sample count, which
+is the multiplier every per-frame rate in `docs/BLOCKED.md` needs.
+
+**The allocation is an open owner decision, and the code does not make it.** "Stratified
+over factories then workers within factory" names the strata and not how many clips each
+receives. `equal` and `proportional` are both implemented for each stage, both are required
+arguments, and neither is a default. H4's ratio and H5's design effect move with workers per
+factory and clips per worker, so the rule has to be fixed in an entry here before a paid
+draw, not chosen after one.
+
+**2. The verdict files.** `src/cyclegraph/estimation/verdicts.py` holds the three registered
+rules as written, and `score_hal.py --aggregate` writes `h3_plausibility.json`,
+`h4_variance.json` and `h5_design_effect.json` where the card reads them. No estimator is
+added. Three readings of the registration are built in and should be checked by the owner:
+
+- H3 is `UNTESTED` until the duty-cycle control has a verdict ("this control runs before H3
+  is reported"). A control that ran and failed does not block H3; its status is written
+  beside H3's.
+- H3 is `UNTESTED` when the frequency control is `FAILED` (the switch to spectral-primary).
+  A frequency control that is itself `UNTESTED` does not block H3.
+- H4 and H5 are `UNTESTED_ARM_B` at 200 clips. At 40,000, an H4 whose denominator was never
+  measured is `UNTESTED` (D053, D064).
+
+Each file carries workers per factory and clips per worker and no HAL value; the values stay
+in the aggregate record that `--aggregate` already wrote.
+
+**3. Only a registered size is the corpus.** `--aggregate` now refuses a manifest that
+clears the floor but is neither 200 nor 40,000 clips. Before this, a five-factory pilot or a
+partial draw would have been written as the aggregate record under the stratum name
+`corpus`. A manifest below the floor is still printed as suppressed, as before.
+
+**4. A count on stdout.** `scripts/estimate_frequency.py` printed how many resolved peaks
+sat below 0.05 Hz, over the pilot factory's clips. That is a per-factory number in a log,
+where D018 allows pass or fail. The line now states the caveat about H2b and prints no
+figure. The per-clip values are unchanged in the gitignored output.
+
+**5. H1a null-labeller control.** `scripts/measure_h1a_null.py` writes
+`results/h1a_null_control.json`: 30 simulated clips of 750 instants, 2,000 draws under each
+of five seeds, three simulated labellers against a simulated judge, scored with
+`H1A_LABEL_SOURCE_MAD`. A sample of draws is passed through `exposure.duty.agreement` and
+the script fails if the two verdicts differ. Share of draws in which H1a holds (mean over
+seeds; the artifact carries the spread):
+
+| Mean duty | Between-clip SD | Constant yes | Clip-blind base rate | 90% accurate |
+|---|---|---|---|---|
+| 0.5 | 0.03 | 0.000 | 1.000 | 1.000 |
+| 0.5 | 0.12 | 0.000 | 0.000 | 1.000 |
+| 0.9 | 0.03 | 0.000 | 1.000 | 0.008 |
+| 0.9 | 0.06 | 0.000 | 0.682 | 0.019 |
+| 0.9 | 0.12 | 0.000 | 0.010 | 0.038 |
+
+Reading. H1a's statistic measures bias in the duty cycle and the spread between clips. When
+clips differ little, a labeller that knows nothing about any clip passes it. At a high duty
+cycle, a labeller that is right at 90% of instants fails it, because symmetric errors pull
+its duty cycle toward one half; that failure is a real bias and the gate is right to report
+it. So a pass does not show the labeller sees the clip, and H1a's outcome alone selects
+between 200 and 40,000 clips.
+
+Limits. The clip-blind labeller is handed the true base rate. Both error models are
+symmetric and independent across instants, and the judge's accuracy of 0.97 is a choice.
+This is evidence about the rule and not about the probe, the judge or the pilot.
+
+**Left to the owner, not decided here.**
+
+- The allocation rule for both stages (item 1).
+- Whether H1a's report must show a base-rate comparator on the same clips (a labeller with
+  shuffled clip assignments), so that a pass can be told from a clip-blind pass. Adding it
+  would change what H1a's report contains and needs its own entry.
+- `docs/BLOCKED.md` prices Arm A from a one-factory clip length. The draw record now gives
+  the sample count for any draw, so the price can be recomputed from the whole-corpus
+  manifest once it exists. `docs/BLOCKED.md` is not edited here.
+
+**Not done, and not claimed.** No registered claim is resolved. The path was run end to end
+only on synthetic inputs, at Arm B's size (`tests/test_registered_path.py`). Arm A's verdict
+wiring is tested at 400 clips with the registered sizes patched in the test; the aggregate
+has not been run at 40,000 clips. The draw has not been run on the real manifest, which does
+not exist in the tree. `score_hal.py` still prints clip counts in its H2c lines on the pilot.
+
+**Reverses if:** the owner fixes an allocation, in which case it becomes the only accepted
+value and the other is removed; or the owner reads "runs before H3 is reported" as requiring
+the control to hold, in which case H3 is `UNTESTED` under a failed control and
+`tests/test_registered_path.py` changes with it; or the owner decides a floor-clearing draw
+of another size may be aggregated, in which case it needs a stratum name of its own in
+`CONTRACTS.md` and item 3's refusal is narrowed to that name.
+
+## D089 — Post hoc: a registered manifest is not a registered measurement; refusals print no count; the arm is gated on H1a; and a draft re-pricing of the main draw
+
+2026-12-02. **Post hoc.** Nothing registered changes and `docs/PRE-REGISTRATION.md` is not
+edited. No corpus record, pilot record or frame was read; every input was synthetic. No
+claim on the card changes status: `MEASUREMENT_CARD.json` regenerates identically.
+
+**Why.** A review of D088 found that two of its statements were not true of the code, and
+that three readings it built in were looser than the registration. This entry corrects them.
+D088's text stands as written; where the two differ, this entry is the one in force.
+
+**1. D088 item 3 was wrong: a partial run could be written as the corpus.** The refusal
+tested the number of clips in the manifest. It did not test how many of them the speed stage
+had reached, and a clip with no speed record was skipped without a word. A 200-clip draw
+whose speed stage stopped partway cleared the floor and was written as the aggregate under
+the stratum `corpus`, with H3 beside it. "The analysis stops at the pre-registered N" is not
+met by that. `scripts/score_hal.py --aggregate` now refuses, exits 2 and writes nothing when
+any clip of the draw has no speed record or has the status `no_detector`.
+
+A clip the stage attempted and could not score (`low_coverage`, `flow_failed` and the like)
+counts toward N and is absent from the aggregate. It is not imputed (rule 4). Every verdict
+file now carries `clips_drawn` and `clips_aggregated`, so the gap is on the record. These
+are corpus-level counts of a draw that cleared the floor.
+
+**2. D088 item 4 and the draw's docstring were wrong: a refusal printed a count.**
+`stratified_draw` checked that the manifest held enough eligible clips before the D019 check
+could run, and its message carried the eligible count. On a one-factory manifest that is a
+per-factory figure on stderr. The message, and the one in `allocate`, now carry no count.
+`scripts/draw_sample.py`'s docstring says what the code does. The H2c line in
+`score_hal.py` that D088 named and left no longer prints clip counts for a partial pilot.
+
+**3. The arm is chosen by H1a, and the code now checks it.** D088 inferred the arm from the
+clip count. The registration says the arm is "chosen by H1a on the pilot and by nothing
+else". `--aggregate` now reads H1a's pilot status where the card reads it, and refuses
+unless it is `HOLDS` for a 40,000-clip manifest or `FAILED` for a 200-clip one. It also
+refuses when the label store's source is not the arm's (probe for A, judge for B). H1a is
+`UNTESTED` today, so no registered-size manifest can be aggregated until it has a verdict.
+That is intended.
+
+**4. H3 and the switch to spectral-primary.** The registration names two triggers and D088
+checked one. H3 is now `UNTESTED` when H2c is `FAILED` on the pilot, as well as when the
+frequency control is. The pilot's detector-coverage trigger is not a verdict file and is not
+checked; it is left to the owner below.
+
+**5. H3 under a failed duty-cycle control. This replaces D088's reading.** D088 reported
+H3's own status beside a failed control. The registration says that if the control fails
+"H3's plausibility would be meaningless". H3 is now `UNTESTED` under a failed control, with
+the control's status written beside it. This is the reversal D088's own clause named, taken
+as the conservative default until the owner signs either reading.
+
+**6. A value that was not measured is not a falsification.** A NaN median made H3 `FAILED`
+and a NaN design effect made H5 `FAILED`. Both are now `UNTESTED`.
+
+**7. Arm B prints no H4 or H5 value.** At 200 clips both are `UNTESTED_ARM_B`. The script
+still printed an H4 line with `HOLDS` on it, and the design effect, above them. The H4 line
+is removed and the design effect is printed under Arm A only.
+
+**8. A registered draw's stage records are refused in the pilot's directory**, so a main
+draw cannot overwrite the pilot's gate files.
+
+**9. A test D088 lacked.** Removing the clip-share bound from the draw's floor check left
+every test passing. `tests/test_draw.py` now has a draw that fails on that bound alone.
+
+**10. Draft, for the owner to sign: the main draw re-priced.** `docs/BLOCKED.md` priced Arm
+A by multiplying 40,000 clips by one factory's clip length. That is more video than the
+corpus holds, and it is a figure derived from the pilot in a tracked file. The main-draw
+section is rewritten on the published totals (10,000 hours, 192,903 clips, hence the ~187 s
+and ~750 samples of D018), with the same per-frame rates, each dollar line naming its rate.
+The figures and their arithmetic are in `docs/BLOCKED.md` and are not repeated here. They
+are estimates. They are a draft until the owner signs this item; the edit is one hunk and
+reverts cleanly. `docs/DESIGN-V2.md` now points at that section and quotes no price.
+
+**Left to the owner, not decided here.**
+
+- Whether item 5's reading or D088's is the registered one.
+- Whether a draw with many attempted-and-unscored clips needs a completeness threshold
+  before it is aggregated. None is registered and none is invented here.
+- How the pilot's detector-coverage trigger (item 4) is recorded so the code can read it.
+- Item 10's price.
+- D088's open items (the allocation rule, the H1a comparator) are unchanged.
+
+**Not done, and not claimed.** No registered claim is resolved. Everything was run on
+synthetic inputs only (`tests/test_registered_path.py`, `tests/test_draw.py`). The aggregate
+has still not been run at 40,000 clips, and the draw has not been run on the real manifest,
+which does not exist in the tree. The price in item 10 has not been checked against a draw
+record, for the same reason.
+
+**Reverses if:** the owner reads the duty-cycle control as informative and not gating, in
+which case item 5 returns to D088's reading and the test changes with it; or the owner
+registers a completeness threshold, in which case item 1's refusal is widened to it; or the
+owner rejects item 10, in which case that hunk of `docs/BLOCKED.md` is reverted and the
+prior text stands with its defect recorded here; or H1a's verdict is moved off the pilot's
+ledger, in which case item 3 reads it from wherever the card does.

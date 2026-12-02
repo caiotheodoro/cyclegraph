@@ -57,6 +57,46 @@ def known_gaps(coverage_md: Path) -> list[str]:
     return gaps
 
 
+PILOT_VERDICT_LEDGER: Final[str] = "pilot_verdicts.json"
+_LEDGER_STATUSES: Final[frozenset[str]] = frozenset({"HOLDS", "FAILED"})
+
+
+def pilot_verdict_ledger(results_root: Path) -> dict[str, ClaimStatus]:
+    """The tracked pass/fail ledger for pilot-gated claims (`docs/DECISIONS.md` D085).
+
+    The pilot's result files are gitignored because the pilot factory is nameable (D018), so
+    on any clone but the author's every pilot verdict used to regenerate as `UNTESTED` and the
+    published card could not be rebuilt. D018 lets a pilot gate publish pass or fail and
+    nothing else, so the ledger holds exactly that: a claim id and `HOLDS` or `FAILED`.
+
+    It refuses anything else. An id that is not pilot-gated has a publishable result file and
+    must be read from it; a status of `UNTESTED` needs no ledger; and any further key on an
+    entry is a place a value could ride along.
+    """
+    path = results_root / PILOT_VERDICT_LEDGER
+    if not path.exists():
+        return {}
+    verdicts = json.loads(path.read_text()).get("verdicts")
+    if not isinstance(verdicts, dict):
+        raise ValueError(f"{PILOT_VERDICT_LEDGER} must carry a `verdicts` object")
+    out: dict[str, ClaimStatus] = {}
+    for claim_id, entry in verdicts.items():
+        if claim_id not in PILOT_GATED_CLAIMS:
+            raise ValueError(
+                f"{PILOT_VERDICT_LEDGER} names {claim_id!r}, which is not a pilot-gated claim; "
+                "its verdict is read from its own result file and from nowhere else")
+        if not isinstance(entry, dict) or set(entry) != {"status"}:
+            raise ValueError(
+                f"{PILOT_VERDICT_LEDGER} entry {claim_id!r} must be exactly {{'status': ...}}; "
+                "a pilot gate publishes pass or fail only, never a value (D018)")
+        if entry["status"] not in _LEDGER_STATUSES:
+            raise ValueError(
+                f"{PILOT_VERDICT_LEDGER} entry {claim_id!r} has status {entry['status']!r}; "
+                "the ledger records HOLDS or FAILED and nothing else")
+        out[claim_id] = entry["status"]
+    return out
+
+
 @dataclass(frozen=True, slots=True)
 class ClaimSource:
     """A claim and the file that decides it. The value is never passed in."""
@@ -71,6 +111,11 @@ def read_claim(claim: ClaimSource, results_root: Path) -> MeasurementClaim:
 
     A missing file is `UNTESTED`, which is the truth: nothing has produced that number. It is
     not an error, because most of this card is untested for most of the project's life.
+
+    One exception, and only for pilot-gated claims: when the withheld file is absent, the
+    tracked pass/fail ledger answers (`pilot_verdict_ledger`). When the file is present it
+    decides, and a ledger that disagrees with it is an error rather than a tie to break,
+    because that disagreement is the only tamper evidence the ledger has.
     """
     pilot_gated = claim.id in PILOT_GATED_CLAIMS
     path = results_root / Path(claim.source).relative_to("results")
@@ -84,6 +129,15 @@ def read_claim(claim: ClaimSource, results_root: Path) -> MeasurementClaim:
         status = raw  # type: ignore[assignment]
         if not pilot_gated and isinstance(payload.get("interval"), list):
             interval = [float(v) for v in payload["interval"]]
+    if pilot_gated:
+        ledger = pilot_verdict_ledger(results_root).get(claim.id)
+        if ledger is not None:
+            if path.exists() and ledger != status:
+                raise ValueError(
+                    f"{claim.source} says {status} and {PILOT_VERDICT_LEDGER} says {ledger} "
+                    f"for {claim.id}; regenerate the ledger under a decision entry or find "
+                    "out which of the two was edited")
+            status = ledger
     return MeasurementClaim(
         id=claim.id, statement=claim.statement, status=status,
         source=claim.source, interval=interval, pilot_gate=pilot_gated,

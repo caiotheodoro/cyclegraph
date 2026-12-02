@@ -54,3 +54,26 @@ stand where it rests on 960x540 beating 480x270.
 the seeds RAFT-small's mean gain there is 0.80, with a range of 0.58 to 0.97. RAFT-small does cross
 one half later than Farneback, with non-overlapping ranges on the same grid, and lands on the same
 shelf. "Holds full gain" was a seed 11 statement.
+
+One entry dated 2026-12-01, of a different kind: not a number read off one seed, but a
+recommendation printed with no measurement under it.
+
+### R4. "Prefer sparse keypoint tracking over box-median dense flow"
+
+**As published** (`paper/cyclegraph.tex`, the third practical rule in the conclusion, and the
+deposited PDF): on wide-angle head-mounted cameras, prefer sparse keypoint tracking or
+global-matching methods when inter-frame hand displacement approaches a third of the hand box
+width. **What is true:** no sparse tracker had been run on the harness when that was written.
+One now has. In `results/flow_gain_sparse.json`, four pyramidal Lucas-Kanade configurations
+over 20 seeds all end on the same background shelf as dense flow by 68.0 px, none holds a
+gain of 0.9 through that point on any seed, and none abstains anywhere, forward-backward
+check included. The check delays the transition by about one grid point. The artifact's own
+pre-stated rule labels the outcome "mixed", not "collapses", because one configuration is
+still above one half at 45.5 px. The global-matching half of the sentence remains untested.
+**What this does not establish:** that sparse tracking fails on real video. The renderer's
+hand is a fixed window, not a travelling object, and that handicaps any tracker that follows
+features (`docs/DECISIONS.md` D086). The retraction is of the recommendation's standing, not
+a claim of the opposite. **How found:** an outside review asked what the rule rested on.
+**What changed:** the measurement exists and is tested; the paper and the PDF are not
+edited, because the deposit is fixed (D082) and nothing here rebuilt it. A reader of the
+paper should treat the third rule as untested advice.

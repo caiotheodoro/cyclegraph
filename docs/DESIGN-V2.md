@@ -25,6 +25,10 @@ footage, a richer renderer, or paid compute:
    tests four dense estimators (Farneback, DIS, RAFT-small, RAFT-large). Sparse keypoint/box
    tracking, global-matching flow (GMFlow), and monocular depth-conditioned or motion-segmented
    flow remain untested on the same harness.
+   *Added 2026-12-01 (D086, post hoc):* a first sparse arm now exists.
+   `results/flow_gain_sparse.json` runs four KLT configurations and a template match on the
+   v1 renderer. None holds gain through 68.0 px and none abstains; the fixed-window renderer
+   is a stated handicap for it, which makes workstream B the precondition for reading it.
 4. **Corpus-scale exposure measurement and negative controls.** Blocked on budget (`docs/BLOCKED.md`)
    and dataset licences (Ego4D licence acceptance; EPIC-KITCHENS-100 institutional email).
 
@@ -49,6 +53,12 @@ footage, a richer renderer, or paid compute:
   distribution.
 - **Outcome:** Directly answers what fraction of real working frames fall below, inside, and
   above each estimator's transition band (23–40+ px at 960×540).
+- **Caution added 2026-12-01 (D086):** KLT inside the box is proposed above as a
+  "dense-flow-independent displacement reference". On the synthetic it is not independent
+  of the failure: in `results/flow_gain_sparse.json` it lands on the background's motion
+  past the knee and passes a forward-backward check while doing so. Before it is used as a
+  reference on real clips it needs its own check on the workstream B renderer, or the
+  reference inherits the bias it is meant to expose.
 - **Owner:** accept the Ego4D licence (~$8 estimated GPU/CPU cost per `docs/BLOCKED.md`) or fund
   a k-anonymous multi-factory sample.
 
@@ -66,6 +76,10 @@ footage, a richer renderer, or paid compute:
 - Evaluate a global-matching transformer (GMFlow; Xu et al. 2022), a sparse point tracker inside
   the hand mask, and a parametric (homography or rotational) ego-motion model for the fisheye
   lens (which removes the 76× scalar-median rotation residual of `results/a14_translation_floor.json`).
+- The sparse tracker's first measurement is in (`scripts/measure_flow_gain_sparse.py`, D086):
+  label "mixed" under a rule fixed before the run, no configuration a candidate. What remains
+  for this workstream is the same sweep on an occluding renderer, a learned point tracker,
+  and GMFlow.
 - Any replacement of the ego-motion rule or speed estimator for the corpus study requires a formal
   amendment to `docs/RUBRIC.md` and `docs/PRE-REGISTRATION.md` before corpus decoding begins.
 
@@ -74,7 +88,7 @@ footage, a richer renderer, or paid compute:
 - Follow the locked wave order in `docs/WAVES.md` and cost ledger in `docs/BLOCKED.md`:
   1. Ego4D negative control (NC-dc; ~$8 after licence acceptance).
   2. H1a cross-labeller agreement on ~30 stratified clips (~$5–$9, or self-hosted VLM).
-  3. Main draw selected by H1a outcome (Arm A: 40,000 clips, ~$2,840; Arm B: 200 clips, ~$82).
+  3. Main draw selected by H1a outcome (Arm A: 40,000 clips; Arm B: 200 clips; both priced in `docs/BLOCKED.md`, as a draft under D089).
   4. Aggregate-only reporting with k-anonymity enforcement (`MEASUREMENT_CARD.json`).
 
 ## What the owner decides before starting

@@ -28,6 +28,8 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(ROOT / "src"))
 
+from cyclegraph.card.build import ClaimSource, read_claim  # noqa: E402
+from cyclegraph.corpus.draw import REGISTERED_N  # noqa: E402
 from cyclegraph.corpus.manifest import MetadataRow, clip_refs  # noqa: E402
 from cyclegraph.corpus.sampling import ANALYSIS_HZ, sample_times  # noqa: E402
 from cyclegraph.estimation.aggregate import (  # noqa: E402
@@ -36,6 +38,7 @@ from cyclegraph.estimation.aggregate import (  # noqa: E402
     replicate_means,
     variance_components,
 )
+from cyclegraph.estimation.verdicts import h3_record, h4_record, h5_record  # noqa: E402
 from cyclegraph.exposure.duty import duty_cycle_estimate  # noqa: E402
 from cyclegraph.exposure.score import score_speed_path  # noqa: E402
 from cyclegraph.models import (  # noqa: E402
@@ -47,6 +50,19 @@ from cyclegraph.signal.stores import JsonlLabelStore  # noqa: E402
 
 PILOT_REV = "3e5f87c88c54ce8343865d8e2a8c171f18385a05"
 
+ARM_LABEL_SOURCE = {"A": "probe", "B": "judge"}
+"""`docs/PRE-REGISTRATION.md`: Arm A is "probe labels" and Arm B is "judge labels only"."""
+
+ARM_H1A = {"A": "HOLDS", "B": "FAILED"}
+"""The arm is "chosen by H1a on the pilot and by nothing else": A if H1a holds, B if it fails."""
+
+
+def _pilot_status(claim_id: str, results_dir: Path) -> str:
+    """A pilot gate's pass or fail, read where the card reads it: the withheld file under
+    `results/pilot/` when it is there, the tracked ledger when it is not (D085)."""
+    source = ClaimSource(claim_id, "pilot gate", f"results/pilot/{claim_id.lower()}.json")
+    return str(read_claim(source, results_dir).status)
+
 
 def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(description=__doc__)
@@ -56,6 +72,9 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument("--out-dir", default="results/pilot")
     parser.add_argument("--corpus-rev", default=PILOT_REV)
     parser.add_argument("--aggregate", action="store_true")
+    parser.add_argument("--results-dir", default="results",
+                        help="where the aggregate and the H3, H4 and H5 verdicts are written, "
+                             "and where the negative-control verdicts are read from")
     args = parser.parse_args(argv)
 
     labels_path, speeds_path = ROOT / args.labels, ROOT / args.speeds
@@ -85,6 +104,15 @@ def main(argv: list[str] | None = None) -> int:
     refs = clip_refs(rows, corpus_rev=args.corpus_rev)
 
     out_dir = ROOT / args.out_dir
+    results_dir = ROOT / args.results_dir
+    # This stage writes its own `h2c.json` into `--out-dir`. On a main draw that directory
+    # must not be the pilot's: the file would replace the pilot gate that selects H3's path
+    # with one computed on the draw, before the aggregate reads it (D089).
+    if (args.aggregate and len(refs) in REGISTERED_N
+            and out_dir.resolve() == (results_dir / "pilot").resolve()):
+        print("REFUSING: a registered draw's stage records do not go in the pilot's "
+              "directory; say --out-dir.", file=sys.stderr)
+        return 2
     out_dir.mkdir(parents=True, exist_ok=True)
     observations: list[ClipObservation] = []
     scored = 0
@@ -155,8 +183,12 @@ def main(argv: list[str] | None = None) -> int:
               "nothing to judge; a stage that did not run cannot falsify a hypothesis")
     elif not complete:
         status = "UNTESTED"
-        print(f"  NOT EVALUABLE  H2c covers {len(speeds)} of {len(refs)} clips; the gate is "
-              f"pre-registered on the pilot and is not computed from part of it")
+        # No count: on the pilot these are one factory's clips, and D018 allows a pilot
+        # gate pass or fail on stdout and nothing else (D089). `h2c.json` keeps both counts
+        # in the gitignored stage directory.
+        print("  NOT EVALUABLE  H2c: the speed records do not cover every clip in the "
+              "manifest; the gate is pre-registered on the pilot and is not computed from "
+              "part of it")
     else:
         status = "HOLDS" if h2c_holds else "FAILED"
     (out_dir / "h2c.json").write_text(json.dumps({
@@ -184,26 +216,107 @@ def main(argv: list[str] | None = None) -> int:
         print("A stratum below the D019 floor is printed as suppressed, never omitted.")
         return 0
 
+    # Only the two registered draw sizes are the corpus. A manifest of any other size that
+    # happens to clear the floor is a pilot or a partial draw, and writing it under the
+    # stratum name `corpus` would publish it as the registered measurement and hand the card
+    # three verdicts from a sample the registration never named (`docs/DECISIONS.md` D088).
+    arm = REGISTERED_N.get(len(refs))
+    if arm is None:
+        sizes = " or ".join(f"{n:,}" for n in sorted(REGISTERED_N))
+        print(f"\nREFUSING to aggregate: the manifest is not a registered draw ({sizes} "
+              f"clips). Nothing was written as the corpus.", file=sys.stderr)
+        return 2
+
+    # A registered manifest is not a registered measurement until every clip in it was
+    # measured. D088's guard above counts the manifest, so a 200-clip draw with speed records
+    # for part of it was written as the corpus with a terminal H3 verdict: "the analysis stops
+    # at the pre-registered N", and that run had stopped short of it. This is the defect D064
+    # fixed for H2c, one stage later (D089). A `no_detector` record is a stage that did not
+    # run, which is the same thing as no record (D065, D066).
+    #
+    # A clip the speed stage ran on and could not score (`low_coverage`, `flow_failed`,
+    # `too_short`), or one the HAL stage marks other than `ok`, was attempted. It counts
+    # toward N, is absent from the aggregate rather than imputed, and both counts are written
+    # on every verdict record below.
+    if not complete or any(e.status == "no_detector" for e in relevant):
+        print("\nREFUSING to aggregate: the speed stage has not run on every clip of the "
+              "draw. The analysis stops at the registered N and not before it; nothing was "
+              "written as the corpus.", file=sys.stderr)
+        return 2
+
+    # "Chosen by H1a on the pilot and by nothing else." Until D089 the arm was inferred from
+    # the clip count alone, so probe labels on 200 clips were aggregated as Arm B and a
+    # 40,000-clip run would have written H4 and H5 with H1a untested.
+    pilot_h1a = _pilot_status("H1a", results_dir)
+    pilot_h2c = _pilot_status("H2c", results_dir)
+    if pilot_h1a != ARM_H1A[arm]:
+        print(f"\nREFUSING to aggregate: this manifest is Arm {arm}'s size, and Arm {arm} "
+              f"runs when H1a is {ARM_H1A[arm]} on the pilot. H1a there is {pilot_h1a}. The "
+              "arm is chosen by H1a and by nothing else; nothing was written as the corpus.",
+              file=sys.stderr)
+        return 2
+    if store.provenance.label_source != ARM_LABEL_SOURCE[arm]:
+        print(f"\nREFUSING to aggregate: Arm {arm} is registered on "
+              f"{ARM_LABEL_SOURCE[arm]} labels and these are "
+              f"{store.provenance.label_source} labels. Nothing was written as the corpus.",
+              file=sys.stderr)
+        return 2
+
     aggregate = outcome.aggregate
     assert aggregate is not None
-    (ROOT / "results" / "exposure_aggregate.json").write_text(
+    results_dir.mkdir(parents=True, exist_ok=True)
+    (results_dir / "exposure_aggregate.json").write_text(
         aggregate.model_dump_json(indent=2) + "\n")
-    (ROOT / "results" / "bootstrap_replicates.json").write_text(
+    (results_dir / "bootstrap_replicates.json").write_text(
         json.dumps({"seed": aggregate.seed, "b": aggregate.bootstrap_b,
                     "means": replicate_means(observations)}) + "\n")
     components = variance_components(observations)
     print(f"\ncorpus: {aggregate.n_clips} clips, {aggregate.n_workers} workers, "
           f"{aggregate.n_factories} factories")
-    if not components.evaluable:
-        # Not a failure and not a pass. H4 compares two variances and one of them was never
-        # measured; reporting HOLDS here would confirm the hypothesis from a corpus with no
-        # evidence about it (D053).
-        h4 = "NOT EVALUABLE (no factory contributed two workers, or no between-factory variance)"
-    else:
-        h4 = "HOLDS" if components.holds else "FAILED"
-    print(f"  H4 variance ratio: {h4}")
-    print(f"  H5 design effect:  {aggregate.design_effect:.3f} "
-          f"(width ratio {aggregate.design_effect_width_ratio:.3f})")
+    if arm == "A":
+        # Under Arm B both are "untested, in those words", and a HOLDS or a design effect
+        # printed two lines above that sentence is not those words (D089). The verdict lines
+        # below carry H4's and H5's status under either arm.
+        print(f"  H5 design effect:  {aggregate.design_effect:.3f} "
+              f"(width ratio {aggregate.design_effect_width_ratio:.3f})")
+
+    # The card reads one file per claim and calls a missing one UNTESTED. These three were
+    # printed above, or computed nowhere, and persisted by nothing (D088; D062 is the same
+    # defect on H2). The rules are the registered ones and live in `estimation/verdicts.py`.
+    def _control(name: str) -> str:
+        path = results_dir / name
+        return str(json.loads(path.read_text()).get("status", "UNTESTED")) if path.exists() \
+            else "UNTESTED"
+
+    shape = {"n_clips": aggregate.n_clips, "n_workers": aggregate.n_workers,
+             "n_factories": aggregate.n_factories}
+    records = {
+        "h3_plausibility.json": h3_record(
+            median_hal=aggregate.hal_quantiles["p50"],
+            nc_dc_status=_control("nc_duty_cycle.json"),
+            nc_f_status=_control("nc_frequency.json"), h2c_status=pilot_h2c,
+            arm=arm, corpus_rev=args.corpus_rev, **shape),
+        "h4_variance.json": h4_record(
+            components, arm=arm, n_clips=aggregate.n_clips, corpus_rev=args.corpus_rev),
+        "h5_design_effect.json": h5_record(
+            design_effect=aggregate.design_effect, arm=arm, corpus_rev=args.corpus_rev,
+            **shape),
+    }
+    for name, record in records.items():
+        # N is the draw. What the aggregate holds is the part of it that scored `ok`.
+        record["clips_drawn"] = len(refs)
+        record["clips_aggregated"] = aggregate.n_clips
+        (results_dir / name).write_text(json.dumps(record, indent=2) + "\n")
+        print(f"  {record['claim']}: {record['status']}  ({record['note']})")
+    if outcome.factory_ci95_sensitivity is not None:
+        lo, hi = outcome.factory_ci95_sensitivity
+        print(f"  factory-level interval, post hoc sensitivity (D083): [{lo:.3f}, {hi:.3f}] "
+              f"beside the registered [{aggregate.hal_ci95[0]:.3f}, {aggregate.hal_ci95[1]:.3f}]")
+        # Simulated coverage of this interval is 0.93 at 85 factories, 0.91 at 10 and 0.83 at
+        # 5 (`results/bootstrap_coverage.json`, D087). It is printed with its factory count so
+        # that nobody reads a five-factory interval as a 95% one.
+        print(f"    over {aggregate.n_factories} factories; in simulation it covers below "
+              f"nominal, and further below with fewer factories (D087)")
     return 0
 
 

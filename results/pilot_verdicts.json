@@ -1,0 +1,23 @@
+{
+  "what_this_is": "Pass or fail for each pilot-gated claim that has been tested, and nothing else. The files that decide these verdicts are under results/pilot/, which is gitignored because the pilot factory is nameable (docs/DECISIONS.md D018). D018 permits a pilot gate to publish pass or fail only, so that is all this file holds. scripts/refresh_card.py reads it when the withheld file is absent.",
+  "provenance": "Copied from the status fields of MEASUREMENT_CARD.json as committed at 7eccde8 (generated 2026-09-07) by the refinement pass recorded in docs/DECISIONS.md D085. The withheld source files were not available to that pass, so these statuses were not re-derived and no hash of the sources is recorded.",
+  "what_this_is_not": "Evidence that a verdict is right. It makes the published card rebuildable from the tracked tree; it does not make the pilot auditable.",
+  "decision": "docs/DECISIONS.md D085",
+  "verdicts": {
+    "H1b": {
+      "status": "HOLDS"
+    },
+    "H2": {
+      "status": "FAILED"
+    },
+    "H2a": {
+      "status": "FAILED"
+    },
+    "H2b": {
+      "status": "HOLDS"
+    },
+    "H2c": {
+      "status": "HOLDS"
+    }
+  }
+}

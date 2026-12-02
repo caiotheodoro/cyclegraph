@@ -1,0 +1,144 @@
+{
+ "what_this_is": "Coverage of three percentile bootstrap intervals for a mean on simulated nested data (observations in workers in factories) whose truth is known. Post hoc: run after the instrument paper and before any corpus draw (docs/DECISIONS.md D083).",
+ "what_this_is_not": "A measurement of the corpus, or evidence about H4. The variance components are inputs chosen to bracket the hypothesis, not estimates. The design is balanced; the corpus is not.",
+ "post_hoc": true,
+ "decision": "docs/DECISIONS.md D083",
+ "nominal_level": 0.95,
+ "truth": 5.0,
+ "design": {
+  "n_factories": 85,
+  "workers_per_factory": 25,
+  "obs_per_worker": 4,
+  "noise_sd": 1.0
+ },
+ "replicates": 1000,
+ "bootstrap_b": 1000,
+ "seed": 777,
+ "arms": {
+  "worker_cluster": "cluster_bootstrap_means over factory_id/worker_id: the registered estimator",
+  "two_stage": "factories resampled, then workers within each drawn factory",
+  "factory_only": "factory_bootstrap_means: whole factories resampled"
+ },
+ "scenarios": [
+  {
+   "scenario": "no_factory_effect",
+   "factory_sd": 0.0,
+   "worker_sd": 1.0,
+   "meaning": "all clustering is between people; the registered interval's home ground",
+   "arms": {
+    "worker_cluster": {
+     "coverage": 0.957,
+     "coverage_mc_se": 0.0064,
+     "mean_width": 0.0947
+    },
+    "two_stage": {
+     "coverage": 0.994,
+     "coverage_mc_se": 0.0024,
+     "mean_width": 0.132
+    },
+    "factory_only": {
+     "coverage": 0.946,
+     "coverage_mc_se": 0.0071,
+     "mean_width": 0.0939
+    }
+   }
+  },
+  {
+   "scenario": "equal_components",
+   "factory_sd": 0.5,
+   "worker_sd": 0.5,
+   "meaning": "sites and people contribute equally",
+   "arms": {
+    "worker_cluster": {
+     "coverage": 0.491,
+     "coverage_mc_se": 0.0158,
+     "mean_width": 0.0732
+    },
+    "two_stage": {
+     "coverage": 0.947,
+     "coverage_mc_se": 0.0071,
+     "mean_width": 0.2253
+    },
+    "factory_only": {
+     "coverage": 0.936,
+     "coverage_mc_se": 0.0077,
+     "mean_width": 0.2172
+    }
+   }
+  },
+  {
+   "scenario": "h4_true",
+   "factory_sd": 1.0,
+   "worker_sd": 0.5,
+   "meaning": "between-site variance dominates, which is what H4 hypothesises",
+   "arms": {
+    "worker_cluster": {
+     "coverage": 0.375,
+     "coverage_mc_se": 0.0153,
+     "mean_width": 0.1031
+    },
+    "two_stage": {
+     "coverage": 0.941,
+     "coverage_mc_se": 0.0075,
+     "mean_width": 0.4268
+    },
+    "factory_only": {
+     "coverage": 0.933,
+     "coverage_mc_se": 0.0079,
+     "mean_width": 0.4224
+    }
+   }
+  }
+ ],
+ "few_factories": {
+  "what_this_is": "The h4_true scenario again with fewer factories, everything else as in `design`. Post hoc, added by docs/DECISIONS.md D087 because D083 said the factory-level interval would be worse in a small stratum and gave no figure. 5 is the D019 floor, the smallest stratum build_aggregate reports.",
+  "rows": [
+   {
+    "n_factories": 10,
+    "scenario": "h4_true",
+    "factory_sd": 1.0,
+    "worker_sd": 0.5,
+    "arms": {
+     "worker_cluster": {
+      "coverage": 0.303,
+      "coverage_mc_se": 0.0145,
+      "mean_width": 0.2883
+     },
+     "two_stage": {
+      "coverage": 0.909,
+      "coverage_mc_se": 0.0091,
+      "mean_width": 1.1597
+     },
+     "factory_only": {
+      "coverage": 0.906,
+      "coverage_mc_se": 0.0092,
+      "mean_width": 1.144
+     }
+    }
+   },
+   {
+    "n_factories": 5,
+    "scenario": "h4_true",
+    "factory_sd": 1.0,
+    "worker_sd": 0.5,
+    "arms": {
+     "worker_cluster": {
+      "coverage": 0.334,
+      "coverage_mc_se": 0.0149,
+      "mean_width": 0.3878
+     },
+     "two_stage": {
+      "coverage": 0.846,
+      "coverage_mc_se": 0.0114,
+      "mean_width": 1.4855
+     },
+     "factory_only": {
+      "coverage": 0.834,
+      "coverage_mc_se": 0.0118,
+      "mean_width": 1.4548
+     }
+    }
+   }
+  ]
+ }
+}
