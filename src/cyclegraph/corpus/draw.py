@@ -70,9 +70,11 @@ def allocate(total: int, capacity: Mapping[str, int], rule: Allocation,
     if total < 0:
         raise ValueError("an allocation is not negative")
     if total > sum(capacity.values()):
+        # No count in the message. What the strata hold is a per-site figure when the
+        # manifest is one site's, and this text reaches stderr (D089).
         raise ValueError(
-            f"asked for {total} and the strata hold {sum(capacity.values())}; a draw is "
-            "without replacement and is not padded"
+            "asked for more than the strata hold; a draw is without replacement and is "
+            "not padded"
         )
     names = sorted(capacity)
     out = dict.fromkeys(names, 0)
@@ -183,9 +185,12 @@ def stratified_draw(
         raise ValueError("duplicate clip in the manifest; a draw over it could take one twice")
     eligible = sorted((r for r in rows if r.duration_s >= MIN_CLIP_S), key=_row_key)
     if n > len(eligible):
+        # The eligible count is not in the message. This check runs before the D019 floor
+        # check can, so on a one-factory manifest the count would be a per-factory figure on
+        # stderr, which is what D018 and D088 item 4 forbid (D089).
         raise ValueError(
-            f"asked for {n} clips and {len(eligible)} are eligible; the draw is not padded "
-            "and not shortened"
+            f"asked for {n} clips and fewer are eligible; the draw is not padded and not "
+            "shortened"
         )
     by_worker: dict[str, dict[str, list[MetadataRow]]] = defaultdict(lambda: defaultdict(list))
     for row in eligible:

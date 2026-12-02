@@ -88,7 +88,7 @@ footage, a richer renderer, or paid compute:
 - Follow the locked wave order in `docs/WAVES.md` and cost ledger in `docs/BLOCKED.md`:
   1. Ego4D negative control (NC-dc; ~$8 after licence acceptance).
   2. H1a cross-labeller agreement on ~30 stratified clips (~$5–$9, or self-hosted VLM).
-  3. Main draw selected by H1a outcome (Arm A: 40,000 clips, ~$2,840; Arm B: 200 clips, ~$82).
+  3. Main draw selected by H1a outcome (Arm A: 40,000 clips; Arm B: 200 clips; both priced in `docs/BLOCKED.md`, as a draft under D089).
   4. Aggregate-only reporting with k-anonymity enforcement (`MEASUREMENT_CARD.json`).
 
 ## What the owner decides before starting

@@ -16,8 +16,8 @@ reader can disagree with it. Where a figure is an estimate rather than a measure
 | **Ego4D control** (NC-dc) | **a licence acceptance, not money** | ~$8, est. | **you, in a browser, today** |
 | **EPIC control** (NC-f) | an institutional email address | — | nobody here |
 | **H3, H4, H5** | the main draw, below | — | follows the draw |
-| **Main draw, Arm A** | money | **~$2,800** | out of reach |
-| **Main draw, Arm B** | money | **~$82** | a modest top-up |
+| **Main draw, Arm A** | money | **~$450, est. (draft, D089)** | you, once H1a holds |
+| **Main draw, Arm B** | money | **~$70, est. (draft, D089)** | a modest top-up |
 | **Expert validation** | nothing will unblock it | — | nobody |
 
 ## What is *not* blocked, stated first because it is the thing most easily missed
@@ -38,21 +38,42 @@ answers a pre-registered question. It is blocked on a human accepting Ego4D's te
 
 ### The main draw — the real wall
 
-H1a's outcome selects the arm; both are priced from this pilot's measured rates.
+H1a's outcome selects the arm. **This section is a draft for the owner to sign
+(`docs/DECISIONS.md` D089); every figure in it is an estimate and none is a measurement.**
 
-**Arm A** (H1a holds): 40,000 clips, probe labels. At the pilot's 4,767 samples per clip that is
-~190M frames.
-- Detector: 190M ÷ 30 frames/s = ~1,765 GPU-hours × $1.212 ≈ **$2,140**
-- Flow/signal: 190M × 0.84 usable ÷ 90 pairs/s = ~492 CPU-hours × $1.428 ≈ **$700**
-- Labeller: free, but ~40 days of laptop wall-clock at the measured rate
-- **≈ $2,840**
+The basis is the published corpus and not the pilot. The corpus is 10,000 hours in 192,903
+clips (`AGENTS.md`), so a mean clip is 10,000 × 3,600 ÷ 192,903 ≈ 187 s, which at 4 Hz is ≈ 750
+samples. That is the clip `docs/DECISIONS.md` D018 registered Arm B on. The earlier revision of
+this section multiplied 40,000 clips by one factory's clip length; that priced more video than
+the corpus holds, and it put a figure derived from the pilot in a tracked file. Both are
+removed. The per-frame rates are unchanged: they are throughputs of this project's code on
+rented hardware, measured on the pilot (`docs/METHOD.md` E3), and they are the only rates
+there are.
 
-**Arm B** (H1a fails): 200 clips, judge-only, ≈953k frames.
-- Judge: ≈**$68** at the sibling's paid rate (`docs/METHOD.md` E3, a real invoice)
-- Detector ≈ 8.8 GPU-hours ≈ $11; signal ≈ 2.5 hours ≈ $4
-- **≈ $82**
+**Arm A** (H1a holds): 40,000 clips, probe labels. 40,000 × 187 s × 4 Hz ≈ 30M samples.
+- Detector: 30M ÷ 30 frames/s ≈ 277 GPU-hours × $1.212 per GPU-hour ≈ **$335**
+- Flow/signal: 30M × 0.84 usable ÷ 90 pairs/s ≈ 77 CPU-hours × $1.428 per hour ≈ **$111**
+- Labeller: free, at 45–67 frames/s on a laptop (D061) roughly 5 to 8 days of wall-clock
+- **≈ $446**
+- Ceiling: no draw of 40,000 clips can hold more than the corpus's 10,000 hours, which is
+  144M samples. At the same rates that is ≈ $1,616 + ≈ $533 ≈ **$2,150**. The price of the
+  real draw sits between the two and is set by which clips are drawn.
 
-The asymmetry is the point: **failing H1a is 35× cheaper to act on than passing it.** That is
+**Arm B** (H1a fails): 200 clips, judge-only, ≈ 150,000 frames (`docs/PRE-REGISTRATION.md`).
+- Judge: ≈ **$68** at the sibling's paid rate (`docs/METHOD.md` E3, a real invoice)
+- Detector: 150,000 ÷ 30 frames/s ≈ 1.4 GPU-hours × $1.212 ≈ $1.7
+- Flow/signal: 150,000 × 0.84 ÷ 90 pairs/s ≈ 0.4 CPU-hours × $1.428 ≈ $0.6
+- **≈ $70**
+
+**What would change these.** Clip length varies and the allocation rule is not fixed (D088),
+so a draw's sample count is not 750 × N. `scripts/draw_sample.py` writes the drawn hours and
+the planned sample count into the draw record before anything is decoded; that count, times
+the rates above, is the price, and it needs the whole-corpus manifest, which does not exist
+yet. Spot pricing, a detector that runs slower off the pilot's hardware, and retries are not
+in the figures.
+
+The asymmetry is still the point, and it is smaller than this document used to say: **failing
+H1a is about 6× cheaper to act on than passing it** (≈ $446 ÷ ≈ $70), not 35×. That is
 not a reason to want it to fail, and the pre-registration fixed both targets before either was
 measurable precisely so that this asymmetry could not influence anything.
 

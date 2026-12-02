@@ -3329,3 +3329,96 @@ the control to hold, in which case H3 is `UNTESTED` under a failed control and
 `tests/test_registered_path.py` changes with it; or the owner decides a floor-clearing draw
 of another size may be aggregated, in which case it needs a stratum name of its own in
 `CONTRACTS.md` and item 3's refusal is narrowed to that name.
+
+## D089 — Post hoc: a registered manifest is not a registered measurement; refusals print no count; the arm is gated on H1a; and a draft re-pricing of the main draw
+
+2026-12-02. **Post hoc.** Nothing registered changes and `docs/PRE-REGISTRATION.md` is not
+edited. No corpus record, pilot record or frame was read; every input was synthetic. No
+claim on the card changes status: `MEASUREMENT_CARD.json` regenerates identically.
+
+**Why.** A review of D088 found that two of its statements were not true of the code, and
+that three readings it built in were looser than the registration. This entry corrects them.
+D088's text stands as written; where the two differ, this entry is the one in force.
+
+**1. D088 item 3 was wrong: a partial run could be written as the corpus.** The refusal
+tested the number of clips in the manifest. It did not test how many of them the speed stage
+had reached, and a clip with no speed record was skipped without a word. A 200-clip draw
+whose speed stage stopped partway cleared the floor and was written as the aggregate under
+the stratum `corpus`, with H3 beside it. "The analysis stops at the pre-registered N" is not
+met by that. `scripts/score_hal.py --aggregate` now refuses, exits 2 and writes nothing when
+any clip of the draw has no speed record or has the status `no_detector`.
+
+A clip the stage attempted and could not score (`low_coverage`, `flow_failed` and the like)
+counts toward N and is absent from the aggregate. It is not imputed (rule 4). Every verdict
+file now carries `clips_drawn` and `clips_aggregated`, so the gap is on the record. These
+are corpus-level counts of a draw that cleared the floor.
+
+**2. D088 item 4 and the draw's docstring were wrong: a refusal printed a count.**
+`stratified_draw` checked that the manifest held enough eligible clips before the D019 check
+could run, and its message carried the eligible count. On a one-factory manifest that is a
+per-factory figure on stderr. The message, and the one in `allocate`, now carry no count.
+`scripts/draw_sample.py`'s docstring says what the code does. The H2c line in
+`score_hal.py` that D088 named and left no longer prints clip counts for a partial pilot.
+
+**3. The arm is chosen by H1a, and the code now checks it.** D088 inferred the arm from the
+clip count. The registration says the arm is "chosen by H1a on the pilot and by nothing
+else". `--aggregate` now reads H1a's pilot status where the card reads it, and refuses
+unless it is `HOLDS` for a 40,000-clip manifest or `FAILED` for a 200-clip one. It also
+refuses when the label store's source is not the arm's (probe for A, judge for B). H1a is
+`UNTESTED` today, so no registered-size manifest can be aggregated until it has a verdict.
+That is intended.
+
+**4. H3 and the switch to spectral-primary.** The registration names two triggers and D088
+checked one. H3 is now `UNTESTED` when H2c is `FAILED` on the pilot, as well as when the
+frequency control is. The pilot's detector-coverage trigger is not a verdict file and is not
+checked; it is left to the owner below.
+
+**5. H3 under a failed duty-cycle control. This replaces D088's reading.** D088 reported
+H3's own status beside a failed control. The registration says that if the control fails
+"H3's plausibility would be meaningless". H3 is now `UNTESTED` under a failed control, with
+the control's status written beside it. This is the reversal D088's own clause named, taken
+as the conservative default until the owner signs either reading.
+
+**6. A value that was not measured is not a falsification.** A NaN median made H3 `FAILED`
+and a NaN design effect made H5 `FAILED`. Both are now `UNTESTED`.
+
+**7. Arm B prints no H4 or H5 value.** At 200 clips both are `UNTESTED_ARM_B`. The script
+still printed an H4 line with `HOLDS` on it, and the design effect, above them. The H4 line
+is removed and the design effect is printed under Arm A only.
+
+**8. A registered draw's stage records are refused in the pilot's directory**, so a main
+draw cannot overwrite the pilot's gate files.
+
+**9. A test D088 lacked.** Removing the clip-share bound from the draw's floor check left
+every test passing. `tests/test_draw.py` now has a draw that fails on that bound alone.
+
+**10. Draft, for the owner to sign: the main draw re-priced.** `docs/BLOCKED.md` priced Arm
+A by multiplying 40,000 clips by one factory's clip length. That is more video than the
+corpus holds, and it is a figure derived from the pilot in a tracked file. The main-draw
+section is rewritten on the published totals (10,000 hours, 192,903 clips, hence the ~187 s
+and ~750 samples of D018), with the same per-frame rates, each dollar line naming its rate.
+The figures and their arithmetic are in `docs/BLOCKED.md` and are not repeated here. They
+are estimates. They are a draft until the owner signs this item; the edit is one hunk and
+reverts cleanly. `docs/DESIGN-V2.md` now points at that section and quotes no price.
+
+**Left to the owner, not decided here.**
+
+- Whether item 5's reading or D088's is the registered one.
+- Whether a draw with many attempted-and-unscored clips needs a completeness threshold
+  before it is aggregated. None is registered and none is invented here.
+- How the pilot's detector-coverage trigger (item 4) is recorded so the code can read it.
+- Item 10's price.
+- D088's open items (the allocation rule, the H1a comparator) are unchanged.
+
+**Not done, and not claimed.** No registered claim is resolved. Everything was run on
+synthetic inputs only (`tests/test_registered_path.py`, `tests/test_draw.py`). The aggregate
+has still not been run at 40,000 clips, and the draw has not been run on the real manifest,
+which does not exist in the tree. The price in item 10 has not been checked against a draw
+record, for the same reason.
+
+**Reverses if:** the owner reads the duty-cycle control as informative and not gating, in
+which case item 5 returns to D088's reading and the test changes with it; or the owner
+registers a completeness threshold, in which case item 1's refusal is widened to it; or the
+owner rejects item 10, in which case that hunk of `docs/BLOCKED.md` is reverted and the
+prior text stands with its defect recorded here; or H1a's verdict is moved off the pilot's
+ledger, in which case item 3 reads it from wherever the card does.

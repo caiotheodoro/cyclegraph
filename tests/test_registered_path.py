@@ -14,6 +14,7 @@ from __future__ import annotations
 import json
 import math
 import random
+import re
 import sys
 from dataclasses import asdict
 from datetime import datetime, timezone
@@ -44,9 +45,10 @@ SHAPE = {"n_clips": 40_000, "n_workers": 2_000, "n_factories": 80}
 # --- the three rules --------------------------------------------------------------------
 
 
-def _h3(median: float, nc_dc: str = "HOLDS", nc_f: str = "UNTESTED") -> dict[str, object]:
-    return h3_record(median_hal=median, nc_dc_status=nc_dc, nc_f_status=nc_f, arm="A",
-                     corpus_rev=REV, **SHAPE)
+def _h3(median: float, nc_dc: str = "HOLDS", nc_f: str = "UNTESTED",
+        h2c: str = "HOLDS") -> dict[str, object]:
+    return h3_record(median_hal=median, nc_dc_status=nc_dc, nc_f_status=nc_f,
+                     h2c_status=h2c, arm="A", corpus_rev=REV, **SHAPE)
 
 
 @pytest.mark.parametrize(("median", "status"), [
@@ -60,9 +62,29 @@ def test_h3_is_not_reported_before_the_negative_control_has_run() -> None:
     """ "This control runs before H3 is reported." A median inside the window is not a verdict
     until the control has one."""
     assert _h3(4.3, nc_dc="UNTESTED")["status"] == "UNTESTED"
-    # A failed control has run. H3 is then reported, with the control's status beside it.
-    record = _h3(4.3, nc_dc="FAILED")
-    assert record["status"] == "HOLDS" and record["nc_dc_status"] == "FAILED"
+    # A failed control has run, and "H3's plausibility would be meaningless". D088 reported
+    # H3 beside the failed control; D089 reports nothing from a meaningless check, in or out
+    # of the window, until the owner rules. The control's status is written beside it.
+    for median in (4.3, 9.0):
+        record = _h3(median, nc_dc="FAILED")
+        assert record["status"] == "UNTESTED" and record["nc_dc_status"] == "FAILED"
+
+
+def test_h2c_failing_on_the_pilot_leaves_h3_untested() -> None:
+    """The switch has two registered triggers. D088 checked the frequency control only."""
+    assert _h3(4.3, h2c="FAILED")["status"] == "UNTESTED"
+    assert _h3(9.0, h2c="FAILED")["status"] == "UNTESTED"
+    # The trigger is a failure. An H2c with no verdict has not switched anything.
+    assert _h3(4.3, h2c="UNTESTED")["status"] == "HOLDS"
+    assert _h3(4.3, h2c="HOLDS")["h2c_status"] == "HOLDS"
+
+
+def test_a_value_that_was_not_measured_is_untested_and_not_a_falsification() -> None:
+    assert _h3(math.nan)["status"] == "UNTESTED"
+    h5 = h5_record(design_effect=math.nan, arm="A", corpus_rev=REV, **SHAPE)
+    assert h5["status"] == "UNTESTED"
+    assert h5_record(design_effect=math.nan, arm="B", corpus_rev=REV,
+                     **SHAPE)["status"] == "UNTESTED_ARM_B"
 
 
 def test_a_failed_frequency_control_leaves_h3_untested() -> None:
@@ -121,7 +143,8 @@ def _corpus(factories: int = 12, workers: int = 9, clips: int = 6) -> list[Metad
         for f in range(1, factories + 1) for w in range(1, workers + 1) for c in range(clips)]
 
 
-def _synthesise(drawn: Path, out: Path) -> tuple[Path, Path]:
+def _synthesise(drawn: Path, out: Path, *, label_source: str = "judge",
+                drop_speeds: int = 0, speed_status: str = "ok") -> tuple[Path, Path]:
     """Invented labels and speeds for a drawn manifest: a square wave per clip, and a speed
     with a factory effect larger than the worker effect."""
     rng = random.Random(11)
@@ -129,7 +152,7 @@ def _synthesise(drawn: Path, out: Path) -> tuple[Path, Path]:
     worker_effect: dict[tuple[str, str], float] = {}
     labels, speeds = out / "labels.jsonl", out / "hand_speed.jsonl"
     with labels.open("w") as lab, speeds.open("w") as spd:
-        for line in drawn.read_text().splitlines():
+        for i, line in enumerate(drawn.read_text().splitlines()):
             row = MetadataRow(**json.loads(line))
             cid = clip_id(row.factory_id, row.worker_id, row.clip_index)
             f = factory_effect.setdefault(row.factory_id, rng.gauss(0.0, 0.5))
@@ -139,22 +162,30 @@ def _synthesise(drawn: Path, out: Path) -> tuple[Path, Path]:
             for t in times:
                 on = (t % period) < duty * period
                 lab.write(json.dumps({
-                    "clip_id": cid, "t_s": t, "label_source": "judge", "label_rev": "synthetic@1",
+                    "clip_id": cid, "t_s": t, "label_source": label_source, "label_rev": "synthetic@1",
                     "prompt_variant": "none", "manipulation": on, "hands_visible": 2}) + "\n")
+            if i % 5 == 0 and i // 5 < drop_speeds:
+                continue        # the speed stage never reached this clip
+            bad = speed_status != "ok" and i % 7 == 3
+            boxed = 0 if bad else len(times)
             spd.write(json.dumps({
                 "clip_id": cid, "corpus_rev": REV,
-                "rms_speed_mm_s": 120.0 * math.exp(f + w + rng.gauss(0.0, 0.1)),
-                "n_samples": len(times), "n_with_box": len(times), "n_flow_null": 0,
-                "coverage": 1.0, "flow_null_rate": 0.0, "hand_breadth_mm": 85.0,
-                "median_box_width_px": 190.0, "mask_source": "egohos",
+                "rms_speed_mm_s": (None if bad
+                                   else 120.0 * math.exp(f + w + rng.gauss(0.0, 0.1))),
+                "n_samples": len(times), "n_with_box": boxed, "n_flow_null": 0,
+                "coverage": boxed / len(times), "flow_null_rate": None if bad else 0.0,
+                "hand_breadth_mm": 85.0, "median_box_width_px": None if bad else 190.0,
+                "mask_source": None if bad and speed_status == "no_detector" else "egohos",
                 "flow_method": "synthetic", "ego_motion": "mask_complement_median",
-                "status": "ok", "status_reason": None}) + "\n")
+                "status": speed_status if bad else "ok",
+                "status_reason": "synthetic" if bad else None}) + "\n")
     return labels, speeds
 
 
 def _run_path(tmp: Path, *, arm_sizes: dict[int, str] | None = None, size: list[str],
               monkeypatch: pytest.MonkeyPatch, controls: dict[str, str] | None = None,
-              ) -> tuple[int, Path]:
+              h1a: str | None = None, label_source: str = "judge", drop_speeds: int = 0,
+              speed_status: str = "ok") -> tuple[int, Path]:
     manifest = tmp / "manifest.jsonl"
     manifest.write_text("".join(json.dumps(asdict(r)) + "\n" for r in _corpus()))
     draw_dir, results = tmp / "draw", tmp / "results"
@@ -162,8 +193,14 @@ def _run_path(tmp: Path, *, arm_sizes: dict[int, str] | None = None, size: list[
                              "equal", "--worker-allocation", "equal",
                              "--out-dir", str(draw_dir)]) == 0
     drawn = next(draw_dir.glob("clips_*.jsonl"))
-    labels, speeds = _synthesise(drawn, tmp)
+    labels, speeds = _synthesise(drawn, tmp, label_source=label_source,
+                                 drop_speeds=drop_speeds, speed_status=speed_status)
     results.mkdir()
+    if h1a is not None:
+        # The pilot gate that selects the arm, where the card reads it. A status and nothing
+        # else, as on the pilot.
+        (results / "pilot").mkdir()
+        (results / "pilot" / "h1a.json").write_text(json.dumps({"status": h1a}))
     for name, status in (controls or {}).items():
         (results / name).write_text(json.dumps({"status": status}))
     if arm_sizes is not None:
@@ -189,7 +226,7 @@ def test_an_arm_b_draw_reaches_the_card(tmp_path: Path, monkeypatch: pytest.Monk
     """Draw 200, score, aggregate, build the card. With the duty-cycle control recorded, H3
     leaves UNTESTED; H4 and H5 say "untested under Arm B" in the status the schema has for it."""
     code, results = _run_path(tmp_path, size=["--arm", "B"], monkeypatch=monkeypatch,
-                              controls={"nc_duty_cycle.json": "HOLDS"})
+                              controls={"nc_duty_cycle.json": "HOLDS"}, h1a="FAILED")
     assert code == 0
     statuses = _card_statuses(results)
     assert statuses["H3"] in ("HOLDS", "FAILED")
@@ -200,14 +237,24 @@ def test_an_arm_b_draw_reaches_the_card(tmp_path: Path, monkeypatch: pytest.Monk
     inside = 2.4 <= aggregate["hal_quantiles"]["p50"] <= 6.2
     assert statuses["H3"] == ("HOLDS" if inside else "FAILED")
     # Nothing on stdout or in a results file names a factory or a worker.
-    assert not IDENTIFIER.search(capsys.readouterr().out)
+    printed = capsys.readouterr().out
+    assert not IDENTIFIER.search(printed)
     for path in results.iterdir():
-        assert not IDENTIFIER.search(path.read_text()), path.name
+        if path.is_file():
+            assert not IDENTIFIER.search(path.read_text()), path.name
+    # "Untested under Arm B, in those words": no H4 verdict and no design effect beside it.
+    assert "H4: UNTESTED_ARM_B" in printed and "H5: UNTESTED_ARM_B" in printed
+    assert "variance ratio" not in printed and "design effect:" not in printed
+    # N is the draw; every verdict says how much of it the aggregate holds.
+    for name in ("h3_plausibility.json", "h4_variance.json", "h5_design_effect.json"):
+        record = json.loads((results / name).read_text())
+        assert record["clips_drawn"] == 200 and record["clips_aggregated"] == 200
 
 
 def test_without_the_negative_control_h3_stays_untested_on_the_card(
         tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
-    code, results = _run_path(tmp_path, size=["--arm", "B"], monkeypatch=monkeypatch)
+    code, results = _run_path(tmp_path, size=["--arm", "B"], monkeypatch=monkeypatch,
+                              h1a="FAILED")
     assert code == 0
     assert _card_statuses(results)["H3"] == "UNTESTED"
     assert json.loads((results / "h3_plausibility.json").read_text())["nc_dc_status"] == "UNTESTED"
@@ -219,7 +266,8 @@ def test_an_arm_a_draw_writes_h4_and_h5_verdicts(tmp_path: Path,
     effect larger than the worker effect, so H4 holds here by construction."""
     code, results = _run_path(tmp_path, size=["--unregistered-n", "400"],
                               arm_sizes={400: "A"}, monkeypatch=monkeypatch,
-                              controls={"nc_duty_cycle.json": "HOLDS"})
+                              controls={"nc_duty_cycle.json": "HOLDS"}, h1a="HOLDS",
+                              label_source="probe")
     assert code == 0
     statuses = _card_statuses(results)
     assert statuses["H4"] == "HOLDS"
@@ -243,6 +291,137 @@ def test_a_floor_clearing_manifest_of_an_unregistered_size_is_not_written_as_the
     assert list(results.iterdir()) == []
 
 
+# --- a registered manifest is not yet a registered measurement (D089) --------------------
+
+
+CORPUS_FILES = ("exposure_aggregate.json", "bootstrap_replicates.json", "h3_plausibility.json",
+                "h4_variance.json", "h5_design_effect.json")
+
+
+def _nothing_written_as_the_corpus(results: Path) -> bool:
+    return not any((results / name).exists() for name in CORPUS_FILES)
+
+
+def test_a_draw_the_speed_stage_did_not_finish_is_not_written_as_the_corpus(
+        tmp_path: Path, monkeypatch: pytest.MonkeyPatch,
+        capsys: pytest.CaptureFixture[str]) -> None:
+    """Verification finding D1. A 200-clip manifest with speed records for part of it was
+    aggregated under the stratum name `corpus` with a terminal H3 verdict. "The analysis
+    stops at the pre-registered N", and that run stopped short of it."""
+    code, results = _run_path(tmp_path, size=["--arm", "B"], monkeypatch=monkeypatch,
+                              controls={"nc_duty_cycle.json": "HOLDS"}, h1a="FAILED",
+                              drop_speeds=16)
+    captured = capsys.readouterr()
+    assert code == 2
+    assert "has not run on every clip" in captured.err
+    assert _nothing_written_as_the_corpus(results)
+    # The refusal carries no count of what was or was not scored.
+    assert not any(ch.isdigit() for ch in captured.err.split("REFUSING to aggregate:")[1])
+
+
+def test_one_missing_speed_record_is_enough_to_refuse(
+        tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    code, results = _run_path(tmp_path, size=["--arm", "B"], monkeypatch=monkeypatch,
+                              h1a="FAILED", drop_speeds=1)
+    assert code == 2 and _nothing_written_as_the_corpus(results)
+
+
+def test_a_clip_no_detector_ran_on_is_a_clip_the_stage_did_not_reach(
+        tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    code, results = _run_path(tmp_path, size=["--arm", "B"], monkeypatch=monkeypatch,
+                              h1a="FAILED", speed_status="no_detector")
+    assert code == 2 and _nothing_written_as_the_corpus(results)
+
+
+def test_a_clip_that_was_attempted_and_not_scored_counts_toward_n_and_is_absent(
+        tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    """The speed stage ran and reported it could not score the clip. That is a measurement
+    outcome, not a stage that stopped: the draw is complete, the clip is absent from the
+    aggregate rather than imputed, and the verdict files carry both counts."""
+    code, results = _run_path(tmp_path, size=["--arm", "B"], monkeypatch=monkeypatch,
+                              controls={"nc_duty_cycle.json": "HOLDS"}, h1a="FAILED",
+                              speed_status="low_coverage")
+    assert code == 0
+    aggregate = json.loads((results / "exposure_aggregate.json").read_text())
+    record = json.loads((results / "h3_plausibility.json").read_text())
+    assert record["clips_drawn"] == 200
+    assert record["clips_aggregated"] == aggregate["n_clips"] < 200
+
+
+@pytest.mark.parametrize(("h1a", "label_source", "said"), [
+    (None, "judge", "H1a there is UNTESTED"),      # the arm has not been selected
+    ("HOLDS", "judge", "H1a there is HOLDS"),      # H1a selected the other arm
+    ("FAILED", "probe", "these are probe labels"),  # Arm B is judge labels only
+])
+def test_the_arm_is_chosen_by_h1a_and_not_by_the_clip_count(
+        tmp_path: Path, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str],
+        h1a: str | None, label_source: str, said: str) -> None:
+    """Verification finding D3. The arm was inferred from the manifest's size and nothing
+    else, so probe labels on 200 clips were aggregated as Arm B."""
+    code, results = _run_path(tmp_path, size=["--arm", "B"], monkeypatch=monkeypatch,
+                              controls={"nc_duty_cycle.json": "HOLDS"}, h1a=h1a,
+                              label_source=label_source)
+    assert code == 2
+    assert said in capsys.readouterr().err
+    assert _nothing_written_as_the_corpus(results)
+
+
+def test_arm_a_is_not_aggregated_while_h1a_is_untested_or_on_judge_labels(
+        tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    for sub, h1a, source in (("a", None, "probe"), ("b", "FAILED", "probe"),
+                             ("c", "HOLDS", "judge")):
+        (tmp_path / sub).mkdir()
+        code, results = _run_path(tmp_path / sub, size=["--unregistered-n", "400"],
+                                  arm_sizes={400: "A"}, monkeypatch=monkeypatch, h1a=h1a,
+                                  label_source=source)
+        assert code == 2 and _nothing_written_as_the_corpus(results), sub
+
+
+def test_h2c_failing_on_the_pilot_reaches_h3_on_the_card(
+        tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    """The pilot's H2c is read where the card reads it and written beside H3."""
+    manifest = tmp_path / "manifest.jsonl"
+    manifest.write_text("".join(json.dumps(asdict(r)) + "\n" for r in _corpus()))
+    assert draw_sample.main(["--manifest", str(manifest), "--arm", "B", "--factory-allocation",
+                             "equal", "--worker-allocation", "equal",
+                             "--out-dir", str(tmp_path / "draw")]) == 0
+    drawn = next((tmp_path / "draw").glob("clips_*.jsonl"))
+    labels, speeds = _synthesise(drawn, tmp_path)
+    results = tmp_path / "results"
+    (results / "pilot").mkdir(parents=True)
+    (results / "pilot" / "h1a.json").write_text(json.dumps({"status": "FAILED"}))
+    (results / "pilot" / "h2c.json").write_text(json.dumps({"status": "FAILED"}))
+    (results / "nc_duty_cycle.json").write_text(json.dumps({"status": "HOLDS"}))
+    argv = ["--manifest", str(drawn), "--labels", str(labels), "--speeds", str(speeds),
+            "--results-dir", str(results), "--corpus-rev", REV, "--aggregate"]
+    # A draw's stage records do not go in the pilot's directory, where this stage's own
+    # `h2c.json` would replace the gate it is about to read.
+    assert score_hal.main([*argv, "--out-dir", str(results / "pilot")]) == 2
+    assert json.loads((results / "pilot" / "h2c.json").read_text()) == {"status": "FAILED"}
+    assert score_hal.main([*argv, "--out-dir", str(tmp_path / "stage")]) == 0
+    record = json.loads((results / "h3_plausibility.json").read_text())
+    assert record["status"] == "UNTESTED" and record["h2c_status"] == "FAILED"
+    assert _card_statuses(results)["H3"] == "UNTESTED"
+
+
+def test_the_h2c_line_prints_no_count_for_a_partial_pilot(
+        tmp_path: Path, capsys: pytest.CaptureFixture[str]) -> None:
+    """It printed how many of the manifest's clips had a speed record. On the pilot that is
+    one factory's count on stdout (D088 named the line and left it)."""
+    manifest = tmp_path / "manifest.jsonl"
+    rows = _corpus(factories=1, workers=3, clips=4)
+    manifest.write_text("".join(json.dumps(asdict(r)) + "\n" for r in rows))
+    labels, speeds = _synthesise(manifest, tmp_path, drop_speeds=2)
+    assert score_hal.main(["--manifest", str(manifest), "--labels", str(labels),
+                           "--speeds", str(speeds), "--out-dir", str(tmp_path / "stage"),
+                           "--results-dir", str(tmp_path / "results"),
+                           "--corpus-rev", REV]) == 0
+    printed = capsys.readouterr().out.replace(str(tmp_path), "")
+    assert "NOT EVALUABLE  H2c" in printed
+    assert not re.search(r"\b\d+ of \d+\b", printed)
+    assert json.loads((tmp_path / "stage" / "h2c.json").read_text())["status"] == "UNTESTED"
+
+
 # --- stdout -----------------------------------------------------------------------------
 
 
@@ -259,7 +438,6 @@ def test_the_frequency_stage_prints_no_count(tmp_path: Path,
                                     "--corpus-rev", REV]) == 0
     printed = capsys.readouterr().out.replace(str(tmp_path), "")
     assert "READ WITH D039" in printed
-    import re
     assert not re.search(r"\d+\s*/\s*\d+", printed)
     assert not re.search(r"\b\d+ (of|resolved|clips|peaks)\b", printed)
     assert not IDENTIFIER.search(printed)

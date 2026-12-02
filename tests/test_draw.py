@@ -8,6 +8,7 @@ from __future__ import annotations
 
 import json
 import random
+import re
 import sys
 from collections import Counter
 from dataclasses import asdict
@@ -235,3 +236,52 @@ def test_an_unregistered_size_must_be_asked_for_by_name(
     assert "NOT A REGISTERED DRAW" in capsys.readouterr().out
     record = json.loads((tmp_path / "out" / "draw_unregistered_500.json").read_text())
     assert record["registered"] is False and record["arm"] is None
+
+
+# --- D089 -------------------------------------------------------------------------------
+
+
+def _balanced(factories: int, workers: int, clips: int, *, big: int = 0) -> list[MetadataRow]:
+    """`factories` equal sites, and factory 1 holding `big` extra clips on its first worker."""
+    return [MetadataRow(
+        factory_id=f"factory_{f:03d}", worker_id=f"worker_{w:03d}", clip_index=c,
+        shard="synthetic.tar", byte_start=1, byte_end=2, duration_s=90.0,
+        fps=30.0, width=1920, height=1080, codec="h265")
+        for f in range(1, factories + 1) for w in range(1, workers + 1)
+        for c in range(clips + (big if (f, w) == (1, 1) else 0))]
+
+
+def test_a_draw_one_site_supplies_most_of_the_clips_to_does_not_clear_the_floor() -> None:
+    """The clip-share bound on its own. Ten factories of ten workers clear the factory, worker
+    and worker-share bounds; a proportional draw then takes most of its clips from the one
+    site that recorded most. Disabling the clip-share bound left every test green."""
+    rows = _balanced(10, 10, 2, big=2_000)
+    summary = stratified_draw(rows, n=1_000, seed=DRAW_SEED, factory_allocation="proportional",
+                              worker_allocation="equal").summary
+    assert summary.n_factories >= 5 and summary.n_workers >= 50
+    assert summary.max_factory_share_workers <= 0.40
+    assert summary.max_factory_share_clips > 0.40
+    assert summary.floor_failures == ("one factory holds more than 40% of clips",)
+    assert not summary.clears_floor
+
+
+def test_a_refused_draw_prints_no_count_of_what_the_manifest_holds(
+        tmp_path: Path, capsys: pytest.CaptureFixture[str]) -> None:
+    """Verification finding D2. The eligibility check runs before the floor check can, so a
+    one-factory manifest with fewer than 200 eligible clips had its eligible count printed."""
+    rows = _balanced(1, 9, 13)                                  # 117 clips, one site
+    path = tmp_path / "manifest.jsonl"
+    path.write_text("".join(json.dumps(asdict(r)) + "\n" for r in rows))
+    code = draw_sample.main(["--manifest", str(path), "--arm", "B", "--factory-allocation",
+                             "equal", "--worker-allocation", "equal",
+                             "--out-dir", str(tmp_path / "out")])
+    captured = capsys.readouterr()
+    assert code == 2 and not (tmp_path / "out").exists()
+    said = (captured.out + captured.err).replace(str(tmp_path), "")
+    assert "fewer are eligible" in said
+    assert "117" not in said
+    # The size that was asked for is the registered one and is the only number there.
+    assert re.findall(r"\d+", said) == ["200"]
+    with pytest.raises(ValueError) as refused:
+        allocate(118, {"a": 100, "b": 17}, "equal", random.Random(0))
+    assert not re.search(r"\d", str(refused.value))

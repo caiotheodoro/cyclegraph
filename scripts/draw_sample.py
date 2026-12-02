@@ -16,7 +16,9 @@ refused by `scripts/score_hal.py --aggregate`.
 
 **A draw that would be suppressed is not written.** If the drawn clips do not clear the floor
 (five factories, fifty workers, no site above 40%), the script says which bound failed, writes
-nothing and exits 1. Counts are printed only for a draw that clears.
+nothing and exits 1. Counts are printed only for a draw that clears: a refusal names the
+reason and no count, including when the manifest holds fewer eligible clips than were asked
+for (`docs/DECISIONS.md` D089).
 
 Outputs carry factory and worker identifiers, so inside the repository they may only go under
 `results/`, which is gitignored.
