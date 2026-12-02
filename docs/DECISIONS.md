@@ -3533,3 +3533,117 @@ Per-pair records stay untracked.
 **Reverses if:** the owner judges that reading pixel displacement on EPIC before NC-f runs
 compromises that control, in which case the eight videos drawn here are excluded from the
 NC-f draw (the draw file names them) and this entry and D091 are marked withdrawn.
+
+## D091 — Post hoc results of D090: what eight public kitchen videos and a one-plane control say about the flow instrument, and every deviation
+
+**Date:** 2026-12-02. **Status:** post hoc, instrument only. Nothing registered changes. The
+registered frequency control NC-f was not run and stays `UNTESTED`; no HAL, duty cycle or
+speed in mm/s was computed on EPIC video, and nothing here is a statement about factory
+work, about the corpus, or about occupational exposure. Eight people in their kitchens are
+a convenience sample.
+
+Every number below is in `results/epic_instrument.json` (M1 to M3) or
+`results/flow_gain_controls.json` (M4); the readings are D090's rules applied by
+`scripts/measure_epic_instrument.py` and `src/cyclegraph/signal/realframes.py`, and
+`tests/test_realframes.py` recomputes them from the artifact's own numbers.
+
+**M1, how far hands move.** Over 87,287 frame pairs in eight videos, the median box-centre
+displacement per 1/30 s at 960x540 is 4.7 px, the 95th percentile 24.2 px and the 99th
+44.7 px. The share at or above 22.8 px, where the synthetic gain starts to fall, is 5.6%
+(video bootstrap 4.0% to 7.0%, which under-covers at eight clusters); at or above 45.5 px
+it is 1.0%. D090's rule reads 5.6% as "common", and the interval crosses the 5% line, so
+the word is the rule's and the evidence is "at the boundary between occasional and common".
+The detector's own jitter is not small: the median per-video standard deviation is 7.0 px,
+and moving the threshold up by three jitter standard deviations of a difference leaves
+0.6%. So the round-0 question, whether real hand motion reaches the band where the
+synthetic sweep collapses, has the answer: yes in these videos, in a few percent of
+instants, with the lower end of that range not distinguishable from detector noise.
+
+**M2, does Farneback under-report the larger real displacements.** By D090's rule, pooled
+over lags, both ratios read "reproduced": flow magnitude over the detector reference falls
+from 0.40 on the plateau bin to 0.15 at 45.5 px and over, and the direct vector over the
+chained reference falls from 0.99 to 0.37. The mirrored-box control reads "informative" by
+a hair: Spearman 0.41 in the hand box against 0.30 in the mirrored one, a difference of
+0.106 against a threshold of 0.1. Three things make this weaker than the word:
+
+- The plateau of the detector ratio is 0.40 and not near 1. Median flow in a detector box
+  is well under the box centre's displacement even where nothing is expected to fail, so
+  that ratio is not a gain in the sweep's sense.
+- At lag 1 the chained reference is the direct estimate, so the chain ratio is a test only
+  at lags 2, 4 and 8. Split by lag (added at analysis, below), it reads "not reproduced"
+  at lag 2, with a ratio of 0.99 on 127 pairs at 45.5 px and over; "inconclusive" at
+  lag 4; and "reproduced" at lag 8. Lag 2 is 1/30 s, the interval the pipeline uses. A
+  direct estimate that agrees with its chain can mean both follow the hand or both follow
+  what is behind it; the detector ratio, which could tell these apart, is `UNTESTED` at
+  lag 2 for lack of pairs in the upper bins.
+- Lag 8 reaches large displacements by skipping frames, which changes blur, pose and
+  appearance together. D090 named the confound; the by-lag split shows the pooled reading
+  rests on it.
+
+So the under-report is seen on real frames where frames are skipped and is **not shown at
+the pipeline's own interval**. That is the result, and it is not a confirmation of the
+paper's synthetic collapse on real video.
+
+**M3, real frames as texture.** D090's rule reads "representative": the median two-plane
+half-crossing over real textures is 26.2 px against a synthetic range of 26.1 to 32.4 px.
+The rule assumed curves that start near 1. On real frames 10 of 24 two-plane curves are
+already below one half at the smallest displacement and have no crossing, the median is
+over the 14 that do, and the median gain at 5.7 px is 0.71. With one plane the median
+gain is 0.90 at 5.7 px and 0.30 at 45.5 px. The honest reading: on real kitchen frames the
+synthetic sweep's clean plateau does not exist with two planes, the collapse by 45.5 px
+does, and "representative" overstates the agreement.
+
+**M4, one plane and four textures.** With the background at the hand's distance, mean gain
+at 45.5 px on the published texture is 0.25 and 20 of 20 seeds are below one half. D090's
+retraction rule fires and `docs/RETRACTIONS.md` R5 is that retraction. On the coarser
+octave texture 14 of 20 one-plane seeds are below one half at 45.5 px and on 1/f noise 19
+of 20, so the one-plane collapse point depends on texture more than the two-plane one.
+
+**Deviations from D090, all of them.**
+
+1. Seven of the eight videos are in the dataset's 2018 deposit and not in the extension
+   deposit D090 named; both are in the artifact's provenance block. No replacement was drawn.
+2. Fetching used eight ranged connections per file and was several times faster than the
+   single-connection rate D090 quoted.
+3. Frames are decoded at a constant 60 or 50 a second, the rate the dataset's frames were
+   extracted at. The first decode kept the container's timestamps and drifted against the
+   detection index by about one frame in a thousand. This was found by an alignment check
+   after one video had been measured, and that video's pooled control correlations had been
+   looked at; the run was discarded and all eight were measured again. The check now runs
+   inside the measurement: of 24 stretches, 22 have the boxes best aligned at offset 0 and
+   24 within one frame. Decoded frame counts are 4 to 6 short of the detection counts, at
+   the end of each video.
+4. M1 rescales by the extraction rate, 60 or 50, not the container's 59.94.
+5. The box-width exclusion is applied to every window start, a start chosen by both
+   strata is kept once, and the nine-frame gap in the "largest" stratum holds across both
+   hands.
+6. The draw picks one video for every participant in permuted order up front; the first
+   eight are what D090's wording gives.
+7. Added at analysis, none of it in D090: a video bootstrap on bin medians (B = 2,000);
+   the jitter sensitivity as a share above a raised threshold; pair counts by lag and
+   stratum; the by-lag split of M2; the caveat on M3's reading. The by-lag split was added
+   after the pooled result was seen and changes how it is read, against the result's
+   favour.
+8. Texture frames are at one quarter, one half and three quarters of the detection count.
+9. After D090 was committed and before the draw, two frames of one detection file outside
+   the sample were printed to confirm the wire format.
+10. M4: one of 180 gains in the published arm regenerates one unit in the fourth decimal
+    from `results/flow_gain_seeds.json`, as D086 saw; the library versions were stamped into
+    the M4 file after the run from the same interpreter, and the script now writes them.
+11. `docs/BLOCKED.md` and `docs/METHOD.md` say EPIC-KITCHENS-100 needs an institutional
+    email address. The videos and detections used here were fetched from the public
+    deposits with no account. Those sentences are not edited; whether NC-f is thereby
+    unblocked is the owner's call, because it also needs the factory side, which is blocked
+    on cost.
+
+**Effort, observed.** 3.75 GB downloaded in 761 s; 4,490 CPU-s for the eight measured
+videos and 246 CPU-s for the texture sweeps (`results/epic_instrument.json`, `effort`); the
+M4 sweep printed 927 CPU-s. No GPU, no model call, no label, $0. A discarded first pass
+under the wrong decode cost roughly a further 2,000 CPU-s, estimated from one completed
+video and three killed ones.
+
+**Reverses if:** the owner judges that these eight videos compromise NC-f (D090's clause,
+unchanged); or a manual hand track on any of these videos shows the detector's box centre
+is wrong by more than the jitter figure above, in which case M1 and the detector ratio
+are withdrawn; or a rerun on another OpenCV build moves any reading across its rule's line,
+in which case both builds are printed.

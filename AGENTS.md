@@ -25,6 +25,13 @@ unaudited; a sparse-tracking arm labelled "mixed" (`docs/RETRACTIONS.md` R4). Ru
 says pilot values never leave `results/`; D084 records that some pilot-derived operational
 figures were already tracked and public before the gate existed.
 
+**Added 2026-12-02 (D090, D091), post hoc, nothing registered changed:** a one-plane control
+shows Farneback's gain collapse needs no depth discontinuity (`results/flow_gain_controls.json`,
+`docs/RETRACTIONS.md` R5), and a bounded instrument check on eight public EPIC-KITCHENS-100
+videos (`results/epic_instrument.json`) finds hand displacement reaches the collapse band in a
+few percent of instants and does not show the under-report at the pipeline's own frame
+interval. It is not NC-f, which stays `UNTESTED`, and it is not exposure evidence.
+
 ## The claim
 
 Build AI's *active manipulation* figure is duty cycle. Duty cycle is a primary input to the

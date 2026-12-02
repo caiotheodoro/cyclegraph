@@ -43,6 +43,17 @@ The best published third-person system reports a cross-domain RMSE of 0.74 HAL p
 against observers (`docs/SURVEY.md` S2; abstract-sourced, `[S]`). That is the honest prior for how far this port
 could be off, and nothing here measures it.
 
+## Post hoc instrument checks, outside the table
+
+Two measurements added on 2026-12-02 are not evaluations of an exposure estimate and are
+kept out of the table for that reason. `results/flow_gain_controls.json` is a one-plane and
+texture-family control of the synthetic gain sweep; it led to `docs/RETRACTIONS.md` R5.
+`results/epic_instrument.json` reads hand displacement in pixels and Farneback's behaviour on
+eight public EPIC-KITCHENS-100 videos, against an automatic hand detector and not a manual
+track. It is not the registered frequency control, which stays `UNTESTED`, and it computes
+no HAL. `docs/DECISIONS.md` D090 fixed the protocol and D091 gives the results, including
+that the under-report is not shown at the pipeline's own frame interval.
+
 ## Golden-case requirement
 
 Every statistical unit ships at least one test with a hand-computable expected answer:
