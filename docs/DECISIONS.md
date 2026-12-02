@@ -3228,3 +3228,104 @@ allowlist lines go with it and the variants stay as tripwires; or a small-stratu
 with measured coverage within three points of nominal at five factories is added, in which
 case it replaces the factory-only percentile interval as the sensitivity interval under its
 own entry, and this table is kept as the reason.
+
+## D088 — Post hoc: the registered path is made runnable (seeded draw, H3/H4/H5 verdict files), a stdout count is removed, and H1a gets a null-labeller control
+
+2026-12-02. **Post hoc.** Nothing registered changes and `docs/PRE-REGISTRATION.md` is not
+edited. No corpus record, pilot record or frame was read; every input was synthetic. No
+claim on the card changes status: `MEASUREMENT_CARD.json` regenerates identically.
+
+**Why.** `docs/BLOCKED.md` says the main draw is blocked on money. It was also blocked on
+code. Nothing in the tree drew the sample, `scripts/score_hal.py --aggregate` printed H4 and
+the design effect and wrote neither, and H3's check was computed nowhere. A paid draw would
+have left H3, H4 and H5 `UNTESTED` on the card (the defect D062 fixed for H2).
+
+**1. The draw.** `src/cyclegraph/corpus/draw.py` and `scripts/draw_sample.py` draw the
+registered N across factories, then workers within factory, then at random within a worker,
+from a manifest and nothing else. The draw is seeded (777 by default, recorded), independent
+of manifest order, and byte-identical when repeated (`tests/test_draw.py`). It checks D019 on
+the drawn clips before anything is decoded and writes nothing for a draw that fails. The
+record carries corpus-level counts, the drawn hours and the planned 4 Hz sample count, which
+is the multiplier every per-frame rate in `docs/BLOCKED.md` needs.
+
+**The allocation is an open owner decision, and the code does not make it.** "Stratified
+over factories then workers within factory" names the strata and not how many clips each
+receives. `equal` and `proportional` are both implemented for each stage, both are required
+arguments, and neither is a default. H4's ratio and H5's design effect move with workers per
+factory and clips per worker, so the rule has to be fixed in an entry here before a paid
+draw, not chosen after one.
+
+**2. The verdict files.** `src/cyclegraph/estimation/verdicts.py` holds the three registered
+rules as written, and `score_hal.py --aggregate` writes `h3_plausibility.json`,
+`h4_variance.json` and `h5_design_effect.json` where the card reads them. No estimator is
+added. Three readings of the registration are built in and should be checked by the owner:
+
+- H3 is `UNTESTED` until the duty-cycle control has a verdict ("this control runs before H3
+  is reported"). A control that ran and failed does not block H3; its status is written
+  beside H3's.
+- H3 is `UNTESTED` when the frequency control is `FAILED` (the switch to spectral-primary).
+  A frequency control that is itself `UNTESTED` does not block H3.
+- H4 and H5 are `UNTESTED_ARM_B` at 200 clips. At 40,000, an H4 whose denominator was never
+  measured is `UNTESTED` (D053, D064).
+
+Each file carries workers per factory and clips per worker and no HAL value; the values stay
+in the aggregate record that `--aggregate` already wrote.
+
+**3. Only a registered size is the corpus.** `--aggregate` now refuses a manifest that
+clears the floor but is neither 200 nor 40,000 clips. Before this, a five-factory pilot or a
+partial draw would have been written as the aggregate record under the stratum name
+`corpus`. A manifest below the floor is still printed as suppressed, as before.
+
+**4. A count on stdout.** `scripts/estimate_frequency.py` printed how many resolved peaks
+sat below 0.05 Hz, over the pilot factory's clips. That is a per-factory number in a log,
+where D018 allows pass or fail. The line now states the caveat about H2b and prints no
+figure. The per-clip values are unchanged in the gitignored output.
+
+**5. H1a null-labeller control.** `scripts/measure_h1a_null.py` writes
+`results/h1a_null_control.json`: 30 simulated clips of 750 instants, 2,000 draws under each
+of five seeds, three simulated labellers against a simulated judge, scored with
+`H1A_LABEL_SOURCE_MAD`. A sample of draws is passed through `exposure.duty.agreement` and
+the script fails if the two verdicts differ. Share of draws in which H1a holds (mean over
+seeds; the artifact carries the spread):
+
+| Mean duty | Between-clip SD | Constant yes | Clip-blind base rate | 90% accurate |
+|---|---|---|---|---|
+| 0.5 | 0.03 | 0.000 | 1.000 | 1.000 |
+| 0.5 | 0.12 | 0.000 | 0.000 | 1.000 |
+| 0.9 | 0.03 | 0.000 | 1.000 | 0.008 |
+| 0.9 | 0.06 | 0.000 | 0.682 | 0.019 |
+| 0.9 | 0.12 | 0.000 | 0.010 | 0.038 |
+
+Reading. H1a's statistic measures bias in the duty cycle and the spread between clips. When
+clips differ little, a labeller that knows nothing about any clip passes it. At a high duty
+cycle, a labeller that is right at 90% of instants fails it, because symmetric errors pull
+its duty cycle toward one half; that failure is a real bias and the gate is right to report
+it. So a pass does not show the labeller sees the clip, and H1a's outcome alone selects
+between 200 and 40,000 clips.
+
+Limits. The clip-blind labeller is handed the true base rate. Both error models are
+symmetric and independent across instants, and the judge's accuracy of 0.97 is a choice.
+This is evidence about the rule and not about the probe, the judge or the pilot.
+
+**Left to the owner, not decided here.**
+
+- The allocation rule for both stages (item 1).
+- Whether H1a's report must show a base-rate comparator on the same clips (a labeller with
+  shuffled clip assignments), so that a pass can be told from a clip-blind pass. Adding it
+  would change what H1a's report contains and needs its own entry.
+- `docs/BLOCKED.md` prices Arm A from a one-factory clip length. The draw record now gives
+  the sample count for any draw, so the price can be recomputed from the whole-corpus
+  manifest once it exists. `docs/BLOCKED.md` is not edited here.
+
+**Not done, and not claimed.** No registered claim is resolved. The path was run end to end
+only on synthetic inputs, at Arm B's size (`tests/test_registered_path.py`). Arm A's verdict
+wiring is tested at 400 clips with the registered sizes patched in the test; the aggregate
+has not been run at 40,000 clips. The draw has not been run on the real manifest, which does
+not exist in the tree. `score_hal.py` still prints clip counts in its H2c lines on the pilot.
+
+**Reverses if:** the owner fixes an allocation, in which case it becomes the only accepted
+value and the other is removed; or the owner reads "runs before H3 is reported" as requiring
+the control to hold, in which case H3 is `UNTESTED` under a failed control and
+`tests/test_registered_path.py` changes with it; or the owner decides a floor-clearing draw
+of another size may be aggregated, in which case it needs a stratum name of its own in
+`CONTRACTS.md` and item 3's refusal is narrowed to that name.

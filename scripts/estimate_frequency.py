@@ -139,12 +139,13 @@ def main(argv: list[str] | None = None) -> int:
     _verdict("h2b", h2b_holds,
              "fraction of clips carrying a resolvable dominant cycle, against the "
              "length-dependent floor D034 derived")
-    below = sum(1 for e in spectral_all if e.hz is not None and e.hz < 0.05)
-    resolved = sum(1 for e in spectral_all if e.hz is not None)
-    if resolved:
-        print(f"  READ WITH D039  {below}/{resolved} resolved peaks sit below 0.05 Hz, the "
-              f"slowest cycle docs/RUBRIC.md's own 60 s floor contemplates. A tall peak in "
-              f"the wrong band still clears H2b.")
+    # No count and no yes-or-no about this run. This line printed `below/resolved` over the
+    # pilot factory's clips, which is a per-factory number on stdout: D018 lets a pilot gate
+    # say pass or fail and nothing else, and a log is as public as whatever it is pasted into
+    # (D088). The caveat is about the gate, so it is printed whatever the clips did; the
+    # per-clip frequencies that answer it are in `frequency.jsonl` under the output directory.
+    print("  READ WITH D039  H2b does not check the band. A resolved peak below 0.05 Hz, the "
+          "slowest cycle docs/RUBRIC.md's own 60 s floor contemplates, still clears it.")
     return 0
 
 

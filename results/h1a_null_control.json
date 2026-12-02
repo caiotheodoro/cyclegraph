@@ -1,0 +1,308 @@
+{
+  "what_this_is": "Post hoc, synthetic. How often H1a's statistic holds for three simulated labellers against a simulated judge. docs/DECISIONS.md D088.",
+  "what_this_is_not": "Corpus or pilot evidence, a measurement of any real labeller, or a change to H1a. It resolves no registered claim.",
+  "threshold": 0.05,
+  "n_clips": 30,
+  "n_instants": 750,
+  "draws_per_seed": 2000,
+  "seeds": [
+    777,
+    778,
+    779,
+    780,
+    781
+  ],
+  "judge_accuracy": 0.97,
+  "informative_accuracy": 0.9,
+  "draws_checked_against_repository_function": 900,
+  "rows": [
+    {
+      "mean_duty": 0.5,
+      "clip_sd": 0.03,
+      "labeller": "constant_yes",
+      "share_h1a_holds": 0.0,
+      "share_min_over_seeds": 0.0,
+      "share_max_over_seeds": 0.0
+    },
+    {
+      "mean_duty": 0.5,
+      "clip_sd": 0.03,
+      "labeller": "clip_blind_base_rate",
+      "share_h1a_holds": 1.0,
+      "share_min_over_seeds": 1.0,
+      "share_max_over_seeds": 1.0
+    },
+    {
+      "mean_duty": 0.5,
+      "clip_sd": 0.03,
+      "labeller": "informative",
+      "share_h1a_holds": 1.0,
+      "share_min_over_seeds": 1.0,
+      "share_max_over_seeds": 1.0
+    },
+    {
+      "mean_duty": 0.5,
+      "clip_sd": 0.06,
+      "labeller": "constant_yes",
+      "share_h1a_holds": 0.0,
+      "share_min_over_seeds": 0.0,
+      "share_max_over_seeds": 0.0
+    },
+    {
+      "mean_duty": 0.5,
+      "clip_sd": 0.06,
+      "labeller": "clip_blind_base_rate",
+      "share_h1a_holds": 0.5262,
+      "share_min_over_seeds": 0.507,
+      "share_max_over_seeds": 0.5405
+    },
+    {
+      "mean_duty": 0.5,
+      "clip_sd": 0.06,
+      "labeller": "informative",
+      "share_h1a_holds": 1.0,
+      "share_min_over_seeds": 1.0,
+      "share_max_over_seeds": 1.0
+    },
+    {
+      "mean_duty": 0.5,
+      "clip_sd": 0.12,
+      "labeller": "constant_yes",
+      "share_h1a_holds": 0.0,
+      "share_min_over_seeds": 0.0,
+      "share_max_over_seeds": 0.0
+    },
+    {
+      "mean_duty": 0.5,
+      "clip_sd": 0.12,
+      "labeller": "clip_blind_base_rate",
+      "share_h1a_holds": 0.0,
+      "share_min_over_seeds": 0.0,
+      "share_max_over_seeds": 0.0
+    },
+    {
+      "mean_duty": 0.5,
+      "clip_sd": 0.12,
+      "labeller": "informative",
+      "share_h1a_holds": 1.0,
+      "share_min_over_seeds": 1.0,
+      "share_max_over_seeds": 1.0
+    },
+    {
+      "mean_duty": 0.775,
+      "clip_sd": 0.03,
+      "labeller": "constant_yes",
+      "share_h1a_holds": 0.0,
+      "share_min_over_seeds": 0.0,
+      "share_max_over_seeds": 0.0
+    },
+    {
+      "mean_duty": 0.775,
+      "clip_sd": 0.03,
+      "labeller": "clip_blind_base_rate",
+      "share_h1a_holds": 0.9999,
+      "share_min_over_seeds": 0.9995,
+      "share_max_over_seeds": 1.0
+    },
+    {
+      "mean_duty": 0.775,
+      "clip_sd": 0.03,
+      "labeller": "informative",
+      "share_h1a_holds": 1.0,
+      "share_min_over_seeds": 1.0,
+      "share_max_over_seeds": 1.0
+    },
+    {
+      "mean_duty": 0.775,
+      "clip_sd": 0.06,
+      "labeller": "constant_yes",
+      "share_h1a_holds": 0.0,
+      "share_min_over_seeds": 0.0,
+      "share_max_over_seeds": 0.0
+    },
+    {
+      "mean_duty": 0.775,
+      "clip_sd": 0.06,
+      "labeller": "clip_blind_base_rate",
+      "share_h1a_holds": 0.5448,
+      "share_min_over_seeds": 0.5325,
+      "share_max_over_seeds": 0.5555
+    },
+    {
+      "mean_duty": 0.775,
+      "clip_sd": 0.06,
+      "labeller": "informative",
+      "share_h1a_holds": 1.0,
+      "share_min_over_seeds": 1.0,
+      "share_max_over_seeds": 1.0
+    },
+    {
+      "mean_duty": 0.775,
+      "clip_sd": 0.12,
+      "labeller": "constant_yes",
+      "share_h1a_holds": 0.0,
+      "share_min_over_seeds": 0.0,
+      "share_max_over_seeds": 0.0
+    },
+    {
+      "mean_duty": 0.775,
+      "clip_sd": 0.12,
+      "labeller": "clip_blind_base_rate",
+      "share_h1a_holds": 0.0,
+      "share_min_over_seeds": 0.0,
+      "share_max_over_seeds": 0.0
+    },
+    {
+      "mean_duty": 0.775,
+      "clip_sd": 0.12,
+      "labeller": "informative",
+      "share_h1a_holds": 0.9985,
+      "share_min_over_seeds": 0.997,
+      "share_max_over_seeds": 0.9995
+    },
+    {
+      "mean_duty": 0.9,
+      "clip_sd": 0.03,
+      "labeller": "constant_yes",
+      "share_h1a_holds": 0.0,
+      "share_min_over_seeds": 0.0,
+      "share_max_over_seeds": 0.0
+    },
+    {
+      "mean_duty": 0.9,
+      "clip_sd": 0.03,
+      "labeller": "clip_blind_base_rate",
+      "share_h1a_holds": 0.9997,
+      "share_min_over_seeds": 0.999,
+      "share_max_over_seeds": 1.0
+    },
+    {
+      "mean_duty": 0.9,
+      "clip_sd": 0.03,
+      "labeller": "informative",
+      "share_h1a_holds": 0.0079,
+      "share_min_over_seeds": 0.005,
+      "share_max_over_seeds": 0.011
+    },
+    {
+      "mean_duty": 0.9,
+      "clip_sd": 0.06,
+      "labeller": "constant_yes",
+      "share_h1a_holds": 0.0,
+      "share_min_over_seeds": 0.0,
+      "share_max_over_seeds": 0.0
+    },
+    {
+      "mean_duty": 0.9,
+      "clip_sd": 0.06,
+      "labeller": "clip_blind_base_rate",
+      "share_h1a_holds": 0.6821,
+      "share_min_over_seeds": 0.6695,
+      "share_max_over_seeds": 0.6925
+    },
+    {
+      "mean_duty": 0.9,
+      "clip_sd": 0.06,
+      "labeller": "informative",
+      "share_h1a_holds": 0.0185,
+      "share_min_over_seeds": 0.0145,
+      "share_max_over_seeds": 0.0225
+    },
+    {
+      "mean_duty": 0.9,
+      "clip_sd": 0.12,
+      "labeller": "constant_yes",
+      "share_h1a_holds": 0.0,
+      "share_min_over_seeds": 0.0,
+      "share_max_over_seeds": 0.0
+    },
+    {
+      "mean_duty": 0.9,
+      "clip_sd": 0.12,
+      "labeller": "clip_blind_base_rate",
+      "share_h1a_holds": 0.0099,
+      "share_min_over_seeds": 0.0085,
+      "share_max_over_seeds": 0.011
+    },
+    {
+      "mean_duty": 0.9,
+      "clip_sd": 0.12,
+      "labeller": "informative",
+      "share_h1a_holds": 0.0384,
+      "share_min_over_seeds": 0.0325,
+      "share_max_over_seeds": 0.045
+    },
+    {
+      "mean_duty": 0.92,
+      "clip_sd": 0.03,
+      "labeller": "constant_yes",
+      "share_h1a_holds": 0.0,
+      "share_min_over_seeds": 0.0,
+      "share_max_over_seeds": 0.0
+    },
+    {
+      "mean_duty": 0.92,
+      "clip_sd": 0.03,
+      "labeller": "clip_blind_base_rate",
+      "share_h1a_holds": 0.9999,
+      "share_min_over_seeds": 0.9995,
+      "share_max_over_seeds": 1.0
+    },
+    {
+      "mean_duty": 0.92,
+      "clip_sd": 0.03,
+      "labeller": "informative",
+      "share_h1a_holds": 0.0002,
+      "share_min_over_seeds": 0.0,
+      "share_max_over_seeds": 0.0005
+    },
+    {
+      "mean_duty": 0.92,
+      "clip_sd": 0.06,
+      "labeller": "constant_yes",
+      "share_h1a_holds": 0.0,
+      "share_min_over_seeds": 0.0,
+      "share_max_over_seeds": 0.0
+    },
+    {
+      "mean_duty": 0.92,
+      "clip_sd": 0.06,
+      "labeller": "clip_blind_base_rate",
+      "share_h1a_holds": 0.7385,
+      "share_min_over_seeds": 0.73,
+      "share_max_over_seeds": 0.7495
+    },
+    {
+      "mean_duty": 0.92,
+      "clip_sd": 0.06,
+      "labeller": "informative",
+      "share_h1a_holds": 0.001,
+      "share_min_over_seeds": 0.0,
+      "share_max_over_seeds": 0.0025
+    },
+    {
+      "mean_duty": 0.92,
+      "clip_sd": 0.12,
+      "labeller": "constant_yes",
+      "share_h1a_holds": 0.0002,
+      "share_min_over_seeds": 0.0,
+      "share_max_over_seeds": 0.0005
+    },
+    {
+      "mean_duty": 0.92,
+      "clip_sd": 0.12,
+      "labeller": "clip_blind_base_rate",
+      "share_h1a_holds": 0.0593,
+      "share_min_over_seeds": 0.0495,
+      "share_max_over_seeds": 0.0695
+    },
+    {
+      "mean_duty": 0.92,
+      "clip_sd": 0.12,
+      "labeller": "informative",
+      "share_h1a_holds": 0.0056,
+      "share_min_over_seeds": 0.004,
+      "share_max_over_seeds": 0.0075
+    }
+  ]
+}

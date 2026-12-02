@@ -28,6 +28,7 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(ROOT / "src"))
 
+from cyclegraph.corpus.draw import REGISTERED_N  # noqa: E402
 from cyclegraph.corpus.manifest import MetadataRow, clip_refs  # noqa: E402
 from cyclegraph.corpus.sampling import ANALYSIS_HZ, sample_times  # noqa: E402
 from cyclegraph.estimation.aggregate import (  # noqa: E402
@@ -36,6 +37,7 @@ from cyclegraph.estimation.aggregate import (  # noqa: E402
     replicate_means,
     variance_components,
 )
+from cyclegraph.estimation.verdicts import h3_record, h4_record, h5_record  # noqa: E402
 from cyclegraph.exposure.duty import duty_cycle_estimate  # noqa: E402
 from cyclegraph.exposure.score import score_speed_path  # noqa: E402
 from cyclegraph.models import (  # noqa: E402
@@ -56,6 +58,9 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument("--out-dir", default="results/pilot")
     parser.add_argument("--corpus-rev", default=PILOT_REV)
     parser.add_argument("--aggregate", action="store_true")
+    parser.add_argument("--results-dir", default="results",
+                        help="where the aggregate and the H3, H4 and H5 verdicts are written, "
+                             "and where the negative-control verdicts are read from")
     args = parser.parse_args(argv)
 
     labels_path, speeds_path = ROOT / args.labels, ROOT / args.speeds
@@ -184,11 +189,24 @@ def main(argv: list[str] | None = None) -> int:
         print("A stratum below the D019 floor is printed as suppressed, never omitted.")
         return 0
 
+    # Only the two registered draw sizes are the corpus. A manifest of any other size that
+    # happens to clear the floor is a pilot or a partial draw, and writing it under the
+    # stratum name `corpus` would publish it as the registered measurement and hand the card
+    # three verdicts from a sample the registration never named (`docs/DECISIONS.md` D088).
+    arm = REGISTERED_N.get(len(refs))
+    if arm is None:
+        sizes = " or ".join(f"{n:,}" for n in sorted(REGISTERED_N))
+        print(f"\nREFUSING to aggregate: the manifest is not a registered draw ({sizes} "
+              f"clips). Nothing was written as the corpus.", file=sys.stderr)
+        return 2
+
     aggregate = outcome.aggregate
     assert aggregate is not None
-    (ROOT / "results" / "exposure_aggregate.json").write_text(
+    results_dir = ROOT / args.results_dir
+    results_dir.mkdir(parents=True, exist_ok=True)
+    (results_dir / "exposure_aggregate.json").write_text(
         aggregate.model_dump_json(indent=2) + "\n")
-    (ROOT / "results" / "bootstrap_replicates.json").write_text(
+    (results_dir / "bootstrap_replicates.json").write_text(
         json.dumps({"seed": aggregate.seed, "b": aggregate.bootstrap_b,
                     "means": replicate_means(observations)}) + "\n")
     components = variance_components(observations)
@@ -204,6 +222,32 @@ def main(argv: list[str] | None = None) -> int:
     print(f"  H4 variance ratio: {h4}")
     print(f"  H5 design effect:  {aggregate.design_effect:.3f} "
           f"(width ratio {aggregate.design_effect_width_ratio:.3f})")
+
+    # The card reads one file per claim and calls a missing one UNTESTED. These three were
+    # printed above, or computed nowhere, and persisted by nothing (D088; D062 is the same
+    # defect on H2). The rules are the registered ones and live in `estimation/verdicts.py`.
+    def _control(name: str) -> str:
+        path = results_dir / name
+        return str(json.loads(path.read_text()).get("status", "UNTESTED")) if path.exists() \
+            else "UNTESTED"
+
+    shape = {"n_clips": aggregate.n_clips, "n_workers": aggregate.n_workers,
+             "n_factories": aggregate.n_factories}
+    records = {
+        "h3_plausibility.json": h3_record(
+            median_hal=aggregate.hal_quantiles["p50"],
+            nc_dc_status=_control("nc_duty_cycle.json"),
+            nc_f_status=_control("nc_frequency.json"),
+            arm=arm, corpus_rev=args.corpus_rev, **shape),
+        "h4_variance.json": h4_record(
+            components, arm=arm, n_clips=aggregate.n_clips, corpus_rev=args.corpus_rev),
+        "h5_design_effect.json": h5_record(
+            design_effect=aggregate.design_effect, arm=arm, corpus_rev=args.corpus_rev,
+            **shape),
+    }
+    for name, record in records.items():
+        (results_dir / name).write_text(json.dumps(record, indent=2) + "\n")
+        print(f"  {record['claim']}: {record['status']}  ({record['note']})")
     if outcome.factory_ci95_sensitivity is not None:
         lo, hi = outcome.factory_ci95_sensitivity
         print(f"  factory-level interval, post hoc sensitivity (D083): [{lo:.3f}, {hi:.3f}] "
