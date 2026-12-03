@@ -80,6 +80,8 @@ def test_the_decoder_reads_the_public_wire_format() -> None:
     assert [h.side for h in frame.hands] == [1, 0]  # LEFT is the proto default and is absent
     assert frame.hands[0].score == pytest.approx(0.8)
     assert (frame.hands[0].left, frame.hands[0].right) == pytest.approx((0.25, 0.5))
+    # The contact state (D092): this helper writes "portable object" on every hand.
+    assert [h.state for h in frame.hands] == [3, 3]
 
 
 def test_a_truncated_message_raises_rather_than_returning_a_partial_frame() -> None:
@@ -203,6 +205,10 @@ def test_the_collapse_reading_has_three_outcomes_and_an_untested_one() -> None:
     assert rf.collapse_reading(_bins(0.49)) == "reproduced"
     assert rf.collapse_reading(_bins(0.65)) == "inconclusive"
     assert rf.collapse_reading(_bins(0.81)) == "not reproduced"
+    # The two edges, from both sides: a threshold moved to 0.6 or 0.7 survived until D093.
+    assert rf.collapse_reading(_bins(0.51)) == "inconclusive"
+    assert rf.collapse_reading(_bins(0.59)) == "inconclusive"
+    assert rf.collapse_reading(_bins(0.79)) == "inconclusive"
     assert rf.collapse_reading(_bins(0.2, n_top=29)) == "UNTESTED"
     assert rf.collapse_reading(_bins(0.2, top_videos=2)) == "UNTESTED"
     thin = _bins(0.2, n_top=29)[rf.TOP_BIN]

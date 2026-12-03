@@ -1,0 +1,48 @@
+{
+  "what_this_is": "The HTTP status each corpus host returned to one unauthenticated request (docs/DECISIONS.md D092). A status is evidence about access on the day it was read and about nothing else.",
+  "probed_at_utc": "2026-12-03T14:28:02+00:00",
+  "token_sent": false,
+  "targets": {
+    "factory_corpus_shard": {
+      "what": "the first video shard of the corpus every registered claim is about (H1 to H5, the factory side of both controls), at the pilot's revision",
+      "method": "HEAD",
+      "url": "https://huggingface.co/datasets/builddotai/Egocentric-10K/resolve/3e5f87c88c54ce8343865d8e2a8c171f18385a05/<the first .tar shard in the repository's sorted file listing>",
+      "http_status": 401,
+      "reading": "refused",
+      "x-error-code": "GatedRepo",
+      "x-error-message": "Access to dataset builddotai/Egocentric-10K is restricted. You must have access to it and be authenticated to access it. Please log in.",
+      "content-length": "135"
+    },
+    "factory_corpus_card": {
+      "what": "the same corpus's dataset card, which a gated repository still serves; it shows the refusal above is the gate and not the network",
+      "method": "HEAD",
+      "url": "https://huggingface.co/datasets/builddotai/Egocentric-10K/resolve/3e5f87c88c54ce8343865d8e2a8c171f18385a05/README.md",
+      "http_status": 200,
+      "reading": "served",
+      "content-length": "6395"
+    },
+    "ego4d_licence": {
+      "what": "where the Ego4D licence is accepted; the videos are served only to credentials issued after acceptance (NC-dc's control side)",
+      "method": "HEAD",
+      "url": "https://ego4ddataset.com/ego4d-license/",
+      "http_status": 200,
+      "reading": "served"
+    },
+    "epic_video": {
+      "what": "one EPIC-KITCHENS-100 video at the University of Bristol repository (NC-f's control side)",
+      "method": "HEAD",
+      "url": "https://data.bris.ac.uk/datasets/3h91syskeag572hl6tvuovwv4d/videos/train/P01/P01_01.MP4",
+      "http_status": 200,
+      "reading": "served",
+      "content-length": "6217695941"
+    },
+    "epic_detections": {
+      "what": "the hosted hand-object detections for that video",
+      "method": "HEAD",
+      "url": "https://data.bris.ac.uk/datasets/3l8eci2oqgst92n14w2yqi5ytu/hand-objects/P01/P01_01.pkl",
+      "http_status": 200,
+      "reading": "served",
+      "content-length": "13709834"
+    }
+  }
+}

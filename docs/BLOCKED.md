@@ -14,7 +14,7 @@ reader can disagree with it. Where a figure is an estimate rather than a measure
 |---|---|---|---|
 | **H1a** — duty cycle across label sources | money, and a design question | ~$5 reduced, ~$9 as specified | you, with a caveat below |
 | **Ego4D control** (NC-dc) | **a licence acceptance, not money** | ~$8, est. | **you, in a browser, today** |
-| **EPIC control** (NC-f) | an institutional email address | — | nobody here |
+| **EPIC control** (NC-f) | **its factory side, which is the gated corpus; the control side is public and was measured post hoc** (D092, D093; `results/access_probe.json`, `results/epic_control_side.json`) | the factory side follows the draw | you, by ruling on the control sample, then the draw |
 | **H3, H4, H5** | the main draw, below | — | follows the draw |
 | **Main draw, Arm A** | money | **~$450, est. (draft, D089)** | you, once H1a holds |
 | **Main draw, Arm B** | money | **~$70, est. (draft, D089)** | a modest top-up |
@@ -104,10 +104,17 @@ considering before the API one.
 ## Blocked on a human step, not money
 
 - **Ego4D** — accept the licence. Then it is ~$8 and it is the next pre-registered gate.
-- **EPIC-KITCHENS-100** — requires an institutional email address, recorded unmet in
-  `../vernier/docs/COVERAGE.md`. If it stays unmet the frequency control is reported `UNTESTED`
-  **in those words**, and `docs/RED-TEAM.md` A4 and A11 stay OPEN. This is a disclosure, not a
-  workaround.
+- **EPIC-KITCHENS-100** — *corrected 2026-12-03 (D092).* This line said the dataset needs an
+  institutional email address, after `../vernier/docs/COVERAGE.md`. It does not: the University
+  of Bristol repository serves the videos and the hosted hand detections to an unauthenticated
+  request, and `python3 scripts/probe_access.py` writes what each host answered to
+  `results/access_probe.json`. The same file records that the factory corpus refuses an
+  unauthenticated request for a video shard. So the frequency control is blocked on its
+  **factory side** and on one human step: the registration names no EPIC sample, and the owner
+  has to rule that the D090 draw (or another) is the control sample. Until both exist
+  `scripts/judge_negative_control.py` writes `UNTESTED` with that reason to
+  `results/nc_frequency.json`, and `docs/RED-TEAM.md` A4 and A11 stay OPEN. The control side
+  measured alone is in `results/epic_control_side.json`; it is post hoc and is not a verdict.
 
 ## Blocked permanently — no budget changes these
 

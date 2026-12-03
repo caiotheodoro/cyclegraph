@@ -17,6 +17,17 @@
 > renderer (`docs/DESIGN-V2.md` B), a small-stratum interval that covers, a test of the line
 > `scripts/score_hal.py --aggregate` prints.
 
+> **2026-12-03 addition (D092, D093).** Post hoc, nothing registered changed. The verdict
+> files `results/nc_frequency.json`, `results/nc_duty_cycle.json` and `results/pilot/h1a.json`
+> now have producers; the aggregate refuses an unfinished label stage and an unregistered or
+> edited draw. The control side of NC-f, measured alone on public kitchen video
+> (`results/epic_control_side.json`), reads low and outside the mapping's fitted range, does
+> not separate repetitive from other kitchen activity, and shows two free label sources
+> disagreeing past H1a's bound. Open for the owner: whether the D090 draw is the registered
+> control sample, and whether NC-f as registered is still the right control given where the
+> control side sits. Open as work: a hand-labelled sample of kitchen frames for the probe;
+> the factory side, which needs access (`results/access_probe.json`).
+
 The resume point. A fresh session should be able to continue from this file without
 re-deriving anything.
 
@@ -133,7 +144,7 @@ amended definition yet.
 
 | Question | Resolves when |
 |---|---|
-| Whether EPIC-KITCHENS-100 is reachable for the frequency control | Its institutional-email requirement is met, or the control is reported `UNTESTED` |
+| Whether EPIC-KITCHENS-100 is reachable for the frequency control | **Closed 2026-12-03 (D092).** It is reachable with no login (`results/access_probe.json`), and the control side is measured post hoc (`results/epic_control_side.json`). The control stays `UNTESTED` until the factory side exists and the owner rules which EPIC sample is the control |
 | Whether the pilot factory is degenerate | **Closed.** The manifest is built and D012's gates pass; the verdict is pass/fail only and the values stay in `results/` |
 | Whether the vendor's manipulation label and the TLV's duty cycle are the same construct | Largely answered by the TLV's own definition of exertion (`docs/SURVEY.md` S3); closed when the pilot's judge labels are read against that sentence. `docs/RED-TEAM.md` A3 |
 | Whether the A14 floor is within budget | **Half closed.** The floor is measured and published as a motion budget (D026): 23–37 °/s of rotation or 2.6–4.2 cm/s of translation consumes the whole 0.25 HAL bound. Whether the corpus's real ego-motion sits inside that is not knowable until frames are decoded with a real detector, and the bound is evaluated at W7 |

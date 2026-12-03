@@ -32,6 +32,16 @@ videos (`results/epic_instrument.json`) finds hand displacement reaches the coll
 few percent of instants and does not show the under-report at the pipeline's own frame
 interval. It is not NC-f, which stays `UNTESTED`, and it is not exposure evidence.
 
+**Added 2026-12-03 (D092, D093), post hoc, nothing registered changed:** the three verdict
+files that had readers and no writer now have producers (`scripts/judge_negative_control.py`,
+`scripts/compare_label_sources.py`), and `scripts/score_hal.py --aggregate` refuses an
+unfinished label stage and an unregistered or edited draw. The control side of NC-f was
+measured alone on 28 public EPIC-KITCHENS-100 videos (`results/epic_control_side.json`): it
+reads low and almost entirely outside the mapping's fitted range, the speed path does not
+separate repetitive from other kitchen activity, and two free label sources disagree past
+H1a's bound. NC-f, NC-dc and H1a stay `UNTESTED` because the factory corpus refuses an
+unauthenticated request (`results/access_probe.json`).
+
 ## The claim
 
 Build AI's *active manipulation* figure is duty cycle. Duty cycle is a primary input to the

@@ -1,0 +1,8 @@
+{
+  "claim": "NC-dc",
+  "threshold_duty_cycle_gap": 0.25,
+  "threshold_hal_gap": 1.0,
+  "mapping": "akkas-2015-speed-dc",
+  "status": "UNTESTED",
+  "note": "the factory side does not exist: no registered draw has been aggregated"
+}

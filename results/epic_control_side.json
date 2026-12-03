@@ -1,0 +1,176 @@
+{
+ "what_this_is": "Post hoc and unregistered (docs/DECISIONS.md D092, D093). The control side of the registered frequency control, measured alone on public kitchen video. It is not a verdict on NC-f, which needs the factory side, and it is not an occupational exposure: a HAL here is a reading of the instrument on a control corpus.",
+ "claims_changed": [],
+ "licence": "EPIC-KITCHENS-100 is released for non-commercial research; nothing from it is redistributed here and every figure is pooled over participants.",
+ "sample": {
+  "corpus": "epic-kitchens-100",
+  "draw_seed": 20261202,
+  "draw_source_sha256": "75fd040f6662cb407b4ca2eed4811ca94df280a1aba00b6bf8a5cd286deff382",
+  "draw_order_sha256": "85596a561487c02d6588ba93fc8ca95cd2bc7bf8a4410d073c05d6e7bd8c474d",
+  "n_drawn": 28,
+  "n_measured": 28,
+  "n_missing": 0,
+  "n_matching_d091_fetch_hash": 8,
+  "content_sha256": "20769ee94684362c9d01351fe839ec9b2e1c2cf53511fa75916c2236a1dbd18a",
+  "annotations_commit": "ea8b40457a400c3fffa1c7f406ef3dc169cc2522",
+  "annotations_sha256": {
+   "EPIC_100_train.csv": "a3a7ef2e397bd8af12bd0496b09d61b1f2c1f3f6e1726fa86af50a27f4855e87",
+   "EPIC_100_validation.csv": "35f7932ba0a1127a96cac215a98d35398946f343e3cea9ad6688ed17eee9d75d",
+   "EPIC_100_verb_classes.csv": "aab8bf210d0234b6facb9b191ae402c03a5f8965d123586b4762d3468a85033e"
+  }
+ },
+ "pipeline": {
+  "analysis_hz": 4.0,
+  "pair": "(t, t + 1/extraction rate)",
+  "decode": "960x540, ffmpeg at the dataset's constant extraction rate",
+  "flow_method": "farneback-cv2",
+  "mask_source": "100doh",
+  "boxes": "the dataset's hosted hand-object detections, score at least 0.5",
+  "ego_motion": "mask_complement_median",
+  "hand_breadth_mm": 85.0,
+  "mapping": "akkas-2015-speed-dc",
+  "label_source": "probe",
+  "labeller": "results/probe_manipulation.joblib over frozen facebook/dinov2-small",
+  "probe_sha256": "2aba24372b88ae56262a15f92e08a0455e740ec61a27cbec6a61abf3ea83bd29",
+  "deviation": "no hand-count head, so no label is nulled by a head conflict"
+ },
+ "side": {
+  "corpus": "epic-kitchens-100",
+  "registered": false,
+  "why_not_registered": "the registration names no EPIC sample; the owner rules",
+  "mapping": "akkas-2015-speed-dc",
+  "label_source": "probe",
+  "n_clips": 26,
+  "median_hal": 0.5,
+  "median_duty_cycle": 0.896
+ },
+ "c1_level": {
+  "n_clips_scored": 26,
+  "median_hal": 0.5,
+  "median_hal_ci95": [
+   0.35,
+   0.7
+  ],
+  "clips_by_speed_status": {
+   "low_coverage": 2,
+   "ok": 26
+  },
+  "clips_by_hal_status": {
+   "no_input": 2,
+   "ok": 26
+  },
+  "n_out_of_fitted_range": 25,
+  "median_rms_speed_mm_s": 144.0,
+  "median_duty_cycle": 0.896,
+  "joint_with_h3": {
+   "factory_median_needed_for_nc_f": 1.0,
+   "h3_window": [
+    2.4,
+    6.2
+   ],
+   "reading": "jointly satisfiable",
+   "remaining_window": [
+    2.4,
+    6.2
+   ],
+   "remaining_width": 3.8
+  },
+  "sensitivity_not_a_reading": {
+   "pair_two_frames": {
+    "n_clips_scored": 26,
+    "median_hal": 0.3,
+    "median_hal_ci95": [
+     0.3,
+     0.4
+    ]
+   },
+   "hand_breadth_79.5_mm": {
+    "n_clips_scored": 26,
+    "median_hal": 0.45,
+    "median_hal_ci95": [
+     0.3,
+     0.6
+    ]
+   },
+   "hand_breadth_90.4_mm": {
+    "n_clips_scored": 26,
+    "median_hal": 0.6,
+    "median_hal_ci95": [
+     0.4,
+     0.8
+    ]
+   }
+  }
+ },
+ "c2_h2c_bounds": {
+  "n_instants": 14038,
+  "coverage": 0.848,
+  "coverage_floor": 0.6,
+  "flow_nulls_over_boxed": 0.0013,
+  "flow_null_ceiling": 0.1,
+  "reading": "operable"
+ },
+ "c3_discrimination": {
+  "n_videos": 14,
+  "median_paired_hal_difference": 0.091,
+  "median_paired_hal_difference_ci95": [
+   -0.469,
+   0.186
+  ],
+  "n_positive_hal": 8,
+  "sign_test_p_hal": 0.395263671875,
+  "sign_test_p_speed": 0.395263671875,
+  "holm_adjusted_p_hal": 0.79052734375,
+  "holm_adjusted_p_speed": 0.79052734375,
+  "median_paired_speed_difference_mm_s": 5.0,
+  "n_positive_speed": 8,
+  "threshold_hal_gap": 0.5,
+  "alpha": 0.025,
+  "reading": "does not discriminate",
+  "n_videos_with_annotations": 27,
+  "median_paired_duty_cycle_difference": 0.087,
+  "median_paired_ego_motion_difference_px_s": 0.6,
+  "n_positive_ego_motion": 8,
+  "repetitive_verb_classes_matched": [
+   "brush",
+   "crush",
+   "cut",
+   "dry",
+   "grate",
+   "knead",
+   "mix",
+   "pat",
+   "peel",
+   "rub",
+   "scrape",
+   "scrub",
+   "shake",
+   "sharpen",
+   "sprinkle",
+   "wash"
+  ],
+  "repetitive_verb_names_with_no_class": []
+ },
+ "c4_label_sources": {
+  "n_pairs": 28,
+  "mean_absolute_difference": 0.1,
+  "mean_absolute_difference_ci95": [
+   0.077,
+   0.126
+  ],
+  "threshold": 0.05,
+  "reading": "disagree",
+  "median_duty_cycle_contact_state": 0.801,
+  "what_this_is_not": "H1a. The second source is a hand-object detector's contact state, not the registered judge, and contact is not manipulation. This is H1a's statistic on two free sources."
+ },
+ "effort": {
+  "cpu_s_python": 11328.0,
+  "cpu_s_ffmpeg": 9688.5,
+  "bytes_fetched_here": 9369037083,
+  "bytes_reused_from_d091": 3747530862,
+  "gpu_s": 0,
+  "usd": 0,
+  "labels_bought": 0,
+  "note": "observed; CPU-seconds are per-process user plus system, and the labeller's forward passes are inside the python figure"
+ }
+}

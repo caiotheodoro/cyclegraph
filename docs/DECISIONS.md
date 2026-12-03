@@ -3647,3 +3647,258 @@ unchanged); or a manual hand track on any of these videos shows the detector's b
 is wrong by more than the jitter figure above, in which case M1 and the detector ratio
 are withdrawn; or a rerun on another OpenCV build moves any reading across its rule's line,
 in which case both builds are printed.
+
+## D092 — Post hoc protocol, fixed before any frame is decoded: the control side of the frequency control on public EPIC-KITCHENS-100 video, the three missing verdict producers, and two refusals on the aggregate path
+
+2026-12-03. **Post hoc and unregistered.** `docs/PRE-REGISTRATION.md` is not edited. This
+entry is the protocol. It is committed and pushed before any video for it is downloaded or
+decoded; results and every deviation go in D093. What had been read when this was written:
+D091's pooled artifact and the 28-video seeded order in the untracked
+`results/epic_instrument/draw.json` (identifiers, durations and frame rates only). The eight
+videos of D091 are among the 28, and D091's displacement and flow-ratio readings on them are
+known. No HAL, duty cycle, label or speed in mm/s has been computed on any EPIC frame.
+
+**Why.** Outside review (round-3 score, deficits 1 and 3) found that no registered claim has
+moved since the pilot, that `results/pilot/h1a.json`, `results/nc_duty_cycle.json` and
+`results/nc_frequency.json` have readers and no writer, that `scripts/score_hal.py
+--aggregate` writes a `corpus` aggregate when part of a registered draw has no labels, and
+that no verdict records the draw it came from. `docs/BLOCKED.md` says EPIC-KITCHENS needs an
+institutional email; D091 showed the videos and hosted hand detections download with no
+login. The control side of NC-f can therefore be measured for nothing. The factory side
+cannot: the corpus is gated and no token is on this machine (P4 records the evidence).
+
+**What this is not.** It is not a verdict on NC-f, NC-dc or H1a. NC-f is a factory minus
+EPIC gap and the factory side does not exist; all three stay `UNTESTED` on the card, in
+those words. Nothing here is an occupational exposure. A HAL figure computed on kitchen
+video is a reading of the instrument on a control corpus and is labelled "control side"
+wherever it appears. The registration names no EPIC sample, so whether these 28 videos are
+*the* control side of NC-f is the owner's ruling; until then the record written below says
+`control_side_registered: false`.
+
+**P1. Producers (code, with tests, no model).**
+- `scripts/judge_negative_control.py` writes `results/nc_frequency.json` and
+  `results/nc_duty_cycle.json` from a factory-side `ExposureAggregate` and a control-side
+  record, by the registered rules only: NC-f `HOLDS` iff factory median HAL minus control
+  median HAL on the speed path is at least 0.5; NC-dc `HOLDS` iff the duty-cycle gap is at
+  least 0.25 and the HAL gap at least 1.0. A missing side, a side that is not a registered
+  draw, a control record whose `mapping` is not `akkas-2015-speed-dc`, or mixed label sources
+  is `UNTESTED` with the reason, never a verdict. The rule functions live in
+  `src/cyclegraph/estimation/controls.py`.
+- `scripts/compare_label_sources.py` writes `results/pilot/h1a.json`: mean absolute
+  difference of duty cycle over clips both sources scored `ok`, against 0.05, refusing a
+  partial pilot the way `compare_rates.py` does, and refusing two files with one
+  `label_source`.
+- `scripts/score_control.py` scores a public control corpus through the same library
+  functions the factory path uses (`speed_sample`, `hand_speed_estimate`,
+  `duty_cycle_estimate`, `score_speed_path`), and is what P3 runs.
+
+**P2. Two refusals on the aggregate path.** `score_hal.py --aggregate` refuses unless every
+drawn clip has a label row at every sampled instant (N1), and reads the draw record beside
+the manifest: it refuses a draw whose seed is not the registered seed or whose manifest hash
+does not match, and writes the seed and both hashes on each verdict record (K2).
+
+**P3. Control-side measurement on EPIC-KITCHENS-100.**
+
+*Sample.* All 28 videos of the D090 seeded order (seed 20261202, one video per participant,
+60 to 200 s, 1920x1080). No other video is opened. Each video is one clip. A video that
+cannot be fetched or whose sha256 differs from D091's fetch record (for the eight that have
+one) is reported missing and not replaced.
+
+*Pipeline, as registered and as `scripts/build_signal.py` runs it.* 4 Hz instants; frames
+decoded to 960x540 grey at the dataset's extraction rate (D091 deviation 3); pair
+(t, t + 1/fps_clip); Farneback at the tracked defaults; hand boxes from the hosted
+detections with score at least 0.5, `mask_source: "100doh"` (the hosted files are that
+detector's output); ego-motion as the mask-complement median; 85 mm hand breadth;
+`akkas-2015-speed-dc`. Labels from the tracked head `results/probe_manipulation.joblib` over
+frozen `facebook/dinov2-small`, `label_source: "probe"`, the Arm A labeller. The hand-count
+head is the sibling project's and is not on this machine, so no label can be nulled by a
+head conflict; that is a deviation from `run_labeller.py` stated here in advance.
+
+*Readings, each fixed now.*
+- **C1, control-side level.** The median over clips of speed-path HAL, with a percentile
+  interval from resampling participants (B = 10,000, seed 777; 28 clusters at most).
+  Reported with the count of clips by status. Derived and stated as arithmetic, not a
+  verdict: NC-f can hold only if the factory median is at least C1 + 0.5. **Joint reading
+  with H3:** if C1 + 0.5 is above 6.2, the upper edge of H3's window, the registered design
+  cannot pass both NC-f and H3 with this control side, reading `not jointly satisfiable`;
+  otherwise `jointly satisfiable`, with the width of the remaining window printed.
+- **C2, the H2c bounds on the control.** Aggregate box coverage against 60% and flow-null
+  rate against 10%, over all instants. Reading `operable` iff both clear.
+- **C3, discrimination inside the control corpus, against labels this project did not
+  make.** EPIC's narration segments (annotations repository at the commit D090 pinned,
+  train and validation files) carry a verb class. Repetitive set, fixed here from the class
+  names alone: `wash, cut, mix, dry, shake, scrape, scrub, peel, knead, rub, brush, grate,
+  sharpen, crush, pat, sprinkle`. Every other annotated segment is the comparison set; an
+  instant inside segments of both sets is dropped. Per video and per set: RMS residual
+  speed in mm/s over measured instants, probe duty cycle over labelled instants, and HAL by
+  `akkas-2015-speed-dc`. A video enters only with at least 40 measured instants in each
+  set. Statistic: the paired difference, repetitive minus other. Reading `discriminates`
+  iff at least 6 videos enter, the median paired HAL difference is at least 0.5 (the
+  registered NC-f gap), and the exact one-sided sign test on HAL differences has p at most
+  0.025 (Holm over the two tests in this family: HAL and speed alone). `does not
+  discriminate` iff at least 6 enter and either condition fails. `UNTESTED` under 6. The
+  same paired difference is printed for ego-motion magnitude, so a reader can see whether
+  the head moved differently too.
+- **C4, a second label source on the same clips (H1a's statistic, not H1a).** Duty cycle
+  from the probe against duty cycle from the hosted detector's contact state (any hand with
+  score at least 0.5 in contact with a portable or stationary object counts as
+  manipulating; an instant with no detection row is unscored). Mean absolute difference
+  over clips both score `ok`, against 0.05, with the participant-resampled interval. The
+  contact state is not the registered judge and "in contact" is not "manipulating", so this
+  cannot decide H1a in either direction; it is what the H1a producer returns on real video
+  with two free sources. Reading `agree` or `disagree` by the 0.05 line.
+- **Sensitivity, printed beside C1 and not a reading:** C1 with the pair at t + 2/fps_clip
+  (about 1/30 s, the factory corpus's interval), and C1 at 79.5 and 90.4 mm hand breadth.
+
+*Privacy and licence.* EPIC-KITCHENS-100 is released for non-commercial research. Nothing
+is redistributed: no frame, crop, feature, label row or per-video number is tracked. The
+tracked artifact `results/epic_control_side.json` is pooled over participants and names no
+video or participant except through the public draw's hash. Per-clip records stay under the
+untracked `results/epic_control/`.
+
+**P4. Access evidence.** `scripts/probe_access.py` requests one file of the gated corpus
+with no token, the Ego4D licence endpoint, and one EPIC video header, and writes the status
+codes with a timestamp to `results/access_probe.json`. `docs/BLOCKED.md` is corrected from
+it.
+
+**Budget and stopping.** One pass over 28 videos; no rerun with other parameters after a
+reading is seen, except a rerun forced by a defect, which D093 lists with what was seen
+before it. Estimated before running: 13 GB fetched, under 3 CPU-hours.
+
+**Reverses if:** the owner rules that measuring a control side before the factory side
+compromises NC-f, in which case `results/epic_control_side.json` is withdrawn and the
+producers stay; or a hand-labelled sample shows the probe's duty cycle on kitchen frames is
+wrong by more than 0.25, in which case C1, C3 and C4 are withdrawn as readings of the
+labeller rather than of the clips.
+
+## D093 — Post hoc results under D092: the control side reads low and outside the fitted range, the instrument does not separate repetitive from other kitchen activity, two free label sources disagree, and the producers and refusals exist
+
+2026-12-03. **Post hoc and unregistered.** D092 fixed the protocol in commit `159ab00`
+before any frame was decoded. This entry is the results and every deviation. No registered
+claim changes status: `scripts/refresh_card.py --check` reproduces the committed card, and
+NC-f, NC-dc and H1a stay `UNTESTED`.
+
+**Why.** D092 says why the work was done. This entry exists because a protocol with no
+results entry is a promise, and because two of the four readings went against the
+instrument and belong where a reader of the decisions will find them.
+
+**What was measured.** All 28 videos of the D090 draw, none missing, each one clip, 14,038
+sampled instants (`results/epic_control_side.json`, `sample` and `c2_h2c_bounds`). The eight
+videos D091 fetched were reused in place and their hashes match D091's fetch record; twenty
+were fetched here, measured and deleted.
+
+**C1, the control-side level.** The median clip HAL on the speed path is 0.5, with a
+participant-resampled 95% interval of 0.35 to 0.7; 26 of 28 clips score and two are
+`low_coverage` (`c1_level`). The arithmetic D092 fixed: NC-f can hold only if the factory
+median is at least 1.0, which is below H3's window, so the reading is `jointly satisfiable`
+and the control side removes none of H3's window (`c1_level.joint_with_h3`).
+**The caveat that matters more than the reading:** 25 of the 26 scored clips are outside the
+range the Akkas equation was fitted on (`c1_level.n_out_of_fitted_range`); the median RMS
+speed is 144.0 mm/s (`c1_level.median_rms_speed_mm_s`) and the fitted range starts at 255.3
+mm/s. The control-side HAL is an extrapolation of the mapping below its data. It says the
+instrument reads kitchen clips as slow; it does not say how slow in units anyone validated.
+The sensitivities move the median between 0.3 and 0.6 and change no reading
+(`c1_level.sensitivity_not_a_reading`).
+
+**C2, the H2c bounds.** Coverage 0.848 against the 0.6 floor and a flow-null share of 0.0013
+against the 0.1 ceiling: `operable` (`c2_h2c_bounds`). The boxes are a hosted detector's, so
+this is the bound with detections supplied and not a test of this project's detector stage.
+
+**C3, discrimination against third-party verb labels: `does not discriminate`.** 27 videos
+have narration segments and 14 enter with at least 40 measured instants in each set. The
+median paired HAL difference, repetitive minus other, is 0.091 against the 0.5 line, with an
+interval of -0.469 to 0.186; 8 of 14 differences are positive; the exact one-sided sign test
+gives p = 0.395 for HAL and the same for speed alone, 0.79 each after Holm
+(`c3_discrimination`). Both conditions D092 set fail. On these clips the speed path does not
+read washing, cutting, mixing and the like as more hand-active than the rest of what people
+do in a kitchen. That is evidence against the instrument's construct validity at the
+within-corpus scale and it is reported as such. What it does not show: that a factory minus
+kitchen gap is absent (NC-f's question, still unasked), or that the verb set is a valid
+proxy for repetition — it was fixed from class names, and "other" kitchen activity (take,
+put, open) is hand motion too. The ego-motion difference between the sets is 0.6 px/s at
+the median (`c3_discrimination.median_paired_ego_motion_difference_px_s`), so head motion
+does not explain the null.
+
+**C4, two free label sources: `disagree`.** The mean absolute difference between the probe's
+duty cycle and the detector contact-state duty cycle is 0.1 over 28 clips, interval 0.077 to
+0.126, against 0.05 (`c4_label_sources`). The whole interval is above the line. This is not
+H1a: the second source is not the registered judge and contact is not manipulation. It does
+show that H1a's statistic at its registered threshold is not trivially passed by two
+plausible sources on real video, and that the probe reads kitchen frames as manipulation
+about nine times in ten (`side.median_duty_cycle`), which no hand label here has checked.
+
+**Producers and refusals (P1, P2, P4).** `scripts/judge_negative_control.py`,
+`scripts/compare_label_sources.py` and `scripts/score_control.py` exist, with the rules in
+`src/cyclegraph/estimation/controls.py`. The judge was run: with no factory side it writes
+`UNTESTED` and the reason to `results/nc_frequency.json` and `results/nc_duty_cycle.json`,
+which are now tracked. `scripts/score_hal.py --aggregate` refuses a draw the labeller has not
+finished, a draw with no record, a draw under another seed and a manifest that does not hash
+to its record, and writes the seed and both hashes on each verdict and on
+`results/factory_side.json`. Before this, at `d563e43`, labels for 120 of 200 drawn clips
+aggregated as stratum `corpus` with exit 0 and so did a draw under seed 123; both were
+reproduced before the change and both are tests in `tests/test_negative_control_producers.py`.
+`scripts/probe_access.py` wrote `results/access_probe.json`: the factory corpus refuses an
+unauthenticated request for a video shard with `GatedRepo` and serves its dataset card; the
+EPIC video and detections are served. `docs/BLOCKED.md`, `docs/METHOD.md` and
+`docs/HANDOFF.md` are corrected from it.
+
+**Deviations from D092, all of them.**
+1. *Cost.* D092 estimated under 3 CPU-hours. Observed: 11,328.0 CPU-seconds in Python and
+   9,688.5 in the two decoders, 5.8 CPU-hours, with 9,369,037,083 bytes fetched and
+   3,747,530,862 reused (`results/epic_control_side.json`, `effort`). The estimate missed
+   the second decoder and the second flow pass for the sensitivity.
+2. *One video was measured twice.* Before the run, the harness was tried on one D091 video
+   (draw position 2) in a scratch directory, and its clip-level speed, duty cycle and HAL
+   were printed and seen. No parameter, threshold or code path changed after that. The real
+   run measured the video again; the two records' instants are identical, which is the only
+   determinism check this entry has.
+3. *Environment.* Run on CPU under Python 3.11.18 with torch 2.15.0, transformers 5.25.0,
+   OpenCV 5.1.0, numpy 2.4.6 and scikit-learn 1.9.1. The tracked probe head was pickled
+   under scikit-learn 1.8.0, so it loads with a version warning; D092 did not say so.
+4. *No hand-count head*, as D092 declared in advance.
+5. *The interval resamples clips.* The 28 videos are 28 participants, so resampling clips is
+   resampling participants; had a participant appeared twice it would not have been.
+6. *C3's box width.* D092 did not say which box widths scale a set's speed. The harness
+   uses the median box width over that set's own instants.
+7. *Contact duty cycle's source name.* The schema has no label source for a detector's
+   contact state; the comparison record is built in memory under the probe's name and is
+   never written.
+8. *The access probe* asks for a video shard and the dataset card of the gated corpus (the
+   shard path names a factory and a worker, so the record describes it in words), not
+   "one file": a gated repository serves its card, and a first version that asked for the
+   card read "served". The Ego4D request reaches the licence page only; whether the videos
+   are served cannot be asked without credentials, and the artifact says so.
+9. *The committed D092 failed one gate.* It cited `results/pilot/h1a.json` before
+   `GITIGNORED-PATHS.txt` declared it, so `make validate` failed at `159ab00` on the
+   cited-path gate. The declaration is in this commit.
+10. *A cumulative total is not in D092.* D092 named a Holm family of two for C3. C1, C2 and
+   C4 are single readings against lines fixed in advance and carry no test; nothing here is
+   adjusted across the four.
+
+**Also recorded, from an independent check of D091.** D091's mirrored-box control reads
+`informative` on pairs pooled over three frame intervals
+(`results/epic_instrument.json`, `m2_flow_on_real_pairs.mirrored_box_control`). An
+independent reviewer recomputed it within each interval from the untracked pair records and
+reported the hand-minus-mirrored difference under the 0.1 rule in every one. That was not
+reproduced here and the tracked artifact does not carry the split, so D091's `informative`
+should be read as resting on pooling across intervals until someone reruns it with the split
+written out. A threshold mutant in `collapse_reading` that the same check found surviving is
+now killed by edge cases in `tests/test_realframes.py`.
+
+**What this is not.** Not a verdict on NC-f, NC-dc or H1a. Not an occupational exposure:
+no worker, no factory and no workplace was measured, and a HAL on a kitchen clip is a
+reading of the instrument. Not validation of the probe on kitchen frames. Not evidence
+about the factory corpus, which stayed closed (`results/access_probe.json`).
+
+**What it changes for the design.** Before a paid draw, three things are now known that
+were not: the control side sits below the mapping's fitted range, so a factory minus control
+gap of 0.5 would be easy to clear and weak as a test if the factory side is inside the
+range; the instrument failed the one discrimination test it could be given for free; and
+H1a's bound is tighter than two unvalidated sources achieve. Whether NC-f as registered is
+still the right control is the owner's question and is not answered here.
+
+**Reverses if:** a rerun of `scripts/score_control.py` on the same draw gives a different
+reading for any of C1 to C4, in which case the artifact is withdrawn until the difference is
+explained; or the owner rules as D092's clause says; or a hand-labelled sample shows the
+probe's duty cycle on kitchen frames is wrong by more than 0.25, in which case C1, C3 and C4
+are withdrawn as readings of the labeller rather than of the clips.

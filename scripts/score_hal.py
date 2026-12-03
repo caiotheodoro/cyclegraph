@@ -20,7 +20,9 @@ Usage:
 from __future__ import annotations
 
 import argparse
+import hashlib
 import json
+import statistics
 import sys
 from datetime import datetime, timezone
 from pathlib import Path
@@ -29,7 +31,7 @@ ROOT = Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(ROOT / "src"))
 
 from cyclegraph.card.build import ClaimSource, read_claim  # noqa: E402
-from cyclegraph.corpus.draw import REGISTERED_N  # noqa: E402
+from cyclegraph.corpus.draw import DRAW_SEED, REGISTERED_N  # noqa: E402
 from cyclegraph.corpus.manifest import MetadataRow, clip_refs  # noqa: E402
 from cyclegraph.corpus.sampling import ANALYSIS_HZ, sample_times  # noqa: E402
 from cyclegraph.estimation.aggregate import (  # noqa: E402
@@ -64,6 +66,31 @@ def _pilot_status(claim_id: str, results_dir: Path) -> str:
     return str(read_claim(source, results_dir).status)
 
 
+def _draw_provenance(manifest: Path, record_path: Path) -> tuple[dict[str, object] | None, str]:
+    """The draw this manifest came from, or None and why it cannot be shown to be registered.
+
+    `draw_sample.py` writes `draw_<label>.json` beside `clips_<label>.jsonl` with the seed
+    and two hashes. Until D092 nothing downstream read it: a manifest drawn under any seed,
+    or edited after the draw, aggregated as the corpus if it had a registered size, and no
+    verdict said which draw it was.
+    """
+    if not record_path.exists():
+        return None, (f"no draw record at {record_path.name} beside the manifest; a manifest "
+                      "with no record of its seed is not shown to be the registered draw")
+    record = json.loads(record_path.read_text())
+    if record.get("seed") != DRAW_SEED:
+        return None, (f"the draw record's seed is not the registered seed {DRAW_SEED}; a draw "
+                      "under another seed is a different sample")
+    digest = hashlib.sha256(manifest.read_bytes()).hexdigest()
+    if record.get("draw_sha256") != digest:
+        return None, ("the manifest's sha256 is not the one its draw record carries; it was "
+                      "edited after the draw or belongs to another draw")
+    return {"draw_seed": DRAW_SEED, "draw_sha256": digest,
+            "manifest_sha256": record.get("manifest_sha256"),
+            "factory_allocation": record.get("factory_allocation"),
+            "worker_allocation": record.get("worker_allocation")}, ""
+
+
 def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--manifest", default="results/pilot/clips_factory_001.jsonl")
@@ -72,6 +99,9 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument("--out-dir", default="results/pilot")
     parser.add_argument("--corpus-rev", default=PILOT_REV)
     parser.add_argument("--aggregate", action="store_true")
+    parser.add_argument("--draw-record", default=None,
+                        help="the draw_<label>.json draw_sample.py wrote; default: beside the "
+                             "manifest, from its name")
     parser.add_argument("--results-dir", default="results",
                         help="where the aggregate and the H3, H4 and H5 verdicts are written, "
                              "and where the negative-control verdicts are read from")
@@ -115,12 +145,18 @@ def main(argv: list[str] | None = None) -> int:
         return 2
     out_dir.mkdir(parents=True, exist_ok=True)
     observations: list[ClipObservation] = []
+    duty_cycles: list[float] = []
+    unlabelled = 0
     scored = 0
 
     with (out_dir / "hal.jsonl").open("w") as handle:
         for clip in refs:
-            series = [store.label(clip.clip_id, t).manipulation
-                      for t in sample_times(clip.duration_s)]
+            times = sample_times(clip.duration_s)
+            series = [store.label(clip.clip_id, t).manipulation for t in times]
+            # A row that says "unreadable" is a label. An instant with no row at all is one
+            # the labeller never reached (D092, N1).
+            if not all(store.has_row(clip.clip_id, t) for t in times):
+                unlabelled += 1
             duty = duty_cycle_estimate(clip, series,
                                        label_source=store.provenance.label_source)
             speed = speeds.get(clip.clip_id)
@@ -131,6 +167,8 @@ def main(argv: list[str] | None = None) -> int:
             scored += 1
             if hal.status == "ok" and hal.hal is not None:
                 observations.append(ClipObservation(clip.factory_id, clip.worker_id, hal.hal))
+                assert duty.duty_cycle is not None
+                duty_cycles.append(duty.duty_cycle)
 
     # H2c over every speed record, whatever wrote them. `build_signal` reports the same gate
     # for the clips one invocation happened to see; sharding the pilot across processes gives
@@ -244,6 +282,28 @@ def main(argv: list[str] | None = None) -> int:
               "written as the corpus.", file=sys.stderr)
         return 2
 
+    # The same rule one stage earlier. The guard above reads speed records only, so a draw
+    # the labeller had finished part of was written as the corpus from the labelled part:
+    # every clip with no label row scored `no_labels`, dropped out of the aggregate, and the
+    # run exited 0 (D092, N1). A clip whose rows say "unreadable" was attempted and counts
+    # toward N; a clip with an instant no row was written for was not reached.
+    if unlabelled:
+        print("\nREFUSING to aggregate: the labeller has not written a row for every sampled "
+              "instant of every clip of the draw. The analysis stops at the registered N and "
+              "not before it; nothing was written as the corpus.", file=sys.stderr)
+        return 2
+
+    # Which draw this is. A registered size is not a registered draw: the seed is registered
+    # too, and a manifest edited after the draw has the size and not the sample (D092, K2).
+    manifest_path = ROOT / args.manifest
+    record_path = (ROOT / args.draw_record if args.draw_record else manifest_path.with_name(
+        manifest_path.name.replace("clips_", "draw_", 1)).with_suffix(".json"))
+    provenance, why = _draw_provenance(manifest_path, record_path)
+    if provenance is None:
+        print(f"\nREFUSING to aggregate: {why}. Nothing was written as the corpus.",
+              file=sys.stderr)
+        return 2
+
     # "Chosen by H1a on the pilot and by nothing else." Until D089 the arm was inferred from
     # the clip count alone, so probe labels on 200 clips were aggregated as Arm B and a
     # 40,000-clip run would have written H4 and H5 with H1a untested.
@@ -270,6 +330,15 @@ def main(argv: list[str] | None = None) -> int:
     (results_dir / "bootstrap_replicates.json").write_text(
         json.dumps({"seed": aggregate.seed, "b": aggregate.bootstrap_b,
                     "means": replicate_means(observations)}) + "\n")
+    # The factory side of both negative controls, for `judge_negative_control.py`. Corpus
+    # level, from a registered draw and from nothing else (every refusal above returns
+    # before this line). The median duty cycle is over the clips the aggregate holds.
+    (results_dir / "factory_side.json").write_text(json.dumps({
+        "corpus": "builddotai/Egocentric-10K", "registered": True, "arm": arm,
+        "mapping": aggregate.mapping, "label_source": aggregate.label_source,
+        "n_clips": aggregate.n_clips, "median_hal": aggregate.hal_quantiles["p50"],
+        "median_duty_cycle": statistics.median(duty_cycles),
+        "corpus_rev": args.corpus_rev, **provenance}, indent=2) + "\n")
     components = variance_components(observations)
     print(f"\ncorpus: {aggregate.n_clips} clips, {aggregate.n_workers} workers, "
           f"{aggregate.n_factories} factories")
@@ -306,6 +375,7 @@ def main(argv: list[str] | None = None) -> int:
         # N is the draw. What the aggregate holds is the part of it that scored `ok`.
         record["clips_drawn"] = len(refs)
         record["clips_aggregated"] = aggregate.n_clips
+        record.update(provenance)
         (results_dir / name).write_text(json.dumps(record, indent=2) + "\n")
         print(f"  {record['claim']}: {record['status']}  ({record['note']})")
     if outcome.factory_ci95_sensitivity is not None:

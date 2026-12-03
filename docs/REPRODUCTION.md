@@ -67,6 +67,21 @@ python3 scripts/refresh_card.py --check                     # the card is what t
   and about an hour and a half of CPU, and each step resumes. The videos are under a
   non-commercial licence and are not redistributed. The tests read the tracked artifacts and
   need none of this.
+- **The control side of the frequency control and the verdict producers (D092, D093), post
+  hoc.** `python3 scripts/score_control.py run`, then `summarise`, rewrite
+  `results/epic_control_side.json`. `run` needs network, `ffmpeg`, torch and transformers for
+  the frozen `facebook/dinov2-small` features, and scikit-learn at the pinned version for the
+  tracked probe head; it fetches one video at a time, deletes each after measuring it, writes
+  one record per video under `results/epic_control` (untracked) and resumes; `--shard k/n`
+  splits the draw across processes. It reads the D090 draw at
+  `results/epic_instrument/draw.json`, which `scripts/measure_epic_instrument.py draw`
+  rewrites. The observed effort is in the artifact's `effort` block.
+  `python3 scripts/probe_access.py` rewrites `results/access_probe.json` (five requests, no
+  token). `python3 scripts/judge_negative_control.py` rewrites `results/nc_frequency.json`
+  and `results/nc_duty_cycle.json` from `results/factory_side.json` (written by
+  `scripts/score_hal.py --aggregate`) and the control side files; with no factory side both
+  are `UNTESTED` and say why. `python3 scripts/compare_label_sources.py` writes
+  `results/pilot/h1a.json` from two label files over the pilot manifest.
 - The RAFT arms need `pip install -r requirements-flow.txt` (torch and torchvision, CPU
   wheels are enough). They are not a declared extra (`docs/DECISIONS.md` D022). The file's
   header says which versions were run by whom; the artifacts written before it do not record
