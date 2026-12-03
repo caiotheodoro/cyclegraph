@@ -157,7 +157,10 @@ head motion too.
 **Cost:** small; both are already accessible to the sibling project, subject to
 EPIC-KITCHENS' institutional-email requirement, which `../vernier/docs/COVERAGE.md` records
 as unmet. If it stays unmet, the frequency control is `UNTESTED` in those words and A4/A11
-stay OPEN.
+stay OPEN. *Corrected 2026-12-03 (`docs/DECISIONS.md` D092): the requirement does not exist
+for the videos or the hosted detections; `results/access_probe.json` records what the hosts
+answered. The control is `UNTESTED` because its factory side is, and because no EPIC sample
+is registered.*
 **Gate:** every pre-committed gap. **This runs before E8.** A pipeline that cannot
 distinguish factory work from kitchen work has not measured repetition, and its
 distribution is not worth comparing to anything.

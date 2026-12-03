@@ -153,6 +153,11 @@ class JsonlLabelStore:
                    _provenance=LabelProvenance(label_source=label_source, label_rev=rev,
                                                prompt_variant=variant))
 
+    def has_row(self, clip_id: str, t_s: float) -> bool:
+        """Was a row written for this instant? "Unreadable" is a row; no row means the
+        labeller never reached the instant, which `label` cannot tell apart (D092)."""
+        return _key(clip_id, t_s) in self._rows
+
     def label(self, clip_id: str, t_s: float) -> FrameLabel:
         """An unwritten instant is unreadable, never `False`. Zero is the flattering direction."""
         found = self._rows.get(_key(clip_id, t_s))

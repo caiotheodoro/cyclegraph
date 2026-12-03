@@ -39,3 +39,12 @@ space/data.json
 results/epic_instrument
 results/epic_instrument/draw.json
 results/epic_instrument/fetch.json
+
+# The control-side measurement's working directory (docs/DECISIONS.md D092, D093): one
+# record per video with every sampled instant. Same licence, same reason; only the pooled
+# results/epic_control_side.json is tracked. The two side files are written by a registered
+# aggregate or by an owner-ruled control sample, neither of which exists.
+results/epic_control
+results/factory_side.json
+results/pilot/h1a.json
+results/ego4d_control_side.json

@@ -74,6 +74,9 @@ class DetectedHand:
     bottom: float
     score: float
     side: int
+    state: int = 0
+    """The detector's contact state: 0 none, 1 self, 2 another person, 3 portable object,
+    4 stationary object. Zero is the wire default and is absent from the message."""
 
 
 @dataclass(frozen=True, slots=True)
@@ -133,6 +136,7 @@ def _hand(buf: bytes) -> DetectedHand:
     box = [0.0, 0.0, 0.0, 0.0]
     score = 0.0
     side = 0
+    state = 0
     for number, wire, value in _fields(buf):
         if number == 1 and wire == 2:
             for n, w, v in _fields(value):
@@ -140,9 +144,11 @@ def _hand(buf: bytes) -> DetectedHand:
                     box[n - 1] = float(v)
         elif number == 2 and wire == 5:
             score = float(value)
+        elif number == 3 and wire == 0:
+            state = int(value)
         elif number == 5 and wire == 0:
             side = int(value)
-    return DetectedHand(box[0], box[1], box[2], box[3], score, side)
+    return DetectedHand(box[0], box[1], box[2], box[3], score, side, state)
 
 
 def decode_detections(message: bytes) -> FrameDetections:

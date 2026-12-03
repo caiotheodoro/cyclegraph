@@ -6,7 +6,7 @@
 NOT_YET = @echo "not yet implemented -- see docs/HANDOFF.md for the wave that lands this" >&2 && exit 1
 
 .PHONY: help validate privacy-gate check-placeholders check-claims card-check test typecheck lock \
-        survey manifest signal cycles hal estimate card paper paper-check
+        survey manifest signal cycles hal estimate h1a controls card paper paper-check
 
 help:  ## This list.
 	grep -E '^[a-z-]+:.*?## .*$$' $(MAKEFILE_LIST) | sed 's/:.*## /\t/'
@@ -99,6 +99,12 @@ hal:  ## Duty cycle and the Hand Activity Level axis, by the published equations
 
 estimate:  ## Cluster bootstrap over factory_id/worker_id, with the design effect beside it.
 	python3 scripts/score_hal.py --labels results/pilot/labels.jsonl --aggregate
+
+h1a:  ## The label-source gate that selects the arm, from two label files over the pilot (D092).
+	python3 scripts/compare_label_sources.py
+
+controls:  ## Judge both negative controls from the side files; UNTESTED with the reason when a side is absent (D092).
+	python3 scripts/judge_negative_control.py
 
 card:  ## Regenerate MEASUREMENT_CARD.json. Exits nonzero unless the verdict is VERIFIED -- which in v1 is the stage working, not a failure.
 	python3 scripts/refresh_card.py
