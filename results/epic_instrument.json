@@ -1,0 +1,818 @@
+{
+ "what_this_is": "A post hoc check of the optical-flow instrument on eight public EPIC-KITCHENS-100 videos: how far detected hands move per 1/30 s in pixels, whether Farneback under-reports the larger real displacements, and whether real frames used as texture move the synthetic collapse point.",
+ "what_this_is_not": "The registered frequency control (NC-f), which stays UNTESTED. No HAL, duty cycle or speed in mm/s is computed. Kitchens are a convenience sample of eight people; nothing here is a statement about factory work, about builddotai/Egocentric-10K, or about occupational exposure. The hand reference is an automatic detector, not a manual track.",
+ "post_hoc": true,
+ "decision": "docs/DECISIONS.md D090 (protocol), D091 (results and deviations)",
+ "opencv_version": "5.1.0",
+ "numpy_version": "2.4.6",
+ "privacy": "Pooled over videos. No number is given for one video or one participant; spread across videos is an unlabelled minimum and maximum. No frame, crop or per-pair record is tracked.",
+ "provenance": {
+  "dataset": "EPIC-KITCHENS-100 (Damen et al.), University of Bristol",
+  "licence": "Non-Commercial Government Licence on data.bris.ac.uk; annotations repository CC BY-NC 4.0. Non-commercial research use; nothing redistributed.",
+  "video_dois": [
+   "10.5523/bris.2g1n6qdydwa9u22shpxqzp0t8m",
+   "10.5523/bris.3h91syskeag572hl6tvuovwv4d"
+  ],
+  "detections_doi": "10.5523/bris.3l8eci2oqgst92n14w2yqi5ytu",
+  "video_table": {
+   "url": "https://raw.githubusercontent.com/epic-kitchens/epic-kitchens-100-annotations/ea8b40457a400c3fffa1c7f406ef3dc169cc2522/EPIC_100_video_info.csv",
+   "sha256": "75fd040f6662cb407b4ca2eed4811ca94df280a1aba00b6bf8a5cd286deff382"
+  },
+  "draw": {
+   "seed": 20261202,
+   "n_eligible_participants": 28,
+   "n_eligible_videos": 188,
+   "n_replaced": 0
+  },
+  "videos": [
+   {
+    "video_id": "P01_13",
+    "video_url": "https://data.bris.ac.uk/datasets/3h91syskeag572hl6tvuovwv4d/videos/test/P01/P01_13.MP4",
+    "video_bytes": 353591776,
+    "video_sha256": "aae813fab93c078dfc5397e92f0a342cd961ee60452cda969f2850efc2b6aa11",
+    "detections_url": "https://data.bris.ac.uk/datasets/3l8eci2oqgst92n14w2yqi5ytu/hand-objects/P01/P01_13.pkl",
+    "detections_bytes": 753228,
+    "detections_sha256": "04c015fefd5d882d20e4388d078e15652cde10cd0aa635152134cc64434f1d92"
+   },
+   {
+    "video_id": "P31_06",
+    "video_url": "https://data.bris.ac.uk/datasets/3h91syskeag572hl6tvuovwv4d/videos/train/P31/P31_06.MP4",
+    "video_bytes": 706680077,
+    "video_sha256": "0f6a64f0a0f448efaa6d571df4b3146272c1f40c1857c89518b6f0932bfc0a5c",
+    "detections_url": "https://data.bris.ac.uk/datasets/3l8eci2oqgst92n14w2yqi5ytu/hand-objects/P31/P31_06.pkl",
+    "detections_bytes": 1302227,
+    "detections_sha256": "398bdd965f6ee648899d3beb675512e554705f6e5ae45d7d388892cb312ce968"
+   },
+   {
+    "video_id": "P02_119",
+    "video_url": "https://data.bris.ac.uk/datasets/2g1n6qdydwa9u22shpxqzp0t8m/P02/videos/P02_119.MP4",
+    "video_bytes": 278579488,
+    "video_sha256": "c744f4054fa688b58b886c67af376c2517612797bb22f52b9b70f139e3fd3f48",
+    "detections_url": "https://data.bris.ac.uk/datasets/3l8eci2oqgst92n14w2yqi5ytu/hand-objects/P02/P02_119.pkl",
+    "detections_bytes": 763192,
+    "detections_sha256": "5914e841dd5e91371dfd45eae9e9b4842ecbd9ce593f73c0569bd07fdb14c9e4"
+   },
+   {
+    "video_id": "P25_01",
+    "video_url": "https://data.bris.ac.uk/datasets/3h91syskeag572hl6tvuovwv4d/videos/train/P25/P25_01.MP4",
+    "video_bytes": 433489828,
+    "video_sha256": "4a9841b1916249e5166beb196f96b41f3e7235076e0995479f4e97cf9aa95316",
+    "detections_url": "https://data.bris.ac.uk/datasets/3l8eci2oqgst92n14w2yqi5ytu/hand-objects/P25/P25_01.pkl",
+    "detections_bytes": 1018809,
+    "detections_sha256": "654aabbee682f2ff3c61adc0f8d9a8a1c2ce4f4f9903431fa370922410962ea9"
+   },
+   {
+    "video_id": "P07_16",
+    "video_url": "https://data.bris.ac.uk/datasets/3h91syskeag572hl6tvuovwv4d/videos/test/P07/P07_16.MP4",
+    "video_bytes": 614668033,
+    "video_sha256": "2f77a58004356b9199403d6de1125429dca96d77e7ada7082f1e107b6b76503d",
+    "detections_url": "https://data.bris.ac.uk/datasets/3l8eci2oqgst92n14w2yqi5ytu/hand-objects/P07/P07_16.pkl",
+    "detections_bytes": 1358132,
+    "detections_sha256": "3df48f147c28053081f9b4a0dbf52fb66f5876fc36795c71019ea5e066b924f1"
+   },
+   {
+    "video_id": "P11_19",
+    "video_url": "https://data.bris.ac.uk/datasets/3h91syskeag572hl6tvuovwv4d/videos/test/P11/P11_19.MP4",
+    "video_bytes": 322061017,
+    "video_sha256": "a0b1e4090d13fee731706f9300a4e99beddff8c9b4d6056c9191a650ca9ec104",
+    "detections_url": "https://data.bris.ac.uk/datasets/3l8eci2oqgst92n14w2yqi5ytu/hand-objects/P11/P11_19.pkl",
+    "detections_bytes": 747332,
+    "detections_sha256": "0ffd6bf2e0af0e45ee851b5598fede2184ac6f5e0dc6cb51d3eb02bb44d90e80"
+   },
+   {
+    "video_id": "P27_02",
+    "video_url": "https://data.bris.ac.uk/datasets/3h91syskeag572hl6tvuovwv4d/videos/train/P27/P27_02.MP4",
+    "video_bytes": 683789958,
+    "video_sha256": "7753fe04197525ded45a2d174adde7be08f6aaba4b3b68b527162fa79d7653b1",
+    "detections_url": "https://data.bris.ac.uk/datasets/3l8eci2oqgst92n14w2yqi5ytu/hand-objects/P27/P27_02.pkl",
+    "detections_bytes": 1446294,
+    "detections_sha256": "2e54e26f7d8280c6e73d0e171893abd684b1dc46bf0b307a85955d71b78be2b7"
+   },
+   {
+    "video_id": "P23_01",
+    "video_url": "https://data.bris.ac.uk/datasets/3h91syskeag572hl6tvuovwv4d/videos/train/P23/P23_01.MP4",
+    "video_bytes": 346561411,
+    "video_sha256": "83162d9429b0a60051d17820ed9ef46f0de8e2123b39b5cdbde512257e942e40",
+    "detections_url": "https://data.bris.ac.uk/datasets/3l8eci2oqgst92n14w2yqi5ytu/hand-objects/P23/P23_01.pkl",
+    "detections_bytes": 720060,
+    "detections_sha256": "c84570caf8823ad5ae61415382a64d9d7f2a8f80f088ae757022e30623a5e2ad"
+   }
+  ],
+  "hand_reference": "hosted hand-object detections (Shan et al. 2020 detector); per frame and side the highest-scoring hand with score >= 0.5",
+  "frame_alignment": {
+   "decode": "ffmpeg at a constant 60 or 50 frames a second, the rate the dataset's frames were extracted at; the detections are indexed by those frames",
+   "check": "per video, on three stretches, the box offset in -20..20 frames at which lag-1 flow in the box best correlates with the detector's lag-1 step; 0 means box j sits on image j",
+   "stretches_checked": 24,
+   "stretches_with_best_offset_0": 22,
+   "stretches_with_best_offset_within_1": 24,
+   "stretches_with_best_offset_within_2": 24,
+   "stretches_with_too_little_motion": 0,
+   "largest_decoded_minus_detection_count_frames": -4,
+   "smallest_decoded_minus_detection_count_frames": -6
+  }
+ },
+ "m1_displacement": {
+  "unit": "px per 1/30 s at 960x540, box centre, lag 2 frames rescaled linearly",
+  "n_pairs": 87287,
+  "n_videos": 8,
+  "quantiles_px": {
+   "50": 4.715,
+   "75": 9.419,
+   "90": 16.974,
+   "95": 24.174,
+   "99": 44.703,
+   "99.9": 142.962
+  },
+  "quantiles_box_fraction": {
+   "50": 0.0422,
+   "75": 0.0824,
+   "90": 0.149,
+   "95": 0.2106,
+   "99": 0.368,
+   "99.9": 1.4947
+  },
+  "median_box_width_px": 115.79,
+  "share": {
+   "at_or_above_22.8_px": {
+    "share": 0.05552,
+    "ci95_low": 0.04012,
+    "ci95_high": 0.06953,
+    "n_pairs": 87287,
+    "n_videos": 8
+   },
+   "at_or_above_34.2_px": {
+    "share": 0.02089,
+    "ci95_low": 0.0153,
+    "ci95_high": 0.0266,
+    "n_pairs": 87287,
+    "n_videos": 8
+   },
+   "at_or_above_45.5_px": {
+    "share": 0.00952,
+    "ci95_low": 0.00693,
+    "ci95_high": 0.01266,
+    "n_pairs": 87287,
+    "n_videos": 8
+   }
+  },
+  "share_box_fraction": {
+   "at_or_above_0.236_of_box_width": {
+    "share": 0.0381,
+    "ci95_low": 0.0262,
+    "ci95_high": 0.04921,
+    "n_pairs": 87287,
+    "n_videos": 8
+   },
+   "at_or_above_0.354_of_box_width": {
+    "share": 0.01153,
+    "ci95_low": 0.00838,
+    "ci95_high": 0.01485,
+    "n_pairs": 87287,
+    "n_videos": 8
+   }
+  },
+  "share_at_or_above_22.8_px_across_videos": {
+   "n": 8,
+   "median": 0.0586,
+   "min": 0.0126,
+   "max": 0.0847
+  },
+  "detector_jitter": {
+   "n_videos_with_estimate": 8,
+   "n_videos_model_fails": 0,
+   "sigma_px_across_videos": {
+    "n": 8,
+    "median": 6.9717,
+    "min": 3.1458,
+    "max": 16.7389
+   },
+   "margin_px": 29.579,
+   "share_at_or_above_22.8_px_plus_margin": {
+    "share": 0.00631,
+    "ci95_low": 0.00434,
+    "ci95_high": 0.00885,
+    "n_pairs": 87287,
+    "n_videos": 8
+   }
+  },
+  "reading": "common",
+  "reading_rule": "share at or above 22.8 px: common >= 5%, occasional 1% to 5%, rare < 1%",
+  "interval": "Percentile bootstrap resampling videos, B = 10,000, seed 777. With eight clusters this interval under-covers; results/bootstrap_coverage.json gives 0.83 at five clusters for a different statistic."
+ },
+ "m2_flow_on_real_pairs": {
+  "by_lag": {
+   "1": {
+    "flow_magnitude_over_detector_reference": {
+     "bins": {
+      "under_5.7": {
+       "status": "MEASURED",
+       "n_pairs": 2111,
+       "n_videos": 8,
+       "median_ratio": 0.166,
+       "ci95_low": 0.1049,
+       "ci95_high": 0.215
+      },
+      "5.7_to_22.8": {
+       "status": "MEASURED",
+       "n_pairs": 102,
+       "n_videos": 8,
+       "median_ratio": 0.6269,
+       "ci95_low": 0.5049,
+       "ci95_high": 0.6931
+      },
+      "22.8_to_34.2": {
+       "status": "UNTESTED",
+       "n_pairs": 0,
+       "n_videos": 0
+      },
+      "34.2_to_45.5": {
+       "status": "UNTESTED",
+       "n_pairs": 0,
+       "n_videos": 0
+      },
+      "45.5_and_over": {
+       "status": "UNTESTED",
+       "n_pairs": 0,
+       "n_videos": 0
+      }
+     },
+     "reading": "UNTESTED"
+    },
+    "direct_vector_over_chain_reference": {
+     "bins": {
+      "under_5.7": {
+       "status": "MEASURED",
+       "n_pairs": 1458,
+       "n_videos": 8,
+       "median_ratio": 1.0,
+       "ci95_low": 1.0,
+       "ci95_high": 1.0
+      },
+      "5.7_to_22.8": {
+       "status": "MEASURED",
+       "n_pairs": 711,
+       "n_videos": 8,
+       "median_ratio": 1.0,
+       "ci95_low": 1.0,
+       "ci95_high": 1.0
+      },
+      "22.8_to_34.2": {
+       "status": "MEASURED",
+       "n_pairs": 131,
+       "n_videos": 8,
+       "median_ratio": 1.0,
+       "ci95_low": 1.0,
+       "ci95_high": 1.0
+      },
+      "34.2_to_45.5": {
+       "status": "MEASURED",
+       "n_pairs": 49,
+       "n_videos": 7,
+       "median_ratio": 1.0,
+       "ci95_low": 1.0,
+       "ci95_high": 1.0
+      },
+      "45.5_and_over": {
+       "status": "MEASURED",
+       "n_pairs": 32,
+       "n_videos": 7,
+       "median_ratio": 1.0,
+       "ci95_low": 1.0,
+       "ci95_high": 1.0
+      }
+     },
+     "reading": "not a test: at lag 1 the chain is the direct estimate"
+    }
+   },
+   "2": {
+    "flow_magnitude_over_detector_reference": {
+     "bins": {
+      "under_5.7": {
+       "status": "MEASURED",
+       "n_pairs": 2062,
+       "n_videos": 8,
+       "median_ratio": 0.2355,
+       "ci95_low": 0.2107,
+       "ci95_high": 0.2825
+      },
+      "5.7_to_22.8": {
+       "status": "MEASURED",
+       "n_pairs": 278,
+       "n_videos": 8,
+       "median_ratio": 0.4888,
+       "ci95_low": 0.4506,
+       "ci95_high": 0.5376
+      },
+      "22.8_to_34.2": {
+       "status": "UNTESTED",
+       "n_pairs": 7,
+       "n_videos": 3
+      },
+      "34.2_to_45.5": {
+       "status": "UNTESTED",
+       "n_pairs": 2,
+       "n_videos": 1
+      },
+      "45.5_and_over": {
+       "status": "UNTESTED",
+       "n_pairs": 0,
+       "n_videos": 0
+      }
+     },
+     "reading": "UNTESTED"
+    },
+    "direct_vector_over_chain_reference": {
+     "bins": {
+      "under_5.7": {
+       "status": "MEASURED",
+       "n_pairs": 969,
+       "n_videos": 8,
+       "median_ratio": 0.9967,
+       "ci95_low": 0.9878,
+       "ci95_high": 0.9997
+      },
+      "5.7_to_22.8": {
+       "status": "MEASURED",
+       "n_pairs": 749,
+       "n_videos": 8,
+       "median_ratio": 0.9886,
+       "ci95_low": 0.9327,
+       "ci95_high": 1.0
+      },
+      "22.8_to_34.2": {
+       "status": "MEASURED",
+       "n_pairs": 381,
+       "n_videos": 8,
+       "median_ratio": 0.9835,
+       "ci95_low": 0.8452,
+       "ci95_high": 1.0008
+      },
+      "34.2_to_45.5": {
+       "status": "MEASURED",
+       "n_pairs": 155,
+       "n_videos": 8,
+       "median_ratio": 0.9093,
+       "ci95_low": 0.7271,
+       "ci95_high": 0.995
+      },
+      "45.5_and_over": {
+       "status": "MEASURED",
+       "n_pairs": 127,
+       "n_videos": 8,
+       "median_ratio": 0.9934,
+       "ci95_low": 0.8874,
+       "ci95_high": 1.0016
+      }
+     },
+     "reading": "not reproduced"
+    }
+   },
+   "4": {
+    "flow_magnitude_over_detector_reference": {
+     "bins": {
+      "under_5.7": {
+       "status": "MEASURED",
+       "n_pairs": 1695,
+       "n_videos": 8,
+       "median_ratio": 0.2397,
+       "ci95_low": 0.1896,
+       "ci95_high": 0.3105
+      },
+      "5.7_to_22.8": {
+       "status": "MEASURED",
+       "n_pairs": 609,
+       "n_videos": 8,
+       "median_ratio": 0.4331,
+       "ci95_low": 0.3911,
+       "ci95_high": 0.4683
+      },
+      "22.8_to_34.2": {
+       "status": "MEASURED",
+       "n_pairs": 40,
+       "n_videos": 7,
+       "median_ratio": 0.5003,
+       "ci95_low": 0.3431,
+       "ci95_high": 0.607
+      },
+      "34.2_to_45.5": {
+       "status": "UNTESTED",
+       "n_pairs": 14,
+       "n_videos": 4
+      },
+      "45.5_and_over": {
+       "status": "UNTESTED",
+       "n_pairs": 10,
+       "n_videos": 3
+      }
+     },
+     "reading": "UNTESTED"
+    },
+    "direct_vector_over_chain_reference": {
+     "bins": {
+      "under_5.7": {
+       "status": "MEASURED",
+       "n_pairs": 626,
+       "n_videos": 8,
+       "median_ratio": 0.9683,
+       "ci95_low": 0.9211,
+       "ci95_high": 0.9957
+      },
+      "5.7_to_22.8": {
+       "status": "MEASURED",
+       "n_pairs": 826,
+       "n_videos": 8,
+       "median_ratio": 0.891,
+       "ci95_low": 0.8462,
+       "ci95_high": 0.9474
+      },
+      "22.8_to_34.2": {
+       "status": "MEASURED",
+       "n_pairs": 240,
+       "n_videos": 8,
+       "median_ratio": 0.7353,
+       "ci95_low": 0.6689,
+       "ci95_high": 0.8122
+      },
+      "34.2_to_45.5": {
+       "status": "MEASURED",
+       "n_pairs": 225,
+       "n_videos": 8,
+       "median_ratio": 0.7222,
+       "ci95_low": 0.5604,
+       "ci95_high": 0.832
+      },
+      "45.5_and_over": {
+       "status": "MEASURED",
+       "n_pairs": 464,
+       "n_videos": 8,
+       "median_ratio": 0.4611,
+       "ci95_low": 0.3656,
+       "ci95_high": 0.5743
+      }
+     },
+     "reading": "inconclusive"
+    }
+   },
+   "8": {
+    "flow_magnitude_over_detector_reference": {
+     "bins": {
+      "under_5.7": {
+       "status": "MEASURED",
+       "n_pairs": 1206,
+       "n_videos": 8,
+       "median_ratio": 0.2141,
+       "ci95_low": 0.1466,
+       "ci95_high": 0.3161
+      },
+      "5.7_to_22.8": {
+       "status": "MEASURED",
+       "n_pairs": 938,
+       "n_videos": 8,
+       "median_ratio": 0.3288,
+       "ci95_low": 0.2921,
+       "ci95_high": 0.3598
+      },
+      "22.8_to_34.2": {
+       "status": "MEASURED",
+       "n_pairs": 130,
+       "n_videos": 8,
+       "median_ratio": 0.2123,
+       "ci95_low": 0.1477,
+       "ci95_high": 0.3149
+      },
+      "34.2_to_45.5": {
+       "status": "MEASURED",
+       "n_pairs": 55,
+       "n_videos": 7,
+       "median_ratio": 0.1781,
+       "ci95_low": 0.0862,
+       "ci95_high": 0.2252
+      },
+      "45.5_and_over": {
+       "status": "MEASURED",
+       "n_pairs": 46,
+       "n_videos": 7,
+       "median_ratio": 0.1476,
+       "ci95_low": 0.1324,
+       "ci95_high": 0.213
+      }
+     },
+     "reading": "reproduced"
+    },
+    "direct_vector_over_chain_reference": {
+     "bins": {
+      "under_5.7": {
+       "status": "MEASURED",
+       "n_pairs": 357,
+       "n_videos": 8,
+       "median_ratio": 0.9247,
+       "ci95_low": 0.8601,
+       "ci95_high": 0.9778
+      },
+      "5.7_to_22.8": {
+       "status": "MEASURED",
+       "n_pairs": 763,
+       "n_videos": 8,
+       "median_ratio": 0.8951,
+       "ci95_low": 0.8402,
+       "ci95_high": 0.9412
+      },
+      "22.8_to_34.2": {
+       "status": "MEASURED",
+       "n_pairs": 279,
+       "n_videos": 8,
+       "median_ratio": 0.7084,
+       "ci95_low": 0.6089,
+       "ci95_high": 0.8332
+      },
+      "34.2_to_45.5": {
+       "status": "MEASURED",
+       "n_pairs": 192,
+       "n_videos": 8,
+       "median_ratio": 0.6234,
+       "ci95_low": 0.5335,
+       "ci95_high": 0.6711
+      },
+      "45.5_and_over": {
+       "status": "MEASURED",
+       "n_pairs": 790,
+       "n_videos": 8,
+       "median_ratio": 0.2424,
+       "ci95_low": 0.1785,
+       "ci95_high": 0.3422
+      }
+     },
+     "reading": "reproduced"
+    }
+   }
+  },
+  "by_lag_note": "Not in D090; added at analysis. The pooled bins mix lags, and the chain ratio is 1 by construction at lag 1, so the pooled chain ratio is a test only through lags 2, 4 and 8.",
+  "n_pairs": 9524,
+  "n_videos": 8,
+  "n_pairs_by_lag": {
+   "1": 2381,
+   "2": 2381,
+   "4": 2381,
+   "8": 2381
+  },
+  "n_pairs_by_stratum": {
+   "systematic": 6388,
+   "largest": 3136
+  },
+  "flow_magnitude_over_detector_reference": {
+   "binned_by": "chain reference, px",
+   "bins": {
+    "under_5.7": {
+     "status": "MEASURED",
+     "n_pairs": 7074,
+     "n_videos": 8,
+     "median_ratio": 0.2102,
+     "ci95_low": 0.1826,
+     "ci95_high": 0.2461
+    },
+    "5.7_to_22.8": {
+     "status": "MEASURED",
+     "n_pairs": 1927,
+     "n_videos": 8,
+     "median_ratio": 0.404,
+     "ci95_low": 0.3703,
+     "ci95_high": 0.4343
+    },
+    "22.8_to_34.2": {
+     "status": "MEASURED",
+     "n_pairs": 177,
+     "n_videos": 8,
+     "median_ratio": 0.3002,
+     "ci95_low": 0.214,
+     "ci95_high": 0.3985
+    },
+    "34.2_to_45.5": {
+     "status": "MEASURED",
+     "n_pairs": 71,
+     "n_videos": 7,
+     "median_ratio": 0.1993,
+     "ci95_low": 0.11,
+     "ci95_high": 0.2867
+    },
+    "45.5_and_over": {
+     "status": "MEASURED",
+     "n_pairs": 56,
+     "n_videos": 7,
+     "median_ratio": 0.152,
+     "ci95_low": 0.1406,
+     "ci95_high": 0.1886
+    }
+   },
+   "reading": "reproduced"
+  },
+  "direct_vector_over_chain_reference": {
+   "binned_by": "detector reference, px",
+   "bins": {
+    "under_5.7": {
+     "status": "MEASURED",
+     "n_pairs": 3410,
+     "n_videos": 8,
+     "median_ratio": 1.0,
+     "ci95_low": 1.0,
+     "ci95_high": 1.0
+    },
+    "5.7_to_22.8": {
+     "status": "MEASURED",
+     "n_pairs": 3049,
+     "n_videos": 8,
+     "median_ratio": 0.9919,
+     "ci95_low": 0.9783,
+     "ci95_high": 0.9988
+    },
+    "22.8_to_34.2": {
+     "status": "MEASURED",
+     "n_pairs": 1031,
+     "n_videos": 8,
+     "median_ratio": 0.9366,
+     "ci95_low": 0.8085,
+     "ci95_high": 0.9981
+    },
+    "34.2_to_45.5": {
+     "status": "MEASURED",
+     "n_pairs": 621,
+     "n_videos": 8,
+     "median_ratio": 0.787,
+     "ci95_low": 0.6795,
+     "ci95_high": 0.8771
+    },
+    "45.5_and_over": {
+     "status": "MEASURED",
+     "n_pairs": 1413,
+     "n_videos": 8,
+     "median_ratio": 0.374,
+     "ci95_low": 0.2993,
+     "ci95_high": 0.4911
+    }
+   },
+   "reading": "reproduced"
+  },
+  "reading_rule": "reproduced if the median ratio at 45.5 px and over is below half the plateau (5.7 to 22.8 px) median; not reproduced if above 0.8 of it; inconclusive between; UNTESTED if either bin has under 30 pairs or under 3 videos",
+  "bin_interval": "Percentile bootstrap of the bin median resampling videos, B = 2,000, seed 777. Not in D090; added at analysis and it under-covers.",
+  "mirrored_box_control": {
+   "n_pairs": 4366,
+   "spearman_hand_box": 0.4062,
+   "spearman_mirrored_box": 0.3002,
+   "reading": "informative",
+   "rule": "uninformative if hand minus mirrored correlation is under 0.1"
+  },
+  "confound": "Motion blur grows with displacement in real video and no arm separates it from search range. Lags above one also reach large displacements by skipping frames, which a 30 fps camera would not do without more blur."
+ },
+ "m3_real_frames_as_texture": {
+  "n_textures": 24,
+  "n_videos": 8,
+  "two_plane": {
+   "n_with_half_crossing": 14,
+   "half_crossing_px": {
+    "n": 14,
+    "median": 26.1935,
+    "min": 9.015,
+    "max": 52.707
+   },
+   "by_displacement": [
+    {
+     "hand_displacement_px": 5.7,
+     "n": 24,
+     "median_gain": 0.7056,
+     "n_below_half": 10
+    },
+    {
+     "hand_displacement_px": 11.399,
+     "n": 24,
+     "median_gain": 0.5378,
+     "n_below_half": 11
+    },
+    {
+     "hand_displacement_px": 22.794,
+     "n": 24,
+     "median_gain": 0.3422,
+     "n_below_half": 16
+    },
+    {
+     "hand_displacement_px": 34.181,
+     "n": 24,
+     "median_gain": 0.1981,
+     "n_below_half": 21
+    },
+    {
+     "hand_displacement_px": 45.539,
+     "n": 24,
+     "median_gain": 0.1544,
+     "n_below_half": 23
+    },
+    {
+     "hand_displacement_px": 68.025,
+     "n": 24,
+     "median_gain": 0.1495,
+     "n_below_half": 24
+    },
+    {
+     "hand_displacement_px": 90.136,
+     "n": 24,
+     "median_gain": 0.1203,
+     "n_below_half": 24
+    },
+    {
+     "hand_displacement_px": 132.883,
+     "n": 24,
+     "median_gain": 0.0975,
+     "n_below_half": 24
+    },
+    {
+     "hand_displacement_px": 163.312,
+     "n": 24,
+     "median_gain": 0.0945,
+     "n_below_half": 24
+    }
+   ]
+  },
+  "single_plane": {
+   "n_with_half_crossing": 16,
+   "half_crossing_px": {
+    "n": 16,
+    "median": 43.938,
+    "min": 8.563,
+    "max": 60.228
+   },
+   "by_displacement": [
+    {
+     "hand_displacement_px": 5.7,
+     "n": 24,
+     "median_gain": 0.9027,
+     "n_below_half": 8
+    },
+    {
+     "hand_displacement_px": 11.399,
+     "n": 24,
+     "median_gain": 0.8887,
+     "n_below_half": 10
+    },
+    {
+     "hand_displacement_px": 22.794,
+     "n": 24,
+     "median_gain": 0.8412,
+     "n_below_half": 10
+    },
+    {
+     "hand_displacement_px": 34.182,
+     "n": 24,
+     "median_gain": 0.7564,
+     "n_below_half": 10
+    },
+    {
+     "hand_displacement_px": 45.546,
+     "n": 24,
+     "median_gain": 0.3019,
+     "n_below_half": 17
+    },
+    {
+     "hand_displacement_px": 68.059,
+     "n": 24,
+     "median_gain": 0.1358,
+     "n_below_half": 24
+    },
+    {
+     "hand_displacement_px": 90.195,
+     "n": 24,
+     "median_gain": 0.0999,
+     "n_below_half": 24
+    },
+    {
+     "hand_displacement_px": 133.006,
+     "n": 24,
+     "median_gain": 0.05,
+     "n_below_half": 24
+    },
+    {
+     "hand_displacement_px": 163.527,
+     "n": 24,
+     "median_gain": 0.0427,
+     "n_below_half": 24
+    }
+   ]
+  },
+  "synthetic_half_crossing_range_px": [
+   26.099,
+   32.42
+  ],
+  "reading": "representative",
+  "reading_rule": "representative if the median two-plane half-crossing over real textures lies inside the 20-seed synthetic range on the same grid",
+  "reading_caveat": "The rule was written for curves that start near 1. On real frames 10 of 24 two-plane curves are already below one half at the smallest displacement and have no half-crossing, so the median is over the 14 that do and the rule's reading says less than its word. Not in D090; added at analysis."
+ },
+ "effort": {
+  "observed": true,
+  "bytes_downloaded": 3747530862,
+  "fetch_wall_s": 760.9,
+  "measure_cpu_s": 4490.4,
+  "textures_cpu_s": 246.3,
+  "gpu_s": 0,
+  "model_calls": 0,
+  "labels": 0,
+  "usd": 0,
+  "note": "CPU-seconds are this process's own; the ffmpeg decode child is not in them."
+ }
+}

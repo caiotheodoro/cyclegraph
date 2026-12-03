@@ -59,6 +59,14 @@ python3 scripts/refresh_card.py --check                     # the card is what t
   rewritten `results/flow_gain_seeds.json` differed from the committed one in **one value by
   one unit in the fourth decimal** (D086). Expect agreement to the last stored digit, not a
   byte-identical file.
+- **The one-plane control and the EPIC check (D090, D091), post hoc.**
+  `python3 scripts/measure_flow_gain_controls.py` rewrites `results/flow_gain_controls.json`
+  in about a quarter of an hour of CPU. `python3 scripts/measure_epic_instrument.py draw`,
+  then `fetch`, `measure`, `textures` and `summarise`, rewrite `results/epic_instrument.json`;
+  this needs network, `ffmpeg`, about 4 GB of disk under `results/epic_instrument` (untracked)
+  and about an hour and a half of CPU, and each step resumes. The videos are under a
+  non-commercial licence and are not redistributed. The tests read the tracked artifacts and
+  need none of this.
 - The RAFT arms need `pip install -r requirements-flow.txt` (torch and torchvision, CPU
   wheels are enough). They are not a declared extra (`docs/DECISIONS.md` D022). The file's
   header says which versions were run by whom; the artifacts written before it do not record

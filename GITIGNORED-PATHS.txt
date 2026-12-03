@@ -31,3 +31,11 @@ results/pilot/hand_speed.jsonl
 # The Space's payload, built from results/ by scripts/export_space_data.py. Derived, so it is
 # not tracked; space/index.html fetches it at runtime and the docs cite it.
 space/data.json
+
+# The EPIC-KITCHENS instrument check's working directory (docs/DECISIONS.md D090, D091):
+# the draw, the fetch log with hashes, downloaded videos and detections, per-pair records
+# and three frames a video. Participants were filmed at home and the licence is
+# non-commercial; nothing but the pooled results/epic_instrument.json is tracked.
+results/epic_instrument
+results/epic_instrument/draw.json
+results/epic_instrument/fetch.json

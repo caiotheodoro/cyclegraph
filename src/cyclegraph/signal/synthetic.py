@@ -242,7 +242,13 @@ def _bilinear(image: npt.NDArray[np.float64], xs: npt.NDArray[np.float64],
     return top * (1.0 - fy) + bottom * fy
 
 
-def texture(height: int, width: int, *, seed: int = 0) -> npt.NDArray[np.uint8]:
+TEXTURE_DIVISORS: Final[tuple[int, ...]] = (16, 8, 4)
+"""The published texture's three octaves, as grid divisors. `docs/DECISIONS.md` D090 adds a
+finer and a coarser family through the same argument rather than by patching this module."""
+
+
+def texture(height: int, width: int, *, seed: int = 0,
+            divisors: tuple[int, ...] = TEXTURE_DIVISORS) -> npt.NDArray[np.uint8]:
     """A deterministic, band-limited pattern to move.
 
     Not white noise. A dense flow estimator matches neighbourhoods, and per-pixel noise has no
@@ -256,7 +262,7 @@ def texture(height: int, width: int, *, seed: int = 0) -> npt.NDArray[np.uint8]:
     ys, xs = np.mgrid[0:height, 0:width].astype(np.float64)
     out = np.zeros((height, width), dtype=np.float64)
     amplitude = 1.0
-    for divisor in (16, 8, 4):
+    for divisor in divisors:
         gh, gw = max(height // divisor, 2), max(width // divisor, 2)
         grid = rng.random((gh, gw))
         out += amplitude * _bilinear(grid, xs * (gw - 1) / (width - 1),
@@ -269,10 +275,34 @@ def texture(height: int, width: int, *, seed: int = 0) -> npt.NDArray[np.uint8]:
     return (out * 255.0).round().astype(np.uint8)
 
 
+def pink_texture(height: int, width: int, *, seed: int = 0) -> npt.NDArray[np.uint8]:
+    """Noise with a 1/f amplitude spectrum, the usual first model of a natural image.
+
+    A second family for the gain sweep (`docs/DECISIONS.md` D090): `texture` has energy at
+    three scales only, and a threshold measured on it is a property of those scales until it
+    is seen on something else. Deterministic in `seed`.
+    """
+    if height < 2 or width < 2:
+        raise ValueError("a texture needs at least two rows and columns")
+    rng = np.random.default_rng(seed)
+    spectrum = np.fft.rfft2(rng.standard_normal((height, width)))
+    fy = np.fft.fftfreq(height)[:, None]
+    fx = np.fft.rfftfreq(width)[None, :]
+    radius = np.hypot(fy, fx)
+    radius[0, 0] = 1.0
+    out = np.fft.irfft2(spectrum / radius, s=(height, width))
+    low, high = np.percentile(out, [0.5, 99.5])
+    out = np.clip((out - low) / (high - low), 0.0, 1.0)
+    image: npt.NDArray[np.uint8] = (out * 255.0).round().astype(np.uint8)
+    return image
+
+
 def render_pair(scene: Scene, *, rotation_rad: float = 0.0,
                 translation_m: tuple[float, float, float] = (0.0, 0.0, 0.0),
                 axis: Literal["yaw", "pitch", "roll"] = "yaw",
-                seed: int = 0) -> tuple[npt.NDArray[np.uint8], npt.NDArray[np.uint8]]:
+                seed: int = 0,
+                texture_image: npt.NDArray[np.uint8] | None = None,
+                ) -> tuple[npt.NDArray[np.uint8], npt.NDArray[np.uint8]]:
     """Two frames a real estimator can be run on, moved by `analytic_flow`'s exact field.
 
     This exists because a residual computed from `analytic_flow` alone measures the *geometry*
@@ -294,7 +324,17 @@ def render_pair(scene: Scene, *, rotation_rad: float = 0.0,
     cam = scene.camera
     flow = analytic_flow(scene, rotation_rad=rotation_rad, translation_m=translation_m,
                          axis=axis)
-    first = texture(cam.height, cam.width, seed=seed).astype(np.float64)
+    if texture_image is None:
+        first = texture(cam.height, cam.width, seed=seed).astype(np.float64)
+    else:
+        # A caller's own image -- another synthetic family, or a real frame -- in place of
+        # the published texture. `seed` is then unused. The shape is checked, never resized:
+        # a silent resample would change the texture's scale, which is the variable.
+        if texture_image.shape != (cam.height, cam.width):
+            raise ValueError(
+                f"texture_image is {texture_image.shape}; the camera is "
+                f"{(cam.height, cam.width)} and the image is not resized here")
+        first = texture_image.astype(np.float64)
     ys, xs = np.mgrid[0:cam.height, 0:cam.width].astype(np.float64)
     finite = np.isfinite(flow).all(axis=-1)
     sx = np.where(finite, xs - flow[..., 0], xs)
