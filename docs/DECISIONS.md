@@ -3902,3 +3902,144 @@ reading for any of C1 to C4, in which case the artifact is withdrawn until the d
 explained; or the owner rules as D092's clause says; or a hand-labelled sample shows the
 probe's duty cycle on kitchen frames is wrong by more than 0.25, in which case C1, C3 and C4
 are withdrawn as readings of the labeller rather than of the clips.
+
+## D094 — Post hoc protocol, fixed before any annotation is downloaded: the detector reference, the hand box and two label sources against VISOR's manual hand masks and contact labels, and a power statement for the controls
+
+2026-12-04. **Post hoc and unregistered.** `docs/PRE-REGISTRATION.md` is not edited. This
+entry is the protocol. It is committed and pushed before any VISOR annotation file, frame
+archive or detection file for it is downloaded; results and every deviation go in D096.
+What had been read when this was written: the VISOR deposit's `README.txt` and directory
+listings (file names and byte sizes of 158 annotation files and 158 frame archives, 31
+participants), the VISOR paper (Darkhalil et al. 2022, arXiv 2209.13064) for the annotation
+rules, and D091 and D093. No annotation file, no VISOR frame and no detection file for a
+VISOR video outside D090's draw has been opened.
+
+**Why.** Outside review (round-5 score) put three things first after corpus access: the
+reference in D091 is an automatic detector whose jitter is above the median displacement;
+no human label has checked the probe on kitchen frames; and H1a's rule passes a labeller
+that never looks at the clip. D091 and D093 each carry a reversal clause that names a
+manual reference. EPIC-KITCHENS VISOR is one: pixel masks of hands and active objects
+drawn by people on sparse frames of EPIC-KITCHENS-100 videos, each hand carrying an
+annotator's contact decision, served with no login from the University of Bristol
+(DOI 10.5523/bris.2v6cgv1x04ol22qp9rm9x2j6a7, CC BY-NC 4.0).
+
+**What this is not.** Not a verdict on any registered claim; NC-f, NC-dc and H1a stay
+`UNTESTED`. Not an occupational exposure and not factory work. Not a validation of hand
+speed: VISOR's rules keep sparse frames at least 25 frames apart (the paper, appendix on
+sampling), so no manual displacement exists at the pipeline's 1/30 s interval, and none is
+computed. Contact with an object is not exertion and is not the vendor's "active
+manipulation"; the manual label is a reference for "a hand is touching something", fixed
+by other people, and the readings below are stated against that and nothing wider.
+
+**Known in advance from the paper, and it shapes the rules.** Hand masks include all
+visible parts of the hand and arm. So a mask's bounding box is not a hand box, and the
+centre of one is not comparable with a detector's box centre: **D091's clause ("the
+detector's box centre is wrong by more than the jitter figure") cannot be decided from
+VISOR and V1 does not claim to decide it.** The paper reports 72.7 thousand hand states of
+which 67.2 thousand are in contact, so the manual label is positive on about nine frames in
+ten and a labeller that always says "manipulating" will agree with it most of the time.
+That is why every agreement figure below is printed beside the constant labeller's.
+
+**Sample.** *Census arm:* every video in VISOR's train and validation annotation folders
+(158 by the listing), with its hosted hand-object detection file. No draw, so nothing to
+choose. *Probe arm:* one video per participant, drawn with `numpy.random.default_rng(20261204)`:
+participants sorted, and for each, in sorted order, one video drawn uniformly from that
+participant's sorted list. The probe needs the frames, so this arm fetches 31 frame
+archives. A file that is not served is reported missing and not replaced. Frames are
+mapped to the dataset's own frame numbers with the deposit's `frame_mapping.json`; a frame
+with no mapping or no detection row is counted and dropped.
+
+**Geometry.** Everything at 960x540. A manual hand is one annotation whose name is
+`left hand` or `right hand`, or a glove annotation whose `on_which_hand` names a hand
+(the deposit's README); its mask is the union of its polygons, filled. A detector box is a
+hosted hand detection with score at least 0.5 (`MIN_HAND_SCORE`), as in D091 and D092.
+
+**Readings, each fixed now.** Intervals are percentile intervals from resampling
+participants (B = 10,000, seed 777; 31 clusters at most), on the pooled statistic unless
+stated. Every threshold reading has three words: the word for clearing the line when the
+whole interval clears it, the word for failing when the whole interval fails, and
+`straddles` otherwise.
+
+- **V1, is the detector a usable reference for where hands are.** A box is *supported* if
+  at least 10% of its area lies on a manual hand mask; a manual hand is *found* if some box
+  has at least 10% of its area on that hand's mask. Precision is supported boxes over
+  boxes; recall is found hands over manual hands. Reading `usable` iff both intervals are
+  wholly at or above 0.9; `degraded` iff either interval is wholly below 0.9; else
+  `straddles`. Printed beside it: the share of frames with a manual hand and no box, which
+  is what H2c's coverage would miss.
+- **V2, how much of the box the pipeline measures is hand.** For the largest box in each
+  frame (the box `residual_rms_px` is taken over), the share of its pixels on any manual
+  hand mask; pooled median over frames with a supported largest box. The speed path takes
+  the RMS residual over all pixels of the box. If the flow were exact and the background
+  inside the box had zero residual, the RMS would be the hand's speed times the square root
+  of that share. So **the geometric ceiling on gain is sqrt(median share)**, a property of
+  the box and not of any flow estimator. Reading against 0.9, the line R4 used for
+  "holds": `ceiling at or above 0.9`, `ceiling below 0.9`, or `straddles`. Sensitivity,
+  printed and not a reading: the same share with the masks of in-contact objects added
+  (a held object moves with the hand), and the share over the mirrored box of D091.
+- **V3, two free label sources against the manual contact label.** Manual label of a
+  frame: positive if any manual hand's `in_contact_object` is an object's id; negative if
+  no hand is positive and at least one is `hand-not-in-contact`; otherwise the frame is
+  unscored (hands that are all `none-of-the-above` or `inconclusive`, or no hand at all:
+  the paper drops those and so does this). Sources: (a) the hosted detector's contact
+  state as `in_contact` in `scripts/score_control.py` reads it, census arm; (b) the
+  tracked probe head over frozen `facebook/dinov2-small`, as in D092, probe arm. For each
+  source, over scored frames: balanced accuracy (mean of the two recalls), Cohen's kappa,
+  and per video with at least 20 scored frames the source's positive share minus the
+  manual positive share. **Reading 1, does the source carry any information:**
+  `informative` iff the interval of balanced accuracy is wholly above 0.5 with Holm over
+  the two sources applied by widening to 97.5% two-sided intervals; `not informative` iff
+  the interval includes or is below 0.5. A constant labeller scores exactly 0.5. **Reading
+  2, D093's clause:** the mean over videos of the absolute difference in positive share,
+  against 0.25: `within 0.25`, `wrong by more than 0.25`, or `straddles`. If it reads
+  `wrong by more than 0.25` for the probe, D093's clause fires and C1, C3 and C4 are
+  withdrawn as readings of the clips, in `docs/RETRACTIONS.md`. **Reading 3, what H1a's
+  statistic does with a constant labeller:** the same mean absolute difference for the
+  labeller that says "manipulating" on every frame, against H1a's 0.05. Reading
+  `constant labeller passes H1a's line` iff its interval is wholly at or below 0.05,
+  `fails` iff wholly above, else `straddles`. This is the real-label version of
+  `results/h1a_null_control.json`.
+  Sensitivities, printed and not readings: `none-of-the-above` counted as contact; frames
+  with no manual hand counted negative.
+
+**Alignment check.** The frame mapping is the only thing tying a mask to a detection row.
+V1's recall is recomputed with the detection row shifted by -2, -1, +1 and +2 frames. If
+the unshifted recall is not the largest of the five, the mapping is suspect, V1 to V3 are
+reported with the best shift beside them and none is given a word.
+
+**P5. Power, computed before the measurement.** `scripts/power_controls.py` writes
+`results/power_controls.json`, from arithmetic and the tracked control side only:
+- C3's rule as D092 fixed it (exact one-sided sign test at 0.025): the smallest count of
+  positive videos that passes at each n from 6 to 60, the power at true positive
+  probabilities 0.6 to 0.9, and the smallest n with power 0.8 at each. The same at 0.05,
+  for comparison only.
+- NC-f's rule (factory median minus control median at least 0.5): the probability the
+  rule returns `HOLDS` as a function of the true gap and the factory-side standard error,
+  with the control side's standard error taken from the tracked interval, under a normal
+  approximation that the file states. It is a threshold on a point estimate, so at a true
+  gap of exactly 0.5 the rule holds half the time whatever the sample; the file prints the
+  true gap needed for 0.8 and 0.95.
+- V3's balanced-accuracy reading: the number of manual negatives needed for the interval's
+  half-width to be at most 0.05 and 0.1 when the negative-class recall is 0.5, ignoring
+  clustering, which makes it a lower bound on what is needed.
+This is a statement of what the fixed rules can detect. It amends nothing; whether C3's
+or NC-f's rule should change before a paid run is the owner's decision, and D096 records
+what the numbers are.
+
+**Privacy and licence.** VISOR is CC BY-NC 4.0 and its participants were filmed at home.
+Nothing is redistributed: no frame, mask, polygon, label row or per-video number is
+tracked. The tracked artifact `results/visor_manual_reference.json` is pooled over
+participants and carries file counts, byte totals and one sha256 over the sorted
+per-file hashes. Per-video records stay under the untracked `results/visor_reference/`.
+
+**Budget and stopping.** One pass. No rerun with other thresholds after a reading is
+seen, except a rerun forced by a defect, which D096 lists with what was seen before it.
+Estimated before running, from the listings: 0.87 GB of annotations, under 2 GB of
+detection files, 31 frame archives of 0.1 GB on average, under 2 CPU-hours, no GPU, no
+model call beyond the frozen local feature extractor, $0.
+
+**Reverses if:** the owner rules that these VISOR videos compromise NC-f's control side,
+in which case the artifact is withdrawn and the code stays; or a rerun gives a different
+word for any reading, in which case the artifact is withdrawn until the difference is
+explained; or the VISOR maintainers correct the frame mapping, in which case all three
+readings are recomputed.
