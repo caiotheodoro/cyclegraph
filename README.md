@@ -17,7 +17,11 @@ withdraws both in its text and appendix; the deposited PDF (v2.0) still carries 
 kitchen video the under-report was seen only where frames were skipped and **not at the
 interval the pipeline uses** (`results/epic_instrument.json`, D091), and the control side of
 the frequency control reads low and does not separate repetitive from other kitchen activity
-(`results/epic_control_side.json`, D093). No registered claim has been tested on the corpus.
+(`results/epic_control_side.json`, D093). Against hand masks and contact labels that people
+drew on public kitchen frames, the alignment check fixed beforehand did not pass, so the
+numbers are published and **no reading is given a word** (`results/visor_manual_reference.json`,
+D096). The control rules' power is in `results/power_controls.json`. No registered claim has
+been tested on the corpus.
 
 Build AI sells 10,000 hours of egocentric factory video and publishes one quality figure: the
 share of 10,000 randomly sampled frames that a language model (`gemini-2.5-flash`) labelled *active

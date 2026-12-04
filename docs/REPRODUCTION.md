@@ -77,6 +77,15 @@ python3 scripts/refresh_card.py --check                     # the card is what t
   splits the draw across processes. It reads the D090 draw at
   `results/epic_instrument/draw.json`, which `scripts/measure_epic_instrument.py draw`
   rewrites. The observed effort is in the artifact's `effort` block.
+  `python3 scripts/measure_manual_reference.py list`, then `census`, `probe` and `pool`,
+  rewrite `results/visor_manual_reference.json` (D094, D096, post hoc). `census` fetches
+  about 1.8 GB of annotations and detections one video at a time and needs OpenCV and
+  numpy; `probe` fetches 31 frame archives, about 2.8 GB, and needs torch, transformers and
+  the scikit-learn version above; both delete what they fetch, write one record per video
+  under `results/visor_reference` (untracked) and resume, and `--shard k --of n` splits
+  them. `pool --check` compares the records to the tracked file. VISOR is CC BY-NC 4.0 and
+  nothing from it is redistributed. `python3 scripts/power_controls.py` rewrites
+  `results/power_controls.json` and needs no data.
   `python3 scripts/probe_access.py` rewrites `results/access_probe.json` (five requests, no
   token). `python3 scripts/judge_negative_control.py` rewrites `results/nc_frequency.json`
   and `results/nc_duty_cycle.json` from `results/factory_side.json` (written by

@@ -1,0 +1,430 @@
+{
+  "alignment": {
+    "hands_found_by_frame_shift": {
+      "-1": 60574,
+      "-2": 60475,
+      "0": 60589,
+      "1": 60591,
+      "2": 60519
+    },
+    "post_hoc_diagnostic_not_the_rule": {
+      "hands_on_common_frames": 65911,
+      "mean_best_hand_share": {
+        "-1": 0.5573,
+        "-2": 0.5482,
+        "0": 0.5635,
+        "1": 0.5594,
+        "2": 0.5479
+      },
+      "unshifted_minus_shifted_interval_95": {
+        "-1": [
+          0.0052,
+          0.0075
+        ],
+        "-2": [
+          0.0137,
+          0.017
+        ],
+        "1": [
+          0.0034,
+          0.0048
+        ],
+        "2": [
+          0.0137,
+          0.0178
+        ]
+      }
+    },
+    "reading": "suspect",
+    "recall_by_frame_shift": {
+      "-1": 0.919,
+      "-2": 0.9175,
+      "0": 0.9193,
+      "1": 0.9193,
+      "2": 0.9182
+    }
+  },
+  "claims_changed": "none; NC-f, NC-dc and H1a stay UNTESTED",
+  "effort": {
+    "cpu_s_census": 305.5,
+    "cpu_s_pool": 8.4,
+    "cpu_s_probe": 3094.6,
+    "gpu_s": 0,
+    "human_labels_bought": 0,
+    "model": "facebook/dinov2-small, frozen, CPU; head results/probe_manipulation.joblib",
+    "observed": true,
+    "paid_model_calls": 0,
+    "usd": 0
+  },
+  "inputs": {
+    "annotation_bytes": 868821446,
+    "annotation_size_assumed": [
+      1920,
+      1080
+    ],
+    "census_videos_missing": 0,
+    "detection_bytes": 904927041,
+    "frame_archive_bytes": 2773923196,
+    "frame_mapping_bytes": 2822360,
+    "frame_mapping_sha256": "dfab2f90e33db26aec6a6991012ba3e4700fe71ce1a761704e3a129f01a718dc",
+    "image_sizes_in_archives": [
+      [
+        1920,
+        1080
+      ]
+    ],
+    "largest_polygon_coordinate": [
+      1961.0,
+      1101.5
+    ],
+    "probe_arm_drawn": 31,
+    "probe_frames_not_in_census_rows": 0,
+    "probe_frames_scored_by_model": 7624,
+    "probe_videos_missing": 0,
+    "records": 189,
+    "records_sha256": "6cc752cd2264111ee622e33d2141f3d4cd61d3ca7d76ead2c289bf2692b1f5ca",
+    "videos_listed": 158
+  },
+  "licence": "EPIC-KITCHENS VISOR, CC BY-NC 4.0, DOI 10.5523/bris.2v6cgv1x04ol22qp9rm9x2j6a7. Nothing is redistributed: no frame, mask, label row or per-video value is here.",
+  "protocol": {
+    "bootstrap_B": 10000,
+    "bootstrap_seed": 777,
+    "draw_seed": 20261204,
+    "lines": {
+      "ceiling": 0.9,
+      "h1a": 0.05,
+      "informative": 0.5,
+      "share_error": 0.25,
+      "usable": 0.9
+    },
+    "min_hand_score": 0.5,
+    "min_scored_frames_per_video": 20,
+    "support_share": 0.1,
+    "unit_resampled": "participant"
+  },
+  "sample": {
+    "annotated_frames": 40604,
+    "detector_boxes": 61176,
+    "frames_used": 40604,
+    "frames_without_detection_row": 0,
+    "frames_without_mapping": 0,
+    "manual_hands": 65911,
+    "participants": 31,
+    "probe_arm_videos": 31,
+    "videos": 158
+  },
+  "v1_detector_as_reference": {
+    "frames_with_manual_hand": 38402,
+    "precision": 0.9883,
+    "precision_interval_95": [
+      0.9825,
+      0.9937
+    ],
+    "reading": "withheld: alignment suspect",
+    "recall": 0.9193,
+    "recall_interval_95": [
+      0.9103,
+      0.9287
+    ],
+    "share_of_those_with_no_box": 0.041,
+    "share_with_no_box_interval_95": [
+      0.0373,
+      0.0456
+    ]
+  },
+  "v2_hand_share_of_measured_box": {
+    "reading": "withheld: alignment suspect",
+    "share_hand": {
+      "boxes": 36573,
+      "gain_ceiling": 0.792,
+      "gain_ceiling_interval_95": [
+        0.7868,
+        0.7973
+      ],
+      "median_share": 0.6273,
+      "median_share_interval_95": [
+        0.619,
+        0.6357
+      ]
+    },
+    "share_hand_object": {
+      "boxes": 36573,
+      "gain_ceiling": 0.8567,
+      "gain_ceiling_interval_95": [
+        0.8541,
+        0.8595
+      ],
+      "median_share": 0.7339,
+      "median_share_interval_95": [
+        0.7295,
+        0.7388
+      ]
+    },
+    "share_mirror": {
+      "boxes": 36573,
+      "gain_ceiling": 0.0,
+      "gain_ceiling_interval_95": [
+        0.0,
+        0.0843
+      ],
+      "median_share": 0.0,
+      "median_share_interval_95": [
+        0.0,
+        0.0071
+      ]
+    }
+  },
+  "v3_label_sources": {
+    "detector_contact_census": {
+      "accuracy": 0.9163,
+      "accuracy_of_always_positive": 0.9599,
+      "always_positive_interval_95": [
+        0.0335,
+        0.0441
+      ],
+      "always_positive_mean_abs_share_difference": 0.0388,
+      "balanced_accuracy": 0.8195,
+      "balanced_accuracy_interval_97_5": [
+        0.7987,
+        0.8387
+      ],
+      "balanced_accuracy_of_any_constant": 0.5,
+      "kappa": 0.3702,
+      "kappa_interval_95": [
+        0.3429,
+        0.3966
+      ],
+      "manual_negative_frames": 1442,
+      "manual_positive_frames": 34511,
+      "manual_positive_share": 0.9599,
+      "mean_abs_share_difference": 0.0741,
+      "mean_abs_share_difference_interval_95": [
+        0.0645,
+        0.084
+      ],
+      "participants": 31,
+      "reading_1_information": "withheld: alignment suspect",
+      "reading_2_share_error_vs_0_25": "withheld: alignment suspect",
+      "reading_3_always_positive_vs_h1a_0_05": "withheld: alignment suspect",
+      "recall_on_manual_negative": 0.7143,
+      "recall_on_manual_positive": 0.9247,
+      "scored_frames": 35953,
+      "source_positive_share": 0.8991,
+      "videos_with_enough_frames": 155
+    },
+    "probe": {
+      "accuracy": 0.8958,
+      "accuracy_of_always_positive": 0.9629,
+      "always_positive_interval_95": [
+        0.0259,
+        0.0393
+      ],
+      "always_positive_mean_abs_share_difference": 0.0327,
+      "balanced_accuracy": 0.5801,
+      "balanced_accuracy_interval_97_5": [
+        0.5488,
+        0.6129
+      ],
+      "balanced_accuracy_of_any_constant": 0.5,
+      "kappa": 0.0989,
+      "kappa_interval_95": [
+        0.0617,
+        0.1384
+      ],
+      "manual_negative_frames": 251,
+      "manual_positive_frames": 6513,
+      "manual_positive_share": 0.9629,
+      "mean_abs_share_difference": 0.0677,
+      "mean_abs_share_difference_interval_95": [
+        0.0459,
+        0.0918
+      ],
+      "participants": 31,
+      "reading_1_information": "withheld: alignment suspect",
+      "reading_2_share_error_vs_0_25": "withheld: alignment suspect",
+      "reading_3_always_positive_vs_h1a_0_05": "withheld: alignment suspect",
+      "recall_on_manual_negative": 0.239,
+      "recall_on_manual_positive": 0.9211,
+      "scored_frames": 6764,
+      "source_positive_share": 0.9151,
+      "videos_with_enough_frames": 31
+    },
+    "sensitivity_not_readings": {
+      "detector_contact_on_probe_arm_videos": {
+        "accuracy": 0.9179,
+        "accuracy_of_always_positive": 0.9629,
+        "always_positive_interval_95": [
+          0.0259,
+          0.0393
+        ],
+        "always_positive_mean_abs_share_difference": 0.0327,
+        "balanced_accuracy": 0.8348,
+        "balanced_accuracy_interval_97_5": [
+          0.7904,
+          0.8724
+        ],
+        "balanced_accuracy_of_any_constant": 0.5,
+        "kappa": 0.3684,
+        "kappa_interval_95": [
+          0.3089,
+          0.4218
+        ],
+        "manual_negative_frames": 251,
+        "manual_positive_frames": 6513,
+        "manual_positive_share": 0.9629,
+        "mean_abs_share_difference": 0.0649,
+        "mean_abs_share_difference_interval_95": [
+          0.0535,
+          0.0766
+        ],
+        "participants": 31,
+        "recall_on_manual_negative": 0.745,
+        "recall_on_manual_positive": 0.9246,
+        "scored_frames": 6764,
+        "source_positive_share": 0.8998,
+        "videos_with_enough_frames": 31
+      },
+      "no_manual_hand_as_negative": {
+        "detector_contact_census": {
+          "accuracy": 0.9204,
+          "accuracy_of_always_positive": 0.9045,
+          "always_positive_interval_95": [
+            0.0848,
+            0.1231
+          ],
+          "always_positive_mean_abs_share_difference": 0.1009,
+          "balanced_accuracy": 0.9017,
+          "balanced_accuracy_interval_97_5": [
+            0.8846,
+            0.9139
+          ],
+          "balanced_accuracy_of_any_constant": 0.5,
+          "kappa": 0.6354,
+          "kappa_interval_95": [
+            0.6052,
+            0.666
+          ],
+          "manual_negative_frames": 3644,
+          "manual_positive_frames": 34511,
+          "manual_positive_share": 0.9045,
+          "mean_abs_share_difference": 0.067,
+          "mean_abs_share_difference_interval_95": [
+            0.0599,
+            0.0736
+          ],
+          "participants": 31,
+          "recall_on_manual_negative": 0.8787,
+          "recall_on_manual_positive": 0.9247,
+          "scored_frames": 38155,
+          "source_positive_share": 0.848,
+          "videos_with_enough_frames": 155
+        },
+        "probe": {
+          "accuracy": 0.8683,
+          "accuracy_of_always_positive": 0.9067,
+          "always_positive_interval_95": [
+            0.0755,
+            0.1061
+          ],
+          "always_positive_mean_abs_share_difference": 0.0906,
+          "balanced_accuracy": 0.6382,
+          "balanced_accuracy_interval_97_5": [
+            0.6072,
+            0.673
+          ],
+          "balanced_accuracy_of_any_constant": 0.5,
+          "kappa": 0.2619,
+          "kappa_interval_95": [
+            0.2098,
+            0.3133
+          ],
+          "manual_negative_frames": 670,
+          "manual_positive_frames": 6513,
+          "manual_positive_share": 0.9067,
+          "mean_abs_share_difference": 0.0509,
+          "mean_abs_share_difference_interval_95": [
+            0.0347,
+            0.0687
+          ],
+          "participants": 31,
+          "recall_on_manual_negative": 0.3552,
+          "recall_on_manual_positive": 0.9211,
+          "scored_frames": 7183,
+          "source_positive_share": 0.8953,
+          "videos_with_enough_frames": 31
+        }
+      },
+      "none_of_the_above_as_contact": {
+        "detector_contact_census": {
+          "accuracy": 0.8995,
+          "accuracy_of_always_positive": 0.9656,
+          "always_positive_interval_95": [
+            0.0285,
+            0.0382
+          ],
+          "always_positive_mean_abs_share_difference": 0.0333,
+          "balanced_accuracy": 0.8246,
+          "balanced_accuracy_interval_97_5": [
+            0.8035,
+            0.8402
+          ],
+          "balanced_accuracy_of_any_constant": 0.5,
+          "kappa": 0.3002,
+          "kappa_interval_95": [
+            0.2796,
+            0.3196
+          ],
+          "manual_negative_frames": 1282,
+          "manual_positive_frames": 35983,
+          "manual_positive_share": 0.9656,
+          "mean_abs_share_difference": 0.0964,
+          "mean_abs_share_difference_interval_95": [
+            0.0886,
+            0.1028
+          ],
+          "participants": 31,
+          "recall_on_manual_negative": 0.7441,
+          "recall_on_manual_positive": 0.905,
+          "scored_frames": 37265,
+          "source_positive_share": 0.8827,
+          "videos_with_enough_frames": 156
+        },
+        "probe": {
+          "accuracy": 0.8912,
+          "accuracy_of_always_positive": 0.9682,
+          "always_positive_interval_95": [
+            0.0223,
+            0.0339
+          ],
+          "always_positive_mean_abs_share_difference": 0.0281,
+          "balanced_accuracy": 0.5773,
+          "balanced_accuracy_interval_97_5": [
+            0.5484,
+            0.6105
+          ],
+          "balanced_accuracy_of_any_constant": 0.5,
+          "kappa": 0.0805,
+          "kappa_interval_95": [
+            0.0529,
+            0.1104
+          ],
+          "manual_negative_frames": 223,
+          "manual_positive_frames": 6787,
+          "manual_positive_share": 0.9682,
+          "mean_abs_share_difference": 0.0757,
+          "mean_abs_share_difference_interval_95": [
+            0.0533,
+            0.0999
+          ],
+          "participants": 31,
+          "recall_on_manual_negative": 0.2422,
+          "recall_on_manual_positive": 0.9125,
+          "scored_frames": 7010,
+          "source_positive_share": 0.9076,
+          "videos_with_enough_frames": 31
+        }
+      }
+    }
+  },
+  "what_this_is": "Post hoc and unregistered (docs/DECISIONS.md D094, results in D096). A public hand detector, the box the speed path measures and two label sources, read against masks and contact labels that people drew on sparse frames of public kitchen video (EPIC-KITCHENS VISOR). Kitchens and not factories; contact and not exertion; single frames and not displacement. It is not a hand speed, not a HAL, not an exposure and not a verdict on a registered claim."
+}

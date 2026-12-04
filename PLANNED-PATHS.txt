@@ -17,6 +17,3 @@ results/bootstrap_replicates.json
 # place a future release path is declared before it is written.
 
 # D094 -- the manual-reference check on VISOR, declared with its protocol and before its code.
-scripts/power_controls.py
-results/power_controls.json
-results/visor_manual_reference.json
