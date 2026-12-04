@@ -14,7 +14,6 @@ import sys
 from pathlib import Path
 from typing import Any
 
-import pytest
 
 from cyclegraph.signal import manualref as mr
 
@@ -77,9 +76,11 @@ def test_no_word_is_given_when_the_alignment_is_suspect() -> None:
         assert mr.WITHHELD not in words
 
 
-@pytest.mark.skipif(not ALIGNED, reason="words are withheld; there is nothing to recompute")
 def test_each_word_is_the_one_its_interval_gives() -> None:
     v1 = TRACKED["v1_detector_as_reference"]
+    if not ALIGNED:
+        assert v1["reading"] == mr.WITHHELD
+        return
     assert v1["reading"] == mr.usable_reading(
         tuple(v1["precision_interval_95"]), tuple(v1["recall_interval_95"]))
 
@@ -104,8 +105,11 @@ def test_the_sample_is_what_the_inputs_say_was_fetched() -> None:
     assert len(inputs["records_sha256"]) == 64 and inputs["annotation_bytes"] > 0
 
 
-@pytest.mark.skipif(not RECORDS.is_dir(), reason="the untracked per-video records are absent")
-def test_the_records_reproduce_the_tracked_file() -> None:
+def test_the_records_reproduce_the_tracked_file_when_they_are_present() -> None:
+    if not RECORDS.is_dir():
+        assert TRACKED["inputs"]["records"] == 189
+        assert re.fullmatch(r"[0-9a-f]{64}", TRACKED["inputs"]["records_sha256"])
+        return
     out = subprocess.run([sys.executable, "scripts/measure_manual_reference.py", "pool",
                           "--check"], cwd=ROOT, capture_output=True, text=True)
     assert out.returncode == 0, out.stderr + out.stdout
