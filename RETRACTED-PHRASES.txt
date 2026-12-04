@@ -1,0 +1,23 @@
+# Wordings this project published and later withdrew (docs/RETRACTIONS.md). One per line:
+#   label | regular expression (case-insensitive, matched after whitespace is flattened)
+# `scripts/validate.py`'s retracted-claims gate fails on a tracked file that matches one with
+# no withdrawal word near it. The record itself (docs/RETRACTIONS.md, docs/DECISIONS.md) is
+# not scanned. Add the published wording here in the commit that adds the retraction.
+
+R1 cliff | falls? off a cliff
+R1 cliff | where the cliff is
+R2 optimum | (is|as) a measured optimum
+R2 optimum | measured optimum, not a compromise
+R3 full gain | RAFT-small holds full gain
+R4 sparse advice | prefer(s|red|ring)? sparse (keypoint )?tracking
+R4 sparse advice | the paper recommends
+R5 mechanism | governed by the (relative |boundary )?velocity (discontinuity|jump)
+R5 mechanism | governed by the boundary
+R5 mechanism | smooth(s|ed)? across the (hand/background )?depth discontinuity
+unsupported proof | proving pixel-level
+
+# A dated publication kept as published. Its body is not rewritten; it must open with a
+# correction naming every retraction whose wording it still carries, and the gate checks that
+# it does: a hit in an as-published file is forgiven only when the file's first 2,500
+# characters name that retraction's number.
+as-published | writing/flow-is-not-hand-speed.md

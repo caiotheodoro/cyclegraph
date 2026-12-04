@@ -1,6 +1,6 @@
 {
   "what_this_is": "The HTTP status each corpus host returned to one unauthenticated request (docs/DECISIONS.md D092). A status is evidence about access on the day it was read and about nothing else.",
-  "probed_at_utc": "2026-12-03T14:28:02+00:00",
+  "probed_at_utc": "2026-12-04T00:50:53+00:00",
   "token_sent": false,
   "targets": {
     "factory_corpus_shard": {

@@ -23,8 +23,7 @@ sitting outside the displacements the work actually produces, which is why `verd
 that displacement as an argument rather than assuming one.
 
 `floor_gain` equalling `floor_ratio_expected` is the signature this exists to detect: the
-estimator has smoothed across the depth discontinuity at the edge of the hand box, lost the
-hand, and locked onto the background, which is further away by exactly that ratio. The number
+estimator has lost the hand and locked onto the background, which is further away by exactly that ratio. The number
 it returns is then a correct measurement of the wrong object, and `docs/RUBRIC.md`'s ego-motion
 subtraction removes it rather than flagging it (`docs/DECISIONS.md` D044).
 

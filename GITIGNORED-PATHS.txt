@@ -48,3 +48,8 @@ results/epic_control
 results/factory_side.json
 results/pilot/h1a.json
 results/ego4d_control_side.json
+
+# The VISOR manual-reference check's working directory (docs/DECISIONS.md D094): fetched
+# annotation files, frame archives, detection files and one record per video. CC BY-NC 4.0,
+# people filmed at home; nothing but the pooled results/visor_manual_reference.json is tracked.
+results/visor_reference

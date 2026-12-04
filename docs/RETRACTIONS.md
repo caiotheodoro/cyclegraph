@@ -108,3 +108,14 @@ is one argument and not a patched module; the measurement is tracked and tested.
 and the PDF are not edited, because the deposit is fixed (D082). A reader should take the
 Farneback crossing as a search-range limit that a discontinuity moves earlier, and the
 "governed by" sentence as shown only for the direction of the shift.
+
+### Note, 2026-12-04: where R4 and R5 now reach
+
+R4 and R5 above say the paper and its PDF are not edited. That is true of the deposited
+PDF and is no longer true of this tree. `paper/cyclegraph.tex` and `paper/cyclegraph.pdf`
+were revised to withdraw both statements and to carry a corrections paragraph in the
+appendix, and the README, the coverage table, the Space's sources and three docstrings were
+brought into line (`docs/DECISIONS.md` D095). The entries above are left as written. The
+deposited PDF, the hosted dataset card and the hosted Space still carry the withdrawn
+statements until the owner republishes them. `scripts/validate.py`'s `retracted-claims`
+gate now fails on the published wordings anywhere else in the tracked tree.

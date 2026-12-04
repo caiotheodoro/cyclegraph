@@ -38,7 +38,8 @@ Index, OCRA -- score what an egocentric camera does see.
 - `docs/ETHICS.md` -- this measures recordings of identifiable workers whose consent
   instrument is unpublished. Nothing is reported at an identifiable unit; the dual-use
   problem is named, and so is the argument against suppressing the work.
-- `docs/RETRACTIONS.md` -- empty by design, committed before there was anything to retract.
+- `docs/RETRACTIONS.md` -- five withdrawn claims, R1 to R5: three single-seed readings, an
+  untested recommendation, and a mechanism the controls did not support.
 - `docs/RUBRIC.md` -- the operational definitions the standards leave open.
 
 ## Operations

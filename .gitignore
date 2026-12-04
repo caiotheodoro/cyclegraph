@@ -69,3 +69,5 @@ paper/*.aux
 paper/*.log
 paper/*.out
 paper/*.blg
+!results/visor_manual_reference.json
+!results/power_controls.json

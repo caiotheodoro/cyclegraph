@@ -70,12 +70,22 @@ python3 scripts/refresh_card.py --check                     # the card is what t
 - **The control side of the frequency control and the verdict producers (D092, D093), post
   hoc.** `python3 scripts/score_control.py run`, then `summarise`, rewrite
   `results/epic_control_side.json`. `run` needs network, `ffmpeg`, torch and transformers for
-  the frozen `facebook/dinov2-small` features, and scikit-learn at the pinned version for the
-  tracked probe head; it fetches one video at a time, deletes each after measuring it, writes
+  the frozen `facebook/dinov2-small` features, and scikit-learn 1.8.0 for the
+  tracked probe head, which is the version the head was pickled under and is not the version
+  `constraints.txt` pins; it fetches one video at a time, deletes each after measuring it, writes
   one record per video under `results/epic_control` (untracked) and resumes; `--shard k/n`
   splits the draw across processes. It reads the D090 draw at
   `results/epic_instrument/draw.json`, which `scripts/measure_epic_instrument.py draw`
   rewrites. The observed effort is in the artifact's `effort` block.
+  `python3 scripts/measure_manual_reference.py list`, then `census`, `probe` and `pool`,
+  rewrite `results/visor_manual_reference.json` (D094, D096, post hoc). `census` fetches
+  about 1.8 GB of annotations and detections one video at a time and needs OpenCV and
+  numpy; `probe` fetches 31 frame archives, about 2.8 GB, and needs torch, transformers and
+  the scikit-learn version above; both delete what they fetch, write one record per video
+  under `results/visor_reference` (untracked) and resume, and `--shard k --of n` splits
+  them. `pool --check` compares the records to the tracked file. VISOR is CC BY-NC 4.0 and
+  nothing from it is redistributed. `python3 scripts/power_controls.py` rewrites
+  `results/power_controls.json` and needs no data.
   `python3 scripts/probe_access.py` rewrites `results/access_probe.json` (five requests, no
   token). `python3 scripts/judge_negative_control.py` rewrites `results/nc_frequency.json`
   and `results/nc_duty_cycle.json` from `results/factory_side.json` (written by

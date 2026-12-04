@@ -1,6 +1,6 @@
 """Sparse and template trackers in the flow-gain harness: does the paper's advice survive it?
 
-**Post hoc** (`docs/DECISIONS.md` D086). `paper/cyclegraph.tex`'s third practical rule prefers
+**Post hoc** (`docs/DECISIONS.md` D086). The deposited paper's third practical rule advised
 sparse keypoint tracking over box-median dense flow at large inter-frame hand displacement.
 No sparse arm had been measured when that was written. This measures one family of them --
 pyramidal Lucas-Kanade on corners inside the hand box, reduced to a median vector -- and a

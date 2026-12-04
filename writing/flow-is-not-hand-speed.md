@@ -7,7 +7,14 @@
 > 480x270's; and RAFT-small does not hold full gain at 34.2 px, its mean there is 0.80. Also, Build AI
 > publishes one aggregate over 10,000 sampled frames labelled by a language model, not a per-frame
 > flag over the corpus. The numbers, the retraction entries and the short paper are in the repository:
-> `results/flow_gain_seeds.json`, `docs/RETRACTIONS.md` (R1 to R3), `paper/cyclegraph.tex`.
+> `results/flow_gain_seeds.json`, `docs/RETRACTIONS.md` (R1, R2, R3), `paper/cyclegraph.tex`.
+>
+> **Correction, 2026-12-04.** Two more things below do not stand. Where this says the window
+> "smoothed across the depth discontinuity", the cause is not the discontinuity: with the whole
+> frame moving as one plane Farneback still collapses, which makes it a search-range limit
+> (`docs/RETRACTIONS.md` R5, `results/flow_gain_controls.json`). And a sparse tracker, the
+> obvious alternative, ends on the same shelf on this renderer (R4). On public kitchen video the
+> under-report was not shown at the frame interval the pipeline uses (`results/epic_instrument.json`).
 
 I built a synthetic test to size a small correction, and found the correction was the whole
 signal.

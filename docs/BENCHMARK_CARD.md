@@ -44,7 +44,7 @@ arms at 960x540 — 68.025, 90.136, 132.883 and 163.312 px — RAFT gives 0.172,
 0.184 and Farneback gives 0.177, 0.187, 0.196, 0.055. Farneback's last value is regime two, not
 the floor: at that displacement it has exceeded its search range and is tracking nothing, which
 is why it is excluded from the floor rather than averaged into it. Swapping estimators is a real
-improvement to where the cliff is and no improvement at all to what is below it.
+improvement to where the crossing is and no improvement at all to what is below it.
 
 **Higher decode resolution is not better, and past a point it is worse.** At the same
 box-relative displacement — 0.236 of the hand box width — gain runs:

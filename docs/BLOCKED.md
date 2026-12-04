@@ -103,6 +103,14 @@ considering before the API one.
 
 ## Blocked on a human step, not money
 
+*Added 2026-12-04 (D096).* The factory corpus was asked again and still refuses an
+unauthenticated request (`results/access_probe.json`). What the two control rules can detect
+once it opens is in `results/power_controls.json`: the sign test D092 fixed has power below
+one half at the 14 videos D093 had unless more than four videos in five truly differ, and
+the frequency control's threshold has no fixed error rate because the registration fixes no
+precision for the factory side. Neither is amended. A manual reference on public kitchen
+frames was measured and gave no reading (`results/visor_manual_reference.json`).
+
 - **Ego4D** — accept the licence. Then it is ~$8 and it is the next pre-registered gate.
 - **EPIC-KITCHENS-100** — *corrected 2026-12-03 (D092).* This line said the dataset needs an
   institutional email address, after `../vernier/docs/COVERAGE.md`. It does not: the University

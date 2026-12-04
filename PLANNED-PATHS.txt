@@ -15,3 +15,5 @@ results/bootstrap_replicates.json
 
 # W9 -- release. Every path this section promised has landed; the section stays as the
 # place a future release path is declared before it is written.
+
+# D094 -- the manual-reference check on VISOR, declared with its protocol and before its code.

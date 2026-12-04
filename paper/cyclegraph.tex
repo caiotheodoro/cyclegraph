@@ -60,7 +60,9 @@ residual to \cgFieldRecMinPct{}\%--\cgFieldRecMaxPct{}\% of true relative speed.
 static-camera, moving-hand control eliminates the \cgRatio{} shelf (post-\cgDispShelfProbe{}~px
 gain falls to \cgStaticFloorRaftL{}--\cgStaticFloorDis{}) and shifts every estimator's crossing
 earlier by \cgShiftPctRaftS{}\%--\cgShiftPctRaftL{}\%, showing that the shelf is an ego-motion
-property and the crossing is governed by the velocity discontinuity across the hand-box boundary.
+property. What sets the crossing is not established: a later one-plane control shows Farneback
+collapsing with no boundary in the scene, and the boundary account this abstract gave before is
+withdrawn in the appendix.
 Controlled multi-seed sweeps confirm that the shelf tracks the depth ratio across 0.10 to 0.50,
 that larger boxes delay collapse for RAFT-small (\cgBoxHalfRaftSmall{} to
 \cgBoxHalfRaftLarge{}~px) while Farneback saturates (\cgBoxHalfFarSmall{} to
@@ -118,9 +120,10 @@ residual to \cgFieldRecMinPct{}\%--\cgFieldRecMaxPct{}\% of true speed with zero
 \item \textbf{Causal separation of ego-motion capture from large-displacement breakdown.}
 A matched static-camera, moving-hand arm eliminates the \cgRatio{} shelf across all four
 estimators (post-\cgDispShelfProbe{}~px gain drops to \cgStaticFloorRaftL{}--\cgStaticFloorDis{})
-and shifts every crossing earlier by \cgShiftPctRaftS{}\%--\cgShiftPctRaftL{}\%, establishing that
-the shelf belongs to ego-motion geometry and the crossing is governed by the relative velocity jump
-across the hand-box boundary (\S\ref{sec:estimators}).
+and shifts every crossing earlier by \cgShiftPctRaftS{}\%--\cgShiftPctRaftL{}\%, supporting the
+reading that the shelf belongs to ego-motion geometry. The arm changes the boundary jump and the
+background's motion together, so it does not isolate what sets the crossing
+(\S\ref{sec:estimators}, Appendix~\ref{app:corrections}).
 \item \textbf{Multi-seed parametric laws across geometry, resolution, blur, and noise.}
 Controlled sweeps establish that the post-knee shelf tracks $Z_{\mathrm{hand}}/Z_{\mathrm{bg}}$
 linearly across 0.10--0.50; that larger hand boxes delay crossing linearly for RAFT-small
@@ -345,12 +348,16 @@ Second, every estimator crosses half gain \emph{earlier} under a static camera t
 ego-motion: Farneback drops from \cgWidthHalfB{} to \cgStaticHalfFar{}~px (\cgShiftPctFar{}\%
 earlier), DIS from \cgHalfDisMean{} to \cgStaticHalfDis{}~px (\cgShiftPctDis{}\%), RAFT-small from
 \cgHalfRaftMean{} to \cgStaticHalfRaftS{}~px (\cgShiftPctRaftS{}\%), and RAFT-large from
-\cgHalfRaftLargeMean{} to \cgStaticHalfRaftL{}~px (\cgShiftPctRaftL{}\%). The mechanism is
-geometric: under ego-motion at depth ratio \cgRatio{}, the velocity discontinuity across the
+\cgHalfRaftLargeMean{} to \cgStaticHalfRaftL{}~px (\cgShiftPctRaftL{}\%). The two conditions differ
+in a known way: under ego-motion at depth ratio \cgRatio{}, the velocity discontinuity across the
 hand-box edge is $(1 - \cgRatio{})d = \cgJumpFracEgo{}\,d$, whereas under a static camera the jump
-is the full $d$ (\cgJumpRatioPct{}\% larger). The crossing is therefore governed by the
-\emph{relative velocity jump} $\Delta v = \|v_{\mathrm{hand}} - v_{\mathrm{bg}}\|$ across the depth
-boundary rather than absolute hand displacement alone.
+is the full $d$ (\cgJumpRatioPct{}\% larger). The direction of the shift is consistent with a
+larger \emph{relative velocity jump} $\Delta v = \|v_{\mathrm{hand}} - v_{\mathrm{bg}}\|$ bringing
+the crossing forward. The earlier version of this paper went further and said the jump governs the
+crossing. That is withdrawn: a later control with the background at the hand's own distance, so
+that the jump is zero, still shows Farneback's gain collapsing, which makes its crossing a
+search-range limit that a boundary moves earlier and not something a boundary causes. DIS and RAFT
+were not run on one plane (Appendix~\ref{app:corrections}).
 
 \section{Sensitivity to geometry, resolution, blur, and noise}
 \label{sec:sweeps}
@@ -519,8 +526,8 @@ variational refinement. Deep correlation architectures replaced coarse-to-fine w
 all-pairs 4D correlation volumes and recurrent updates (RAFT; \citep{teed2020raft}), and more
 recently with Transformer-based global matching (GMFlow; \citep{xu2022gmflow}). Our contribution
 is not that dense flow smooths motion boundaries, which is well known; it is quantifying the exact
-object-switching transition, proving pixel-level background lock across both classical pyramids and
-all-pairs neural flow under ego-motion, and showing how scalar ego-motion subtraction hides the
+object-switching transition on a synthetic renderer, measuring pixel-level background lock across
+both classical pyramids and all-pairs neural flow under ego-motion, and showing how scalar ego-motion subtraction hides the
 collapse inside a downstream physical metric.
 
 \paragraph{Video-based ergonomic assessment and egocentric datasets.}
@@ -585,9 +592,12 @@ flow estimator on synthetic two-plane scenes under the target camera's lens and 
 sizes before decoding video, checking both ego-motion and static-camera arms. Second, never rely
 on flow null rates or post-subtraction residual magnitudes to guard against tracking collapse;
 background capture hides inside both. Third, on wide-angle head-mounted cameras, replace
-scalar-median ego-motion subtraction with parametric rotational compensation and prefer sparse
-keypoint tracking or global-matching methods over box-median dense flow when inter-frame hand
-displacements approach a third of the hand box width.
+scalar-median ego-motion subtraction with parametric rotational compensation. The earlier version
+also advised sparse keypoint tracking or global matching in place of box-median dense flow at
+large displacements. Neither had been run when that was written, and the advice is withdrawn:
+pyramidal Lucas--Kanade, run since on the same harness, ends on the same background shelf, and
+global matching remains untested (Appendix~\ref{app:corrections}). No tested alternative is
+offered here.
 
 \section*{Ethics, disclosures, and availability}
 
@@ -605,7 +615,9 @@ sweep and estimator harness are also hosted at
 \texttt{caiotheodoro/cyclegraph-flow-gain}. Baseline Farneback sweeps reproduce via
 \texttt{python3 scripts/measure\_flow\_gain\_seeds.py --raft-seeds 0} and the v2 suite via
 \texttt{python3 scripts/measure\_flow\_gain\_v2.py}. An earlier single-seed essay was published on
-8 September 2026 \citep{theodoro2026essay}; this revised paper (v2.0) is dated 23 November 2026.
+8 September 2026 \citep{theodoro2026essay}; the deposited revision (v2.0) is dated 23 November 2026. This text is a later working revision
+that withdraws two of v2.0's statements (Appendix~\ref{app:corrections}); it has not been
+deposited, and the deposited PDF still carries them.
 
 \bibliographystyle{unsrtnat}
 {\footnotesize\setlength{\bibsep}{0pt}\bibliography{refs}}
@@ -667,7 +679,27 @@ R1--R3): (1)~the drop between \cgDispKnee{} and \cgDispAfter{}~px is a texture-d
 measured optimum over 480$\times$270, as their seed ranges overlap; and (3)~RAFT-small does not
 hold full gain at \cgDispAfter{}~px (mean \cgRaftAfterMean{} over \cgNSeedsRaft{} seeds). In
 addition, v1's prose predicted that the crossing displacement would be unchanged under a static
-camera; Experiment~B (\S\ref{sec:estimators}) refutes that prediction and shows an earlier crossing
-governed by the boundary velocity jump.
+camera; Experiment~B (\S\ref{sec:estimators}) refutes that prediction and shows an earlier
+crossing.
+
+\paragraph{Corrections to the deposited v2.0 of this paper.}
+\label{app:corrections}
+Two statements in the deposited v2.0 are withdrawn here; \texttt{docs/RETRACTIONS.md} (R4, R5)
+holds the record and the figures. \emph{First}, v2.0 said the crossing is governed by the velocity
+discontinuity across the hand-box boundary. A one-plane control
+(\texttt{results/flow\_gain\_controls.json}), with no discontinuity in the scene, still shows
+Farneback's gain collapsing on four texture families: its crossing is a search-range limit that
+the discontinuity brings forward. The shelf stands and the same control supports it. DIS and RAFT
+were not run on one plane. \emph{Second}, v2.0 advised sparse keypoint tracking or global matching
+in place of box-median dense flow. Pyramidal Lucas--Kanade has since been run on the harness
+(\texttt{results/flow\_gain\_sparse.json}): every configuration ends on the same background shelf
+and none abstains (labelled ``mixed'' by a rule fixed beforehand). The renderer's hand is a fixed
+window, which handicaps a feature tracker, so this does not show that sparse tracking fails on
+real video; it shows the advice rested on nothing. Global matching remains untested.
+\emph{Also since v2.0}, a post hoc check on public kitchen video
+(\texttt{results/epic\_instrument.json}) saw flow under-report large real displacements only where
+frames were skipped and did not show it at the interval the pipeline uses; its reference is an
+automatic detector whose frame-to-frame jitter exceeds the typical displacement. The result of
+this paper remains synthetic (\S\ref{sec:limits}).
 
 \end{document}

@@ -30,7 +30,9 @@ footage, a richer renderer, or paid compute:
    v1 renderer. None holds gain through 68.0 px and none abstains; the fixed-window renderer
    is a stated handicap for it, which makes workstream B the precondition for reading it.
 4. **Corpus-scale exposure measurement and negative controls.** Blocked on budget (`docs/BLOCKED.md`)
-   and dataset licences (Ego4D licence acceptance; EPIC-KITCHENS-100 institutional email).
+   and dataset access (Ego4D licence acceptance; the factory corpus is gated. EPIC-KITCHENS-100
+   needs neither: it is served with no login, `results/access_probe.json`. This line said
+   "institutional email" until 2026-12-04).
 
 ## What stays
 
@@ -44,7 +46,7 @@ footage, a richer renderer, or paid compute:
 ### A. Real-clip displacement distribution check (no pilot leakage)
 
 - **Source corpora (public, non-pilot):** Ego4D (after licence acceptance, `docs/BLOCKED.md`) and
-  EPIC-KITCHENS-100 (if institutional access is obtained), or a multi-factory corpus draw clearing
+  EPIC-KITCHENS-100 (served with no login; D090 and D091 ran this check on eight videos), or a multi-factory corpus draw clearing
   D019's k-anonymity floor (≥5 factories, ≥50 workers, max factory share ≤40%).
 - **Measurement:** Sample consecutive frame pairs at native frame rate (30 fps), run hand
   detection plus sparse keypoint tracking (e.g. KLT / CoTracker) inside the hand mask to obtain a

@@ -140,6 +140,19 @@ pipeline used until 2026-09-06, both flow estimators recovered 0.18 of a working
 and the rubric then subtracts the background. D045 amended the pair; nothing has been run at the
 amended definition yet.
 
+**Added 2026-12-04 (D094 to D096).** Three things, all post hoc. The withdrawn claims R4
+and R5 were removed from every place the tree stated them, and a `retracted-claims` gate
+now fails on the published wordings (D095); the owner still has to deposit a new paper
+version and republish the hosted card and Space, which carry the old text. A
+manual-reference check against VISOR's hand masks and contact labels was run under a
+protocol pushed before any of its data was fetched (D094); the alignment check that
+protocol fixed did not pass, by two hands in 65,911, so no reading was given a word, and the
+check itself is recorded as badly designed (D096, `results/visor_manual_reference.json`).
+The failure shape for the list above: **a guard with no resolution**, which fires or not on
+noise. The power of the two control rules is in `results/power_controls.json`, and D096
+records a design concern for H1a: where the base rate of contact is near one, a constant
+labeller has a smaller share error than a labeller that looks.
+
 ## Open questions, each with its resolving trigger
 
 | Question | Resolves when |

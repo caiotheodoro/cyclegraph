@@ -61,7 +61,9 @@ head-worn signal may be the body, not the hands.
 
 **Response.** The negative control is aimed squarely at this: a non-repetitive egocentric
 corpus has head motion too, so if the pipeline responds to head bob rather than hand
-repetition, factory and kitchen medians will not separate by the pre-registered 1.0. That is
+repetition, factory and kitchen medians will not separate by the pre-registered gap (0.5 on the speed path
+for the kitchen control since the D016 amendment split the control in two; this line said 1.0
+until 2026-12-04). That is
 a real test and it is pre-registered.
 
 *Landed if* the negative control fails.

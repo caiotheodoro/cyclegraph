@@ -42,6 +42,16 @@ separate repetitive from other kitchen activity, and two free label sources disa
 H1a's bound. NC-f, NC-dc and H1a stay `UNTESTED` because the factory corpus refuses an
 unauthenticated request (`results/access_probe.json`).
 
+**Added 2026-12-04 (D094 to D096), all post hoc, nothing registered changed:** R4 and R5 are
+withdrawn in the paper source, the README, the coverage table and the Space's sources, and
+`scripts/validate.py` has a `retracted-claims` gate over `RETRACTED-PHRASES.txt`; add a
+retraction's published wording to that list in the commit that adds the retraction. The
+deposited PDF and the hosted card and Space still carry the withdrawn statements (D095). A
+manual-reference check on public VISOR masks and contact labels ran under a protocol fixed
+first; its own alignment check did not pass, so `results/visor_manual_reference.json` carries
+numbers and no reading, and D093's clause neither fired nor was discharged (D096).
+`results/power_controls.json` says what the control rules can detect.
+
 ## The claim
 
 Build AI's *active manipulation* figure is duty cycle. Duty cycle is a primary input to the
