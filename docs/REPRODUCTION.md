@@ -70,8 +70,9 @@ python3 scripts/refresh_card.py --check                     # the card is what t
 - **The control side of the frequency control and the verdict producers (D092, D093), post
   hoc.** `python3 scripts/score_control.py run`, then `summarise`, rewrite
   `results/epic_control_side.json`. `run` needs network, `ffmpeg`, torch and transformers for
-  the frozen `facebook/dinov2-small` features, and scikit-learn at the pinned version for the
-  tracked probe head; it fetches one video at a time, deletes each after measuring it, writes
+  the frozen `facebook/dinov2-small` features, and scikit-learn 1.8.0 for the
+  tracked probe head, which is the version the head was pickled under and is not the version
+  `constraints.txt` pins; it fetches one video at a time, deletes each after measuring it, writes
   one record per video under `results/epic_control` (untracked) and resumes; `--shard k/n`
   splits the draw across processes. It reads the D090 draw at
   `results/epic_instrument/draw.json`, which `scripts/measure_epic_instrument.py draw`

@@ -9,6 +9,16 @@ and no GPU. The short paper, [`paper/cyclegraph.tex`](paper/cyclegraph.tex), rep
 seed spread; the essay's single-seed claims were corrected there
 ([`docs/RETRACTIONS.md`](docs/RETRACTIONS.md) R1 to R3).
 
+**Five claims have been withdrawn, and the result is synthetic.** Besides R1 to R3: the advice
+to use sparse tracking instead rested on nothing, and a sparse tracker run since ends on the
+same shelf (R4); and the statement that the depth boundary causes the collapse is wrong for
+Farneback, which collapses with no boundary in the scene (R5). The paper source in this tree
+withdraws both in its text and appendix; the deposited PDF (v2.0) still carries them. On public
+kitchen video the under-report was seen only where frames were skipped and **not at the
+interval the pipeline uses** (`results/epic_instrument.json`, D091), and the control side of
+the frequency control reads low and does not separate repetitive from other kitchen activity
+(`results/epic_control_side.json`, D093). No registered claim has been tested on the corpus.
+
 Build AI sells 10,000 hours of egocentric factory video and publishes one quality figure: the
 share of 10,000 randomly sampled frames that a language model (`gemini-2.5-flash`) labelled *active
 manipulation* — the wearer visibly using their hands to work on or handle objects. It is an
@@ -152,6 +162,7 @@ permission and no prohibition is an open question, not a licence. `docs/DECISION
   registered worker-level interval covers when factories differ (D083).
   `results/flow_gain_seed_intervals.json` puts seed-bootstrap intervals on the half-crossing,
   knee and floor, and `results/flow_gain_sparse.json` measures the sparse-tracking
-  alternative the paper recommends without having tested (D086, `docs/RETRACTIONS.md` R4).
+  alternative that v2.0 of the paper advised without having tested; the advice is withdrawn
+  (D086, `docs/RETRACTIONS.md` R4).
 
 Apache-2.0.

@@ -349,7 +349,8 @@ def test_every_citation_is_a_resolved_number_and_every_float_is_present() -> Non
 def test_the_pdf_is_within_the_length_the_note_was_scoped_to() -> None:
     out = subprocess.run(["pdfinfo", str(PDF)], capture_output=True, text=True, check=True)
     pages = int(re.search(r"Pages:\s+(\d+)", out.stdout).group(1))  # type: ignore[union-attr]
-    assert 6 <= pages <= 14
+    # 14 until D095 added the corrections paragraph to the appendix; the body did not grow.
+    assert 6 <= pages <= 15
 
 
 # ---------------------------------------------------------------------------------------------

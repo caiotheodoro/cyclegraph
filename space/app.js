@@ -67,7 +67,7 @@ fetch("data.json")
       ["Knee, farneback", `${fmt(fb960.knee, 3)} px`, `holds gain ${fmt(fb960.rows.find((r) => r.displacement_px === fb960.knee).gain)}`],
       ["Knee, raft-small", `${fmt(rf960.knee, 3)} px`, "one sweep step further out"],
       ["Floor", fmt(fb960.floor), `depth ratio ${RATIO} = ${D.hand_distance_m} m / ${D.background_distance_m} m`],
-      ["Best decode", `${best.frame_size[0]}×${best.frame_size[1]}`, "measured optimum, not a compromise"],
+      ["Best decode", `${best.frame_size[0]}×${best.frame_size[1]}`, "highest of four at this seed; over 20 seeds no optimum is shown"],
     ]
       .map(([dt, v, d]) => `<div class="verdict"><dt>${dt}</dt><dd><strong>${v}</strong><span class="verdict-detail">${d}</span></dd></div>`)
       .join("");
@@ -226,10 +226,10 @@ fetch("data.json")
       const rf = classify(scaleOf("raft_025", curveScale).rows, RATIO, TH);
       $("curve-lede").innerHTML =
         `Both sweeps use the ${scaleOf("farneback_025", curveScale).pair_interval_s} s pair interval, so they compare ` +
-        `directly. At ${curveScale}×${Math.round((curveScale * 9) / 16)}, farneback holds full gain to ` +
+        `directly. At ${curveScale}×${Math.round((curveScale * 9) / 16)}, at this one texture seed farneback stays above the knee threshold to ` +
         `<strong>${fmt(fb.knee, 3)} px</strong> and raft-small to <strong>${fmt(rf.knee, 3)} px</strong>. ` +
         `They land on <strong>${fmt(fb.floor)}</strong> and <strong>${fmt(rf.floor)}</strong> against a depth ratio of ` +
-        `${RATIO}. A better estimator moves where the cliff is; it does not touch what is underneath it.`;
+        `${RATIO}. A better estimator moves the crossing; it does not touch what is underneath it. Over 20 seeds the crossing is a transition whose place moves with the texture, not a cliff.`;
       $("curve-caption").textContent =
         "Horizontal axis is square-rooted because the knee sits low in the range. A line that dips below the depth " +
         "ratio at its last point has entered the second regime: displacement has exceeded the estimator's search " +
@@ -289,8 +289,8 @@ fetch("data.json")
     const overBox = res[0].rows[cmpIdx].over_box;
     $("res-lede").innerHTML =
       `The same physical camera translation at four decode sizes, compared at ${overBox} of the hand box width — ` +
-      `the last step at which the best scale still holds full gain. ` +
-      `<strong>${best.frame_size[0]}×${best.frame_size[1]} is a measured optimum</strong>, and ` +
+      `the last step at which the highest-scoring scale is still above the knee threshold. ` +
+      `<strong>${best.frame_size[0]}×${best.frame_size[1]} scores highest at this seed</strong>; over 20 seeds its range overlaps the smallest decode's, so no optimum is shown, and ` +
       `${res[res.length - 1].frame_size[0]}×${res[res.length - 1].frame_size[1]} scores below ` +
       `${res[0].frame_size[0]}×${res[0].frame_size[1]} at ` +
       `${((res[res.length - 1].frame_size[0] * res[res.length - 1].frame_size[1]) / (res[0].frame_size[0] * res[0].frame_size[1])).toFixed(0)} times the pixels.`;

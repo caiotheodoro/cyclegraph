@@ -4043,3 +4043,87 @@ in which case the artifact is withdrawn and the code stays; or a rerun gives a d
 word for any reading, in which case the artifact is withdrawn until the difference is
 explained; or the VISOR maintainers correct the frame mapping, in which case all three
 readings are recomputed.
+
+## D095 — The withdrawn claims are withdrawn everywhere the tree states them, the in-tree paper is revised beside a deposit that is not, and a gate fails on the published wordings
+
+2026-12-04. **Post hoc. No registered claim changes status** and `docs/PRE-REGISTRATION.md`
+is not edited.
+
+**Why.** `docs/RETRACTIONS.md` R4 and R5 each end by saying the paper and its PDF are not
+edited because the deposit is fixed (D082). That left the withdrawal in one file and the
+withdrawn statement in the paper's abstract, its contributions, its third practical rule,
+the README, `docs/COVERAGE.md`, the Space's page and three docstrings. A reader who opens the
+paper and not the retractions file reads a mechanism the project no longer claims and advice
+it never tested. A retraction that only its own file carries is a footnote.
+
+**What the fixed deposit does and does not fix.** D082 fixes one file at one DOI: the
+deposited PDF. It does not fix `paper/cyclegraph.tex`, which is the source of the next
+version. Reading "the deposit is fixed" as "the source is frozen" was a choice, and the
+wrong one.
+
+**What changed.**
+
+- `paper/cyclegraph.tex` and `paper/cyclegraph.pdf`. The abstract, the contributions, the
+  estimator paragraph, the third practical rule and the related-work sentence that said
+  "proving" no longer state R4's advice or R5's mechanism. The appendix gains a paragraph,
+  "Corrections to the deposited v2.0 of this paper", which says what v2.0 said, what is
+  withdrawn, and what D091 saw on real kitchen video. The availability paragraph says this
+  text is a working revision that has not been deposited and that the deposited PDF still
+  carries both statements. No macro, table, figure or number changed.
+- `.zenodo.json` is regenerated from the new abstract by `make paper`. Its `version` stays
+  `paper-v2.0` because nothing new is deposited; see "what this does not do".
+- `README.md` opens with what has been withdrawn and that the result is synthetic.
+  `docs/COVERAGE.md`'s hand-speed row, `llms.txt`, `docs/BENCHMARK_CARD.md`,
+  `scripts/build_signal.py`, `scripts/measure_flow_gain_sparse.py` and
+  `src/cyclegraph/signal/gain.py` lose the withdrawn wordings.
+- `space/app.js` and `space/index.html`: the page's sentences that restated R1 and R2 as
+  findings are replaced, and the page names R1 to R5.
+- `writing/flow-is-not-hand-speed.md` is a dated publication and its body is kept as
+  published. The correction it opens with now names R4 and R5 beside R1, R2 and R3.
+- Stale lines: `docs/RED-TEAM.md` gave the kitchen control's gap as 1.0, which the D016
+  amendment replaced with 0.5 on the speed path (`docs/PRE-REGISTRATION.md`, Amendments);
+  `docs/REPRODUCTION.md` named a scikit-learn version for the probe head that is not the
+  one `constraints.txt` pins without saying so; `docs/DESIGN-V2.md` said twice that
+  EPIC-KITCHENS-100 needs institutional access, which `results/access_probe.json` shows is
+  false.
+- `tests/test_paper.py`'s page bound goes from 14 to 15. The corrections paragraph is what
+  crossed it. The alternative was to cut body text to make room for an erratum, which
+  trades a claim the paper still makes for one it withdraws.
+
+**The gate.** `scripts/validate.py` gains `retracted-claims`. `RETRACTED-PHRASES.txt` lists
+the wordings that were published, as regular expressions under the retraction's number. The
+gate reads every tracked text file and the PDF's text layer and fails on a match with no
+withdrawal word within 400 characters, which is what lets an erratum quote the sentence it
+withdraws. A file listed `as-published` is held to a different rule: any retracted wording
+in it must be answered by that retraction's number in the file's first 2,500 characters.
+`docs/RETRACTIONS.md`, this file, the list and `tests/` are not scanned. Run against the
+tree at `c9f85af`, the commit this branch left `main` at, the gate fails, on the paper's source and PDF, the
+deposit metadata, the coverage table, the Space's script, the essay and three code files;
+`tests/test_retracted_claims_gate.py` holds it to failing on each published wording,
+on a wording wrapped across lines, and on a withdrawal that is too far from the wording to
+be about it.
+
+**What the gate is not.** It matches wordings. A paraphrase of a withdrawn claim passes. A
+withdrawal word near a match excuses it whether or not the word is about the match, and
+`docs/BENCHMARK_CARD.md` showed that happening: "where the cliff is" sat within 400
+characters of an unrelated R3 correction and passed, and was fixed by hand. A new retraction
+is covered only when its wording is added to the list in the same commit.
+
+**What this does not do, each with who can.**
+
+- It deposits nothing. The PDF at the DOI in D082 still states R4's advice and R5's
+  mechanism. A new version of the record needs the owner's Zenodo credential. Until then
+  the in-tree PDF and the deposited PDF differ, and the availability paragraph says so.
+- It does not update the hosted dataset card or the hosted Space. Both are regenerated from
+  this tree (`make hf-dataset`, `space/`), and pushing them needs the owner's Hugging Face
+  token, which this work did not have. The hosted copies still carry what this entry
+  removed from their sources.
+- It does not bump the paper's version. `.zenodo.json` keeps `paper-v2.0` beside a
+  description that is no longer v2.0's abstract. That is a mismatch a depositor must
+  resolve by naming the new version when one is deposited.
+
+**Reverses if:** the owner rules that the in-tree paper must stay byte-equal in content to
+the deposited one until a new version is deposited, in which case the paper edits move to a
+separate erratum file and the gate's PDF scan is dropped; or the gate is found to pass a
+tree that states a withdrawn claim in a published wording, in which case the list or the
+window is wrong and is fixed here.

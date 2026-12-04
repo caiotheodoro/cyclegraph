@@ -14,6 +14,7 @@ import csv
 import hashlib
 import io
 import re
+import shutil
 import subprocess
 import sys
 from collections.abc import Sequence
@@ -528,6 +529,113 @@ def pilot_hits(rel: str, data: bytes) -> list[str]:
     return hits + [f"field {name!r} with a value" for name in sorted(fields)]
 
 
+# --- retracted claims ---------------------------------------------------------------------
+#
+# `docs/RETRACTIONS.md` R4 and R5 sat for days beside a paper, a README lede, a coverage row
+# and a hosted page that still made the withdrawn statements (`docs/DECISIONS.md` D095). A
+# retraction that lives only in the retractions file is a footnote. This gate reads
+# `RETRACTED-PHRASES.txt` -- one `label | regular expression` per line -- and fails on any
+# tracked text file, and on the paper's PDF text when `pdftotext` is installed, that matches
+# one outside a passage that says it is withdrawn.
+#
+# What it is and is not. It is a tripwire for the wordings that were published. It cannot see
+# a paraphrase, and a new retraction is covered only once its wording is added to the list.
+
+RETRACTED_PHRASES = ROOT / "RETRACTED-PHRASES.txt"
+RETRACTION_RECORD = ("docs/RETRACTIONS.md", "docs/DECISIONS.md", "RETRACTED-PHRASES.txt")
+WITHDRAWAL_MARK = re.compile(
+    r"withdr[ae]w|retract|corrected|correction|does not stand|do not stand|did not survive"
+    r"|used to say|v2\.0 (said|advised)|earlier version|\bR[1-5]\b", re.I)
+WITHDRAWAL_WINDOW = 400
+AS_PUBLISHED_HEAD = 2500
+BINARY_SUFFIXES = (".pdf", ".png", ".jpg", ".jpeg", ".gif", ".woff", ".woff2", ".joblib",
+                   ".npz", ".npy", ".ico", ".zip", ".gz")
+
+
+def as_published_files(text: str) -> set[str]:
+    return {line.partition("|")[2].strip() for line in text.splitlines()
+            if line.strip().startswith("as-published")}
+
+
+def as_published_hits(text: str, patterns: list[tuple[str, re.Pattern[str]]]) -> list[str]:
+    """For a dated publication kept as published: a retracted wording anywhere in it must be
+    answered by that retraction's number in the correction the file opens with."""
+    flat = re.sub(r"\s+", " ", text)
+    head = flat[:AS_PUBLISHED_HEAD]
+    hits: list[str] = []
+    for label, pattern in patterns:
+        number = label.split()[0]
+        if pattern.search(flat) and not re.search(rf"\b{re.escape(number)}\b", head):
+            hits.append(f"{label}: carried as published and {number} is not named in the "
+                        f"correction at the top")
+    return hits
+
+
+def retracted_patterns(text: str) -> list[tuple[str, re.Pattern[str]]]:
+    patterns: list[tuple[str, re.Pattern[str]]] = []
+    for line in text.splitlines():
+        line = line.strip()
+        if not line or line.startswith("#") or line.startswith("as-published"):
+            continue
+        label, _, expression = line.partition("|")
+        if not expression.strip():
+            raise ValueError(f"RETRACTED-PHRASES.txt: no expression on line {line!r}")
+        patterns.append((label.strip(), re.compile(expression.strip(), re.I)))
+    return patterns
+
+
+def retracted_hits(text: str, patterns: list[tuple[str, re.Pattern[str]]]) -> list[str]:
+    """Labels of retracted wordings stated in `text` with no withdrawal beside them.
+
+    Whitespace is flattened first, because the published sentences wrap across lines. A match
+    is let through only when a withdrawal word sits within `WITHDRAWAL_WINDOW` characters of
+    it, which is what lets an erratum quote the sentence it withdraws.
+    """
+    flat = re.sub(r"\s+", " ", text)
+    hits: list[str] = []
+    for label, pattern in patterns:
+        for match in pattern.finditer(flat):
+            around = flat[max(0, match.start() - WITHDRAWAL_WINDOW):
+                          match.end() + WITHDRAWAL_WINDOW]
+            if not WITHDRAWAL_MARK.search(around):
+                hits.append(f"{label}: \"{match.group(0)}\"")
+    return hits
+
+
+def gate_retracted_claims() -> list[str]:
+    """No tracked file states a withdrawn claim as if it stood."""
+    if not RETRACTED_PHRASES.exists():
+        return ["RETRACTED-PHRASES.txt is missing; the gate has nothing to check against"]
+    patterns = retracted_patterns(RETRACTED_PHRASES.read_text())
+    if not patterns:
+        return ["RETRACTED-PHRASES.txt lists no phrase; a gate over nothing cannot fail"]
+    as_published = as_published_files(RETRACTED_PHRASES.read_text())
+    failures: list[str] = []
+    for name in sorted(as_published):
+        if not (ROOT / name).exists():
+            failures.append(f"{name}: listed as-published and not in the tree")
+    for name in (f for f in _git("ls-files").splitlines() if f):
+        if name in RETRACTION_RECORD or name.startswith("tests/"):
+            continue
+        if name.endswith(BINARY_SUFFIXES):
+            continue
+        try:
+            text = (ROOT / name).read_text()
+        except (UnicodeDecodeError, FileNotFoundError):
+            continue
+        scan = as_published_hits if name in as_published else retracted_hits
+        failures += [f"{name}: {hit}" for hit in scan(text, patterns)]
+    pdf = ROOT / "paper" / "cyclegraph.pdf"
+    if pdf.exists() and shutil.which("pdftotext"):
+        out = subprocess.run(["pdftotext", str(pdf), "-"], capture_output=True, text=True)
+        if out.returncode == 0:
+            # Hyphenation at line ends splits words in the PDF's text layer.
+            text = re.sub(r"-\n", "", out.stdout)
+            failures += [f"paper/cyclegraph.pdf: {hit}"
+                         for hit in retracted_hits(text, patterns)]
+    return failures
+
+
 def gate_no_pilot_value_in_tracked_tree() -> list[str]:
     """No pilot value in any tracked file that the allowlist does not account for."""
     allowed, failures = pilot_allowlist()
@@ -563,6 +671,7 @@ GATES = (
     ("docs-before-code", gate_docs_before_code),
     ("no-identifier-in-results", gate_no_identifier_in_results),
     ("no-pilot-value-in-tracked-tree", gate_no_pilot_value_in_tracked_tree),
+    ("retracted-claims", gate_retracted_claims),
 )
 
 
