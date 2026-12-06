@@ -11,12 +11,15 @@ from datetime import datetime, timezone
 import pytest
 
 from cyclegraph.estimation.aggregate import (
+    COMPLEMENTARY_SUPPRESSION_REASON,
     ClipObservation,
     build_aggregate,
+    build_size_tercile_outcomes,
     floor_check,
     replicate_means,
     size_terciles,
     variance_components,
+    worker_weighted_values,
 )
 from cyclegraph.models import K_FACTORIES_FLOOR, K_WORKERS_FLOOR, MAX_FACTORY_SHARE
 
@@ -289,3 +292,81 @@ def test_a_suppressed_stratum_carries_no_factory_level_interval_either() -> None
     way round that."""
     outcome = _build(_corpus(n_factories=4, workers_per=20))
     assert outcome.suppressed and outcome.factory_ci95_sensitivity is None
+
+
+# --- D097: worker weighting is arithmetic, and tercile suppression is complementary ---------
+
+def test_worker_weighting_collapses_clip_counts_before_the_mean() -> None:
+    """The confirmed defect: `weighting='worker'` used to be a label on the same clip mean.
+    A worker recorded fifty extra times must still contribute once."""
+    base = [
+        ClipObservation(factory_id=f"factory_{f:03d}", worker_id=f"worker_{w:03d}",
+                        hal=8.0 if (f, w) == (1, 1) else 4.0)
+        for f in range(1, 11) for w in range(1, 9) for _ in range(3)
+    ]
+    skewed = list(base) + [
+        ClipObservation("factory_001", "worker_001", 8.0) for _ in range(50)
+    ]
+    values, clusters = worker_weighted_values(skewed)
+    assert len(values) == len(clusters) == 80
+
+    base_worker = _build(base, weighting="worker").aggregate
+    skewed_worker = _build(skewed, weighting="worker").aggregate
+    skewed_clip = _build(skewed, weighting="clip").aggregate
+    assert base_worker is not None and skewed_worker is not None and skewed_clip is not None
+    assert skewed_worker.hal_mean == pytest.approx(base_worker.hal_mean, abs=1e-12)
+    assert skewed_clip.hal_mean > skewed_worker.hal_mean + 0.5
+
+
+def test_worker_weighted_replicate_means_match_the_worker_weighted_aggregate() -> None:
+    """The release's replicate means must reproduce the same estimand the record carries."""
+    obs = _corpus(n_factories=10, workers_per=8, clips_per=3)
+    agg = _build(obs, weighting="worker").aggregate
+    assert agg is not None
+    means = replicate_means(obs, weighting="worker")
+    lo = sorted(means)[int(0.025 * len(means))]
+    hi = sorted(means)[int(0.975 * len(means))]
+    assert lo == pytest.approx(agg.hal_ci95[0], abs=0.02)
+    assert hi == pytest.approx(agg.hal_ci95[1], abs=0.02)
+
+
+def _tercile_corpus(small_workers: int = 5) -> list[ClipObservation]:
+    """Fifteen factories in three clean size blocks: 5, 10 and 12 workers each."""
+    sizes = ([small_workers] * 5) + ([10] * 5) + ([12] * 5)
+    return [
+        ClipObservation(factory_id=f"factory_{f:03d}", worker_id=f"worker_{w:03d}",
+                        hal=4.0 + 0.01 * f + 0.001 * w)
+        for f, n_workers in enumerate(sizes, start=1)
+        for w in range(1, n_workers + 1)
+    ]
+
+
+def _tercile_outcomes(obs: list[ClipObservation]):  # type: ignore[no-untyped-def]
+    return build_size_tercile_outcomes(
+        obs, stratum_definition=DEFINITION, mapping="akkas-2015-speed-dc",
+        label_source="probe", corpus_rev="3e5f87c8", generated=GENERATED)
+
+
+def test_size_tercile_outcomes_are_worker_weighted() -> None:
+    outcomes = _tercile_outcomes(_tercile_corpus(small_workers=10))
+    assert all(o.aggregate is not None and o.aggregate.weighting == "worker"
+               for o in outcomes.values())
+
+
+def test_a_single_suppressed_tercile_forces_complementary_suppression() -> None:
+    """With corpus + two published terciles, the third mean is exact algebra, not secrecy.
+    Here the smallest tercile has only 25 workers and fails D019; one of the two clearing
+    terciles must be withheld with it."""
+    outcomes = _tercile_outcomes(_tercile_corpus(small_workers=5))
+    assert outcomes["size_tercile_1"].suppressed
+    assert outcomes["size_tercile_1"].suppressed_reason is not None
+    assert "25 workers" in outcomes["size_tercile_1"].suppressed_reason
+    assert outcomes["size_tercile_2"].suppressed
+    assert outcomes["size_tercile_2"].suppressed_reason == COMPLEMENTARY_SUPPRESSION_REASON
+    assert outcomes["size_tercile_2"].factory_ci95_sensitivity is None
+    assert not outcomes["size_tercile_3"].suppressed
+
+
+def test_no_complementary_suppression_is_needed_when_every_tercile_clears() -> None:
+    outcomes = _tercile_outcomes(_tercile_corpus(small_workers=10))
+    assert [s for s, o in outcomes.items() if o.suppressed] == []

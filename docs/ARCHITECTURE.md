@@ -88,7 +88,7 @@ present and the right one null is invalid rather than silently mapped from the o
 
 **Owns.** `ExposureAggregate`: cluster bootstrap over the composite `factory_id/worker_id`,
 the design effect in both readings, the iid interval that sits beside it for contrast, and
-the size-tercile strata.
+the worker-weighted size-tercile strata with complementary suppression.
 
 **Depends on.** `exposure`. Inherits the bootstrap approach from
 `../vernier/src/vernier/estimation/bootstrap.py`; `docs/LINEAGE.md` records what is reused
@@ -103,13 +103,14 @@ carry an identifier, its validator rejects any string that looks like one, and t
 is checked on construction — the constraint is in the schema, not in this module's
 discipline. `docs/ETHICS.md` is the reason; `docs/DECISIONS.md` D019 is the rule.
 
-**Beside the record, not on it (D083, D087).** `build_aggregate` also returns
+**Beside the record, not on it (D083, D087, D097).** `build_aggregate` also returns
 `StratumOutcome.factory_ci95_sensitivity`, a percentile interval from `factory_bootstrap_ci`,
-which resamples whole factories. It is post hoc, it is not a field of `ExposureAggregate`, the
-card cannot carry it, and `design_effect` refuses it. It is `None` exactly when the stratum is
-suppressed. Its simulated coverage is below nominal and falls with the factory count
-(`results/bootstrap_coverage.json`), so it is a sensitivity reading and not a second
-registered interval.
+which resamples whole factories. It began as a post hoc sensitivity interval and v1.6.0
+requires it beside the registered interval for any superpopulation reading. It is not a field
+of `ExposureAggregate`, the card cannot carry it, and `design_effect` refuses it. It is `None`
+exactly when the stratum is suppressed. Its simulated coverage is below nominal and falls with
+the factory count (`results/bootstrap_coverage.json`), so it is not the registered interval
+and decides no hypothesis.
 
 ## `card`
 

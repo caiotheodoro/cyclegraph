@@ -27,6 +27,16 @@
 > control sample, and whether NC-f as registered is still the right control given where the
 > control side sits. Open as work: a hand-labelled sample of kitchen frames for the probe;
 > the factory side, which needs access (`results/access_probe.json`).
+>
+> **2026-12-06 addition (D097).** Pre-registration v1.6.0 states the aggregate estimand:
+> the corpus row is clip-weighted, size-tercile rows are worker-weighted, both are
+> finite-corpus estimands, and the factory-resampled interval is mandatory beside the
+> registered one for any superpopulation reading. `build_aggregate` now implements worker
+> weighting; `build_size_tercile_outcomes` is the tercile producer and applies complementary
+> suppression; `score_hal.py --aggregate` writes `size_tercile_aggregates.json` only after
+> the registered-draw refusals. `results/bootstrap_coverage.json` adds post hoc unbalanced
+> and skewed factory-size coverage. Still untrue and unclaimed: corpus access, any exposure
+> value, human validation, a redeposit, or hosted-surface corrections.
 
 The resume point. A fresh session should be able to continue from this file without
 re-deriving anything.

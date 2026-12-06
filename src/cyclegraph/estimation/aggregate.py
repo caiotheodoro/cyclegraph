@@ -207,6 +207,25 @@ class StratumOutcome:
         return self.aggregate is None
 
 
+def worker_weighted_values(
+    observations: Sequence[ClipObservation],
+) -> tuple[list[float], list[str]]:
+    """One row per worker -- the worker mean -- and the worker's composite cluster id.
+
+    D019 requires stratum estimates to be worker-weighted. Collapsing clips before the
+    bootstrap is what makes that true: a worker with ten times as much footage is one
+    cluster, not ten times as much of the mean. The count of clips remains on the record;
+    it is a property of the input, not a weight.
+    """
+    grouped: dict[str, list[float]] = {}
+    clusters = composite_cluster_ids([o.factory_id for o in observations],
+                                     [o.worker_id for o in observations])
+    for cluster, obs in zip(clusters, observations, strict=True):
+        grouped.setdefault(cluster, []).append(obs.hal)
+    ids = list(grouped)
+    return [statistics.fmean(grouped[c]) for c in ids], ids
+
+
 def build_aggregate(
     observations: Sequence[ClipObservation],
     *,
@@ -221,7 +240,12 @@ def build_aggregate(
     seed: int = BOOTSTRAP_SEED,
     b: int = BOOTSTRAP_B,
 ) -> StratumOutcome:
-    """Assemble one publishable row, or suppress it and say why."""
+    """Assemble one publishable row, or suppress it and say why.
+
+    `weighting="worker"` is the worker mean of worker means: every worker contributes
+    once, however many clips the corpus happens to carry for them. Before D097 the word
+    was only written onto the record while the arithmetic remained clip-weighted.
+    """
     if b != BOOTSTRAP_B:
         raise ValueError(
             f"B is pre-registered at {BOOTSTRAP_B} and the record's schema fixes it there; "
@@ -232,9 +256,12 @@ def build_aggregate(
         return StratumOutcome(stratum=stratum, aggregate=None,
                               suppressed_reason="; ".join(check.failures))
 
-    values = [o.hal for o in observations]
-    clusters = composite_cluster_ids([o.factory_id for o in observations],
-                                     [o.worker_id for o in observations])
+    if weighting == "worker":
+        values, clusters = worker_weighted_values(observations)
+    else:
+        values = [o.hal for o in observations]
+        clusters = composite_cluster_ids([o.factory_id for o in observations],
+                                         [o.worker_id for o in observations])
     clustered = cluster_bootstrap_ci(values, clusters, B=b, seed=seed)
     iid = iid_bootstrap_ci(values, B=b, seed=seed)
     effect = design_effect(clustered, iid)
@@ -309,11 +336,91 @@ def size_terciles(observations: Sequence[ClipObservation]) -> dict[str, Stratum]
     return out
 
 
+TERCILE_ORDER: Final[tuple[Stratum, ...]] = (
+    "size_tercile_1", "size_tercile_2", "size_tercile_3")
+
+COMPLEMENTARY_SUPPRESSION_REASON: Final[str] = (
+    "complementary suppression: another size tercile is suppressed; publishing this row "
+    "beside the corpus total and the remaining tercile could allow the suppressed row's "
+    "mean to be recovered by differencing"
+)
+
+
+def apply_complementary_suppression(
+    outcomes: dict[Stratum, StratumOutcome],
+) -> dict[Stratum, StratumOutcome]:
+    """Withhold a second tercile when exactly one is suppressed.
+
+    The corpus total is a published row. With all three tercile weights recoverable from
+    the published counts, total minus two published tercile means can determine the third
+    tercile mean exactly when the corpus row and the strata use the same weights. Because
+    the v1.6 corpus row is clip-weighted and the strata are worker-weighted, exact recovery
+    is not guaranteed in every configuration; suppression is conservative because the
+    weighting and clip-count distribution do not make the algebra impossible in general.
+    Suppressing only the below-floor row can therefore publish it in algebra rather than
+    in print. When two or more rows are already suppressed no single
+    published row completes the system, so no extra row need be hidden.
+    """
+    suppressed = [s for s in TERCILE_ORDER if outcomes[s].suppressed]
+    published = [s for s in TERCILE_ORDER if not outcomes[s].suppressed]
+    if len(suppressed) != 1 or len(published) < 2:
+        return outcomes
+    out = dict(outcomes)
+    for stratum in TERCILE_ORDER:
+        if stratum in published:
+            out[stratum] = StratumOutcome(
+                stratum=stratum,
+                aggregate=None,
+                suppressed_reason=COMPLEMENTARY_SUPPRESSION_REASON,
+            )
+            return out
+    return out
+
+
+def build_size_tercile_outcomes(
+    observations: Sequence[ClipObservation],
+    *,
+    stratum_definition: str,
+    mapping: Mapping,
+    label_source: LabelSource,
+    corpus_rev: str,
+    generated: datetime,
+    seed: int = BOOTSTRAP_SEED,
+    b: int = BOOTSTRAP_B,
+) -> dict[Stratum, StratumOutcome]:
+    """Build the three D019 size-tercile rows, worker-weighted, with complementary suppression.
+
+    This is the only tercile producer. It never emits factory ids: they are used here to
+    partition the input and are absent from every `ExposureAggregate` it returns.
+    """
+    assignment = size_terciles(observations)
+    outcomes: dict[Stratum, StratumOutcome] = {}
+    for stratum in TERCILE_ORDER:
+        subset = [obs for obs in observations if assignment[obs.factory_id] == stratum]
+        outcomes[stratum] = build_aggregate(
+            subset,
+            stratum=stratum,
+            stratum_definition=stratum_definition,
+            mapping=mapping,
+            label_source=label_source,
+            corpus_rev=corpus_rev,
+            generated=generated,
+            weighting="worker",
+            seed=seed,
+            b=b,
+        )
+    return apply_complementary_suppression(outcomes)
+
+
 def replicate_means(observations: Sequence[ClipObservation], *, seed: int = BOOTSTRAP_SEED,
-                    b: int = BOOTSTRAP_B) -> list[float]:
+                    b: int = BOOTSTRAP_B,
+                    weighting: Literal["worker", "clip"] = "clip") -> list[float]:
     """The B replicate means, so every published interval is reproducible from the release
     without shipping a grouping key (`docs/DATASET_CARD.md`)."""
-    clusters = composite_cluster_ids([o.factory_id for o in observations],
-                                     [o.worker_id for o in observations])
-    return [float(m) for m in cluster_bootstrap_means([o.hal for o in observations],
-                                                      clusters, B=b, seed=seed)]
+    if weighting == "worker":
+        values, clusters = worker_weighted_values(observations)
+    else:
+        values = [o.hal for o in observations]
+        clusters = composite_cluster_ids([o.factory_id for o in observations],
+                                         [o.worker_id for o in observations])
+    return [float(m) for m in cluster_bootstrap_means(values, clusters, B=b, seed=seed)]

@@ -233,6 +233,12 @@ def test_an_arm_b_draw_reaches_the_card(tmp_path: Path, monkeypatch: pytest.Monk
     assert statuses["H4"] == statuses["H5"] == "UNTESTED_ARM_B"
     aggregate = json.loads((results / "exposure_aggregate.json").read_text())
     assert aggregate["stratum"] == "corpus" and aggregate["n_clips"] == 200
+    # The tercile producer runs on the same registered draw. This synthetic corpus has four
+    # factories per tercile, so every row is below the floor and no mean is emitted.
+    terciles = json.loads((results / "size_tercile_aggregates.json").read_text())["rows"]
+    assert [r["stratum"] for r in terciles] == [
+        "size_tercile_1", "size_tercile_2", "size_tercile_3"]
+    assert all(r["status"] == "suppressed" and "aggregate" not in r for r in terciles)
     # H3's file agrees with the aggregate's own median, which is where the value lives.
     inside = 2.4 <= aggregate["hal_quantiles"]["p50"] <= 6.2
     assert statuses["H3"] == ("HOLDS" if inside else "FAILED")
@@ -294,7 +300,8 @@ def test_a_floor_clearing_manifest_of_an_unregistered_size_is_not_written_as_the
 # --- a registered manifest is not yet a registered measurement (D089) --------------------
 
 
-CORPUS_FILES = ("exposure_aggregate.json", "bootstrap_replicates.json", "h3_plausibility.json",
+CORPUS_FILES = ("exposure_aggregate.json", "bootstrap_replicates.json",
+                "size_tercile_aggregates.json", "h3_plausibility.json",
                 "h4_variance.json", "h5_design_effect.json")
 
 

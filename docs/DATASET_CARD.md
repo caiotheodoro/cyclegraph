@@ -21,7 +21,7 @@ Derived exposure records — never frames, never clips, never media of any kind.
 |---|---|
 | `clip_estimates` | One row per clip: duty cycle, spectral bout frequency, RMS hand speed, HAL on both paths, exclusion status. **No grouping key of any kind** — no worker, factory, or opaque surrogate |
 | `bootstrap_replicates` | The B = 10,000 cluster-bootstrap replicate means for every published interval, so H5 and every CI are reproducible without a grouping key |
-| `aggregates` | `ExposureAggregate` rows: corpus, and size-tercile strata above the D019 floor |
+| `aggregates` | `ExposureAggregate` rows: corpus, and size-tercile strata above the D019 floor; a second tercile is withheld when complementary suppression is needed to stop differencing |
 | `results` | The raw result JSONs each claim in the card cites |
 
 Plus copies of `CONTRACTS.md`, `docs/PRE-REGISTRATION.md` and `docs/RUBRIC.md`, so the

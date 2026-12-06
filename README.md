@@ -1,8 +1,8 @@
 # cyclegraph
 
 **A dataset vendor's quality metric is, dimensionally, an occupational-exposure metric.
-This measures what happens when you read it that way.** The corpus measurement is blocked on
-cost; what has shipped is the instrument check, and it found that dense optical flow inside a
+This project reads it that way; the corpus measurement itself is blocked on cost.** What has
+shipped is the instrument check, and it found that dense optical flow inside a
 hand box stops reporting the hand well before anyone would notice — the
 [flow-gain result](writing/flow-is-not-hand-speed.md), reproducible with no corpus, no token
 and no GPU. The short paper, [`paper/cyclegraph.tex`](paper/cyclegraph.tex), reports it with a
@@ -62,9 +62,10 @@ anything below.
 HAL axis and reports the force axis as absent, never estimated. `docs/COVERAGE.md`
 enumerates every TLV input and marks each one.
 
-So the honest description is: an argument, an instrument, a distribution at unprecedented
-scale, and a set of internally verifiable results — not a validated occupational-health
-finding. `MEASUREMENT_CARD.json` carries `verdict: NOT_VERIFIED` until that changes.
+So the honest description is: an argument, an instrument, a protocol for a distribution at
+unprecedented scale, and a set of internally verifiable results — not a measured distribution
+or a validated occupational-health finding. `MEASUREMENT_CARD.json` carries
+`verdict: NOT_VERIFIED` until that changes.
 
 ## What it does claim
 
@@ -90,7 +91,7 @@ be neutral either.
 
 ## Status
 
-**Pre-registration v1.5.0; rubric v1.5.0; contracts v1.5; W2 landed and reviewed (D020);
+**Pre-registration v1.6.0; rubric v1.5.0; contracts v1.5; W2 landed and reviewed (D020);
 W3's code landed and its corpus gates passed; W9 published the synthetic instrument work (D071); the seed spread and the short paper are D076.** The clip manifest reconciles against two independent scans and
 confirms the vendor's published worker count is nine too high (`docs/DECISIONS.md` D027); the
 A14 residual floor is measured and published as a motion budget that is tighter than ordinary

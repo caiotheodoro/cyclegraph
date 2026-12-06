@@ -1,8 +1,8 @@
 # Pre-registration
 
-**Version:** 1.5.0
+**Version:** 1.6.0
 **Frozen:** 2026-09-05, before `src/` exists and before a single clip is decoded.
-**Amended:** 2026-09-05, v1.1.0 through v1.4.0, and 2026-09-06 at v1.5.0. The
+**Amended:** 2026-09-05, v1.1.0 through v1.4.0, 2026-09-06 at v1.5.0, and 2026-12-06 at v1.6.0. The
 amendment blocks at the end quote every prior sentence they replaced, and
 `scripts/validate.py` refuses any change to the frozen body that a block does not quote.
 
@@ -58,10 +58,16 @@ under the corpus's own fisheye intrinsics (`docs/RED-TEAM.md` A14) — must be a
 reported with the floor subtracted and the subtraction disclosed. `docs/DECISIONS.md` D014,
 D020.
 
-**Clustering.** Every interval clusters over the composite `factory_id/worker_id`;
+**Clustering.** Every registered interval clusters over the composite `factory_id/worker_id`;
 `worker_id` alone is numbered within factory and would pool people across sites
-(`docs/DECISIONS.md` D015). Clips from one worker share task, station, tooling and shift;
-treating them as independent understates interval width. iid intervals are computed only to
+(`docs/DECISIONS.md` D015). The factory-resampled sensitivity interval introduced post hoc is the sole
+exception and is labelled as one. Clips from one worker share task, station, tooling and shift;
+treating them as independent understates interval width. The corpus row is clip-weighted and
+size-tercile rows are worker-weighted; both are finite-corpus estimands for the pinned
+release's 85 factories, not inference to factories outside it. Because resampling workers
+holds those factories fixed, a factory-resampled interval is reported beside the registered
+interval for any superpopulation reading; it does not replace the registered interval or
+enter H5's design effect. iid intervals are computed only to
 sit beside the clustered ones, labelled, exhibiting the effect. Bootstrap B = 10,000.
 
 **Reporting unit.** Corpus level, plus factory-size-tercile strata that clear a k-anonymity
@@ -309,3 +315,12 @@ unobtainable (D037), so the quantity this sentence governs is unobserved; the ev
 forced the change is a synthetic sweep of a known geometry (D044), not a pilot statistic.
 
 - **Analysis rate** (D045). Prior: "The hand-speed path samples instantaneous speed from a frame pair (t, t + 1/fps) at each of the same 4 Hz instants; it samples a speed process and does not track a trajectory, so Nyquist does not bound it and the RMS over samples is the estimate." Now: "The hand-speed path samples instantaneous speed from a frame pair (t, t + 1/fps_clip), where fps_clip is the clip's own frame rate as the release ships it per clip and not the 4 Hz analysis rate, at each of the same 4 Hz instants; it samples a speed process and does not track a trajectory, so Nyquist does not bound it and the RMS over samples is the estimate." `fps` was never defined in that sentence and both readings were available in the words; at the 4 Hz reading both flow estimators recover 0.18 of a working hand's motion, which is the ratio of the two plane distances, because they report the background inside the hand box and the rubric then subtracts the background.
+
+### v1.6.0 — D097 · prior hash 1d9158f9660d02a6b6dbec2bf200031d1142147acf284ecd4ff17f2e55b8dfb6
+
+Applied 2026-12-06, before factory corpus access, before any registered draw and before any
+corpus exposure value. The change states the estimand and the status of the factory-level
+sensitivity interval; it does not move H5 or replace the registered interval. The evidence
+is simulation on known synthetic data, not corpus data.
+
+- **Clustering** (D097). Prior: "**Clustering.** Every interval clusters over the composite `factory_id/worker_id`; `worker_id` alone is numbered within factory and would pool people across sites (`docs/DECISIONS.md` D015)." Now: "**Clustering.** Every registered interval clusters over the composite `factory_id/worker_id`; `worker_id` alone is numbered within factory and would pool people across sites (`docs/DECISIONS.md` D015)." Added: "The factory-resampled sensitivity interval introduced post hoc is the sole exception and is labelled as one. The corpus row is clip-weighted and size-tercile rows are worker-weighted; both are finite-corpus estimands for the pinned release's 85 factories, not inference to factories outside it. Because resampling workers holds those factories fixed, a factory-resampled interval is reported beside the registered interval for any superpopulation reading; it does not replace the registered interval or enter H5's design effect."

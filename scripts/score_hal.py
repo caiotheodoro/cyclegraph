@@ -35,8 +35,10 @@ from cyclegraph.corpus.draw import DRAW_SEED, REGISTERED_N  # noqa: E402
 from cyclegraph.corpus.manifest import MetadataRow, clip_refs  # noqa: E402
 from cyclegraph.corpus.sampling import ANALYSIS_HZ, sample_times  # noqa: E402
 from cyclegraph.estimation.aggregate import (  # noqa: E402
+    TERCILE_ORDER,
     ClipObservation,
     build_aggregate,
+    build_size_tercile_outcomes,
     replicate_means,
     variance_components,
 )
@@ -330,6 +332,31 @@ def main(argv: list[str] | None = None) -> int:
     (results_dir / "bootstrap_replicates.json").write_text(
         json.dumps({"seed": aggregate.seed, "b": aggregate.bootstrap_b,
                     "means": replicate_means(observations)}) + "\n")
+
+    # D019's only stratified rows. They are built after every refusal above, so a partial
+    # draw cannot emit them; the producer itself worker-weights the rows and applies
+    # complementary suppression before anything is written (D097).
+    tercile_outcomes = build_size_tercile_outcomes(
+        observations, stratum_definition="docs/DECISIONS.md#d019",
+        mapping="akkas-2015-speed-dc", label_source=store.provenance.label_source,
+        corpus_rev=args.corpus_rev, generated=datetime.now(timezone.utc))
+    tercile_rows: list[dict[str, object]] = []
+    for stratum in TERCILE_ORDER:
+        tercile = tercile_outcomes[stratum]
+        row: dict[str, object] = {
+            "stratum": stratum,
+            "status": "suppressed" if tercile.suppressed else "published",
+        }
+        if tercile.suppressed:
+            row["suppressed_reason"] = tercile.suppressed_reason
+        else:
+            assert tercile.aggregate is not None
+            row["aggregate"] = json.loads(tercile.aggregate.model_dump_json())
+            if tercile.factory_ci95_sensitivity is not None:
+                row["factory_ci95_sensitivity"] = list(tercile.factory_ci95_sensitivity)
+        tercile_rows.append(row)
+    (results_dir / "size_tercile_aggregates.json").write_text(
+        json.dumps({"rows": tercile_rows}, indent=2) + "\n")
     # The factory side of both negative controls, for `judge_negative_control.py`. Corpus
     # level, from a registered draw and from nothing else (every refusal above returns
     # before this line). The median duty cycle is over the clips the aggregate holds.
