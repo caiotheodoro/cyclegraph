@@ -2,8 +2,8 @@
 """HAL per clip, and the corpus aggregate. `docs/METHOD.md` E4, E6 and E8.
 
 Reads the per-clip records earlier stages wrote, computes a duty cycle, maps it to HAL by the
-published equations, and -- with `--aggregate` -- assembles the one publishable row plus the
-bootstrap replicates that make its interval reproducible without a grouping key.
+published equations, and -- with `--aggregate` -- assembles the publishable rows plus the
+row-indexed bootstrap replicates that make its interval reproducible without a grouping key.
 
 Refuses without the inputs. There is no default labeller and no fallback detector: a HAL
 computed from a substituted input would look exactly like one computed from a real one.
@@ -14,7 +14,8 @@ counts, which are not.
 
 Usage:
     python3 scripts/score_hal.py --labels results/pilot/labels.jsonl
-    python3 scripts/score_hal.py --labels results/pilot/labels.jsonl --aggregate
+    python3 scripts/score_hal.py --labels results/pilot/labels.jsonl --aggregate \
+        --frame-manifest results/clips_all.jsonl
 """
 
 from __future__ import annotations
@@ -35,9 +36,11 @@ from cyclegraph.corpus.draw import DRAW_SEED, REGISTERED_N  # noqa: E402
 from cyclegraph.corpus.manifest import MetadataRow, clip_refs  # noqa: E402
 from cyclegraph.corpus.sampling import ANALYSIS_HZ, sample_times  # noqa: E402
 from cyclegraph.estimation.aggregate import (  # noqa: E402
+    TERCILE_ORDER,
     ClipObservation,
+    StratumOutcome,
     build_aggregate,
-    replicate_means,
+    build_size_tercile_outcomes,
     variance_components,
 )
 from cyclegraph.estimation.verdicts import h3_record, h4_record, h5_record  # noqa: E402
@@ -91,6 +94,37 @@ def _draw_provenance(manifest: Path, record_path: Path) -> tuple[dict[str, objec
             "worker_allocation": record.get("worker_allocation")}, ""
 
 
+def _frame_worker_counts(path: Path) -> dict[str, int]:
+    """Distinct workers per factory in the whole pinned-release clip manifest.
+
+    This is the sampling-frame size measure named in D019 as amended by D098. It is internal
+    only: the counts are used to partition factories and are never emitted per factory.
+    """
+    rows = [MetadataRow(**json.loads(line))
+            for line in path.read_text().splitlines() if line.strip()]
+    workers: dict[str, set[str]] = {}
+    for row in rows:
+        workers.setdefault(row.factory_id, set()).add(row.worker_id)
+    return {factory: len(ids) for factory, ids in workers.items()}
+
+
+def _replicate_json(outcome: StratumOutcome) -> dict[str, object]:
+    """Replicate vectors for one row, with an explicit absence when no row is published."""
+    if outcome.suppressed or outcome.aggregate is None:
+        return {"status": "unevaluable" if outcome.unevaluable else "suppressed",
+                "reason": outcome.unevaluable_reason or outcome.suppressed_reason,
+                "cluster": None, "iid_contrast": None, "factory_sensitivity": None}
+    reps = outcome.replicate_means
+    assert reps is not None
+    return {
+        "status": "published",
+        "cluster": {"method": "cluster-bootstrap", "means": list(reps.cluster)},
+        "iid_contrast": (None if reps.iid is None else
+                         {"method": "iid", "means": list(reps.iid)}),
+        "factory_sensitivity": {"method": "factory-bootstrap", "means": list(reps.factory)},
+    }
+
+
 def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--manifest", default="results/pilot/clips_factory_001.jsonl")
@@ -102,6 +136,10 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument("--draw-record", default=None,
                         help="the draw_<label>.json draw_sample.py wrote; default: beside the "
                              "manifest, from its name")
+    parser.add_argument("--frame-manifest", default=None,
+                        help="the whole pinned-release clip manifest the draw was made from; "
+                             "required for --aggregate. Factory-size strata are derived from "
+                             "this frame, never from workers observed in the draw")
     parser.add_argument("--results-dir", default="results",
                         help="where the aggregate and the H3, H4 and H5 verdicts are written, "
                              "and where the negative-control verdicts are read from")
@@ -249,10 +287,13 @@ def main(argv: list[str] | None = None) -> int:
         mapping="akkas-2015-speed-dc", label_source=store.provenance.label_source,
         corpus_rev=args.corpus_rev, generated=datetime.now(timezone.utc),
     )
-    if outcome.suppressed:
-        print(f"\ncorpus: SUPPRESSED -- {outcome.suppressed_reason}")
-        print("A stratum below the D019 floor is printed as suppressed, never omitted.")
-        return 0
+    if outcome.aggregate is None:
+        state = "UNEVALUABLE" if outcome.unevaluable else "SUPPRESSED"
+        reason = outcome.unevaluable_reason or outcome.suppressed_reason
+        print(f"\ncorpus: {state} -- {reason}")
+        print("A stratum below the D019 floor is printed as suppressed, never omitted; an "
+              "unevaluable stratum is printed as unevaluable.")
+        return 1 if outcome.unevaluable else 0
 
     # Only the two registered draw sizes are the corpus. A manifest of any other size that
     # happens to clear the floor is a pilot or a partial draw, and writing it under the
@@ -304,6 +345,30 @@ def main(argv: list[str] | None = None) -> int:
               file=sys.stderr)
         return 2
 
+    # Size terciles are a property of the pinned-release sampling frame, not of which workers
+    # the seeded draw happened to represent. The draw record carries the frame manifest hash;
+    # requiring that exact file here makes a mismatch fail closed instead of silently turning
+    # observed sampled-worker counts into factory sizes (D098).
+    if args.frame_manifest is None:
+        print("\nREFUSING to aggregate: --frame-manifest is required. Factory-size strata "
+              "come from the whole pinned-release sampling frame, not the measured draw; "
+              "nothing was written as the corpus.", file=sys.stderr)
+        return 2
+    frame_path = ROOT / args.frame_manifest
+    if not frame_path.exists():
+        print(f"\nREFUSING to aggregate: no frame manifest at {frame_path}. Nothing was "
+              "written as the corpus.", file=sys.stderr)
+        return 2
+    frame_digest = hashlib.sha256(frame_path.read_bytes()).hexdigest()
+    if frame_digest != provenance.get("manifest_sha256"):
+        print("\nREFUSING to aggregate: --frame-manifest is not byte-identical to the "
+              "manifest the registered draw record names. Factory-size strata cannot be "
+              "shown to come from the pinned-release frame; nothing was written as the corpus.",
+              file=sys.stderr)
+        return 2
+    factory_worker_counts = _frame_worker_counts(frame_path)
+    provenance["frame_manifest_sha256"] = frame_digest
+
     # "Chosen by H1a on the pilot and by nothing else." Until D089 the arm was inferred from
     # the clip count alone, so probe labels on 200 clips were aggregated as Arm B and a
     # 40,000-clip run would have written H4 and H5 with H1a untested.
@@ -324,12 +389,53 @@ def main(argv: list[str] | None = None) -> int:
 
     aggregate = outcome.aggregate
     assert aggregate is not None
+    assert aggregate.design_effect is not None  # the corpus row is clip-weighted
     results_dir.mkdir(parents=True, exist_ok=True)
     (results_dir / "exposure_aggregate.json").write_text(
         aggregate.model_dump_json(indent=2) + "\n")
-    (results_dir / "bootstrap_replicates.json").write_text(
-        json.dumps({"seed": aggregate.seed, "b": aggregate.bootstrap_b,
-                    "means": replicate_means(observations)}) + "\n")
+    # D019's only stratified rows. They are built after every refusal above, so a partial
+    # draw cannot emit them; the producer itself worker-weights the rows and applies
+    # complementary suppression before anything is written (D097).
+    tercile_outcomes = build_size_tercile_outcomes(
+        observations, factory_worker_counts=factory_worker_counts,
+        stratum_definition="docs/DECISIONS.md#d019",
+        mapping="akkas-2015-speed-dc", label_source=store.provenance.label_source,
+        corpus_rev=args.corpus_rev, generated=datetime.now(timezone.utc))
+    tercile_rows: list[dict[str, object]] = []
+    for stratum in TERCILE_ORDER:
+        tercile = tercile_outcomes[stratum]
+        row: dict[str, object] = {
+            "stratum": stratum,
+            "status": ("published" if tercile.aggregate is not None else
+                       "unevaluable" if tercile.unevaluable else "suppressed"),
+        }
+        if tercile.unevaluable:
+            row["unevaluable_reason"] = tercile.unevaluable_reason
+        elif tercile.suppressed:
+            row["suppressed_reason"] = tercile.suppressed_reason
+        else:
+            assert tercile.aggregate is not None
+            row["aggregate"] = json.loads(tercile.aggregate.model_dump_json())
+            if tercile.factory_resampling95_sensitivity is not None:
+                row["factory_resampling95_sensitivity"] = list(tercile.factory_resampling95_sensitivity)
+        tercile_rows.append(row)
+    (results_dir / "size_tercile_aggregates.json").write_text(
+        json.dumps({
+            "estimand": "measured_draw",
+            "estimand_definition": "docs/PRE-REGISTRATION.md",
+            "size_frame": "whole pinned-release clip manifest; distinct frame workers per factory",
+            "rows": tercile_rows,
+        }, indent=2) + "\n")
+    replicate_rows: dict[str, object] = {"corpus": _replicate_json(outcome)}
+    for stratum in TERCILE_ORDER:
+        replicate_rows[stratum] = _replicate_json(tercile_outcomes[stratum])
+    (results_dir / "bootstrap_replicates.json").write_text(json.dumps({
+        "seed": aggregate.seed, "b": aggregate.bootstrap_b,
+        "estimand": "measured_draw",
+        "note": ("the exact replicate-mean vectors behind every published interval; null is "
+                 "schema-bound absence, including the degenerate worker-collapsed iid contrast"),
+        "rows": replicate_rows,
+    }) + "\n")
     # The factory side of both negative controls, for `judge_negative_control.py`. Corpus
     # level, from a registered draw and from nothing else (every refusal above returns
     # before this line). The median duty cycle is over the clips the aggregate holds.
@@ -375,18 +481,19 @@ def main(argv: list[str] | None = None) -> int:
         # N is the draw. What the aggregate holds is the part of it that scored `ok`.
         record["clips_drawn"] = len(refs)
         record["clips_aggregated"] = aggregate.n_clips
+        record["estimand"] = "measured_draw"
         record.update(provenance)
         (results_dir / name).write_text(json.dumps(record, indent=2) + "\n")
         print(f"  {record['claim']}: {record['status']}  ({record['note']})")
-    if outcome.factory_ci95_sensitivity is not None:
-        lo, hi = outcome.factory_ci95_sensitivity
-        print(f"  factory-level interval, post hoc sensitivity (D083): [{lo:.3f}, {hi:.3f}] "
-              f"beside the registered [{aggregate.hal_ci95[0]:.3f}, {aggregate.hal_ci95[1]:.3f}]")
-        # Simulated coverage of this interval is 0.93 at 85 factories, 0.91 at 10 and 0.83 at
-        # 5 (`results/bootstrap_coverage.json`, D087). It is printed with its factory count so
-        # that nobody reads a five-factory interval as a 95% one.
-        print(f"    over {aggregate.n_factories} factories; in simulation it covers below "
-              f"nominal, and further below with fewer factories (D087)")
+    if outcome.factory_resampling95_sensitivity is not None:
+        lo, hi = outcome.factory_resampling95_sensitivity
+        print(f"  factory-level within-draw contrast, post hoc sensitivity (D083, D098): "
+              f"[{lo:.3f}, {hi:.3f}] beside the registered "
+              f"[{aggregate.hal_ci95[0]:.3f}, {aggregate.hal_ci95[1]:.3f}]")
+        # Under D098 this is a descriptive heterogeneity contrast with the row's own clip or
+        # worker contribution weights, not a finite-release or superpopulation interval.
+        print(f"    over {aggregate.n_factories} factories; not a confidence interval for "
+              "unmeasured clips, workers or factories")
     return 0
 
 

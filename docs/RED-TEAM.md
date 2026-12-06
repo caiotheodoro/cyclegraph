@@ -169,8 +169,9 @@ real loss, stated.
 
 **Response.** D019: ≥ 5 factories, ≥ 50 workers, no factory above 40% of the stratum's
 workers or clips, worker-weighted estimates, one `corpus_rev` per release with prior strata
-withdrawn on re-pin so no two published aggregates differ by fewer than the floor, and
-pilot values never published because the pilot factory is nameable. Only size terciles are
+withdrawn on re-pin, and complementary suppression when the corpus total plus the published
+terciles could make a suppressed tercile exact or tightly bounded algebra (D097). Pilot values are never
+published because the pilot factory is nameable. Only size terciles are
 defined; sector strata were dropped because the metadata carries no sector and a sector of
 five public clients names five companies. What the mitigation cannot do: anyone with the
 corpus can compute the per-factory number themselves. That is A8, restated.

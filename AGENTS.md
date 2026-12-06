@@ -7,7 +7,7 @@ primitive, and measures the corpus that way. The corpus is `builddotai/Egocentri
 10,000 hours, 2,153 workers published and 2,144 shipped (`../vernier/docs/UPSTREAM-FINDINGS.md`
 F12), 85 factories, 192,903 clips.
 
-**Current state (2026-11-23):** pre-registration v1.5.0, contracts v1.5. W1 cleared; W2 landed and
+**Current state (2026-12-06):** pre-registration v1.7.0, contracts v1.6. W1 cleared; W2 landed and
 reviewed (D020); W3 closed on a one-factory pilot (D061, D069), whose values are never published
 (D018) and whose verdicts are in `MEASUREMENT_CARD.json`; W9 published the synthetic instrument
 work (D071). The corpus measurement is blocked on cost (`docs/BLOCKED.md`) and no exposure value
@@ -51,6 +51,15 @@ manual-reference check on public VISOR masks and contact labels ran under a prot
 first; its own alignment check did not pass, so `results/visor_manual_reference.json` carries
 numbers and no reading, and D093's clause neither fired nor was discharged (D096).
 `results/power_controls.json` says what the control rules can detect.
+
+**Added 2026-12-06 (D097, D098), pre-corpus amendments:** worker weighting and complementary
+suppression are implemented. D098 then corrected D097's finite-corpus wording before any
+corpus measurement: published rows are measured-draw estimands, not design-based estimates
+of unmeasured clips or workers, because the allocation is not a registered probability
+design, inclusion weights are not computed, and workers with no eligible clips have zero
+inclusion probability. Factory-size terciles are derived only from the whole pinned-release
+frame manifest hash-bound to the draw, never from workers observed in the sample. Worker-
+weighted rows carry explicit null design-contrast fields rather than a degenerate 1.0.
 
 ## The claim
 
@@ -102,7 +111,7 @@ recorded a claim that dissolved on contact with the paper; the tag is what caugh
 ## Order of work
 
 `docs/SURVEY.md` gated everything and cleared on 2026-09-05. `docs/PRE-REGISTRATION.md` is
-at v1.5.0. W2 and W3 landed. Next, when money allows (`docs/BLOCKED.md`): `make manifest` →
+at v1.7.0. W2 and W3 landed. Next, when money allows (`docs/BLOCKED.md`): `make manifest` →
 `make signal` → `make cycles` → `make hal` → `make estimate` → `make card`.
 
 `docs/WAVES.md` carries the ordering constraints that are not negotiable.

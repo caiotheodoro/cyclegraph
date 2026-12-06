@@ -1,6 +1,6 @@
 {
   "verdict": "NOT_VERIFIED",
-  "generated": "2026-09-07T21:02:37.930898Z",
+  "generated": "2026-12-06T22:20:13.949028Z",
   "corpus_rev": "3e5f87c88c54ce8343865d8e2a8c171f18385a05",
   "arm": null,
   "claims": [
@@ -62,7 +62,7 @@
     },
     {
       "id": "H3",
-      "statement": "the corpus median HAL is plausible against the pooled cohort",
+      "statement": "the measured-draw median HAL is plausible against the pooled cohort",
       "status": "UNTESTED",
       "source": "results/h3_plausibility.json",
       "interval": null,

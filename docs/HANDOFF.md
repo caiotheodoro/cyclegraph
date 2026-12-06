@@ -27,11 +27,26 @@
 > control sample, and whether NC-f as registered is still the right control given where the
 > control side sits. Open as work: a hand-labelled sample of kitchen frames for the probe;
 > the factory side, which needs access (`results/access_probe.json`).
+>
+> **2026-12-06 addition (D097, D098).** `build_aggregate` implements worker weighting;
+> `build_size_tercile_outcomes` is the tercile producer and applies complementary suppression;
+> `score_hal.py --aggregate` writes `size_tercile_aggregates.json` only after the
+> registered-draw refusals. D097's finite-corpus estimand was corrected before any corpus
+> measurement: pre-registration v1.7.0 now defines measured-draw estimands because the quota
+> allocation is not a probability sample of frame workers. Factory-size strata come only from
+> the whole pinned-release frame manifest hash-bound to the draw; worker-collapsed design
+> contrasts are explicit nulls, not 1.0; row-indexed replicate means back every published
+> interval. Those intervals are resampling-instability ranges, not uncertainty intervals
+> for the fixed measured-draw mean. `results/bootstrap_coverage.json` remains a post hoc
+> superpopulation sensitivity simulation and is not evidence for the narrowed measured-draw
+> estimand. Still untrue and
+> unclaimed: corpus access, any exposure value, human validation, a redeposit, or
+> hosted-surface corrections.
 
 The resume point. A fresh session should be able to continue from this file without
 re-deriving anything.
 
-**Last updated: 2026-09-08 — pre-registration v1.5.0; rubric v1.5.0; contracts v1.5; W2
+**Last updated: 2026-12-06 — pre-registration v1.7.0; rubric v1.5.0; contracts v1.6; W2
 landed and reviewed (D020); W9 landed and published the synthetic instrument work (D071). W3's code is landed and its corpus gates pass: the manifest reconciles
 three ways (D027), the decode gate passes (D023, `results/decode_probe.json`), and the A14
 floor is measured and published (D026), and the fresh-context review is complete with all five
@@ -67,8 +82,8 @@ records are written for the pilot and every one of them says so: `FrameSignal` a
 | | |
 |---|---|
 | Docs | 19 files under `docs/`, spine complete, tightened after W1 |
-| `PRE-REGISTRATION.md` | v1.5.0, D013–D055, hashed; the version gate walks the chain of prior versions |
-| `CONTRACTS.md` | v1.5: three fields that could not say "not measured" now can — `HALScore.duty_cycle`, `FrequencyEstimate.resolvability_floor`, `HandSpeedEstimate.flow_null_rate` (D054). v1.3: `FrameSignal.status` gains `not_attempted` with null provenance (D032); v1.2: provenance on every record, `HALScore` recomputed from its mapping, `pilot_gate`, split dominance shares |
+| `PRE-REGISTRATION.md` | v1.7.0, D013–D098, hashed; the version gate walks the chain of prior versions |
+| `CONTRACTS.md` | v1.6: `ExposureAggregate.estimand` is the closed literal `measured_draw`, and worker-weighted design-contrast fields are explicit nulls rather than degenerate numbers (D098). v1.5: three fields that could not say "not measured" now can (D054); v1.3: `FrameSignal.status` gains `not_attempted` (D032); v1.2: provenance on every record, `HALScore` recomputed from its mapping, `pilot_gate`, split dominance shares |
 | Code | W2 and W3 landed: `models.py`, `exposure/hal.py`, `estimation/bootstrap.py`, `corpus/` (ports, manifest, sampling, shards, decode), `signal/` (ports, frames, speed, synthetic with a renderer, flow_farneback, stores), `cycles/`, `exposure/`, `estimation/`, `signal/gain.py` (the published harness); 482 tests; `mypy --strict` clean |
 | Novelty gate | **Cleared 2026-09-05, narrowly.** `docs/SURVEY.md` S1–S6 answered |
 | Corpus access | HF token in `.env` on the author's machine (gitignored, `chmod 600`); rotate after use |

@@ -51,18 +51,31 @@ class DesignEffect(NamedTuple):
 
 
 def composite_cluster_ids(factory_ids: Sequence[str], worker_ids: Sequence[str]) -> list[str]:
-    """`factory_id/worker_id` for every record. The only cluster id the estimator accepts."""
+    """`factory_id/worker_id` for every record. The only cluster id the estimator accepts.
+
+    The separator is part of the key, so it is structural, not cosmetic: a factory or worker
+    id containing it would make two different pairs serialize to the same cluster. The public
+    corpus ids do not contain `/`; an input that does is refused rather than collapsed.
+    """
     if len(factory_ids) != len(worker_ids):
         raise ValueError("factory_ids and worker_ids must align")
+    bad = next((x for pair in zip(factory_ids, worker_ids, strict=True)
+                for x in pair if not x or _COMPOSITE_SEP in x), None)
+    if bad is not None:
+        raise ValueError(
+            "factory_id and worker_id must be non-empty and must not contain the composite "
+            "separator '/'; otherwise distinct workers can collide in one cluster id"
+        )
     return [f"{f}{_COMPOSITE_SEP}{w}" for f, w in zip(factory_ids, worker_ids, strict=True)]
 
 
 def _check_composite(cluster_ids: Sequence[str]) -> None:
-    bad = [c for c in cluster_ids if _COMPOSITE_SEP not in c]
+    bad = [c for c in cluster_ids if c.count(_COMPOSITE_SEP) != 1]
     if bad:
         raise ValueError(
-            "cluster ids must be the composite factory_id/worker_id; worker_id alone is "
-            f"numbered within factory and would pool people across sites (D015): {bad[0]!r}"
+            "cluster ids must be one unambiguous composite factory_id/worker_id; worker_id "
+            "alone is numbered within factory and would pool people across sites (D015): "
+            f"{bad[0]!r}"
         )
 
 
@@ -94,6 +107,27 @@ def cluster_bootstrap_means(
     return means
 
 
+def bootstrap_ci_from_means(
+    means: Sequence[float] | NDArray[np.float64],
+    *,
+    method: Literal["cluster-bootstrap", "iid", "factory-bootstrap"],
+    clusters: int | None,
+    B: int = BOOTSTRAP_B,
+    seed: int = BOOTSTRAP_SEED,
+) -> BootstrapCI:
+    """The percentile interval of an already-produced replicate-mean vector.
+
+    Aggregation uses this so the means shipped for reproducibility are exactly the vector the
+    published interval came from, not merely another vector made under the same seed.
+    """
+    arr = np.asarray(means, dtype=np.float64)
+    if arr.shape[0] != B:
+        raise ValueError("the replicate-mean vector must have exactly B entries")
+    lo, hi = np.percentile(arr, _PERCENTILES)
+    return BootstrapCI(lo=float(lo), hi=float(hi), method=method, clusters=clusters,
+                       B=B, seed=seed)
+
+
 def cluster_bootstrap_ci(
     values: Sequence[float],
     cluster_ids: Sequence[str],
@@ -103,15 +137,9 @@ def cluster_bootstrap_ci(
 ) -> BootstrapCI:
     """Percentile 95% interval for the mean, clustering over `factory_id/worker_id`."""
     means = cluster_bootstrap_means(values, cluster_ids, B=B, seed=seed)
-    lo, hi = np.percentile(means, _PERCENTILES)
-    return BootstrapCI(
-        lo=float(lo),
-        hi=float(hi),
-        method="cluster-bootstrap",
-        clusters=int(np.unique(np.asarray(cluster_ids)).shape[0]),
-        B=B,
-        seed=seed,
-    )
+    return bootstrap_ci_from_means(
+        means, method="cluster-bootstrap",
+        clusters=int(np.unique(np.asarray(cluster_ids)).shape[0]), B=B, seed=seed)
 
 
 def _factory_of(cluster_ids: Sequence[str]) -> list[str]:
@@ -155,29 +183,34 @@ def factory_bootstrap_ci(
     B: int = BOOTSTRAP_B,
     seed: int = BOOTSTRAP_SEED,
 ) -> BootstrapCI:
-    """Percentile 95% interval for the mean, resampling whole factories. **A sensitivity
-    interval, post hoc, and not the registered one** (`docs/DECISIONS.md` D083).
+    """Percentile 95% resampling width for the mean, resampling whole factories.
 
-    The registered interval (`cluster_bootstrap_ci`) resamples `factory_id/worker_id`. Workers
-    are nested in factories, so if exposure varies between sites -- which is what H4
-    hypothesises -- resampling workers holds the set of sites fixed and the interval is too
-    narrow for a claim about sites like these. `results/bootstrap_coverage.json` measures how
-    much, on simulated data. This interval answers that case and is reported beside the
-    registered one, never instead of it.
-
-    Which of the two is the right one depends on whether the 85 factories are a sample or the
-    whole population of interest. The pre-registration does not say, and no experiment can.
+    **A sensitivity contrast, post hoc, and not the registered interval** (D083). Under D098
+    it is not an inferential interval for factories outside the pinned release or for
+    unmeasured clips and workers inside it. It is a within-draw heterogeneity contrast whose
+    factory contribution weights match the row it accompanies: clips for a clip-weighted row,
+    worker means for a worker-weighted row. The superpopulation coverage simulation in
+    `results/bootstrap_coverage.json` therefore does not validate it as a confidence interval;
+    it remains useful only as a labelled sensitivity contrast.
     """
     means = factory_bootstrap_means(values, cluster_ids, B=B, seed=seed)
-    lo, hi = np.percentile(means, _PERCENTILES)
-    return BootstrapCI(
-        lo=float(lo),
-        hi=float(hi),
-        method="factory-bootstrap",
-        clusters=int(np.unique(np.asarray(_factory_of(cluster_ids))).shape[0]),
-        B=B,
-        seed=seed,
-    )
+    return bootstrap_ci_from_means(
+        means, method="factory-bootstrap",
+        clusters=int(np.unique(np.asarray(_factory_of(cluster_ids))).shape[0]), B=B, seed=seed)
+
+
+def iid_bootstrap_means(
+    values: Sequence[float], *, B: int = BOOTSTRAP_B, seed: int = BOOTSTRAP_SEED
+) -> NDArray[np.float64]:
+    """The B replicate means from iid resampling."""
+    arr = np.asarray(values, dtype=np.float64)
+    n = arr.shape[0]
+    if n < 2 or B <= 0:
+        raise ValueError("need at least two values and a positive B")
+    rng = np.random.default_rng(seed)
+    picks = rng.integers(0, n, size=(B, n))
+    means: NDArray[np.float64] = arr[picks].mean(axis=1)
+    return means
 
 
 def iid_bootstrap_ci(
@@ -185,15 +218,8 @@ def iid_bootstrap_ci(
 ) -> BootstrapCI:
     """The iid interval. Never reported alone: it sits beside the clustered one, labelled,
     to exhibit the design effect (`docs/PRE-REGISTRATION.md` "Clustering")."""
-    arr = np.asarray(values, dtype=np.float64)
-    n = arr.shape[0]
-    if n < 2 or B <= 0:
-        raise ValueError("need at least two values and a positive B")
-    rng = np.random.default_rng(seed)
-    picks = rng.integers(0, n, size=(B, n))
-    means = arr[picks].mean(axis=1)
-    lo, hi = np.percentile(means, _PERCENTILES)
-    return BootstrapCI(lo=float(lo), hi=float(hi), method="iid", clusters=None, B=B, seed=seed)
+    means = iid_bootstrap_means(values, B=B, seed=seed)
+    return bootstrap_ci_from_means(means, method="iid", clusters=None, B=B, seed=seed)
 
 
 def design_effect(cluster_ci: BootstrapCI, iid_ci: BootstrapCI) -> DesignEffect:

@@ -48,7 +48,7 @@ CLAIMS: tuple[ClaimSource, ...] = (
                 "results/pilot/h2b.json"),
     ClaimSource("H2c", "detector coverage and flow-null rate clear their bounds",
                 "results/pilot/h2c.json"),
-    ClaimSource("H3", "the corpus median HAL is plausible against the pooled cohort",
+    ClaimSource("H3", "the measured-draw median HAL is plausible against the pooled cohort",
                 "results/h3_plausibility.json"),
     ClaimSource("H4", "exposure structure is between sites, not between people",
                 "results/h4_variance.json"),

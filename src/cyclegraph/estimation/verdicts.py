@@ -43,7 +43,7 @@ def h3_record(
     *, median_hal: float, nc_dc_status: str, nc_f_status: str, h2c_status: str, arm: Arm,
     n_clips: int, n_workers: int, n_factories: int, corpus_rev: str,
 ) -> dict[str, object]:
-    """H3: the corpus median HAL on the primary path falls inside [2.4, 6.2].
+    """H3: the measured-draw median HAL on the primary path falls inside [2.4, 6.2].
 
     Registered conditions come first, and any one leaves H3 `UNTESTED`:
 
@@ -86,7 +86,7 @@ def h3_record(
     else:
         inside = H3_WINDOW[0] <= median_hal <= H3_WINDOW[1]
         status, reason = ("HOLDS" if inside else "FAILED"), (
-            "corpus median HAL on the speed path against the pooled-cohort window; a "
+            "measured-draw median HAL on the speed path against the pooled-cohort window; a "
             "plausibility check and not an agreement statistic")
     return {
         "claim": "H3", "status": status, "arm": arm, "window": list(H3_WINDOW),
@@ -99,7 +99,7 @@ def h3_record(
 def h4_record(
     components: VarianceComponents, *, arm: Arm, n_clips: int, corpus_rev: str,
 ) -> dict[str, object]:
-    """H4: between-factory variance exceeds between-worker-within-factory variance.
+    """H4: within the measured draw, between-factory variance exceeds between-worker variance.
 
     "Untested under Arm B, in those words." Under Arm A the verdict is the registered ratio
     test, and a ratio whose denominator was never measured is `UNTESTED` rather than a pass
@@ -114,8 +114,8 @@ def h4_record(
             "factory that did were identical")
     else:
         status, reason = ("HOLDS" if components.holds else "FAILED"), (
-            "ratio of the between-factory to the between-worker-within-factory variance of "
-            "worker-mean HAL, against 1")
+            "within-draw ratio of the between-factory to the between-worker-within-factory "
+            "variance of worker-mean HAL, against 1")
     return {
         "claim": "H4", "status": status, "arm": arm,
         **_shape(n_clips, components.n_workers, components.n_factories),
@@ -136,8 +136,8 @@ def h5_record(
         status, reason = "UNTESTED", "no design effect was measured"
     else:
         status, reason = ("HOLDS" if design_effect >= H5_DESIGN_EFFECT_FLOOR else "FAILED"), (
-            "design effect clustered over factory_id/worker_id, as a ratio of variances, "
-            "against 1.2")
+            "within-draw design effect clustered over factory_id/worker_id, as a ratio of "
+            "variances, against 1.2")
     return {
         "claim": "H5", "status": status, "arm": arm,
         **_shape(n_clips, n_workers, n_factories),

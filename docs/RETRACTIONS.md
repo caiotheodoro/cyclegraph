@@ -1,6 +1,6 @@
 # Retractions
 
-Empty by design, committed at W0, before there was anything to retract.
+Committed empty at W0, before there was anything to retract. It is not empty now.
 
 The file exists first so that retracting costs nothing structural later. A project that adds
 a retractions document only once it needs one has already made the decision harder than it
@@ -19,7 +19,8 @@ claim, not in a footnote.
 
 ## Entries
 
-Three entries, all dated 2026-11-23, all the same defect: a claim read off one texture seed.
+The first three entries, all dated 2026-11-23, are the same defect: a claim read off one
+texture seed.
 `scripts/measure_flow_gain_seeds.py` repeated the sweep over 20 seeds (11 for RAFT-small) and
 `results/flow_gain_seeds.json` holds the result. Seed 11 reproduces the published curves exactly
 at all four decode widths (`tests/test_paper.py`), so none of the earlier numbers is wrong as a

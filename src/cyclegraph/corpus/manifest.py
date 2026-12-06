@@ -102,7 +102,13 @@ class MetadataRow:
 
 
 def clip_id(factory_id: str, worker_id: str, clip_index: int) -> str:
-    """`CONTRACTS.md`'s composite. The join key everywhere, and the cluster unit's prefix."""
+    """`CONTRACTS.md`'s composite. The join key everywhere, and the cluster unit's prefix.
+
+    The separator cannot also be data. Refusing it here fails closed before two distinct
+    `(factory, worker)` pairs can collide into one clip or cluster identifier.
+    """
+    if not factory_id or not worker_id or "/" in factory_id or "/" in worker_id:
+        raise ValueError("factory_id and worker_id must be non-empty and contain no '/'")
     return f"{factory_id}/{worker_id}/{clip_index:06d}"
 
 

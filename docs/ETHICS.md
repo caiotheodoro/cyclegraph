@@ -49,9 +49,12 @@ records that the consent instrument is unknown.
   the workers there. Eighty-five sites are not meaningfully anonymous, and the corpus
   metadata carries no sector field that would let a sector be named either. The only unit
   between corpus and nothing is a **factory-size tercile** that clears ≥5 factories, ≥50
-  workers and no factory above 40% of its workers or clips, with one `corpus_rev` per
-  release so no two published aggregates can be differenced (`docs/DECISIONS.md` D019).
-  A stratum that fails the floor is printed as suppressed, not omitted.
+  workers and no factory above 40% of its workers or clips. Prior strata are withdrawn on
+  any re-pin, and complementary suppression withholds a second tercile when publishing the
+  rest beside the corpus total could let a suppressed tercile be recovered or tightly
+  bounded by subtraction
+  (`docs/DECISIONS.md` D019, D097). A stratum that fails the floor is printed as
+  suppressed, not omitted.
 - **No pilot value.** The pilot factory is nameable by construction; its gates publish pass
   or fail only.
 - **No ranking of anything.** Not workers, not sites, not shifts.

@@ -35,7 +35,7 @@
 Instead of the Hand: Silent Object Switching\\
 Under Egocentric Camera Motion}
 \author{Caio Theodoro\\ \small Avenza Labs (\texttt{avenza.cloud}) \and Matheus Theodoro\\ \small Avenza Labs (\texttt{avenza.cloud})}
-\date{First version 8 September 2026; this version 23 November 2026}
+\date{First version 8 September 2026; working revision 6 December 2026\\(deposited v2.0: 23 November 2026)}
 
 \begin{document}
 \maketitle
@@ -95,21 +95,24 @@ scales pixel speed to millimetres per second by box width. Because the pipeline 
 numbers on every textured frame pair, failure is visible only if an estimator returns nulls or
 implausibly large speeds.
 
-This paper shows that the pipeline fails in the opposite direction: past a displacement threshold
-near ordinary hand speeds, dense optical flow inside the hand box silently switches from tracking
-the hand to tracking the background plane behind it. Under camera translation, the background
-moves at the ratio of hand depth to background depth ($Z_{\mathrm{hand}}/Z_{\mathrm{bg}}$), so
-the box-median flow settles onto a shelf equal to that ratio. The subsequent ego-motion
-subtraction then cancels the wrong-object signal and returns a small, plausible, non-null speed.
-Because no null-rate check or schema guard fires, two errors pointing in the same direction cancel
-into an ordinary-looking measurement.
+This paper shows that, on rendered two-plane scenes, the pipeline fails in the opposite
+direction: past a displacement threshold, dense optical flow inside the hand box silently
+switches from tracking the hand to tracking the background plane behind it. Under camera
+translation in that scene, the background moves at the ratio of hand depth to background depth
+($Z_{\mathrm{hand}}/Z_{\mathrm{bg}}$), so the box-median flow settles onto a shelf equal to that
+ratio. The subsequent ego-motion subtraction then cancels the wrong-object signal and returns a
+small, plausible, non-null speed. Because no null-rate check or schema guard fires, two errors
+pointing in the same direction cancel into an ordinary-looking measurement. Whether this
+under-report occurs at the pipeline's frame interval on real factory work is not established; a
+post hoc check on public kitchen video did not observe it there.
 
 We isolate and quantify this mechanism on rendered two-plane scenes under the published
 Kannala--Brandt fisheye lens of a large egocentric factory corpus \citep{kannala2006,buildai2025corpus},
 where the analytic flow field is known exactly. Our contributions are:
 
 \begin{itemize}\setlength\itemsep{2pt}\setlength\parskip{0pt}
-\item \textbf{Direct pixel-level proof of silent background capture across four estimators.}
+\item \textbf{Direct pixel-level evidence of silent background capture across four estimators
+in the synthetic harness.}
 Farneback, OpenCV DIS, RAFT-small, and RAFT-large all cross half gain between \cgHalfFineMean{}
 and \cgHalfDisMean{}~px at 960$\times$540 and settle on the exact depth ratio
 (\cgShelfRaftMean{}--\cgShelfDisMean{}). Direct inspection of the flow field at

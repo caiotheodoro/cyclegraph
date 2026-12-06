@@ -214,8 +214,11 @@ Three rules apply to all of them.
   "n_clips": 41230, "n_workers": 2144, "n_factories": 85,
   "max_factory_share_workers": 0.04, "max_factory_share_clips": 0.05,
   "mapping": "akkas-2015-speed-dc", "label_source": "probe",
-  "hal_mean": 4.11, "hal_ci95": [3.94, 4.28], "hal_quantiles": {"p10": 2.1, "p50": 4.0, "p90": 6.7},
+  "hal_mean": 4.11, "hal_ci95": [3.94, 4.28],
+  "interval_type": "within_draw_resampling",
+  "hal_quantiles": {"p10": 2.1, "p50": 4.0, "p90": 6.7},
   "cluster_unit": "factory_id/worker_id", "weighting": "clip",
+  "estimand": "measured_draw",
   "design_effect": 1.44, "design_effect_width_ratio": 1.20, "design_effect_mc_band": 0.05,
   "bootstrap_b": 10000, "seed": 777, "iid_ci95_for_contrast": [3.968, 4.252],
   "aggregation_reason": "corpus-level; docs/ETHICS.md forbids any unit below the floor",
@@ -234,15 +237,26 @@ Three rules apply to all of them.
   they hold trivially (`docs/DECISIONS.md` D019). The two shares are separate fields because
   D019 says "or"; one field could not say which.
 - `cluster_unit` is the literal `factory_id/worker_id` and nothing else. `weighting` is
-  `worker` for strata and `clip` or `worker` for the corpus, stated.
+  `worker` for strata and `clip` or `worker` for the corpus, stated. `estimand` is the
+  literal `measured_draw`: the row describes the measured registered draw and is not a
+  design-based estimate of unmeasured clips or workers in the pinned release
+  (`docs/DECISIONS.md` D098). `interval_type` is the literal `within_draw_resampling`:
+  despite the historical `ci95` field name, this is a resampling-instability range, not a
+  confidence or credible interval. It represents neither unmeasured release units nor
+  uncertainty about the fixed measured-draw mean.
 - `design_effect` is the variance ratio; `design_effect_width_ratio` is its square root.
-  Both are printed because the two readings have been confused before. The design effect
-  must equal the squared width ratio of the record's **own** two intervals within
-  `design_effect_mc_band`, so the number and the intervals it was computed from cannot
-  disagree. `bootstrap_b` is the pre-registered 10,000 and nothing else.
+  Both are printed because the two readings have been confused before. On a clip-weighted
+  row the design effect must equal the squared width ratio of the record's **own** two
+  intervals within `design_effect_mc_band`, so the number and the intervals it was computed
+  from cannot disagree. On a worker-weighted row all four contrast fields —
+  `design_effect`, `design_effect_width_ratio`, `design_effect_mc_band` and
+  `iid_ci95_for_contrast` — are explicit `null`: after worker collapsing the cluster and iid
+  resamplings are exactly the same operation, so the contrast is not applicable rather than
+  a measured 1.0. `bootstrap_b` is the pre-registered 10,000 and nothing else.
 - `generated` is UTC; any other offset is rejected.
 - `iid_ci95_for_contrast` appears only beside the clustered interval, labelled, to exhibit
-  the design effect. It is never published alone.
+  the design effect. It is never published alone, and on worker-weighted rows it is `null`
+  for the degeneracy reason above.
 - `aggregation_reason` is a required string. A caller that wants an aggregate must state
   why the aggregation is permissible; there is no default, because a silent default is how
   the ethics rule would eventually break.
@@ -286,3 +300,4 @@ Three rules apply to all of them.
 | `contracts/v1.3` | 2026-09-05 | `FrameSignal` gains `status: "not_attempted"` for a clip whose signal stage has not run, and makes `label_source`, `label_rev` and `prompt_variant` null exactly under that status. Recording an un-run stage previously required asserting that labelling ran and failed, or that decoding failed. | D031 |
 | `contracts/v1.4` | 2026-09-05 | `FrequencyEstimate` gains `resolvability_floor`, the noise-derived ratio the peak is judged against, recorded because it varies with clip length. The fixed 6x floor it replaces was cleared by white noise at every clip duration in this corpus. | D033, D034 |
 | `contracts/v1.5` | 2026-09-06 | Three fields that could not express absence now can. `HALScore.duty_cycle` is null exactly under `no_input`, where the caller previously wrote `duty.duty_cycle or 0.0` and published "not measured" as "measured, and zero". `FrequencyEstimate.resolvability_floor` pairs with `peak_power_ratio` — present together or absent together — replacing "null iff transitions", which forced a fabricated floor of 1.0 for clips no periodogram was computed for. `HandSpeedEstimate.flow_null_rate` is null when nothing was boxed, since nulls over boxed samples has no value with an empty denominator. **Written after the pilot's labels and detections existed**, unlike every earlier revision. | D054, D064 |
+| `contracts/v1.6` | 2026-12-06 | `ExposureAggregate` gains the closed literals `estimand: "measured_draw"` and `interval_type: "within_draw_resampling"`. Its four clip-level design-contrast fields become explicit nulls exactly on worker-weighted rows, because worker collapsing makes the cluster/iid contrast degenerate; they remain required and cross-checked on clip-weighted rows. Written before factory corpus access, any registered draw or any corpus exposure value. | D098 |

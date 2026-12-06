@@ -376,3 +376,16 @@ def test_the_correction_in_the_card_and_the_retraction_log_quotes_the_seed_file(
     assert f"{m['cgBelowNinety']} of {m['cgNSeeds']} seeds" in log
     assert f"RAFT-small's mean gain there is {raft['mean']:.2f}" in log
     assert f"the published seed reads {m['cgGainAtKneePub']}" in log
+
+
+def test_the_pdf_build_pins_its_timestamp() -> None:
+    """A reproducible document cannot embed the wall-clock time of whichever machine built it."""
+    makefile = (ROOT / "Makefile").read_text()
+    assert "SOURCE_DATE_EPOCH=1796515200 tectonic" in makefile
+    assert "tectonic 0.15.0 for byte reproduction" in makefile
+
+
+@needs_pdf
+def test_the_committed_pdf_carries_the_pinned_epoch() -> None:
+    out = subprocess.run(["pdfinfo", str(PDF)], capture_output=True, text=True, check=True)
+    assert "CreationDate:    Sun Dec  6 00:00:00 2026 UTC" in out.stdout

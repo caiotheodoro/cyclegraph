@@ -4283,3 +4283,149 @@ a different alignment count or a different pooled number; or the owner rules tha
 two-hand margin on a check with no resolution should not withhold the words, in which case
 the words are computed by `cyclegraph.signal.manualref` from the tracked intervals and
 that ruling, not this entry, is what gives them.
+
+## D097 — Worker weighting and complementary suppression are implemented, the aggregate estimand is amended before any corpus draw, and the coverage simulation gains unbalanced factory sizes
+
+2026-12-06. **Mixed correction, post hoc measurement, and pre-corpus amendment.** No factory
+corpus frame, clip, worker-level value or exposure value was read. The corpus still refuses
+an unauthenticated request (`results/access_probe.json`); nothing here is a corpus
+measurement. The amendment is made before access and before any registered draw.
+
+**The two correctness defects, and the fix.**
+
+- `build_aggregate` accepted `weighting="worker"` but computed the same clip-weighted mean
+  as `weighting="clip"`. It now collapses each worker's clips to that worker's mean before
+  the mean, quantiles and bootstrap when `weighting="worker"`, so duplicated footage cannot
+  multiply a worker's contribution. `replicate_means` takes the same weighting so the
+  published replicates reproduce the same estimand. `tests/test_aggregate.py` holds the
+  difference on unbalanced input and the invariance of the worker mean to duplicated clips.
+- `size_terciles` had no producer and no complementary-suppression rule. The new producer
+  `build_size_tercile_outcomes` builds only the three registered strata, worker-weighted.
+  If exactly one tercile is suppressed, exactly one clearing tercile is also suppressed.
+  Corpus total plus two published tercile means determines the third by subtraction when
+  their weights coincide, and v1.6 does not rule out configurations close enough to that
+  case to make the algebra recover or tightly bound it. Suppression that can be reversed
+  by arithmetic is not suppression, so the rule is deliberately conservative. `score_hal.py` writes
+  the resulting rows only after every registered-draw refusal has passed. The synthetic
+  registered-path fixture has four factories per tercile, so it exercises emission of
+  suppressed rows and no mean; the complementary case is exercised in
+  `tests/test_aggregate.py`.
+
+**Estimand amendment (v1.6.0).** D083 showed that a worker-level bootstrap holds the 85
+factories fixed. That is a defect only for a superpopulation reading; for the finite pinned
+release it is the correct conditioning. The previous text never said which estimand was
+meant, so v1.6.0 states it: the corpus row is clip-weighted, size-tercile rows are
+worker-weighted, and both are finite-corpus estimands for the pinned release's 85
+factories. The factory-resampled interval is mandatory beside the registered interval for
+any superpopulation reading, but it does not replace the registered interval and does not
+enter H5. Making it primary everywhere is **not** statistically justified: at stratum
+sizes its simulated coverage is materially below nominal (D087), and H5 is specifically
+the design effect of treating clips within workers as independent.
+
+**Unbalanced coverage, post hoc.** D083's simulation was balanced. D097 extends
+`scripts/measure_bootstrap_coverage.py` with two fixed synthetic factory-size designs,
+labelled in `results/bootstrap_coverage.json` as stress cases rather than the corpus's
+unknown size distribution: a mild cycle from 10 to 40 workers per factory, and a skewed
+design with 60 factories of 15 workers, 20 of 30 and 5 of 100. It also separates two
+meanings of "factory-level": `factory_only`, the tracked implementation, weights a
+resampled factory by its observations; `factory_equal` weights every factory once. Under
+the H4 variance scenario at 85 factories, coverage is read from
+`results/bootstrap_coverage.json`:
+
+| size design | worker-cluster (registered) | factory_only (size-weighted) | factory_equal |
+|---|---:|---:|---:|
+| mildly unbalanced | 0.352 | 0.936 | 0.935 |
+| skewed | 0.278 | 0.946 | 0.943 |
+
+Monte Carlo standard errors are in the artifact (about 0.007 to 0.015). The registered
+interval still fails badly under H4 for a superpopulation reading; both factory-resampling
+variants are near nominal at 85 factories under these two designs. This supports requiring
+the factory-resampled sensitivity interval beside the registered one. It does **not**
+support replacing the registered interval: the target is now explicitly finite-corpus,
+the factory interval is short of nominal in small strata, and the size designs are chosen
+stress cases rather than measured corpus fact.
+
+**Documentation alignment.** The README no longer says the project "measures what happens"
+or calls the unproduced distribution a present result; it says the corpus measurement is
+blocked and distinguishes the protocol from a measured distribution. The paper source now
+scopes background capture to the synthetic harness, removes the unjustified "ordinary hand
+speeds" wording, and states that the under-report is not established at the pipeline's
+frame interval on real video. `docs/RETRACTIONS.md` no longer describes itself as empty.
+No redeposit, hosted-card update or Space update is claimed here; those remain owner
+actions.
+
+**Reverses if:** a factory-size distribution measured without reading exposure values shows
+either factory-resampling variant under-covering its stated superpopulation target by more
+than five points at 85 factories, in which case the sensitivity estimator is replaced and
+this amendment is revisited; or the owner redefines the target as a superpopulation of
+factories rather than the finite pinned release, in which case the primary interval can be
+amended again before any corpus exposure value is read. The complementary-suppression rule
+is reversed only if the corpus row is withdrawn or no longer published alongside strata,
+and then only the rule's trigger changes, not the floor.
+
+## D098 — Pre-corpus correction: the estimand is narrowed to the measured draw, factory-size strata are bound to the pinned-release frame, replicate evidence covers every interval, and the worker-collapsed design contrast is explicitly absent
+
+2026-12-06. **Pre-corpus amendment and correctness correction.** No factory corpus frame,
+clip, worker-level value or exposure value was read. The corpus still refuses an
+unauthenticated request (`results/access_probe.json`); every input to the new tests is
+synthetic. This entry is made before access, before any registered draw and before any
+corpus exposure value.
+
+**Why.** D097 called the corpus and tercile rows finite-corpus estimands, but the draw is
+not accompanied by a registered probability design with computable inclusion weights for the
+pinned release's workers. Its factory and worker stages are
+allocation rules over capacity; the implementation neither computes nor records worker
+inclusion probabilities, workers whose clips are all below the eligibility floor have zero
+inclusion probability, and the seeded random choice is made only among clips inside an
+allocated worker. Inverse-inclusion weights cannot repair zero-probability units, and
+treating the deterministic quotas as if they were inclusion probabilities would be a
+statistical label, not a design. The honest correction available without a re-draw is to
+narrow the estimand. v1.7.0 does so: the corpus row is the clip-weighted mean of the measured clips in the
+registered draw, and a size-tercile row is the worker-weighted mean of the measured distinct
+workers in that frame-defined stratum. They are measured-draw estimands, not design-based
+estimates of unmeasured clips or workers in the pinned release. The bootstrap intervals are
+central 95% percentile ranges of replicate means under the registered resampling operator:
+within-draw instability measures, not confidence or credible intervals. Once the draw is
+measured its mean is fixed, so the intervals do not represent uncertainty about that fixed
+mean and say nothing about unmeasured units. The factory-resampled sensitivity interval is
+a descriptive heterogeneity contrast using the same clip or worker contribution weights as the row it accompanies; it is
+not a superpopulation interval and does not enter H5.
+
+**Factory-size strata.** D019's strata are partitions of factories by size. `score_hal.py`
+now requires `--frame-manifest` for aggregation and refuses unless that file is byte-
+identical to the whole pinned-release manifest whose hash the registered draw record
+carries. Distinct frame workers per factory are counted from that pre-draw frame file
+and passed to the tercile producer. The producer fails closed if a measured factory is
+absent from that frame assignment. It no longer has a code path that can infer factory size
+from the workers observed in the sampled draw.
+
+**Replication evidence.** `bootstrap_replicates.json` is now row-indexed rather than a
+single ambiguous vector. For each published corpus or tercile row it carries the exact
+cluster-bootstrap replicate means behind the registered interval, the factory-bootstrap
+replicate means behind the sensitivity interval, and — only where the contrast is applicable —
+the iid replicate means. A suppressed or unevaluable row has explicit nulls and a reason.
+This is the release mechanism because grouping keys are never released.
+
+**Schema-bound absence.** After worker collapsing there is exactly one value per composite
+worker cluster. Cluster bootstrap and iid bootstrap then resample the same vector in exactly
+the same way, so their agreement is degeneracy, not evidence that clustering does not
+matter. In contracts v1.6 `estimand` and `interval_type` are closed literals, the four
+design-contrast fields are explicit nulls on worker-weighted rows, and those fields remain
+mandatory and internally checked on clip-weighted rows. A worker row can no longer publish
+design effect 1.0. A constant clip-weighted input whose iid width
+is zero is unevaluable and is not published as an aggregate; a frame-defined stratum with no
+measured observations is likewise unevaluable rather than a producer crash.
+
+**Smaller correctness corrections.** Suppression reasons no longer disclose exact sub-floor
+factory or worker counts; they say which floor failed. `composite_cluster_ids` rejects `/`
+inside either identifier component, because otherwise different `(factory, worker)` pairs can
+serialize to the same cluster key. `make paper` pins tectonic 0.15.0 and sets a fixed
+`SOURCE_DATE_EPOCH`, so a rebuilt PDF is not timestamped by the build machine.
+
+**Reverses if:** before any corpus exposure value is read, the owner pre-registers and
+implements a probability sampling design with nonzero, computable inclusion probabilities
+(or another design-based bridge) for the target finite-release population; then the estimand
+may be restored or widened by a further amendment that names those weights exactly. If the
+owner instead judges the measured-draw estimand too narrow to publish, the rows are
+withdrawn rather than silently re-labelled. The factory-resampled contrast may be replaced
+only by a further dated entry that states its target and weighting.

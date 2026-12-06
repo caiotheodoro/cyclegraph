@@ -87,8 +87,10 @@ present and the right one null is invalid rather than silently mapped from the o
 ## `estimation`
 
 **Owns.** `ExposureAggregate`: cluster bootstrap over the composite `factory_id/worker_id`,
-the design effect in both readings, the iid interval that sits beside it for contrast, and
-the size-tercile strata.
+the clip-level design effect in both readings, the iid interval that sits beside it where
+that contrast is applicable, and the frame-bound worker-weighted size-tercile strata with
+complementary suppression. Worker-collapsed rows carry the contrast as explicit nulls —
+not applicable — because their cluster and iid resamplings are the same operation.
 
 **Depends on.** `exposure`. Inherits the bootstrap approach from
 `../vernier/src/vernier/estimation/bootstrap.py`; `docs/LINEAGE.md` records what is reused
@@ -101,15 +103,21 @@ a property of the report, not a default.* `cluster_unit`, `stratum`, `n_factorie
 failure whether or not anything calls it, so `ExposureAggregate` has no field that can
 carry an identifier, its validator rejects any string that looks like one, and the k-floor
 is checked on construction — the constraint is in the schema, not in this module's
-discipline. `docs/ETHICS.md` is the reason; `docs/DECISIONS.md` D019 is the rule.
+discipline. `docs/ETHICS.md` is the reason; `docs/DECISIONS.md` D019 is the rule. Size is
+not computed from the measured draw: the producer receives worker counts for the whole
+pinned-release frame manifest whose hash the draw record carries, and fails closed on a
+mismatch (D098).
 
-**Beside the record, not on it (D083, D087).** `build_aggregate` also returns
-`StratumOutcome.factory_ci95_sensitivity`, a percentile interval from `factory_bootstrap_ci`,
-which resamples whole factories. It is post hoc, it is not a field of `ExposureAggregate`, the
-card cannot carry it, and `design_effect` refuses it. It is `None` exactly when the stratum is
-suppressed. Its simulated coverage is below nominal and falls with the factory count
-(`results/bootstrap_coverage.json`), so it is a sensitivity reading and not a second
-registered interval.
+**Beside the record, not on it (D083, D087, D097, D098).** `build_aggregate` also returns
+`StratumOutcome.factory_resampling95_sensitivity`, a percentile width from
+`factory_bootstrap_ci`, which resamples whole factories with the row's own clip or worker
+contribution weights. Under v1.7.0 it is a within-draw heterogeneity contrast, not a
+finite-release or superpopulation confidence interval; like the registered ranges it
+measures resampling instability rather than uncertainty about the fixed measured-draw mean.
+It is not a field of
+`ExposureAggregate`, the card cannot carry it, and `design_effect` refuses it. It is `None`
+exactly when the row is not published. Its earlier superpopulation coverage simulation is
+therefore not validation of a confidence-interval claim, and it decides no hypothesis.
 
 ## `card`
 

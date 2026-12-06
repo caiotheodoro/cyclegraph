@@ -167,11 +167,19 @@ distribution is not worth comparing to anything.
 
 ## E8 — Aggregation, strata and the design effect
 
-Cluster bootstrap over `factory_id/worker_id`, B = 10,000, seeded, with the iid interval
-beside it for contrast and both design-effect readings printed. Variance decomposition for
-H4. Comparison against [2.4, 6.2] for H3. Size-tercile strata computed and published only
-above the D019 floor, suppressed rows printed as suppressed. Sensitivity table for hand
-breadth, ego-motion subtraction and the A14 translation floor.
+Cluster bootstrap over `factory_id/worker_id`, B = 10,000, seeded. The estimand is the
+measured draw, not the unmeasured remainder of the pinned release: corpus rows are
+clip-weighted means of measured clips, and size-tercile rows are worker-weighted means of
+measured distinct workers (`docs/DECISIONS.md` D098). The intervals are within-draw
+resampling-instability ranges, not uncertainty intervals for the fixed measured-draw mean,
+with the exact replicate means released per row. The iid contrast and
+both design-effect readings apply to the clip-weighted corpus row; on worker-collapsed rows
+they are explicit nulls because the contrast is degenerate. Variance decomposition for H4.
+Comparison against [2.4, 6.2] for H3. Factory sizes for the tercile partition come from the
+whole pinned-release frame manifest hash-bound to the draw, never from workers observed in
+the sample. Strata are computed and published only above the D019 floor, suppressed rows
+printed as suppressed. Sensitivity table for hand breadth, ego-motion subtraction and the
+A14 translation floor.
 
 **Cost:** minutes.
 **Gate:** H3, H4, H5. H3 is labelled a plausibility check in every place it appears. H4 and

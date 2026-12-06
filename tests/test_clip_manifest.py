@@ -111,6 +111,13 @@ def test_the_release_clip_name_is_translated_not_copied() -> None:
         parse_clip_id("factory001_worker001_00007")
 
 
+def test_clip_id_refuses_separator_collisions() -> None:
+    """`f/a` + `w1` and `f` + `a/w1` would both serialize as `f/a/w1`."""
+    for factory, worker in [("f/a", "w1"), ("f", "a/w1"), ("", "w1"), ("f", "")]:
+        with pytest.raises(ValueError, match="no '/'|non-empty"):
+            clip_id(factory, worker, 0)
+
+
 def _rows(n_workers: int, per_worker: int, duration: float = 200.0) -> list[MetadataRow]:
     return [
         MetadataRow(factory_id="factory_001", worker_id=f"worker_{w:03d}", clip_index=c,

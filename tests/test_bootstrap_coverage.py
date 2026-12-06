@@ -100,3 +100,33 @@ def test_few_factories_undercoverage_reproduces_in_a_reduced_run() -> None:
     arms = cov.run_scenario(1.0, 0.5, replicates=300, B=300, n_factories=5)
     assert 0.74 <= arms["factory_only"]["coverage"] <= 0.91
     assert arms["worker_cluster"]["coverage"] < 0.55
+
+
+def test_unbalanced_coverage_reproduces_in_a_reduced_run() -> None:
+    """D097's stress case, small enough for the suite. The exact coverage moves with the
+    reduced replicate count; the ordering the decision rests on does not."""
+    sizes = dict((name, sizes) for name, sizes, _ in cov.UNBALANCED_PATTERNS)["skewed"]
+    arms = cov.run_unbalanced_scenario(1.0, 0.5, sizes, replicates=150, B=200)
+    assert arms["worker_cluster"]["coverage"] < 0.55
+    assert arms["factory_only"]["coverage"] > arms["worker_cluster"]["coverage"] + 0.30
+    assert 0.80 <= arms["factory_equal"]["coverage"] <= 1.00
+
+
+def test_the_committed_unbalanced_block_is_post_hoc_and_carries_both_factory_weights() -> None:
+    doc = json.loads(ARTIFACT.read_text())
+    block = doc["unbalanced_factories"]
+    assert block["decision"].endswith("D097")
+    assert "not evidence about any real factory" in block["what_this_is_not"]
+    rows = {r["pattern"]: r for r in block["rows"]}
+    assert set(rows) == {name for name, _, _ in cov.UNBALANCED_PATTERNS}
+    for name, sizes, _ in cov.UNBALANCED_PATTERNS:
+        row = rows[name]
+        assert row["workers_per_factory"] == list(sizes)
+        assert row["total_workers"] == sum(sizes)
+        for arm in cov.UNBALANCED_ARMS:
+            assert 0.0 < row["arms"][arm]["coverage_mc_se"] < 0.02
+        # The registered worker resample fails under H4 whatever the size balance; both
+        # factory-resampling readings remain near nominal at 85 factories in the committed run.
+        assert row["arms"]["worker_cluster"]["coverage"] < 0.45
+        assert row["arms"]["factory_only"]["coverage"] > 0.90
+        assert row["arms"]["factory_equal"]["coverage"] > 0.90

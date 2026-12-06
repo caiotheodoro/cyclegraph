@@ -62,7 +62,11 @@ lock:  ## Regenerate constraints.txt from pyproject. CI installs under it; see d
 
 paper:  ## Regenerate the paper's tables, rebuild the PDF with tectonic, regenerate .zenodo.json.
 	python3 scripts/export_paper_tables.py
-	cd paper && tectonic --keep-intermediates cyclegraph.tex
+	@version="$$(tectonic --version 2>/dev/null | grep -Eo '[0-9]+\.[0-9]+\.[0-9]+' | head -1)"; \
+		if [ "$$version" != "0.15.0" ]; then \
+			echo "REFUSING: make paper needs tectonic 0.15.0 for byte reproduction; got '$${version:-none}'." >&2; exit 2; \
+		fi
+	cd paper && SOURCE_DATE_EPOCH=1796515200 tectonic --keep-intermediates cyclegraph.tex
 	python3 scripts/export_zenodo_metadata.py
 
 paper-check:  ## The paper's numbers, citations and PDF text against the artifacts.
@@ -98,7 +102,8 @@ hal:  ## Duty cycle and the Hand Activity Level axis, by the published equations
 	python3 scripts/score_hal.py --labels results/pilot/labels.jsonl
 
 estimate:  ## Cluster bootstrap over factory_id/worker_id, with the design effect beside it.
-	python3 scripts/score_hal.py --labels results/pilot/labels.jsonl --aggregate
+	python3 scripts/score_hal.py --labels results/pilot/labels.jsonl --aggregate \
+		--frame-manifest results/clips_all.jsonl
 
 h1a:  ## The label-source gate that selects the arm, from two label files over the pilot (D092).
 	python3 scripts/compare_label_sources.py

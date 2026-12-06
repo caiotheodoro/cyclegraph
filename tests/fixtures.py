@@ -299,9 +299,11 @@ AGGREGATE: Fixture = {
     "label_source": "probe",
     "hal_mean": _MEAN,
     "hal_ci95": [_MEAN - _W_CLUSTER / 2, _MEAN + _W_CLUSTER / 2],
+    "interval_type": "within_draw_resampling",
     "hal_quantiles": {"p10": 2.1, "p50": 4.0, "p90": 6.7},
     "cluster_unit": "factory_id/worker_id",
     "weighting": "clip",
+    "estimand": "measured_draw",
     "design_effect": _DE,
     "design_effect_width_ratio": _DE**0.5,
     "design_effect_mc_band": 0.05,
@@ -317,6 +319,8 @@ AGGREGATE_STRATUM: Fixture = _with(
     AGGREGATE, aggregate_id="size-tercile-2-v1", stratum="size_tercile_2",
     n_clips=12000, n_workers=700, n_factories=28,
     max_factory_share_workers=0.11, max_factory_share_clips=0.14, weighting="worker",
+    design_effect=None, design_effect_width_ratio=None, design_effect_mc_band=None,
+    iid_ci95_for_contrast=None,
 )
 
 AGGREGATE_BROKEN: list[Broken] = [
@@ -335,6 +339,9 @@ AGGREGATE_BROKEN: list[Broken] = [
     ("one factory dominates by workers", _with(AGGREGATE_STRATUM, max_factory_share_workers=0.55)),
     ("one factory dominates by clips", _with(AGGREGATE_STRATUM, max_factory_share_clips=0.55)),
     ("stratum clip-weighted", _with(AGGREGATE_STRATUM, weighting="clip")),
+    ("worker-weighted design effect 1.0", _with(
+        AGGREGATE_STRATUM, design_effect=1.0, design_effect_width_ratio=1.0,
+        design_effect_mc_band=0.05, iid_ci95_for_contrast=[4.0, 4.2])),
     ("bare worker_id as cluster unit", _with(AGGREGATE, cluster_unit="worker_id")),
     ("width ratio not the square root", _with(AGGREGATE, design_effect_width_ratio=1.44)),
     ("design effect not its own intervals", _with(AGGREGATE, design_effect=3.5, design_effect_width_ratio=3.5**0.5)),
@@ -349,7 +356,7 @@ AGGREGATE_BROKEN: list[Broken] = [
 
 CLAIM: Fixture = {
     "id": "H3",
-    "statement": "the corpus median HAL is plausible against the pooled cohort",
+    "statement": "the measured-draw median HAL is plausible against the pooled cohort",
     "status": "UNTESTED",
     "source": "results/h3_plausibility.json",
     "interval": None,
