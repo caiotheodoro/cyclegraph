@@ -82,6 +82,7 @@ def test_a_dominant_factory_is_suppressed_even_when_the_counts_clear() -> None:
     assert outcome.suppressed
     assert outcome.suppressed_reason is not None
     assert "of workers" in outcome.suppressed_reason
+    assert f"{check.max_factory_share_workers:.0%}" not in outcome.suppressed_reason
 
 
 def test_the_design_effect_is_the_squared_width_ratio_of_its_own_intervals() -> None:

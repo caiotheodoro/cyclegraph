@@ -154,9 +154,9 @@ class FloorCheck:
         if self.n_workers < K_WORKERS_FLOOR:
             out.append(f"workers below the floor of {K_WORKERS_FLOOR}")
         if self.max_factory_share_workers > MAX_FACTORY_SHARE:
-            out.append(f"one factory holds {self.max_factory_share_workers:.0%} of workers")
+            out.append(f"one factory holds more than {MAX_FACTORY_SHARE:.0%} of workers")
         if self.max_factory_share_clips > MAX_FACTORY_SHARE:
-            out.append(f"one factory holds {self.max_factory_share_clips:.0%} of clips")
+            out.append(f"one factory holds more than {MAX_FACTORY_SHARE:.0%} of clips")
         return tuple(out)
 
     @property
