@@ -20,8 +20,8 @@ Derived exposure records — never frames, never clips, never media of any kind.
 | Config | Contents |
 |---|---|
 | `clip_estimates` | One row per clip: duty cycle, spectral bout frequency, RMS hand speed, HAL on both paths, exclusion status. **No grouping key of any kind** — no worker, factory, or opaque surrogate |
-| `bootstrap_replicates` | The B = 10,000 cluster-bootstrap replicate means for every published interval, so H5 and every CI are reproducible without a grouping key |
-| `aggregates` | `ExposureAggregate` rows: corpus, and size-tercile strata above the D019 floor; a second tercile is withheld when complementary suppression is needed to stop differencing |
+| `bootstrap_replicates` | Row-indexed B = 10,000 replicate-mean vectors: the exact cluster-bootstrap means behind every published registered interval, the exact factory-bootstrap means behind every published sensitivity interval, and the exact iid means where that contrast applies. A suppressed or unevaluable row, and the degenerate worker-collapsed iid contrast, are explicit nulls rather than omissions |
+| `aggregates` | `ExposureAggregate` rows: corpus, and size-tercile strata above the D019 floor; a second tercile is withheld when complementary suppression is needed to stop differencing. Every row carries `estimand: "measured_draw"` |
 | `results` | The raw result JSONs each claim in the card cites |
 
 Plus copies of `CONTRACTS.md`, `docs/PRE-REGISTRATION.md` and `docs/RUBRIC.md`, so the
@@ -35,7 +35,10 @@ release is self-describing.
 - Any real or surrogate `worker_id` or `factory_id`. An earlier draft proposed a salted
   opaque key; it was dropped because a stable grouping key, salted or not, lets anyone
   compute per-group means from `clip_estimates`. The rows ship with no key, and the
-  clustered intervals are reproducible from `bootstrap_replicates` instead.
+  registered and sensitivity intervals are reproducible from `bootstrap_replicates` instead.
+  These are within-draw resampling-instability ranges for the measured-draw estimand,
+  not confidence or credible intervals for unmeasured release units or for the fixed
+  measured-draw mean (`docs/DECISIONS.md` D098).
 - Any per-worker, per-factory or sub-floor statistic, in any form.
 
 ## Provenance

@@ -1,8 +1,8 @@
 # Pre-registration
 
-**Version:** 1.6.0
+**Version:** 1.7.0
 **Frozen:** 2026-09-05, before `src/` exists and before a single clip is decoded.
-**Amended:** 2026-09-05, v1.1.0 through v1.4.0, 2026-09-06 at v1.5.0, and 2026-12-06 at v1.6.0. The
+**Amended:** 2026-09-05, v1.1.0 through v1.4.0, 2026-09-06 at v1.5.0, and 2026-12-06 at v1.7.0. The
 amendment blocks at the end quote every prior sentence they replaced, and
 `scripts/validate.py` refuses any change to the frozen body that a block does not quote.
 
@@ -62,19 +62,33 @@ D020.
 `worker_id` alone is numbered within factory and would pool people across sites
 (`docs/DECISIONS.md` D015). The factory-resampled sensitivity interval introduced post hoc is the sole
 exception and is labelled as one. Clips from one worker share task, station, tooling and shift;
-treating them as independent understates interval width. The corpus row is clip-weighted and
-size-tercile rows are worker-weighted; both are finite-corpus estimands for the pinned
-release's 85 factories, not inference to factories outside it. Because resampling workers
-holds those factories fixed, a factory-resampled interval is reported beside the registered
-interval for any superpopulation reading; it does not replace the registered interval or
-enter H5's design effect. iid intervals are computed only to
-sit beside the clustered ones, labelled, exhibiting the effect. Bootstrap B = 10,000.
+treating them as independent understates interval width. Under the measured-draw estimand,
+the corpus row is the clip-weighted mean of the measured clips in the registered draw, and
+each size-tercile row is the worker-weighted mean of the measured distinct workers in that
+row's frame-defined stratum. These are not design-based estimates of the full pinned release:
+the allocation implementation fixes factory and worker quotas rather than a registered
+probability design, it neither computes nor records worker inclusion probabilities, workers
+whose clips are all below the eligibility floor have zero inclusion probability, and
+inverse-inclusion weights cannot repair zero-probability units. The bootstrap intervals
+are the central 95% percentile ranges of replicate means under the registered resampling
+operator. They measure instability of the measured row under within-draw resampling. They
+are not confidence or credible intervals: once the draw is measured its mean is fixed, and
+they say nothing about unmeasured clips or workers in the release. The factory-resampled sensitivity
+interval uses the same clip or worker contribution weights as the row it accompanies and is
+a descriptive heterogeneity contrast, not a superpopulation or finite-release interval. It
+does not replace the registered interval or enter H5's design effect. For worker-weighted
+rows the iid contrast and design effect are not applicable and are explicit nulls, because
+worker collapsing leaves exactly one value per composite worker cluster and the two
+resamplings are identical. iid intervals are computed only to sit beside the clustered ones,
+labelled, exhibiting the effect where that contrast is applicable. Bootstrap B = 10,000.
 
 **Reporting unit.** Corpus level, plus factory-size-tercile strata that clear a k-anonymity
 floor: ≥ 5 factories, ≥ 50 workers, no factory above 40% of the stratum's workers or clips,
 worker-weighted. Nothing else. `worker_id` and `factory_id` are variance units and appear in
 no published number. `docs/ETHICS.md` is the reason; `CONTRACTS.md`'s `ExposureAggregate`
-is the enforcement; `docs/DECISIONS.md` D019 is the rule.
+is the enforcement; `docs/DECISIONS.md` D019 is the rule. Factory size is the count of distinct
+workers in the whole pinned-release clip manifest whose hash the registered draw record
+carries; it is never recomputed from workers observed in the measured draw.
 
 **Pilot.** One factory, end to end, before any stratified draw. Its identity is fixed by the
 first factory in the pinned revision's sorted manifest, not chosen after inspection. Because
@@ -119,7 +133,7 @@ to become primary (D014), and that switch is reported as a failure.
 
 ### H3 — the resulting distribution is plausible
 
-The corpus median HAL, on the primary path, falls inside **[2.4, 6.2]** — the pooled
+The measured-draw median HAL, on the primary path, falls inside **[2.4, 6.2]** — the pooled
 prospective-cohort mean of 4.3 ± one SD of 1.9 across 2,751 manufacturing and service
 workers (`docs/SURVEY.md` S4).
 
@@ -130,8 +144,8 @@ Passing H3 does not license "cyclegraph measures HAL accurately."
 
 ### H4 — exposure structure is between sites, not between people
 
-The between-factory variance component of HAL exceeds the between-worker-within-factory
-component.
+Within the measured draw, the between-factory variance component of HAL exceeds the
+between-worker-within-factory component.
 
 *Falsified if* the ratio is at or below 1. That result would be substantive rather than a
 nuisance: it would say hand-activity exposure is set by the individual rather than by how a
@@ -140,7 +154,8 @@ assumes and would be worth reporting on its own. **Untested under Arm B**, in th
 
 ### H5 — clip observations are not independent
 
-The design effect on HAL, clustered over `factory_id/worker_id`, is at least **1.2**. The
+The within-draw design effect on HAL, clustered over `factory_id/worker_id`, is at least
+**1.2**. The
 prior is the sibling project's measurement of 1.25–1.66 on the same corpus.
 
 Stated with its reading, because this exact ambiguity made a sibling project's equivalent
@@ -324,3 +339,52 @@ sensitivity interval; it does not move H5 or replace the registered interval. Th
 is simulation on known synthetic data, not corpus data.
 
 - **Clustering** (D097). Prior: "**Clustering.** Every interval clusters over the composite `factory_id/worker_id`; `worker_id` alone is numbered within factory and would pool people across sites (`docs/DECISIONS.md` D015)." Now: "**Clustering.** Every registered interval clusters over the composite `factory_id/worker_id`; `worker_id` alone is numbered within factory and would pool people across sites (`docs/DECISIONS.md` D015)." Added: "The factory-resampled sensitivity interval introduced post hoc is the sole exception and is labelled as one. The corpus row is clip-weighted and size-tercile rows are worker-weighted; both are finite-corpus estimands for the pinned release's 85 factories, not inference to factories outside it. Because resampling workers holds those factories fixed, a factory-resampled interval is reported beside the registered interval for any superpopulation reading; it does not replace the registered interval or enter H5's design effect."
+
+### v1.7.0 — D098 · prior hash d3e03fe1bb28923b0ead451ecf08381b19e9d01f39afd0ce0cd6595598085288
+
+Applied 2026-12-06, before factory corpus access, before any registered draw and before any
+corpus exposure value. The change corrects the estimand rather than papering over the
+sampling design: inverse-inclusion weights are not available for workers with zero inclusion
+probability under the quota allocation, so the target is narrowed honestly. It also binds
+factory size to the pinned-release frame and makes the worker-collapsed design contrast
+explicitly absent.
+
+- **Clustering** (D098). Prior: "**Clustering.** Every registered interval clusters over the composite `factory_id/worker_id`;
+`worker_id` alone is numbered within factory and would pool people across sites
+(`docs/DECISIONS.md` D015). The factory-resampled sensitivity interval introduced post hoc is the sole
+exception and is labelled as one. Clips from one worker share task, station, tooling and shift;
+treating them as independent understates interval width. The corpus row is clip-weighted and
+size-tercile rows are worker-weighted; both are finite-corpus estimands for the pinned
+release's 85 factories, not inference to factories outside it. Because resampling workers
+holds those factories fixed, a factory-resampled interval is reported beside the registered
+interval for any superpopulation reading; it does not replace the registered interval or
+enter H5's design effect. iid intervals are computed only to
+sit beside the clustered ones, labelled, exhibiting the effect. Bootstrap B = 10,000." Now: "**Clustering.** Every registered interval clusters over the composite `factory_id/worker_id`;
+`worker_id` alone is numbered within factory and would pool people across sites
+(`docs/DECISIONS.md` D015). The factory-resampled sensitivity interval introduced post hoc is the sole
+exception and is labelled as one. Clips from one worker share task, station, tooling and shift;
+treating them as independent understates interval width. Under the measured-draw estimand,
+the corpus row is the clip-weighted mean of the measured clips in the registered draw, and
+each size-tercile row is the worker-weighted mean of the measured distinct workers in that
+row's frame-defined stratum. These are not design-based estimates of the full pinned release:
+the allocation implementation fixes factory and worker quotas rather than a registered
+probability design, it neither computes nor records worker inclusion probabilities, workers
+whose clips are all below the eligibility floor have zero inclusion probability, and
+inverse-inclusion weights cannot repair zero-probability units. The bootstrap intervals
+are the central 95% percentile ranges of replicate means under the registered resampling
+operator. They measure instability of the measured row under within-draw resampling. They
+are not confidence or credible intervals: once the draw is measured its mean is fixed, and
+they say nothing about unmeasured clips or workers in the release. The factory-resampled sensitivity
+interval uses the same clip or worker contribution weights as the row it accompanies and is
+a descriptive heterogeneity contrast, not a superpopulation or finite-release interval. It
+does not replace the registered interval or enter H5's design effect. For worker-weighted
+rows the iid contrast and design effect are not applicable and are explicit nulls, because
+worker collapsing leaves exactly one value per composite worker cluster and the two
+resamplings are identical. iid intervals are computed only to sit beside the clustered ones,
+labelled, exhibiting the effect where that contrast is applicable. Bootstrap B = 10,000."
+- **Reporting unit** (D098). Prior: "`docs/DECISIONS.md` D019 is the rule." Now: "`docs/DECISIONS.md` D019 is the rule. Factory size is the count of distinct
+workers in the whole pinned-release clip manifest whose hash the registered draw record
+carries; it is never recomputed from workers observed in the measured draw."
+- **H3** (D098). Prior: "The corpus median HAL, on the primary path, falls inside **[2.4, 6.2]** — the pooled prospective-cohort mean of 4.3 ± one SD of 1.9 across 2,751 manufacturing and service workers (`docs/SURVEY.md` S4)." Now: "The measured-draw median HAL, on the primary path, falls inside **[2.4, 6.2]** — the pooled prospective-cohort mean of 4.3 ± one SD of 1.9 across 2,751 manufacturing and service workers (`docs/SURVEY.md` S4)."
+- **H4** (D098). Prior: "The between-factory variance component of HAL exceeds the between-worker-within-factory component." Now: "Within the measured draw, the between-factory variance component of HAL exceeds the between-worker-within-factory component."
+- **H5** (D098). Prior: "The design effect on HAL, clustered over `factory_id/worker_id`, is at least **1.2**." Now: "The within-draw design effect on HAL, clustered over `factory_id/worker_id`, is at least **1.2**."

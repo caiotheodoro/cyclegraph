@@ -99,8 +99,9 @@ python3 scripts/refresh_card.py --check                     # the card is what t
 - `python3 scripts/measure_bootstrap_coverage.py` and
   `python3 scripts/measure_flow_gain_sparse.py` regenerate the two post hoc artifacts
   (D083, D086); a few minutes and about a quarter of an hour on eight cores.
-- The paper is not rebuilt by any of this. `make paper` needs `tectonic`; `make paper-check`
-  compares the committed sources with the artifacts and needs nothing.
+- The paper is not rebuilt by any of this. `make paper` needs `tectonic` exactly 0.15.0;
+  it fixes `SOURCE_DATE_EPOCH` and the committed PDF carries that pinned date.
+  `make paper-check` compares the committed sources with the artifacts and needs nothing.
 
 Farneback and the sparse trackers are OpenCV code, and their output can depend on the build
 and the machine. `constraints.txt` pins the build the post hoc artifacts were written with;
@@ -152,10 +153,12 @@ before it is.
 - **`make hal` and every stage before it need corpus records that are not in the tree.** The
   code for each stage is written and tested on synthetic fixtures; what is missing is the
   paid run (`docs/BLOCKED.md`), so the paid path below is unexercised end to end.
-- **Two intervals come out of `scripts/score_hal.py`.** The registered one resamples workers
-  and decides H5. The second resamples factories, is post hoc, and is printed beside it
-  because the first under-covers when factories differ (`results/bootstrap_coverage.json`,
-  D083). Neither replaces the other.
+- **Two within-draw resampling widths come out of `scripts/score_hal.py`.** The registered
+  one resamples composite worker clusters and decides H5 for the measured-draw estimand. The
+  second resamples factories, is a post hoc heterogeneity contrast with the row's own clip
+  or worker contribution weights, and is not a confidence interval for unmeasured release
+  units (D098). `results/bootstrap_coverage.json` is a synthetic superpopulation simulation;
+  it is not validation of either production row under the narrowed estimand.
 - **The evaluation release will not work.** Its `frame_id` carries no clip linkage, so no
   duty cycle can be computed from it. Use the raw release. `docs/DECISIONS.md` D011.
 - **A shallow clone breaks the ordering check.** `git log --diff-filter=A` needs full

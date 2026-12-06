@@ -73,7 +73,7 @@ or a validated occupational-health finding. `MEASUREMENT_CARD.json` carries
 |---|---|
 | **The argument** | A published per-frame quality statistic is dimensionally an exposure primitive. Checkable by inspection, not by experiment. |
 | **The instrument** | Borrowed, not built: the Radwin lab's published speed–duty-cycle and frequency–duty-cycle HAL equations, fed from egocentric video with no new annotation. Hand speed from optical flow inside detected hand boxes, ego-motion subtracted; spectral bout frequency as a cross-check and a stated lower bound. |
-| **The distribution** | *Not produced.* The aim is HAL across 85 factories and 2,144 workers (2,153 published; `../vernier/docs/UPSTREAM-FINDINGS.md` F12), reported at corpus level and, where a k-anonymity floor is cleared, by factory-size tercile. Nothing finer. |
+| **The distribution** | *Not produced.* The aim is HAL across 85 factories and 2,144 workers (2,153 published; `../vernier/docs/UPSTREAM-FINDINGS.md` F12), reported at corpus level and, where a k-anonymity floor is cleared, by factory-size tercile. Nothing finer. Under v1.7.0 the rows would be measured-draw estimands, not design-based estimates of unmeasured clips or workers (`docs/DECISIONS.md` D098). |
 | **The verifiable results** | *Mostly not produced: the card records three claims holding on the pilot, two failed and seven untested.* The plan is two label sources against each other; two sampling rates; spectral frequency against transition-counting; hand-box coverage and flow-failure rates; two negative controls on two corpora; variance decomposition; the design effect on clustered estimates. None needs external ground truth, and the evals card says so. Post hoc (`docs/DECISIONS.md` D093): the control side of the frequency control was measured alone on public kitchen video and two of its four readings went against the instrument (`results/epic_control_side.json`); neither control has a verdict, because the factory side is not accessible (`results/access_probe.json`). |
 
 ## What is measured is people, and that decides the reporting
@@ -91,7 +91,7 @@ be neutral either.
 
 ## Status
 
-**Pre-registration v1.6.0; rubric v1.5.0; contracts v1.5; W2 landed and reviewed (D020);
+**Pre-registration v1.7.0; rubric v1.5.0; contracts v1.6; W2 landed and reviewed (D020);
 W3's code landed and its corpus gates passed; W9 published the synthetic instrument work (D071); the seed spread and the short paper are D076.** The clip manifest reconciles against two independent scans and
 confirms the vendor's published worker count is nine too high (`docs/DECISIONS.md` D027); the
 A14 residual floor is measured and published as a motion budget that is tighter than ordinary

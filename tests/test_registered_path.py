@@ -185,7 +185,7 @@ def _synthesise(drawn: Path, out: Path, *, label_source: str = "judge",
 def _run_path(tmp: Path, *, arm_sizes: dict[int, str] | None = None, size: list[str],
               monkeypatch: pytest.MonkeyPatch, controls: dict[str, str] | None = None,
               h1a: str | None = None, label_source: str = "judge", drop_speeds: int = 0,
-              speed_status: str = "ok") -> tuple[int, Path]:
+              speed_status: str = "ok", frame: str = "same") -> tuple[int, Path]:
     manifest = tmp / "manifest.jsonl"
     manifest.write_text("".join(json.dumps(asdict(r)) + "\n" for r in _corpus()))
     draw_dir, results = tmp / "draw", tmp / "results"
@@ -203,6 +203,13 @@ def _run_path(tmp: Path, *, arm_sizes: dict[int, str] | None = None, size: list[
         (results / "pilot" / "h1a.json").write_text(json.dumps({"status": h1a}))
     for name, status in (controls or {}).items():
         (results / name).write_text(json.dumps({"status": status}))
+    frame_manifest = manifest
+    if frame == "mismatched":
+        frame_manifest = tmp / "mismatched_frame.jsonl"
+        lines = manifest.read_text().splitlines()
+        row = json.loads(lines[0])
+        row["duration_s"] += 1.0
+        frame_manifest.write_text(json.dumps(row) + "\n" + "\n".join(lines[1:]) + "\n")
     if arm_sizes is not None:
         # The only seam: which sizes count as registered. Arm A's 40,000 clips need a
         # bootstrap this suite cannot afford, so its wiring is exercised at a small size.
@@ -210,7 +217,8 @@ def _run_path(tmp: Path, *, arm_sizes: dict[int, str] | None = None, size: list[
     code = score_hal.main([
         "--manifest", str(drawn), "--labels", str(labels), "--speeds", str(speeds),
         "--out-dir", str(tmp / "stage"), "--results-dir", str(results),
-        "--corpus-rev", REV, "--aggregate"])
+        "--corpus-rev", REV] + ([] if frame == "omitted" else [
+            "--frame-manifest", str(frame_manifest)]) + ["--aggregate"])
     return code, results
 
 
@@ -233,12 +241,23 @@ def test_an_arm_b_draw_reaches_the_card(tmp_path: Path, monkeypatch: pytest.Monk
     assert statuses["H4"] == statuses["H5"] == "UNTESTED_ARM_B"
     aggregate = json.loads((results / "exposure_aggregate.json").read_text())
     assert aggregate["stratum"] == "corpus" and aggregate["n_clips"] == 200
+    assert aggregate["estimand"] == "measured_draw"
+    assert aggregate["interval_type"] == "within_draw_resampling"
     # The tercile producer runs on the same registered draw. This synthetic corpus has four
     # factories per tercile, so every row is below the floor and no mean is emitted.
-    terciles = json.loads((results / "size_tercile_aggregates.json").read_text())["rows"]
+    tercile_file = json.loads((results / "size_tercile_aggregates.json").read_text())
+    assert tercile_file["estimand"] == "measured_draw"
+    terciles = tercile_file["rows"]
     assert [r["stratum"] for r in terciles] == [
         "size_tercile_1", "size_tercile_2", "size_tercile_3"]
     assert all(r["status"] == "suppressed" and "aggregate" not in r for r in terciles)
+    replicates = json.loads((results / "bootstrap_replicates.json").read_text())
+    assert set(replicates["rows"]) == {"corpus", "size_tercile_1", "size_tercile_2", "size_tercile_3"}
+    assert len(replicates["rows"]["corpus"]["cluster"]["means"]) == 10_000
+    assert len(replicates["rows"]["corpus"]["iid_contrast"]["means"]) == 10_000
+    assert len(replicates["rows"]["corpus"]["factory_sensitivity"]["means"]) == 10_000
+    assert replicates["rows"]["size_tercile_1"]["cluster"] is None
+    assert replicates["rows"]["size_tercile_1"]["status"] == "suppressed"
     # H3's file agrees with the aggregate's own median, which is where the value lives.
     inside = 2.4 <= aggregate["hal_quantiles"]["p50"] <= 6.2
     assert statuses["H3"] == ("HOLDS" if inside else "FAILED")
@@ -295,6 +314,23 @@ def test_a_floor_clearing_manifest_of_an_unregistered_size_is_not_written_as_the
     assert code == 2
     assert "not a registered draw" in capsys.readouterr().err
     assert list(results.iterdir()) == []
+
+
+def test_aggregate_fails_closed_without_the_frame_manifest(
+        tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    code, results = _run_path(tmp_path, size=["--arm", "B"], monkeypatch=monkeypatch,
+                              h1a="FAILED", frame="omitted")
+    assert code == 2
+    assert not (results / "size_tercile_aggregates.json").exists()
+
+
+def test_aggregate_fails_closed_on_a_mismatched_frame_manifest(
+        tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    """The frame hash in the registered draw record is what binds strata to the pinned release."""
+    code, results = _run_path(tmp_path, size=["--arm", "B"], monkeypatch=monkeypatch,
+                              h1a="FAILED", frame="mismatched")
+    assert code == 2
+    assert not (results / "size_tercile_aggregates.json").exists()
 
 
 # --- a registered manifest is not yet a registered measurement (D089) --------------------
@@ -400,7 +436,8 @@ def test_h2c_failing_on_the_pilot_reaches_h3_on_the_card(
     (results / "pilot" / "h2c.json").write_text(json.dumps({"status": "FAILED"}))
     (results / "nc_duty_cycle.json").write_text(json.dumps({"status": "HOLDS"}))
     argv = ["--manifest", str(drawn), "--labels", str(labels), "--speeds", str(speeds),
-            "--results-dir", str(results), "--corpus-rev", REV, "--aggregate"]
+            "--results-dir", str(results), "--corpus-rev", REV,
+            "--frame-manifest", str(manifest), "--aggregate"]
     # A draw's stage records do not go in the pilot's directory, where this stage's own
     # `h2c.json` would replace the gate it is about to read.
     assert score_hal.main([*argv, "--out-dir", str(results / "pilot")]) == 2

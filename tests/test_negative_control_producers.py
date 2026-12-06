@@ -301,7 +301,7 @@ def _aggregate(tmp: Path, *, seed: int | None = None, keep_labels_for: int | Non
     code = score_hal.main([
         "--manifest", str(drawn), "--labels", str(labels), "--speeds", str(speeds),
         "--out-dir", str(tmp / "stage"), "--results-dir", str(results),
-        "--corpus-rev", REV, "--aggregate"])
+        "--corpus-rev", REV, "--frame-manifest", str(manifest), "--aggregate"])
     return code, results
 
 
@@ -353,6 +353,7 @@ def test_every_verdict_and_the_factory_side_carry_the_draw(tmp_path: Path) -> No
         assert record["draw_seed"] == 777
         assert record["draw_sha256"] == record_of_draw["draw_sha256"]
         assert record["manifest_sha256"] == record_of_draw["manifest_sha256"]
+        assert record["frame_manifest_sha256"] == record_of_draw["manifest_sha256"]
         assert not IDENTIFIER.search(json.dumps(record)), name
     # The factory side is what the judge reads, and it is admissible.
     side = Side.from_payload(json.loads((results / "factory_side.json").read_text()))

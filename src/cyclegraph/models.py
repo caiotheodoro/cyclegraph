@@ -473,15 +473,20 @@ class ExposureAggregate(Record):
     label_source: LabelSource
     hal_mean: float = Field(ge=0, le=10)
     hal_ci95: CI95
+    interval_type: Literal["within_draw_resampling"]
     hal_quantiles: dict[str, float]
     cluster_unit: Literal["factory_id/worker_id"]
     weighting: Literal["worker", "clip"]
-    design_effect: float = Field(gt=0)
-    design_effect_width_ratio: float = Field(gt=0)
-    design_effect_mc_band: float = Field(ge=0)
+    estimand: Literal["measured_draw"]
+    # The clip-level design-effect contrast. These are explicit nulls on a worker-weighted
+    # row: after worker collapsing there is one value per composite worker cluster, so the
+    # cluster/iid contrast is not applicable rather than a measured design effect of one.
+    design_effect: float | None
+    design_effect_width_ratio: float | None
+    design_effect_mc_band: float | None
     bootstrap_b: Literal[10_000]
     seed: int
-    iid_ci95_for_contrast: CI95
+    iid_ci95_for_contrast: CI95 | None
     aggregation_reason: str = Field(min_length=1)
     corpus_rev: str = Field(min_length=1)
     generated: datetime
@@ -494,21 +499,40 @@ class ExposureAggregate(Record):
             raise ValueError("strata are worker-weighted")
         if not _ci_ok(self.hal_ci95) or not (self.hal_ci95[0] <= self.hal_mean <= self.hal_ci95[1]):
             raise ValueError("hal_ci95 must be ordered and contain hal_mean")
-        iid = self.iid_ci95_for_contrast
-        if not _ci_ok(iid) or not (iid[0] <= self.hal_mean <= iid[1]):
-            raise ValueError("iid_ci95_for_contrast must be ordered and contain hal_mean")
-        w_cluster = self.hal_ci95[1] - self.hal_ci95[0]
-        w_iid = iid[1] - iid[0]
-        if w_iid <= 0:
-            raise ValueError("the iid interval has no width")
-        implied = (w_cluster / w_iid) ** 2
-        if abs(self.design_effect - implied) > self.design_effect_mc_band * implied + 1e-9:
-            raise ValueError(
-                f"design_effect {self.design_effect} is not the squared width ratio of its own "
-                f"intervals ({implied:.3f}) within the Monte Carlo band"
-            )
-        if not _close(self.design_effect_width_ratio, math.sqrt(self.design_effect), tol=1e-6):
-            raise ValueError("design_effect_width_ratio must be sqrt(design_effect)")
+        contrast_fields = (self.design_effect, self.design_effect_width_ratio,
+                           self.design_effect_mc_band, self.iid_ci95_for_contrast)
+        if self.weighting == "worker":
+            if any(x is not None for x in contrast_fields):
+                raise ValueError(
+                    "worker-weighted rows collapse to one value per worker cluster; the "
+                    "cluster/iid design-effect contrast is not applicable and must be null"
+                )
+        else:
+            if any(x is None for x in contrast_fields):
+                raise ValueError("clip-weighted rows require the iid design-effect contrast")
+            assert self.design_effect is not None
+            assert self.design_effect_width_ratio is not None
+            assert self.design_effect_mc_band is not None
+            iid = self.iid_ci95_for_contrast
+            assert iid is not None
+            if self.design_effect <= 0 or self.design_effect_width_ratio <= 0:
+                raise ValueError("design effects are positive when present")
+            if self.design_effect_mc_band < 0:
+                raise ValueError("design_effect_mc_band is non-negative when present")
+            if not _ci_ok(iid) or not (iid[0] <= self.hal_mean <= iid[1]):
+                raise ValueError("iid_ci95_for_contrast must be ordered and contain hal_mean")
+            w_cluster = self.hal_ci95[1] - self.hal_ci95[0]
+            w_iid = iid[1] - iid[0]
+            if w_iid <= 0:
+                raise ValueError("the iid interval has no width")
+            implied = (w_cluster / w_iid) ** 2
+            if abs(self.design_effect - implied) > self.design_effect_mc_band * implied + 1e-9:
+                raise ValueError(
+                    f"design_effect {self.design_effect} is not the squared width ratio of its own "
+                    f"intervals ({implied:.3f}) within the Monte Carlo band"
+                )
+            if not _close(self.design_effect_width_ratio, math.sqrt(self.design_effect), tol=1e-6):
+                raise ValueError("design_effect_width_ratio must be sqrt(design_effect)")
         if not _utc(self.generated):
             raise ValueError("generated must be UTC")
         for s in _strings(self.model_dump()):

@@ -4362,3 +4362,70 @@ factories rather than the finite pinned release, in which case the primary inter
 amended again before any corpus exposure value is read. The complementary-suppression rule
 is reversed only if the corpus row is withdrawn or no longer published alongside strata,
 and then only the rule's trigger changes, not the floor.
+
+## D098 — Pre-corpus correction: the estimand is narrowed to the measured draw, factory-size strata are bound to the pinned-release frame, replicate evidence covers every interval, and the worker-collapsed design contrast is explicitly absent
+
+2026-12-06. **Pre-corpus amendment and correctness correction.** No factory corpus frame,
+clip, worker-level value or exposure value was read. The corpus still refuses an
+unauthenticated request (`results/access_probe.json`); every input to the new tests is
+synthetic. This entry is made before access, before any registered draw and before any
+corpus exposure value.
+
+**Why.** D097 called the corpus and tercile rows finite-corpus estimands, but the draw is
+not accompanied by a registered probability design with computable inclusion weights for the
+pinned release's workers. Its factory and worker stages are
+allocation rules over capacity; the implementation neither computes nor records worker
+inclusion probabilities, workers whose clips are all below the eligibility floor have zero
+inclusion probability, and the seeded random choice is made only among clips inside an
+allocated worker. Inverse-inclusion weights cannot repair zero-probability units, and
+treating the deterministic quotas as if they were inclusion probabilities would be a
+statistical label, not a design. The honest correction available without a re-draw is to
+narrow the estimand. v1.7.0 does so: the corpus row is the clip-weighted mean of the measured clips in the
+registered draw, and a size-tercile row is the worker-weighted mean of the measured distinct
+workers in that frame-defined stratum. They are measured-draw estimands, not design-based
+estimates of unmeasured clips or workers in the pinned release. The bootstrap intervals are
+central 95% percentile ranges of replicate means under the registered resampling operator:
+within-draw instability measures, not confidence or credible intervals. Once the draw is
+measured its mean is fixed, so the intervals do not represent uncertainty about that fixed
+mean and say nothing about unmeasured units. The factory-resampled sensitivity interval is
+a descriptive heterogeneity contrast using the same clip or worker contribution weights as the row it accompanies; it is
+not a superpopulation interval and does not enter H5.
+
+**Factory-size strata.** D019's strata are partitions of factories by size. `score_hal.py`
+now requires `--frame-manifest` for aggregation and refuses unless that file is byte-
+identical to the whole pinned-release manifest whose hash the registered draw record
+carries. Distinct frame workers per factory are counted from that pre-draw frame file
+and passed to the tercile producer. The producer fails closed if a measured factory is
+absent from that frame assignment. It no longer has a code path that can infer factory size
+from the workers observed in the sampled draw.
+
+**Replication evidence.** `bootstrap_replicates.json` is now row-indexed rather than a
+single ambiguous vector. For each published corpus or tercile row it carries the exact
+cluster-bootstrap replicate means behind the registered interval, the factory-bootstrap
+replicate means behind the sensitivity interval, and — only where the contrast is applicable —
+the iid replicate means. A suppressed or unevaluable row has explicit nulls and a reason.
+This is the release mechanism because grouping keys are never released.
+
+**Schema-bound absence.** After worker collapsing there is exactly one value per composite
+worker cluster. Cluster bootstrap and iid bootstrap then resample the same vector in exactly
+the same way, so their agreement is degeneracy, not evidence that clustering does not
+matter. In contracts v1.6 `estimand` and `interval_type` are closed literals, the four
+design-contrast fields are explicit nulls on worker-weighted rows, and those fields remain
+mandatory and internally checked on clip-weighted rows. A worker row can no longer publish
+design effect 1.0. A constant clip-weighted input whose iid width
+is zero is unevaluable and is not published as an aggregate; a frame-defined stratum with no
+measured observations is likewise unevaluable rather than a producer crash.
+
+**Smaller correctness corrections.** Suppression reasons no longer disclose exact sub-floor
+factory or worker counts; they say which floor failed. `composite_cluster_ids` rejects `/`
+inside either identifier component, because otherwise different `(factory, worker)` pairs can
+serialize to the same cluster key. `make paper` pins tectonic 0.15.0 and sets a fixed
+`SOURCE_DATE_EPOCH`, so a rebuilt PDF is not timestamped by the build machine.
+
+**Reverses if:** before any corpus exposure value is read, the owner pre-registers and
+implements a probability sampling design with nonzero, computable inclusion probabilities
+(or another design-based bridge) for the target finite-release population; then the estimand
+may be restored or widened by a further amendment that names those weights exactly. If the
+owner instead judges the measured-draw estimand too narrow to publish, the rows are
+withdrawn rather than silently re-labelled. The factory-resampled contrast may be replaced
+only by a further dated entry that states its target and weighting.

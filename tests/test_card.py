@@ -19,7 +19,7 @@ ROOT = Path(__file__).resolve().parent.parent
 GENERATED = datetime(2026, 9, 5, tzinfo=timezone.utc)
 
 CLAIMS = (
-    ClaimSource("H3", "the corpus median HAL is plausible", "results/h3_plausibility.json"),
+    ClaimSource("H3", "the measured-draw median HAL is plausible", "results/h3_plausibility.json"),
     ClaimSource("H1", "duty cycle is a property of the clip", "results/pilot/h1.json"),
 )
 
