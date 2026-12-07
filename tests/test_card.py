@@ -8,7 +8,7 @@ pilot-gated claim never carries a value.
 from __future__ import annotations
 
 import json
-from datetime import datetime, timezone
+from datetime import UTC, datetime
 from pathlib import Path
 
 import pytest
@@ -16,7 +16,7 @@ import pytest
 from cyclegraph.card.build import ClaimSource, build_card, known_gaps, read_claim
 
 ROOT = Path(__file__).resolve().parent.parent
-GENERATED = datetime(2026, 9, 5, tzinfo=timezone.utc)
+GENERATED = datetime(2026, 9, 5, tzinfo=UTC)
 
 CLAIMS = (
     ClaimSource("H3", "the measured-draw median HAL is plausible", "results/h3_plausibility.json"),
@@ -208,3 +208,13 @@ def test_the_ledger_and_the_card_still_say_what_they_said_when_the_ledger_was_co
     card = json.loads((ROOT / "MEASUREMENT_CARD.json").read_text())
     by_id = {c["id"]: c["status"] for c in card["claims"]}
     assert {k: by_id[k] for k in PILOT_STATUSES_AT_D085} == PILOT_STATUSES_AT_D085
+
+
+def test_designfix_machinery_does_not_upgrade_the_registered_h4_h5_card_claims() -> None:
+    """H4M/H5M are post hoc model-based validation machinery. Their existence cannot turn the
+    registered measured-draw H4/H5 claims into tested or verified claims."""
+    card = json.loads((ROOT / "MEASUREMENT_CARD.json").read_text())
+    by_id = {c["id"]: c for c in card["claims"]}
+    assert by_id["H4"]["status"] == "UNTESTED"
+    assert by_id["H5"]["status"] == "UNTESTED"
+    assert card["verdict"] == "NOT_VERIFIED"

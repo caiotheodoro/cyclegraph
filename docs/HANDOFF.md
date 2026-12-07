@@ -83,7 +83,7 @@ records are written for the pilot and every one of them says so: `FrameSignal` a
 |---|---|
 | Docs | 19 files under `docs/`, spine complete, tightened after W1 |
 | `PRE-REGISTRATION.md` | v1.7.0, D013–D098, hashed; the version gate walks the chain of prior versions |
-| `CONTRACTS.md` | v1.6: `ExposureAggregate.estimand` is the closed literal `measured_draw`, and worker-weighted design-contrast fields are explicit nulls rather than degenerate numbers (D098). v1.5: three fields that could not say "not measured" now can (D054); v1.3: `FrameSignal.status` gains `not_attempted` (D032); v1.2: provenance on every record, `HALScore` recomputed from its mapping, `pilot_gate`, split dominance shares |
+| `CONTRACTS.md` | v1.6 plus post hoc design-correction artifact schemas (D099): `ExposureAggregate.estimand` is the closed literal `measured_draw`, and worker-weighted design-contrast fields are explicit nulls rather than degenerate numbers (D098). v1.5: three fields that could not say "not measured" now can (D054); v1.3: `FrameSignal.status` gains `not_attempted` (D032); v1.2: provenance on every record, `HALScore` recomputed from its mapping, `pilot_gate`, split dominance shares |
 | Code | W2 and W3 landed: `models.py`, `exposure/hal.py`, `estimation/bootstrap.py`, `corpus/` (ports, manifest, sampling, shards, decode), `signal/` (ports, frames, speed, synthetic with a renderer, flow_farneback, stores), `cycles/`, `exposure/`, `estimation/`, `signal/gain.py` (the published harness); 482 tests; `mypy --strict` clean |
 | Novelty gate | **Cleared 2026-09-05, narrowly.** `docs/SURVEY.md` S1–S6 answered |
 | Corpus access | HF token in `.env` on the author's machine (gitignored, `chmod 600`); rotate after use |
@@ -167,6 +167,19 @@ The failure shape for the list above: **a guard with no resolution**, which fire
 noise. The power of the two control rules is in `results/power_controls.json`, and D096
 records a design concern for H1a: where the base rate of contact is near one, a constant
 labeller has a smaller share error than a labeller that looks.
+
+
+**Added 2026-12-07 (D099).** The pre-corpus design correction is machinery, not a corpus
+result: positive-inclusion allocation and exact weight provenance are implemented; H4M/H5M
+are explicitly post hoc bounded-model estimators rather than registered H4/H5; synthetic
+joint operating validation is in `results/estimator_validation.json`; independent H1a and
+construct validation remain `INFEASIBLE` in `results/h1a_independent_validation.json` and
+`results/construct_validation.json` because the human inputs do not exist. No exposure value
+was read. The owner amendment text required before any registered estimand could widen is in
+`docs/PRECORPUS-DESIGNFIX.md`. The bounded 50-replicate synthetic run leaves H4M/H5M
+`INDETERMINATE_BY_DESIGN`: point H5M power at true design effect 1.5 is only 0.16 to 0.26,
+and Monte-Carlo uncertainty at this replicate count cannot certify the false-support floors
+(`results/estimator_validation.json`).
 
 ## Open questions, each with its resolving trigger
 

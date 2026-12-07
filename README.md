@@ -21,7 +21,12 @@ the frequency control reads low and does not separate repetitive from other kitc
 drew on public kitchen frames, the alignment check fixed beforehand did not pass, so the
 numbers are published and **no reading is given a word** (`results/visor_manual_reference.json`,
 D096). The control rules' power is in `results/power_controls.json`. No registered claim has
-been tested on the corpus.
+been tested on the corpus. A pre-corpus design correction has since landed as machinery only
+(`docs/PRECORPUS-DESIGNFIX.md`, `docs/DECISIONS.md` D099): positive-inclusion allocation and
+synthetic joint validation for explicitly post hoc H4M/H5M estimators, while independent human
+validation artifacts remain `INFEASIBLE` rather than fabricated. The bounded synthetic run does not validate the
+H4M/H5M operating floors and leaves them `INDETERMINATE_BY_DESIGN`
+(`results/estimator_validation.json`).
 
 Build AI sells 10,000 hours of egocentric factory video and publishes one quality figure: the
 share of 10,000 randomly sampled frames that a language model (`gemini-2.5-flash`) labelled *active

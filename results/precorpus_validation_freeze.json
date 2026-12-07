@@ -1,0 +1,30 @@
+{
+  "canonical_json": "json:utf8:sort-keys:compact-separators",
+  "corpus_rev": null,
+  "design_document_sha256": "7b5e92bd76bdd325524203c4233e3b41389a9743c3383cb5f71619597edbb2d4",
+  "design_sha256": "7b5e92bd76bdd325524203c4233e3b41389a9743c3383cb5f71619597edbb2d4",
+  "design_version": "precorpus-designfix-1.0",
+  "frozen_at_utc": "2026-12-07T11:25:49.409787Z",
+  "generated": "2026-12-07T11:25:49.409787Z",
+  "posthoc_estimators_only": [
+    "H4M",
+    "H5M"
+  ],
+  "provenance": {
+    "corpus_exposure_values_read": 0,
+    "implementation": "scripts/write_precorpus_blocked_artifacts.py",
+    "implementation_sha256": "a2ec7cdcc75d7af65b899620940ad79f95882f1f20412683ea8b07bd3d8d2add",
+    "paid_labels_or_apis_used": 0,
+    "platform": "Linux-6.8.0-1060-aws-x86_64-with-glibc2.35",
+    "private_data_inspected": 0,
+    "python": "3.11.18"
+  },
+  "registered_preregistration_changed": false,
+  "schema": "cyclegraph.validation_freeze/v2",
+  "seeds": {
+    "allocation": 777,
+    "bootstrap": 777,
+    "simulation": 777
+  },
+  "status": "OWNER_AMENDMENT_TEXT_WRITTEN_NOT_ADOPTED"
+}

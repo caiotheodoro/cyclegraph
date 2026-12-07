@@ -1,0 +1,32 @@
+{
+  "canonical_json": "json:utf8:sort-keys:compact-separators",
+  "design_document_sha256": "7b5e92bd76bdd325524203c4233e3b41389a9743c3383cb5f71619597edbb2d4",
+  "generated": "2026-12-07T11:25:49.409787Z",
+  "human_review_controls_required_before_labels": [
+    "temporal alignment rule",
+    "inter-rater reliability gate",
+    "adjudication rule",
+    "confidentiality undertaking",
+    "access logging",
+    "retention and deletion rule",
+    "incident handling",
+    "no redistribution"
+  ],
+  "n_clips": null,
+  "n_factories_at_least": 5,
+  "n_workers": null,
+  "provenance": {
+    "corpus_exposure_values_read": 0,
+    "implementation": "scripts/write_precorpus_blocked_artifacts.py",
+    "implementation_sha256": "a2ec7cdcc75d7af65b899620940ad79f95882f1f20412683ea8b07bd3d8d2add",
+    "paid_labels_or_apis_used": 0,
+    "platform": "Linux-6.8.0-1060-aws-x86_64-with-glibc2.35",
+    "private_data_inspected": 0,
+    "python": "3.11.18"
+  },
+  "public_kitchen_labels_accepted_as_substitute": false,
+  "reason": "two independent qualified ergonomist raters, lawful multi-factory validation access, and a frozen secure human-review workflow are unavailable",
+  "schema": "cyclegraph.construct_validation/v2",
+  "statistics": null,
+  "status": "CONSTRUCT_VALIDATION_INFEASIBLE"
+}

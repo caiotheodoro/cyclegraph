@@ -132,6 +132,11 @@ not mistake them for line items.
 - **No ergonomist has scored anything.** There is no agreement statistic against a human expert,
   and everything this project reports is internal consistency or literature comparison. COVERAGE
   calls this the largest gap and it is not a funding problem.
+- **Independent H1a reference labels and blinded construct validation are likewise absent.**
+  D099 adds no money-dependent optimism: without a frozen temporal-alignment interface, two
+  blinded raters and the required human-review privacy workflow, the lawful artifacts are
+  `results/h1a_independent_validation.json` (`INFEASIBLE`) and
+  `results/construct_validation.json` (`CONSTRUCT_VALIDATION_INFEASIBLE`).
 - **Peak force is unobservable from video**, so the TLV is never evaluable and `force_axis` is
   structurally absent from every record.
 - **The box-convention offset against the pre-registered detector cannot be measured**, because

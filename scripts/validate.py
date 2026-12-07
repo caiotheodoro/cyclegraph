@@ -13,6 +13,7 @@ from __future__ import annotations
 import csv
 import hashlib
 import io
+import json
 import re
 import shutil
 import subprocess
@@ -661,6 +662,69 @@ def gate_no_pilot_value_in_tracked_tree() -> list[str]:
     return failures
 
 
+def gate_precorpus_designfix_artifacts() -> list[str]:
+    """The design-correction artifacts stay bounded, aggregate-only and non-fabricated.
+
+    This gate is deliberately limited to provenance and terminal states. It does not treat a
+    synthetic validation output as a corpus result.
+    """
+    checks: dict[str, tuple[str, ...]] = {
+        "results/precorpus_validation_freeze.json": ("schema", "status", "provenance"),
+        "results/allocation_audit_synthetic.json": ("schema", "status", "provenance"),
+        "results/estimator_validation.json": ("schema", "status", "provenance"),
+        "results/h1a_independent_validation.json": ("schema", "status", "provenance"),
+        "results/construct_validation.json": ("schema", "status", "provenance"),
+    }
+    failures: list[str] = []
+    for rel, required in checks.items():
+        path = ROOT / rel
+        if not path.exists():
+            failures.append(f"designfix-artifacts: missing {rel}")
+            continue
+        try:
+            record = json.loads(path.read_text())
+        except json.JSONDecodeError as exc:
+            failures.append(f"designfix-artifacts: {rel} is not JSON: {exc}")
+            continue
+        for key in required:
+            if key not in record:
+                failures.append(f"designfix-artifacts: {rel} lacks {key}")
+        provenance = record.get("provenance", {})
+        if isinstance(provenance, dict):
+            for key in ("corpus_exposure_values_read", "paid_labels_or_apis_used",
+                        "private_data_inspected"):
+                if provenance.get(key) != 0:
+                    failures.append(f"designfix-artifacts: {rel} provenance {key} is not zero")
+        if "private" in json.dumps(record).lower() and "private_evidence_commitment" in record:
+            if record["private_evidence_commitment"] is not None:
+                failures.append(f"designfix-artifacts: {rel} carries a private-evidence commitment")
+    h1a_path = ROOT / "results/h1a_independent_validation.json"
+    if h1a_path.exists():
+        h1a = json.loads(h1a_path.read_text())
+        if h1a.get("status") != "INFEASIBLE" or h1a.get("statistics") is not None:
+            failures.append("designfix-artifacts: H1a independent validation is not a bare INFEASIBLE gate")
+        if h1a.get("registered_h1a_interchangeability_claimed") is not False:
+            failures.append("designfix-artifacts: H1a accuracy is conflated with registered interchangeability")
+    construct_path = ROOT / "results/construct_validation.json"
+    if construct_path.exists():
+        construct = json.loads(construct_path.read_text())
+        if construct.get("status") != "CONSTRUCT_VALIDATION_INFEASIBLE":
+            failures.append("designfix-artifacts: construct validation is not INFEASIBLE")
+        if construct.get("statistics") is not None:
+            failures.append("designfix-artifacts: construct validation carries fabricated statistics")
+    estimator_path = ROOT / "results/estimator_validation.json"
+    if estimator_path.exists():
+        estimator = json.loads(estimator_path.read_text())
+        if estimator.get("joint_operating_characteristic") != "joint_h4m_h5m_support_rate":
+            failures.append("designfix-artifacts: estimator validation lacks joint operating characteristics")
+        scenarios = estimator.get("scenarios", [])
+        if not isinstance(scenarios, list) or not scenarios:
+            failures.append("designfix-artifacts: estimator validation has no synthetic scenarios")
+        elif any("joint_h4m_h5m_support_rate" not in row for row in scenarios if isinstance(row, dict)):
+            failures.append("designfix-artifacts: a scenario lacks joint support rate")
+    return failures
+
+
 GATES = (
     ("spine", gate_spine),
     ("privacy", gate_privacy),
@@ -672,6 +736,7 @@ GATES = (
     ("no-identifier-in-results", gate_no_identifier_in_results),
     ("no-pilot-value-in-tracked-tree", gate_no_pilot_value_in_tracked_tree),
     ("retracted-claims", gate_retracted_claims),
+    ("precorpus-designfix-artifacts", gate_precorpus_designfix_artifacts),
 )
 
 

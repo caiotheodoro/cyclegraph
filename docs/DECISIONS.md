@@ -4429,3 +4429,82 @@ may be restored or widened by a further amendment that names those weights exact
 owner instead judges the measured-draw estimand too narrow to publish, the rows are
 withdrawn rather than silently re-labelled. The factory-resampled contrast may be replaced
 only by a further dated entry that states its target and weighting.
+
+## D099 — Pre-corpus probability-design correction machinery lands only as explicitly post hoc estimators; independent human validation remains infeasible
+
+2026-12-07. **Pre-corpus design correction.** No factory corpus frame, clip, worker-level
+value or exposure value was read. The corpus still refuses an unauthenticated request
+(`results/access_probe.json`); all allocation and operating-characteristic inputs used by the
+new validation machinery are synthetic. This entry is before access, before any registered
+draw and before any corpus exposure value.
+
+**Why.** D098 narrowed H3/H4/H5 to the measured draw because the quota draw had no computable
+inclusion probabilities. The round-25 design critique then showed that merely adding inverse
+weights would create a worse hybrid: marginal inclusion probabilities do not identify
+finite-population variance, exact independent sign-test power does not apply to clustered
+validation units, joint decision-rule power was unknown, measurement nonresponse was
+unhandled, and reference-accuracy validation was being conflated with registered H1a
+interchangeability.
+
+**What is fixed.** Existing H3, H4 and H5 remain measured-draw estimands exactly as v1.7.0
+states. The implemented probability-allocation machinery does not widen them. Two separate
+post hoc quantities are named **H4M** and **H5M**. H4M is the ratio of factory and
+worker-within-factory variance components in an explicitly stated bounded Gaussian nested
+random-effects approximation. H5M is the allocation-aware design-effect score of the weighted
+clip mean under that model; its inferential covariance contrast is untruncated so the score
+can fall below one under independence or negative dependence rather than making positive
+dependence true by construction. Both are conditional model-based quantities, not
+finite-release design-based estimands, and neither replaces registered H4 or H5.
+
+Arm A's lawful pre-corpus probability design is positive inclusion for every eligible worker
+and every eligible clip in the pre-decode target frame, or a terminal `INFEASIBLE` state when
+that cannot fit the requested size. The allocation uses only duration, worker membership,
+factory membership and frame counts; the capped iterative largest-remainder rule, seeded tie
+order, frame hash, allocation hash, canonical serialization, algorithm version and aggregate
+quantiles are part of provenance. Per-worker allocations and composite keys never enter
+`results/`. Arm B remains measured-draw-only because its registered size cannot give all
+frame workers positive inclusion probability, and H4/H5 remain `UNTESTED_ARM_B` there.
+
+**Missingness.** A sampled clip without valid HAL is measurement nonresponse. Dropping it is
+complete-case inference to a responder subset, never release-wide inference. The implemented
+estimator names the responder-only estimand as such and requires inverse-response weights or
+bounded sensitivity analysis for any wider interpretation. Outcome-dependent missingness is a
+terminal feasibility problem for release-wide variance claims unless a frozen missingness
+model addresses it.
+
+**Validation.** Exact independent sign-test power is not claimed for clustered validation
+samples. The estimator validation is a hierarchical repeated-population/allocation/draw
+simulation and reports joint H4M/H5M operating characteristics rather than isolated marginal
+power alone. Small bounded runs are labelled bounded and are not the 20,000-replicate
+acceptance run. The acceptance state remains `INDETERMINATE_BY_DESIGN` unless the frozen
+floors are met under the actual frame allocation. No independent H1a reference labels and no
+two blinded qualified ergonomist raters are available under the current constraints; the
+implemented artifacts therefore say `INFEASIBLE` and carry no statistics. Public kitchen
+contact labels, judge labels, self-ratings and fabricated annotations are not substitutes.
+
+**Bounded validation outcome.** The first committed synthetic operating run is bounded, not
+acceptance: 50 outer replicates per scenario and 50 parametric bootstrap replicates within
+each (`results/estimator_validation.json`). On clean shape scenarios point H4M support at
+true ratio 2.0 is 0.72 to 0.88; point H5M support at true design effect 1.5 is 0.16 to 0.26;
+point false support is 0.00 to 0.06 for H4M and 0.00 for H5M. After Clopper-Pearson Monte
+Carlo uncertainty is carried, no registered acceptance floor is certified at this replicate
+count, and H4M/H5M remain `INDETERMINATE_BY_DESIGN`. This is a negative feasibility result
+about the estimator/design package, not corpus evidence.
+
+**Privacy and provenance.** Validation artifacts carry canonical JSON descriptions,
+implementation hashes, Python/platform provenance, random-generator specification and counts
+of corpus exposure values, paid labels/API calls and private-data inspection (all zero for
+the synthetic validation). Bare low-entropy hashes of private evidence are forbidden.
+`scripts/validate.py` now gates the bounded artifacts for those properties, and
+`docs/PRECORPUS-DESIGNFIX.md` carries the exact owner amendment text that would be required
+before any registered estimand could be widened.
+
+**Reverses if:** before any corpus exposure value is read, the owner adopts a fully specified
+finite-population design-based estimator carrying second-order inclusion probabilities or a
+repeated-draw replicate design, in which case H4M/H5M are retired or relegated to sensitivity;
+or lawful blinded human labels and qualified ergonomist review become available under a
+frozen temporal-alignment, reliability, adjudication, confidentiality, access-control,
+retention and incident-handling workflow, in which case fresh validation artifacts replace
+the infeasible ones rather than editing them in place. Registered H3/H4/H5 may be widened
+only by a further amendment that quotes the v1.7.0 measured-draw sentences and names the
+exact probability design.

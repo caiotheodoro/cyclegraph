@@ -71,3 +71,8 @@ paper/*.out
 paper/*.blg
 !results/visor_manual_reference.json
 !results/power_controls.json
+!results/precorpus_validation_freeze.json
+!results/allocation_audit_synthetic.json
+!results/estimator_validation.json
+!results/h1a_independent_validation.json
+!results/construct_validation.json

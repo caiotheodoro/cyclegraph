@@ -290,6 +290,75 @@ Three rules apply to all of them.
   exists and contains the number the claim states is the card generator's job and lands
   with `make card` at W8; until then it is a promise, not a gate.
 
+## Post hoc pre-corpus design-correction artifacts
+
+These records are implementation contracts for the correction machinery in
+`docs/PRECORPUS-DESIGNFIX.md` and `docs/DECISIONS.md` D099. They are **not** a widening of
+registered H3/H4/H5 and not corpus exposure records. They are public aggregate-only JSON.
+Internal rows may carry clustering keys; these records may not.
+
+### `cyclegraph.allocation_audit/v2`
+
+```json
+{ "schema": "cyclegraph.allocation_audit/v2", "arm": "A", "corpus_rev": "synthetic",
+  "algorithm_version": "cyclegraph.probability_design/v1",
+  "canonical_json": "json:utf8:sort-keys:compact-separators",
+  "random_generator": "sha256-keyed deterministic clip permutation within worker",
+  "seed": 777, "frame_rows_sha256": "64 hex chars", "allocation_sha256": "64 hex chars",
+  "n_frame_workers": 0, "n_frame_clips": 0, "n_sampled_clips": 0,
+  "min_worker_allocation": 1, "max_worker_allocation": 1,
+  "allocation_quantiles": {"p10": 1.0, "p50": 1.0, "p90": 1.0},
+  "certainty_worker_share": 0.0, "zero_inclusion_probability_units": 0,
+  "probabilities_computable": true, "outcome_dependent_fields_used": false,
+  "target": "all eligible clips belonging to eligible workers in the pinned frame",
+  "status": "PASS" }
+```
+
+- Allocation-audit `status` ∈ {`PASS`, `FAIL`, `INFEASIBLE`}. `INFEASIBLE` is terminal when positive inclusion
+  for every eligible worker cannot fit the requested draw size.
+- Exact per-worker `frame_clips`, `allocated_clips`, inclusion probabilities and design
+  weights exist only in private processing records. The public record carries hashes,
+  aggregate counts and quantiles only. `arm_b` is explicit measured-draw-only metadata when
+  present.
+- The private sampled-row provenance shape is exact and closed: the manifest row,
+  `inclusion_probability = allocated_clips / frame_clips`, `design_weight = 1 /
+  inclusion_probability`, `frame_rows_sha256`, `allocation_sha256`, `seed` and
+  `algorithm_version`. A row missing any field is not analyzable. The weight-provenance shape
+  carries no measurement value, so it can be audited before decode without exposing exposure.
+
+### `cyclegraph.estimator_validation/v2`
+
+```json
+{ "schema": "cyclegraph.estimator_validation/v2", "status": "BOUNDED_VALIDATION",
+  "replicates_per_scenario": 200, "registered_acceptance_replicates": 20000,
+  "bounded_not_acceptance": true, "bootstrap_b_per_replicate": 100, "seed": 777,
+  "all_observed_floors_met": false,
+  "h4m_h5m_main_draw_state": "INDETERMINATE_BY_DESIGN",
+  "random_generator": "python-random-mt19937 deterministic seeded streams",
+  "joint_operating_characteristic": "joint_h4m_h5m_support_rate",
+  "coverage_tolerance": 0.02, "h5m_floor": 1.2, "scenarios": [],
+  "missingness_interpretation": {"responder_only": "valid-HAL responder model-conditional estimand, never release-wide"},
+  "provenance": {"corpus_exposure_values_read": 0, "paid_labels_or_apis_used": 0,
+    "private_data_inspected": 0} }
+```
+
+- Every scenario is synthetic and carries hierarchical shape, missingness mechanism,
+  marginal support rates with Clopper-Pearson Monte Carlo intervals, joint support rate,
+  interval coverage, whether acceptance floors apply, and replicate counts.
+- H4M/H5M are post hoc model-based quantities. `responder_only` is exactly the valid-HAL
+  responder population; it is never a release-wide estimand. Inverse-response weighting is
+  valid only under a frozen missingness model.
+
+### Human-label validation gates
+
+`cyclegraph.h1a_independent_validation/v2` and `cyclegraph.construct_validation/v2` use the
+same absence rule: while their required blinded human inputs are unavailable their statuses
+are `INFEASIBLE` and `CONSTRUCT_VALIDATION_INFEASIBLE`, all statistics are `null`, and no
+private-evidence hash is published. A bare hash of low-entropy private evidence is forbidden;
+if private evidence ever exists, provenance must use a non-inverting commitment design or omit
+the commitment. `NONINFORMATIVE` is reserved for a validation that actually ran and cannot
+distinguish the comparator, never for missing inputs.
+
 ## Changelog
 
 | Rev | Date | Change | Decision |
@@ -301,3 +370,4 @@ Three rules apply to all of them.
 | `contracts/v1.4` | 2026-09-05 | `FrequencyEstimate` gains `resolvability_floor`, the noise-derived ratio the peak is judged against, recorded because it varies with clip length. The fixed 6x floor it replaces was cleared by white noise at every clip duration in this corpus. | D033, D034 |
 | `contracts/v1.5` | 2026-09-06 | Three fields that could not express absence now can. `HALScore.duty_cycle` is null exactly under `no_input`, where the caller previously wrote `duty.duty_cycle or 0.0` and published "not measured" as "measured, and zero". `FrequencyEstimate.resolvability_floor` pairs with `peak_power_ratio` — present together or absent together — replacing "null iff transitions", which forced a fabricated floor of 1.0 for clips no periodogram was computed for. `HandSpeedEstimate.flow_null_rate` is null when nothing was boxed, since nulls over boxed samples has no value with an empty denominator. **Written after the pilot's labels and detections existed**, unlike every earlier revision. | D054, D064 |
 | `contracts/v1.6` | 2026-12-06 | `ExposureAggregate` gains the closed literals `estimand: "measured_draw"` and `interval_type: "within_draw_resampling"`. Its four clip-level design-contrast fields become explicit nulls exactly on worker-weighted rows, because worker collapsing makes the cluster/iid contrast degenerate; they remain required and cross-checked on clip-weighted rows. Written before factory corpus access, any registered draw or any corpus exposure value. | D098 |
+| post hoc design-correction artifacts | 2026-12-07 | Allocation-audit, bounded estimator-validation and blocked human-validation JSON shapes added beside the frozen exposure contracts. They do not widen registered H3/H4/H5 and are not a contracts version bump because they produce no exposure record. | D099 |

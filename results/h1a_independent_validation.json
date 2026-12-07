@@ -1,0 +1,25 @@
+{
+  "canonical_json": "json:utf8:sort-keys:compact-separators",
+  "claim": "H1A_REFERENCE_ACCURACY_POSTHOC",
+  "comparator": null,
+  "design_document_sha256": "7b5e92bd76bdd325524203c4233e3b41389a9743c3383cb5f71619597edbb2d4",
+  "generated": "2026-12-07T11:25:49.409787Z",
+  "n_clips": null,
+  "pilot_gate": true,
+  "private_evidence_commitment": null,
+  "private_evidence_commitment_reason": "bare low-entropy private-evidence hashes are forbidden; no private evidence exists",
+  "provenance": {
+    "corpus_exposure_values_read": 0,
+    "implementation": "scripts/write_precorpus_blocked_artifacts.py",
+    "implementation_sha256": "a2ec7cdcc75d7af65b899620940ad79f95882f1f20412683ea8b07bd3d8d2add",
+    "paid_labels_or_apis_used": 0,
+    "platform": "Linux-6.8.0-1060-aws-x86_64-with-glibc2.35",
+    "private_data_inspected": 0,
+    "python": "3.11.18"
+  },
+  "reason": "independent blinded human reference labels, a frozen temporal-alignment interface, and a sufficient independent validation sample are unavailable; fabricating or substituting labels is forbidden",
+  "registered_h1a_interchangeability_claimed": false,
+  "schema": "cyclegraph.h1a_independent_validation/v2",
+  "statistics": null,
+  "status": "INFEASIBLE"
+}

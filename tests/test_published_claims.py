@@ -122,3 +122,7 @@ def test_the_grandfathered_addition_count_is_pinned(
         failures = validate.gate_prereg_version()
         assert failures, f"the gate accepted a grandfathered count of {wrong}"
         assert any("grandfathered" in f or "unquoted additions" in f for f in failures)
+
+
+def test_precorpus_designfix_artifacts_stay_bounded_and_non_fabricated() -> None:
+    assert validate.gate_precorpus_designfix_artifacts() == []
