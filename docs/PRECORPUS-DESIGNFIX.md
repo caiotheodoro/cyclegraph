@@ -1,15 +1,19 @@
 # Pre-corpus design correction package (owner amendment text)
 
-**Status:** drafted before any validation output in this round and before any corpus exposure
-value exists. This file is the exact owner-facing amendment package required by the round-25
-critique. It is not itself a merged decision and does not silently amend
-`docs/PRE-REGISTRATION.md`. Every implemented estimator introduced beside it is therefore
-named as a **limited post hoc estimator**, never as registered H3, H4 or H5.
+**Status:** corrective owner-facing amendment text after round-27 independent verification,
+still before any corpus exposure value exists. The first version was drafted before the first
+round-27 validation output, but the amendment text, freeze artifact and validation output
+entered in one commit; that commit cannot prove strict amendment-before-output ordering. This
+corrective revision therefore treats ordering as **unproven**, not as established. This file is
+not itself a merged decision and does not silently amend `docs/PRE-REGISTRATION.md`. Every
+implemented estimator introduced beside it is named as a **limited post hoc estimator**, never
+as registered H3, H4 or H5.
 
 No corpus frame, exposure value, paid label, private annotation, secret, or identifiable-unit
 result is used by this package. Public synthetic simulations are the only validation evidence
-it permits before the owner freeze. `docs/DECISIONS.md` D099 records the implementation
-decision; it deliberately does not widen registered H3, H4 or H5.
+it permits before the owner freeze. `docs/DECISIONS.md` D099 records the first implementation
+decision and D100 records this corrective statistical repair; neither widens registered H3,
+H4 or H5.
 
 ## Exact decision text proposed for `docs/DECISIONS.md`
 
@@ -25,11 +29,15 @@ decision; it deliberately does not widen registered H3, H4 or H5.
 > quantities are introduced under separate names: **H4M**, the model-based ratio
 > `sigma_F^2 / sigma_W^2` in the Gaussian nested random-effects representation
 > `y_ic = mu + u_f + v_i + e_ic`, and **H5M**, the allocation-aware design-effect score of the
-> weighted clip mean induced by that covariance model. H5M is a dependence test using the untruncated
-> method-of-moments covariance contrast, so the statistic can fall below one under independence
-> or negative dependence. Components truncated at zero may be reported descriptively, but the
-> inferential design-effect score is not truncated into a tautology; finite-population
-> cancellation remains outside the model unless a future design-based estimator carries it. H4M and H5M are conditional model-based quantities, not
+> weighted clip mean induced by that covariance model. H5M is exactly the constrained
+> covariance contrast `(wᵀΣ_Aw)/(wᵀΣ_Iw)`: `Σ_A` is the nested covariance matrix built from
+> the same zero-truncated variance-component estimates throughout, and `Σ_I = sigma_T² I`
+> preserves their total variance. Raw negative moment estimates are boundary diagnostics only;
+> they are not covariance parameters and never enter only one side of the contrast. Because a
+> constrained covariance model cannot represent negative variance, H5M is a one-sided positive
+> dependence contrast and is not claimed to measure negative dependence. Finite-population
+> cancellation remains outside the model unless a future design-based estimator carries it.
+> H4M and H5M are conditional model-based quantities, not
 > finite-release design-based estimands, not random variables identified by marginal inclusion
 > probabilities, and not replacements for registered H4/H5 unless a later pre-exposure
 > amendment explicitly says so.
@@ -48,7 +56,12 @@ decision; it deliberately does not widen registered H3, H4 or H5.
 >
 > **Uncertainty.** H4M/H5M uncertainty is explicitly model-based and conditional on the fixed
 > allocation. The implementation must state the Gaussian nested-effects assumption, the
-> boundary rules, singular/nonconvergence outcomes and zero-denominator outcomes. It must not
+> boundary rules, singular/nonconvergence outcomes and zero-denominator outcomes. Every
+> requested bootstrap replicate is accounted for: solver/estimator failures, NaN values,
+> infinite values, nonpositive design effects and zero or absent H4M denominators are counted
+> separately. If any requested replicate is inevaluable or nonfinite for a quantity, that
+> quantity's interval is unavailable rather than computed from silently filtered survivors.
+> It must not
 > call inverse-probability weighting alone design-based uncertainty. If a finite-population
 > design-based estimator is later wanted, it must carry second-order inclusion probabilities
 > or a repeated-draw replicate design through the actual allocation and measurement pipeline;
@@ -57,7 +70,13 @@ decision; it deliberately does not widen registered H3, H4 or H5.
 > **Missingness.** A sampled clip with no valid HAL is measurement nonresponse. Dropping it is
 > not release-wide inference. The primary model-based variance estimators are restricted to
 > the explicitly renamed responder population unless a frozen missingness model supplies
-> inverse-response weights, or bounded/sensitivity analysis is reported. Missing clips are
+> inverse-response weights, or bounded/sensitivity analysis is reported. The frozen model must
+> carry a machine-readable model id, version, canonical specification hash and fit/provenance
+> string on every row before the `inverse_response` policy can run. Response weights are
+> inverse conditional response probabilities (therefore at least one), never frequency weights
+> or unlabelled case weights. The implemented bootstrap conditions on the observed responder
+> template and those frozen propensities; it does not propagate missingness-selection
+> uncertainty. Missing clips are
 > counted by mechanism in internal records and by aggregate suppression-safe counts in public
 > artifacts. Any outcome-dependent missingness mechanism makes the release-wide interpretation
 > infeasible rather than complete-case.
@@ -65,8 +84,17 @@ decision; it deliberately does not widen registered H3, H4 or H5.
 > **Validation dependence and operating characteristics.** Exact independent sign-test power
 > is not claimed for clustered validation samples. Validation power must be joint over the
 > whole decision rule and must reproduce the hierarchical sampling units: factories, workers,
-> clips and measurement nonresponse. Marginal component powers may be reported only as
-> labelled component powers and never as validation power.
+> clips and measurement nonresponse. The joint power floor is a Clopper-Pearson lower bound of
+> at least 0.80 on the exact correct two-component H4M/H5M decision vector. The joint
+> false-support ceiling is a Clopper-Pearson upper bound of at most 0.025 on any positive
+> support under exact independence. Nominal interval coverage is 0.95 with tolerance ±0.02:
+> coverage passes only when the whole Monte Carlo Clopper-Pearson interval lies inside
+> [0.93, 0.97], fails when it lies entirely outside, and is otherwise indeterminate. Coverage
+> is `null`/not applicable when the true ratio is undefined, never zero. Marginal component
+> powers may be reported only as labelled component powers and never as validation power.
+> Existing simulations are imbalanced synthetic microdraws that exercise unequal inclusion
+> weights but do not represent the 40,000-clip Arm A allocation or the actual frame; no Arm A
+> power statement is licensed by them.
 >
 > **H1a and construct validation.** The human-reference accuracy endpoint is not registered
 > H1a interchangeability; if adopted it is a separate accuracy validation. No independent H1a
@@ -112,10 +140,17 @@ decision entry, amendment block and hash chain in one governed change.
 - H1a independent-reference validation and construct validation are blocked artifact machines
   only under current resources. Their terminal states are `INFEASIBLE`; `NONINFORMATIVE` is
   reserved for a validation that actually ran and cannot distinguish the comparator.
-- H4M/H5M are joint outputs of one fitted covariance model. Power, false support and coverage
-  are joint operating characteristics of the full decision rule, not isolated margins.
+- H4M/H5M are joint outputs of one constrained covariance model. Power, false support and
+  coverage are joint operating characteristics of the full decision rule, not isolated margins.
+- H5M uses the same zero-truncated covariance components in `Σ_A` and in the total variance
+  used for `Σ_I`; raw negative moments are descriptive boundary diagnostics only.
+- Inverse-response weighting refuses unattributed weights. It requires one frozen
+  missingness-model id/version/specification hash/provenance on every row and treats response
+  weights as inverse conditional response probabilities.
 - Validation artifacts carry canonical JSON hashes, implementation hashes, dependency versions,
   platform, random-generator specification, seed, corpus-independent input declaration and
-  aggregate-only provenance. Bare hashes of low-entropy private evidence are forbidden.
+  aggregate-only provenance. Because freeze and output are committed together in this
+  corrective round, their ordering evidence is explicitly unproven. Bare hashes of low-entropy
+  private evidence are forbidden.
 - Public artifacts never carry identifiers, per-worker allocations, pilot values or numeric
   expert/pilot statistics. `results/` is scanned by the existing gates.

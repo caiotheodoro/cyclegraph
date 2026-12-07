@@ -293,7 +293,7 @@ Three rules apply to all of them.
 ## Post hoc pre-corpus design-correction artifacts
 
 These records are implementation contracts for the correction machinery in
-`docs/PRECORPUS-DESIGNFIX.md` and `docs/DECISIONS.md` D099. They are **not** a widening of
+`docs/PRECORPUS-DESIGNFIX.md` and `docs/DECISIONS.md` D099/D100. They are **not** a widening of
 registered H3/H4/H5 and not corpus exposure records. They are public aggregate-only JSON.
 Internal rows may carry clustering keys; these records may not.
 
@@ -326,28 +326,44 @@ Internal rows may carry clustering keys; these records may not.
   `algorithm_version`. A row missing any field is not analyzable. The weight-provenance shape
   carries no measurement value, so it can be audited before decode without exposing exposure.
 
-### `cyclegraph.estimator_validation/v2`
+### `cyclegraph.estimator_validation/v3`
 
 ```json
-{ "schema": "cyclegraph.estimator_validation/v2", "status": "BOUNDED_VALIDATION",
+{ "schema": "cyclegraph.estimator_validation/v3", "status": "BOUNDED_VALIDATION_FAILED",
   "replicates_per_scenario": 200, "registered_acceptance_replicates": 20000,
   "bounded_not_acceptance": true, "bootstrap_b_per_replicate": 100, "seed": 777,
   "all_observed_floors_met": false,
-  "h4m_h5m_main_draw_state": "INDETERMINATE_BY_DESIGN",
+  "h4m_h5m_main_draw_state": "FAILED_BY_CLEAN_SCENARIO_UNDERCOVERAGE",
+  "allocation_representativeness": {"uses_registered_arm_a_size": false,
+    "actual_frame_allocation_represented": false},
   "random_generator": "python-random-mt19937 deterministic seeded streams",
-  "joint_operating_characteristic": "joint_h4m_h5m_support_rate",
-  "coverage_tolerance": 0.02, "h5m_floor": 1.2, "scenarios": [],
+  "joint_operating_characteristic": "joint_correct_decision_rate",
+  "coverage_nominal": 0.95, "coverage_tolerance": 0.02, "h5m_floor": 1.2,
+  "scenarios": [],
   "missingness_interpretation": {"responder_only": "valid-HAL responder model-conditional estimand, never release-wide"},
   "provenance": {"corpus_exposure_values_read": 0, "paid_labels_or_apis_used": 0,
     "private_data_inspected": 0} }
 ```
 
 - Every scenario is synthetic and carries hierarchical shape, missingness mechanism,
-  marginal support rates with Clopper-Pearson Monte Carlo intervals, joint support rate,
-  interval coverage, whether acceptance floors apply, and replicate counts.
+  marginal support rates with Clopper-Pearson Monte Carlo intervals, the exact correct joint
+  decision-vector rate, any-positive-support rate, evaluable and undefined coverage counts,
+  coverage gate states, whether acceptance floors apply, bootstrap failure/nonfinite counts,
+  and replicate counts.
+- Coverage of an undefined truth is `null`/not applicable, never zero. Coverage passes only
+  when the whole Monte Carlo Clopper-Pearson interval lies within nominal ± tolerance, fails
+  when it lies entirely outside, and otherwise remains Monte Carlo indeterminate.
 - H4M/H5M are post hoc model-based quantities. `responder_only` is exactly the valid-HAL
   responder population; it is never a release-wide estimand. Inverse-response weighting is
-  valid only under a frozen missingness model.
+  valid only when every row carries one frozen missingness-model id, version, canonical
+  specification hash and provenance string; response weights are inverse conditional response
+  probabilities. The bootstrap conditions on the observed responder template and does not
+  propagate missingness-selection uncertainty.
+- H5M is the constrained covariance contrast using the same zero-truncated variance
+  components in `Σ_A` and the total variance defining `Σ_I`. Raw negative moment estimates
+  are boundary diagnostics only.
+- The artifact must say when it is an imbalanced synthetic microdraw rather than the
+  registered 40,000-clip Arm A allocation. A microdraw never licenses an Arm A power claim.
 
 ### Human-label validation gates
 
@@ -371,3 +387,4 @@ distinguish the comparator, never for missing inputs.
 | `contracts/v1.5` | 2026-09-06 | Three fields that could not express absence now can. `HALScore.duty_cycle` is null exactly under `no_input`, where the caller previously wrote `duty.duty_cycle or 0.0` and published "not measured" as "measured, and zero". `FrequencyEstimate.resolvability_floor` pairs with `peak_power_ratio` — present together or absent together — replacing "null iff transitions", which forced a fabricated floor of 1.0 for clips no periodogram was computed for. `HandSpeedEstimate.flow_null_rate` is null when nothing was boxed, since nulls over boxed samples has no value with an empty denominator. **Written after the pilot's labels and detections existed**, unlike every earlier revision. | D054, D064 |
 | `contracts/v1.6` | 2026-12-06 | `ExposureAggregate` gains the closed literals `estimand: "measured_draw"` and `interval_type: "within_draw_resampling"`. Its four clip-level design-contrast fields become explicit nulls exactly on worker-weighted rows, because worker collapsing makes the cluster/iid contrast degenerate; they remain required and cross-checked on clip-weighted rows. Written before factory corpus access, any registered draw or any corpus exposure value. | D098 |
 | post hoc design-correction artifacts | 2026-12-07 | Allocation-audit, bounded estimator-validation and blocked human-validation JSON shapes added beside the frozen exposure contracts. They do not widen registered H3/H4/H5 and are not a contracts version bump because they produce no exposure record. | D099 |
+| post hoc design-correction artifacts, corrective v3 | 2026-12-07 | Estimator validation moves to v3: fail-closed bootstrap replicate accounting, joint correct-decision floors, active coverage gates, null undefined coverage, explicit microdraw/non-Arm-A allocation provenance, frozen missingness-model requirements and the constrained H5M covariance definition. | D100 |

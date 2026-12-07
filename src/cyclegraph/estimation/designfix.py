@@ -13,12 +13,14 @@ or provide inverse-response weights under a frozen missingness model.
 
 from __future__ import annotations
 
+import hashlib
+import json
 import math
 import random
 import statistics
 from collections import defaultdict
-from collections.abc import Sequence
-from dataclasses import dataclass
+from collections.abc import Mapping, Sequence
+from dataclasses import dataclass, replace
 from typing import Final, Literal
 
 H5M_FLOOR: Final[float] = 1.2
@@ -26,6 +28,56 @@ MODEL_VERSION: Final[str] = "cyclegraph.h4m_h5m_model/v1"
 
 MissingnessPolicy = Literal["responder_only", "inverse_response"]
 BoundaryRule = Literal["zero"]
+
+
+class AbsentVarianceDenominator(ValueError):
+    """A variance-component denominator is absent rather than merely estimated as zero."""
+
+
+@dataclass(frozen=True, slots=True)
+class MissingnessModelRef:
+    """Frozen provenance for inverse-response weights.
+
+    The hash is over the canonical JSON missingness specification, not over private data.
+    `weight_kind` is deliberately explicit: response weights are inverse conditional
+    response probabilities, never frequency weights or unlabelled case weights.
+    """
+
+    model_id: str
+    version: str
+    specification_sha256: str
+    weight_kind: Literal["inverse_probability"]
+    fit_provenance: str
+
+    def __post_init__(self) -> None:
+        if not self.model_id or not self.version:
+            raise ValueError("a frozen missingness model needs an id and version")
+        if len(self.specification_sha256) != 64 or any(
+            c not in "0123456789abcdef" for c in self.specification_sha256
+        ):
+            raise ValueError("missingness model specification hash is lowercase sha256")
+        if self.weight_kind != "inverse_probability":
+            raise ValueError("response weights must be inverse probabilities")
+        if not self.fit_provenance:
+            raise ValueError("a frozen missingness model needs fit/specification provenance")
+
+
+def frozen_missingness_model(
+    model_id: str,
+    version: str,
+    specification: Mapping[str, object],
+    *,
+    fit_provenance: str,
+) -> MissingnessModelRef:
+    """Build the machine-readable frozen reference required for inverse-response weighting."""
+    canonical = json.dumps(specification, sort_keys=True, separators=(",", ":"), ensure_ascii=False)
+    return MissingnessModelRef(
+        model_id=model_id,
+        version=version,
+        specification_sha256=hashlib.sha256(canonical.encode("utf-8")).hexdigest(),
+        weight_kind="inverse_probability",
+        fit_provenance=fit_provenance,
+    )
 
 
 @dataclass(frozen=True, slots=True)
@@ -41,6 +93,7 @@ class WeightedHalObservation:
     missing_reason: str | None
     design_weight: float
     response_weight: float = 1.0
+    missingness_model: MissingnessModelRef | None = None
 
     def __post_init__(self) -> None:
         if self.design_weight <= 0.0 or not math.isfinite(self.design_weight):
@@ -91,13 +144,52 @@ class H4MH5MEstimate:
     effective_clip_count: float
     normalized_weight_hash_input: tuple[float, ...]
     missing_clips: int
+    missingness_reason_counts: tuple[tuple[str, int], ...]
     observed_clips: int
     missingness_policy: MissingnessPolicy
+    missingness_model: MissingnessModelRef | None
     model_version: str
 
     @property
     def evaluable_h5m(self) -> bool:
         return math.isfinite(self.deff_h5m) and self.deff_h5m > 0.0
+
+
+@dataclass(frozen=True, slots=True)
+class BootstrapReplicateAccounting:
+    """Frozen accounting for every requested bootstrap replicate.
+
+    Counts are quantity-specific diagnostics rather than a partition: a zero H4M denominator
+    ordinarily also produces a NaN or infinite ratio, and an inevaluable fit affects both
+    quantities. The interval rule is stricter than counting requires — any nonfinite or
+    inevaluable replicate for a quantity makes that quantity's bootstrap interval
+    unavailable. Nonfinite values are therefore never silently filtered into a narrower
+    empirical distribution.
+    """
+
+    requested: int
+    inevaluable_replicates: int
+    h4m_nan_replicates: int
+    h4m_infinite_replicates: int
+    h4m_zero_or_absent_denominator_replicates: int
+    h5m_nan_replicates: int
+    h5m_infinite_replicates: int
+    h5m_nonpositive_replicates: int
+
+    @property
+    def h4m_invalid_replicates(self) -> int:
+        return (
+            self.inevaluable_replicates
+            + self.h4m_nan_replicates + self.h4m_infinite_replicates
+        )
+
+    @property
+    def h5m_invalid_replicates(self) -> int:
+        return (
+            self.inevaluable_replicates
+            + self.h5m_nan_replicates + self.h5m_infinite_replicates
+            + self.h5m_nonpositive_replicates
+        )
 
 
 @dataclass(frozen=True, slots=True)
@@ -110,10 +202,29 @@ class UncertainH4MH5M:
     uncertainty_kind: Literal["cluster_bootstrap_model_conditional", "parametric_bootstrap_model_conditional"]
     h4m_status: str
     h5m_status: str
+    replicate_accounting: BootstrapReplicateAccounting
 
 
 def _worker_key(obs: WeightedHalObservation) -> tuple[str, str]:
     return (obs.factory_id, obs.worker_id)
+
+
+def enforced_missingness_model(
+    observations: Sequence[WeightedHalObservation], *, policy: MissingnessPolicy,
+) -> MissingnessModelRef | None:
+    """Enforce the frozen provenance demanded before inverse-response weights are used."""
+    if policy == "responder_only":
+        return None
+    refs = {o.missingness_model for o in observations}
+    if len(refs) != 1 or None in refs:
+        raise ValueError(
+            "inverse_response requires one frozen missingness-model id/version/hash on every row"
+        )
+    ref = next(iter(refs))
+    assert ref is not None  # narrowed by the membership check above
+    if any(o.response_weight < 1.0 for o in observations):
+        raise ValueError("inverse-probability response weights cannot be below one")
+    return ref
 
 
 def responder_rows(
@@ -122,6 +233,7 @@ def responder_rows(
     """Apply the frozen nonresponse target; refuse to pretend responders are the release."""
     if policy not in ("responder_only", "inverse_response"):
         raise ValueError("missingness policy must be responder_only or inverse_response")
+    enforced_missingness_model(observations, policy=policy)
     missing = sum(1 for o in observations if o.hal is None)
     valid = [o for o in observations if o.hal is not None]
     if not valid:
@@ -176,7 +288,7 @@ def estimate_moments(
                 residual_sse += weighted_variance * (effective_n - 1.0)
                 residual_df += effective_n - 1.0
     if residual_df == 0.0:
-        raise ValueError("no worker contributes two valid clips; within-worker variance is absent")
+        raise AbsentVarianceDenominator("no worker contributes two valid clips; within-worker variance is absent")
     sigma_e = max(0.0, residual_sse / residual_df)
 
     noise_by_worker = {k: sigma_e / n_eff for k, (_mean, n_eff) in worker_summaries.items()}
@@ -203,7 +315,7 @@ def estimate_moments(
             worker_df += m - 1
             mean_noise.extend(noise_by_worker[k] for k in keys)
     if worker_df == 0:
-        raise ValueError("no factory contributes two workers; H4M denominator is absent")
+        raise AbsentVarianceDenominator("no factory contributes two workers; H4M denominator is absent")
     raw_worker = sse_worker / worker_df
     mean_noise_value = statistics.fmean(mean_noise) if mean_noise else 0.0
     sigma_w_raw = raw_worker - mean_noise_value
@@ -256,11 +368,14 @@ def normalized_analysis_weights(rows: Sequence[WeightedHalObservation]) -> tuple
 def hierarchical_deff(
     rows: Sequence[WeightedHalObservation], moments: VarianceMomentEstimate,
 ) -> float:
-    """`w^T Sigma_A w / w^T Sigma_I w` as an untruncated covariance-contrast score.
+    """The constrained covariance contrast `w^T Sigma_A w / w^T Sigma_I w`.
 
-    Truncated components are reported descriptively, but the inferential numerator uses raw
-    moment contrasts so independence or negative dependence can fall below one rather than
-    being impossible by construction.
+    Both covariance matrices use the same constrained variance components
+    `max(raw_moment, 0)`. `Sigma_A` is the nested covariance matrix implied by those
+    components and `Sigma_I = sigma_T^2 I` preserves the same total variance. This is the
+    exact positive-dependence design-effect contrast documented for H5M. It is intentionally
+    one-sided: because the fitted covariance model is constrained to be a covariance model,
+    the statistic is not asked to represent negative variance or negative dependence.
     """
     valid = [o for o in rows if o.hal is not None]
     if len(valid) != moments.n_clips:
@@ -275,14 +390,13 @@ def hierarchical_deff(
     for obs, weight in zip(valid, weights, strict=True):
         by_worker[_worker_key(obs)] += weight
         by_factory[obs.factory_id] += weight
-    # The inferential statistic uses untruncated moment components. Negative values are not
-    # interpreted as negative variances; they are the finite-sample covariance contrast that
-    # lets the statistic fall below one under independence or negative dependence. Truncating
-    # them first would make the null impossible by construction.
+    # Numerator and denominator use the same constrained covariance components. Raw negative
+    # moment estimates remain visible beside the fit as boundary diagnostics, but they are not
+    # covariance parameters and never enter only one side of the contrast.
     numerator = (
         moments.sigma_residual * sum_w2
-        + moments.raw_sigma_worker * sum(v * v for v in by_worker.values())
-        + moments.raw_sigma_factory * sum(v * v for v in by_factory.values())
+        + moments.sigma_worker * sum(v * v for v in by_worker.values())
+        + moments.sigma_factory * sum(v * v for v in by_factory.values())
     )
     denominator = total_var * sum_w2
     return numerator / denominator
@@ -291,7 +405,13 @@ def hierarchical_deff(
 def estimate_h4m_h5m(
     observations: Sequence[WeightedHalObservation], *, policy: MissingnessPolicy = "responder_only",
 ) -> H4MH5MEstimate:
+    missingness_model = enforced_missingness_model(observations, policy=policy)
     valid, missing = responder_rows(observations, policy=policy)
+    reason_counts: dict[str, int] = {}
+    for obs in observations:
+        if obs.hal is None:
+            reason = obs.missing_reason or "unknown"
+            reason_counts[reason] = reason_counts.get(reason, 0) + 1
     moments = estimate_moments(valid, policy=policy)
     deff = hierarchical_deff(valid, moments)
     weights = normalized_analysis_weights(valid)
@@ -302,8 +422,10 @@ def estimate_h4m_h5m(
         effective_clip_count=eff,
         normalized_weight_hash_input=weights,
         missing_clips=missing,
+        missingness_reason_counts=tuple(sorted(reason_counts.items())),
         observed_clips=len(valid),
         missingness_policy=policy,
+        missingness_model=missingness_model,
         model_version=MODEL_VERSION,
     )
 
@@ -338,8 +460,50 @@ def _parametric_rows(
                     missing_reason=None,
                     design_weight=obs.design_weight,
                     response_weight=obs.response_weight,
+                    missingness_model=obs.missingness_model,
                 ))
     return out
+
+
+@dataclass(slots=True)
+class _BootstrapCounter:
+    requested: int
+    inevaluable_replicates: int = 0
+    h4m_nan_replicates: int = 0
+    h4m_infinite_replicates: int = 0
+    h4m_zero_or_absent_denominator_replicates: int = 0
+    h5m_nan_replicates: int = 0
+    h5m_infinite_replicates: int = 0
+    h5m_nonpositive_replicates: int = 0
+
+    def count_estimate(self, est: H4MH5MEstimate) -> None:
+        ratio = est.moments.ratio_h4m
+        if est.moments.sigma_worker <= 0.0:
+            self.h4m_zero_or_absent_denominator_replicates += 1
+        if math.isnan(ratio):
+            self.h4m_nan_replicates += 1
+        elif math.isinf(ratio):
+            self.h4m_infinite_replicates += 1
+        if math.isnan(est.deff_h5m):
+            self.h5m_nan_replicates += 1
+        elif math.isinf(est.deff_h5m):
+            self.h5m_infinite_replicates += 1
+        elif est.deff_h5m <= 0.0:
+            self.h5m_nonpositive_replicates += 1
+
+    def freeze(self) -> BootstrapReplicateAccounting:
+        return BootstrapReplicateAccounting(
+            requested=self.requested,
+            inevaluable_replicates=self.inevaluable_replicates,
+            h4m_nan_replicates=self.h4m_nan_replicates,
+            h4m_infinite_replicates=self.h4m_infinite_replicates,
+            h4m_zero_or_absent_denominator_replicates=(
+                self.h4m_zero_or_absent_denominator_replicates
+            ),
+            h5m_nan_replicates=self.h5m_nan_replicates,
+            h5m_infinite_replicates=self.h5m_infinite_replicates,
+            h5m_nonpositive_replicates=self.h5m_nonpositive_replicates,
+        )
 
 
 def parametric_bootstrap_h4m_h5m(
@@ -349,8 +513,13 @@ def parametric_bootstrap_h4m_h5m(
     """Gaussian model-conditional parametric bootstrap on the fixed allocation.
 
     This is the uncertainty path matching the amended estimand: the hierarchical model and
-    allocation template are explicit. It is not a finite-population design-based interval and
-    does not use second-order inclusion probabilities.
+    allocation template are explicit. Under inverse-response weighting it is additionally
+    conditional on the observed responder template and the frozen response propensities; the
+    missingness-selection process is not propagated as an extra source of uncertainty. It is
+    not a finite-population design-based interval and does not use second-order inclusion
+    probabilities. Every requested replicate is accounted for. If any replicate is
+    inevaluable, NaN, infinite, or nonpositive for a quantity, that quantity's interval is
+    unavailable rather than computed from the silently filtered survivors.
     """
     if b <= 0:
         raise ValueError("the bootstrap replicate count is positive")
@@ -359,28 +528,40 @@ def parametric_bootstrap_h4m_h5m(
     rng = random.Random(seed)
     ratios: list[float] = []
     deffs: list[float] = []
-    failed = 0
+    counter = _BootstrapCounter(requested=b)
     for _ in range(b):
         replicate = _parametric_rows(valid, point.moments, rng)
         try:
             est = estimate_h4m_h5m(replicate, policy=policy)
-        except ValueError:
-            failed += 1
+        except AbsentVarianceDenominator:
+            counter.inevaluable_replicates += 1
+            counter.h4m_zero_or_absent_denominator_replicates += 1
             continue
-        ratios.append(est.moments.ratio_h4m)
-        if math.isfinite(est.deff_h5m):
+        except ValueError:
+            counter.inevaluable_replicates += 1
+            continue
+        counter.count_estimate(est)
+        if math.isfinite(est.moments.ratio_h4m):
+            ratios.append(est.moments.ratio_h4m)
+        if math.isfinite(est.deff_h5m) and est.deff_h5m > 0.0:
             deffs.append(est.deff_h5m)
-    h4_interval = _finite_interval(ratios)
-    h5_interval = _finite_interval(deffs)
+    accounting = counter.freeze()
+    h4_interval = _finite_interval(
+        ratios, requested=b, invalid_replicates=accounting.h4m_invalid_replicates,
+    )
+    h5_interval = _finite_interval(
+        deffs, requested=b, invalid_replicates=accounting.h5m_invalid_replicates,
+    )
     return UncertainH4MH5M(
         estimate=point,
         h4m_interval=h4_interval,
         h5m_interval=h5_interval,
         bootstrap_replicates=b,
-        failed_replicates=failed,
+        failed_replicates=accounting.inevaluable_replicates,
         uncertainty_kind="parametric_bootstrap_model_conditional",
         h4m_status=_h4_status(point, h4_interval),
         h5m_status=_h5_status(point, h5_interval),
+        replicate_accounting=accounting,
     )
 
 
@@ -391,8 +572,12 @@ def bootstrap_h4m_h5m(
     """Factory-cluster bootstrap intervals for the model-conditional quantities.
 
     Resampling factories is appropriate only for the explicitly model-based/superpopulation
-    reading. It is not finite-population variance of the fixed pinned-release factories, and
-    the artifact carries that limitation in `uncertainty_kind`.
+    reading. Each draw of a factory is relabelled as a distinct bootstrap cluster while its
+    within-factory worker structure is preserved, so two draws of one source factory never
+    collapse into one larger cluster under the original identifier or collide with an
+    identifier already present in the input. It is not
+    finite-population variance of the fixed pinned-release factories, and the artifact carries
+    that limitation in `uncertainty_kind`.
     """
     if b <= 0:
         raise ValueError("the bootstrap replicate count is positive")
@@ -405,39 +590,57 @@ def bootstrap_h4m_h5m(
     rng = random.Random(seed)
     ratios: list[float] = []
     deffs: list[float] = []
-    failed = 0
+    counter = _BootstrapCounter(requested=b)
     for _ in range(b):
         chosen = [rng.choice(factories) for _ in factories]
         replicate: list[WeightedHalObservation] = []
-        for factory in chosen:
-            replicate.extend(by_factory[factory])
+        for copy_index, factory in enumerate(chosen):
+            bootstrap_factory = f"bootstrap-cluster-{copy_index}"
+            for obs in by_factory[factory]:
+                replicate.append(replace(obs, factory_id=bootstrap_factory))
         try:
             est = estimate_h4m_h5m(replicate, policy=policy)
-        except ValueError:
-            failed += 1
+        except AbsentVarianceDenominator:
+            counter.inevaluable_replicates += 1
+            counter.h4m_zero_or_absent_denominator_replicates += 1
             continue
-        if math.isfinite(est.moments.ratio_h4m) or est.moments.ratio_h4m == math.inf:
+        except ValueError:
+            counter.inevaluable_replicates += 1
+            continue
+        counter.count_estimate(est)
+        if math.isfinite(est.moments.ratio_h4m):
             ratios.append(est.moments.ratio_h4m)
-        if math.isfinite(est.deff_h5m):
+        if math.isfinite(est.deff_h5m) and est.deff_h5m > 0.0:
             deffs.append(est.deff_h5m)
-    h4_interval = _finite_interval(ratios)
-    h5_interval = _finite_interval(deffs)
+    accounting = counter.freeze()
+    h4_interval = _finite_interval(
+        ratios, requested=b, invalid_replicates=accounting.h4m_invalid_replicates,
+    )
+    h5_interval = _finite_interval(
+        deffs, requested=b, invalid_replicates=accounting.h5m_invalid_replicates,
+    )
     return UncertainH4MH5M(
         estimate=point,
         h4m_interval=h4_interval,
         h5m_interval=h5_interval,
         bootstrap_replicates=b,
-        failed_replicates=failed,
+        failed_replicates=accounting.inevaluable_replicates,
         uncertainty_kind="cluster_bootstrap_model_conditional",
         h4m_status=_h4_status(point, h4_interval),
         h5m_status=_h5_status(point, h5_interval),
+        replicate_accounting=accounting,
     )
 
 
-def _finite_interval(values: Sequence[float]) -> tuple[float, float] | None:
-    finite = sorted(v for v in values if math.isfinite(v))
-    if len(finite) < 20:
+def _finite_interval(
+    values: Sequence[float], *, requested: int, invalid_replicates: int,
+) -> tuple[float, float] | None:
+    """Percentile interval only when every requested replicate was finite and evaluable."""
+    if invalid_replicates or len(values) != requested or len(values) < 20:
         return None
+    finite = sorted(values)
+    if len(finite) != len(values) or any(not math.isfinite(v) for v in finite):
+        raise AssertionError("nonfinite bootstrap values reached the interval quantile")
     lo = finite[math.floor(0.025 * (len(finite) - 1))]
     hi = finite[math.ceil(0.975 * (len(finite) - 1))]
     return (lo, hi)

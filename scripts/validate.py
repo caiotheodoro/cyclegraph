@@ -715,13 +715,49 @@ def gate_precorpus_designfix_artifacts() -> list[str]:
     estimator_path = ROOT / "results/estimator_validation.json"
     if estimator_path.exists():
         estimator = json.loads(estimator_path.read_text())
-        if estimator.get("joint_operating_characteristic") != "joint_h4m_h5m_support_rate":
-            failures.append("designfix-artifacts: estimator validation lacks joint operating characteristics")
+        if estimator.get("schema") != "cyclegraph.estimator_validation/v3":
+            failures.append("designfix-artifacts: estimator validation is not schema v3")
+        if estimator.get("joint_operating_characteristic") != "joint_correct_decision_rate":
+            failures.append("designfix-artifacts: estimator validation lacks joint decision-rule operating characteristics")
+        if estimator.get("allocation_representativeness", {}).get("uses_registered_arm_a_size") is not False:
+            failures.append("designfix-artifacts: microdraw is allowed to masquerade as registered Arm A")
+        if estimator.get("h4m_h5m_main_draw_state") not in {
+            "INDETERMINATE_BY_DESIGN", "FAILED_BY_CLEAN_SCENARIO_UNDERCOVERAGE",
+            "ESTIMATOR_VALIDATED_FOR_REGISTERED_SIMULATION_ONLY",
+        }:
+            failures.append("designfix-artifacts: estimator validation has an unrecognised main-draw terminal state")
         scenarios = estimator.get("scenarios", [])
         if not isinstance(scenarios, list) or not scenarios:
             failures.append("designfix-artifacts: estimator validation has no synthetic scenarios")
-        elif any("joint_h4m_h5m_support_rate" not in row for row in scenarios if isinstance(row, dict)):
-            failures.append("designfix-artifacts: a scenario lacks joint support rate")
+        else:
+            for row in scenarios:
+                if not isinstance(row, dict):
+                    continue
+                if "joint_correct_decision_rate" not in row:
+                    failures.append("designfix-artifacts: a scenario lacks joint correct-decision rate")
+                if row.get("truth") == "h5_null" and row.get("h4m_interval_coverage") is not None:
+                    failures.append("designfix-artifacts: undefined H4M coverage is encoded instead of null")
+                if row.get("missingness") in {"mcar", "outcome_dependent"}:
+                    model = row.get("missingness_model")
+                    if not isinstance(model, dict) or not all(
+                        model.get(key) for key in (
+                            "model_id", "version", "specification_sha256", "weight_kind", "fit_provenance")
+                    ):
+                        failures.append("designfix-artifacts: inverse-response scenario lacks frozen missingness provenance")
+                for key in ("h4m_interval_coverage_state", "h5m_interval_coverage_state"):
+                    if row.get(key) not in {
+                        "NOT_APPLICABLE_UNDEFINED_TRUTH", "FAILED_UNDERCOVERAGE",
+                        "FAILED_OVERCOVERAGE", "PASS_WITHIN_TOLERANCE_MONTE_CARLO",
+                        "INDETERMINATE_MONTE_CARLO",
+                    }:
+                        failures.append(f"designfix-artifacts: a scenario lacks a frozen {key}")
+                for key in ("missing_clips_mean", "missingness_reason_counts_mean",
+                            "bootstrap_failed_replicates_mean", "bootstrap_h4m_nan_replicates_mean",
+                            "bootstrap_h4m_infinite_replicates_mean",
+                            "bootstrap_h4m_zero_denominator_replicates_mean"):
+                    if key not in row:
+                        failures.append("designfix-artifacts: bootstrap replicate accounting is incomplete")
+                        break
     return failures
 
 

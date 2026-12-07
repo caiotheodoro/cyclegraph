@@ -10,8 +10,10 @@ from __future__ import annotations
 
 import argparse
 import hashlib
+import importlib.metadata
 import json
 import platform
+import subprocess
 from datetime import UTC, datetime
 from pathlib import Path
 
@@ -22,12 +24,32 @@ def sha256_file(path: Path) -> str:
     return hashlib.sha256(path.read_bytes()).hexdigest()
 
 
+def package_version(name: str) -> str:
+    try:
+        return importlib.metadata.version(name)
+    except importlib.metadata.PackageNotFoundError:
+        return "not-installed"
+
+
+def git_head() -> str:
+    proc = subprocess.run(
+        ["git", "rev-parse", "HEAD"], cwd=ROOT, capture_output=True, text=True, check=False,
+    )
+    return proc.stdout.strip() if proc.returncode == 0 else "unknown"
+
+
 def provenance(script: Path) -> dict[str, object]:
     return {
         "implementation": str(script.relative_to(ROOT)),
         "implementation_sha256": sha256_file(script),
         "python": platform.python_version(),
         "platform": platform.platform(),
+        "dependency_versions": {
+            "numpy": package_version("numpy"),
+            "pydantic": package_version("pydantic"),
+            "scipy": package_version("scipy"),
+        },
+        "repository_commit_at_generation": git_head(),
         "corpus_exposure_values_read": 0,
         "paid_labels_or_apis_used": 0,
         "private_data_inspected": 0,
@@ -49,7 +71,7 @@ def main() -> int:
     }
     freeze: dict[str, object] = {
         "schema": "cyclegraph.validation_freeze/v2",
-        "design_version": "precorpus-designfix-1.0",
+        "design_version": "precorpus-designfix-1.1",
         "status": "OWNER_AMENDMENT_TEXT_WRITTEN_NOT_ADOPTED",
         "frozen_at_utc": now,
         "design_sha256": design_hash,
@@ -57,6 +79,12 @@ def main() -> int:
         "seeds": {"allocation": 777, "bootstrap": 777, "simulation": 777},
         "registered_preregistration_changed": False,
         "posthoc_estimators_only": ["H4M", "H5M"],
+        "ordering_evidence_limitation": (
+            "the amendment text, this freeze artifact and validation output are committed "
+            "together in the corrective round; self-generated timestamps and hashes are "
+            "consistency evidence only and cannot prove amendment-before-output ordering "
+            "inside one commit"
+        ),
         **base,
     }
     h1a: dict[str, object] = {

@@ -1,23 +1,30 @@
 {
   "canonical_json": "json:utf8:sort-keys:compact-separators",
   "corpus_rev": null,
-  "design_document_sha256": "7b5e92bd76bdd325524203c4233e3b41389a9743c3383cb5f71619597edbb2d4",
-  "design_sha256": "7b5e92bd76bdd325524203c4233e3b41389a9743c3383cb5f71619597edbb2d4",
-  "design_version": "precorpus-designfix-1.0",
-  "frozen_at_utc": "2026-12-07T11:25:49.409787Z",
-  "generated": "2026-12-07T11:25:49.409787Z",
+  "design_document_sha256": "750f59025ed6e47870ac6d1a0b18d1fedd9ca9dadcac3f191bfaf918fd3ed625",
+  "design_sha256": "750f59025ed6e47870ac6d1a0b18d1fedd9ca9dadcac3f191bfaf918fd3ed625",
+  "design_version": "precorpus-designfix-1.1",
+  "frozen_at_utc": "2026-12-07T12:45:50.974726Z",
+  "generated": "2026-12-07T12:45:50.974726Z",
+  "ordering_evidence_limitation": "the amendment text, this freeze artifact and validation output are committed together in the corrective round; self-generated timestamps and hashes are consistency evidence only and cannot prove amendment-before-output ordering inside one commit",
   "posthoc_estimators_only": [
     "H4M",
     "H5M"
   ],
   "provenance": {
     "corpus_exposure_values_read": 0,
+    "dependency_versions": {
+      "numpy": "2.4.6",
+      "pydantic": "2.14.4",
+      "scipy": "1.17.1"
+    },
     "implementation": "scripts/write_precorpus_blocked_artifacts.py",
-    "implementation_sha256": "a2ec7cdcc75d7af65b899620940ad79f95882f1f20412683ea8b07bd3d8d2add",
+    "implementation_sha256": "153ad61712e2600d28a81fd3494e58ecba9087f72f2f772a15de863ab6aaf662",
     "paid_labels_or_apis_used": 0,
     "platform": "Linux-6.8.0-1060-aws-x86_64-with-glibc2.35",
     "private_data_inspected": 0,
-    "python": "3.11.18"
+    "python": "3.11.18",
+    "repository_commit_at_generation": "4fdf58123a91dfca586918a6d6800083728bf76a"
   },
   "registered_preregistration_changed": false,
   "schema": "cyclegraph.validation_freeze/v2",

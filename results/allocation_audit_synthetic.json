@@ -18,7 +18,7 @@
   "canonical_json": "json:utf8:sort-keys:compact-separators",
   "certainty_worker_share": 0.3728813559322034,
   "corpus_rev": "synthetic",
-  "design_document_sha256": "7b5e92bd76bdd325524203c4233e3b41389a9743c3383cb5f71619597edbb2d4",
+  "design_document_sha256": "750f59025ed6e47870ac6d1a0b18d1fedd9ca9dadcac3f191bfaf918fd3ed625",
   "exact_probability_product_identity": true,
   "frame_rows_sha256": "00595617661b5c8c48a169741df3407ac5d307fb3e36a2b96ad54e0101bbefe0",
   "input_kind": "synthetic_frame",
@@ -32,12 +32,19 @@
   "provenance": {
     "corpus_exposure_values_read": 0,
     "corpus_probability_sha256": "93b7c6486eba9bd74df452ae9a32c7dee2f5646ac6be3a56521541a8278c3e45",
+    "dependency_versions": {
+      "numpy": "2.4.6",
+      "pydantic": "2.14.4",
+      "scipy": "1.17.1"
+    },
     "implementation": "scripts/validate_probability_design.py",
-    "implementation_sha256": "e330b8f85d0b839c30766769ede495d0105f2e0b49e6692eab7d51e4bf5f71ce",
+    "implementation_sha256": "dbeb4a0ac2e174e84bc867a1dc6a57fbd3eb356c22c5fa6800d875bc6867325c",
+    "ordering_evidence_limitation": "the freeze artifact and validation outputs are committed together in the corrective round; hashes and self-generated timestamps cannot prove amendment-before-output ordering inside one commit",
     "paid_labels_or_apis_used": 0,
     "platform": "Linux-6.8.0-1060-aws-x86_64-with-glibc2.35",
     "private_data_inspected": 0,
-    "python": "3.11.18"
+    "python": "3.11.18",
+    "repository_commit_at_generation": "4fdf58123a91dfca586918a6d6800083728bf76a"
   },
   "random_generator": "sha256-keyed deterministic clip permutation within worker",
   "sampled_rows": 240,

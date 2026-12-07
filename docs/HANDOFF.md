@@ -169,17 +169,20 @@ records a design concern for H1a: where the base rate of contact is near one, a 
 labeller has a smaller share error than a labeller that looks.
 
 
-**Added 2026-12-07 (D099).** The pre-corpus design correction is machinery, not a corpus
-result: positive-inclusion allocation and exact weight provenance are implemented; H4M/H5M
-are explicitly post hoc bounded-model estimators rather than registered H4/H5; synthetic
-joint operating validation is in `results/estimator_validation.json`; independent H1a and
-construct validation remain `INFEASIBLE` in `results/h1a_independent_validation.json` and
-`results/construct_validation.json` because the human inputs do not exist. No exposure value
-was read. The owner amendment text required before any registered estimand could widen is in
-`docs/PRECORPUS-DESIGNFIX.md`. The bounded 50-replicate synthetic run leaves H4M/H5M
-`INDETERMINATE_BY_DESIGN`: point H5M power at true design effect 1.5 is only 0.16 to 0.26,
-and Monte-Carlo uncertainty at this replicate count cannot certify the false-support floors
-(`results/estimator_validation.json`).
+**Added 2026-12-07 (D099, corrected by D100).** The pre-corpus design correction is
+machinery, not a corpus result: positive-inclusion allocation and exact weight provenance are
+implemented; H4M/H5M are explicitly post hoc bounded-model estimators rather than registered
+H4/H5; synthetic joint operating validation is in `results/estimator_validation.json`;
+independent H1a and construct validation remain `INFEASIBLE` in
+`results/h1a_independent_validation.json` and `results/construct_validation.json` because the
+human inputs do not exist. No exposure value was read. The owner amendment text required
+before any registered estimand could widen is in `docs/PRECORPUS-DESIGNFIX.md`. D100 corrected
+the H5M covariance definition, bootstrap replicate accounting, missingness-model enforcement
+and cluster-bootstrap replication. The bounded 50-replicate synthetic run is an imbalanced
+microdraw rather than Arm A and ends `FAILED_BY_CLEAN_SCENARIO_UNDERCOVERAGE`; undefined H4M
+coverage is null, not zero, and no Arm A power conclusion is licensed
+(`results/estimator_validation.json`). Amendment-before-output ordering is explicitly unproven
+because freeze and output enter in the same commit.
 
 ## Open questions, each with its resolving trigger
 

@@ -73,15 +73,15 @@ Their claims are bounded in both directions:
   current resources, with no fabricated labels and no kitchen-label substitute;
 - registered H3/H4/H5 remain measured-draw and untested in `MEASUREMENT_CARD.json`.
 
-The committed bounded run is 50 outer replicates per scenario with 50 parametric bootstrap
-replicates inside each (`results/estimator_validation.json`). On the clean shape scenarios,
-point H4M support at true ratio 2.0 is 0.72 to 0.88 and point H5M support at true design
-effect 1.5 is only 0.16 to 0.26. Point false support is 0.00 to 0.06 for H4M at ratio 1.0 and
-0.00 for H5M at design effect 1.0. Those are Monte-Carlo point rates, not acceptance verdicts:
-the same artifact carries Clopper-Pearson Monte Carlo intervals, no registered floor is met
-after that uncertainty is carried, and the main-draw state is `INDETERMINATE_BY_DESIGN`. This
-is a negative feasibility result about the estimator/design package at the bounded simulation
-size, not evidence about the corpus.
+The committed corrective bounded run is 50 outer replicates per scenario with 50 parametric
+bootstrap replicates inside each (`results/estimator_validation.json`). It is an imbalanced
+synthetic microdraw that exercises unequal inclusion weights, not the 40,000-clip Arm A draw
+and not a reconstruction of the real frame. Its joint correct-decision floors are not met,
+undefined H4M coverage is null rather than zero, and clean scenarios include coverage failures
+after the fail-closed bootstrap accounting. The terminal state is therefore
+`FAILED_BY_CLEAN_SCENARIO_UNDERCOVERAGE`, not validation success. This is a negative
+feasibility result about the estimator/design package at the bounded microdraw size, not
+evidence about the corpus and not a power statement about Arm A.
 
 ## Golden-case requirement
 

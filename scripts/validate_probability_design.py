@@ -9,9 +9,12 @@ output is aggregate-only; sampled rows and worker allocations are never written.
 from __future__ import annotations
 
 import argparse
+import hashlib
+import importlib.metadata
 import json
 import platform
 import random
+import subprocess
 import sys
 from pathlib import Path
 
@@ -24,6 +27,20 @@ from cyclegraph.corpus.probability import (
     arm_b_design_status,
     sample_arm_a,
 )
+
+
+def package_version(name: str) -> str:
+    try:
+        return importlib.metadata.version(name)
+    except importlib.metadata.PackageNotFoundError:
+        return "not-installed"
+
+
+def git_head() -> str:
+    proc = subprocess.run(
+        ["git", "rev-parse", "HEAD"], cwd=ROOT, capture_output=True, text=True, check=False,
+    )
+    return proc.stdout.strip() if proc.returncode == 0 else "unknown"
 
 
 def synthetic_frame(seed: int = 20261207, factories: int = 8) -> list[MetadataRow]:
@@ -89,6 +106,17 @@ def main(argv: list[str] | None = None) -> int:
                 "corpus_probability_sha256": _file_sha256(ROOT / "src" / "cyclegraph" / "corpus" / "probability.py"),
                 "python": platform.python_version(),
                 "platform": platform.platform(),
+                "dependency_versions": {
+                    "numpy": package_version("numpy"),
+                    "pydantic": package_version("pydantic"),
+                    "scipy": package_version("scipy"),
+                },
+                "repository_commit_at_generation": git_head(),
+                "ordering_evidence_limitation": (
+                    "the freeze artifact and validation outputs are committed together in "
+                    "the corrective round; hashes and self-generated timestamps cannot prove "
+                    "amendment-before-output ordering inside one commit"
+                ),
                 "corpus_exposure_values_read": 0,
                 "paid_labels_or_apis_used": 0,
                 "private_data_inspected": 0,
@@ -103,8 +131,6 @@ def main(argv: list[str] | None = None) -> int:
 
 
 def _file_sha256(path: Path) -> str:
-    import hashlib
-
     return hashlib.sha256(path.read_bytes()).hexdigest()
 
 

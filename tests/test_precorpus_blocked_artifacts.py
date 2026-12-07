@@ -43,5 +43,5 @@ def test_the_committed_blocked_artifacts_do_not_fabricate_validation() -> None:
 def test_validate_exposes_the_designfix_artifact_gate() -> None:
     source = (ROOT / "scripts" / "validate.py").read_text()
     assert "precorpus-designfix-artifacts" in source
-    assert "joint_h4m_h5m_support_rate" in source
+    assert "joint_correct_decision_rate" in source
     assert "private-evidence commitment" in source

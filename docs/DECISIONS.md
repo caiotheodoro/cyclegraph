@@ -4508,3 +4508,73 @@ retention and incident-handling workflow, in which case fresh validation artifac
 the infeasible ones rather than editing them in place. Registered H3/H4/H5 may be widened
 only by a further amendment that quotes the v1.7.0 measured-draw sentences and names the
 exact probability design.
+
+## D100 — Corrective pre-corpus statistical repair: H5M is a constrained covariance contrast, bootstrap failures are terminal uncertainty outcomes, missingness weights need frozen provenance, and microdraws license no Arm A power claim
+
+2026-12-07. **Corrective post hoc decision after independent verification, still before any
+corpus exposure value.** No factory corpus frame, clip, worker-level value or exposure value
+was read; no Arm A or Arm B draw was run; no human labels were fabricated. This entry corrects
+D099's statistical machinery without widening registered H3/H4/H5, which remain measured-draw
+estimands and `UNTESTED`.
+
+**Why.** Independent verification of D099 found five blocking statistical defects: bootstrap
+intervals silently discarded NaN, infinite and inevaluable replicates; H5M mixed raw
+untruncated components in the numerator with zero-truncated components in the denominator;
+inverse-response weights accepted arbitrary unattributed weights; the unused cluster bootstrap
+concatenated repeated factories under identical identifiers; and the simulation encoded an
+undefined H4M coverage as zero, carried an unused coverage tolerance, lacked joint floors and
+used a nearly balanced two-clip base microdraw while phrasing the negative result too close to
+a design-size power conclusion. Verification also correctly noted that same-commit timestamps
+cannot prove amendment-before-output ordering.
+
+**What is corrected.** H5M is now exactly the constrained covariance contrast documented in
+`docs/PRECORPUS-DESIGNFIX.md`: the same zero-truncated variance components define both
+`Σ_A` and the total variance in `Σ_I`. Raw negative moment estimates remain descriptive
+boundary diagnostics only. H5M is therefore a one-sided positive-dependence contrast, not a
+claim about negative variance or negative dependence. Bootstrap replication is fail-closed:
+inevaluable fits, NaN values, infinite values, nonpositive design effects and zero or absent
+H4M denominators are counted separately, and any such replicate makes the corresponding
+interval unavailable rather than filtering survivors into a narrower distribution. The
+factory-cluster bootstrap relabels every resampled copy as a distinct bootstrap cluster while
+preserving its within-factory worker structure.
+
+Inverse-response weighting is refused unless every row carries one frozen missingness-model
+identity, version, canonical specification hash and provenance string. Response weights are
+inverse conditional response probabilities, never frequency weights or unlabelled case
+weights. The parametric bootstrap is explicitly conditional on the observed responder template
+and frozen propensities; missingness-selection uncertainty is not propagated, and no wider
+release-wide target is claimed. Outcome-dependent missingness remains a feasibility failure
+for release-wide interpretation absent sensitivity bounds.
+
+**Validation interpretation.** The simulation now uses an outcome-independent imbalanced
+synthetic frame-depth profile and a base-plus-residual microdraw, so it exercises unequal
+inclusion probabilities, caps and largest-remainder allocation. It remains a microdraw: it is
+not the registered 40,000-clip Arm A allocation, does not represent the actual frame, and
+licenses no claim or counterclaim about Arm A power. The artifact implements joint floors:
+joint power is the exact correct two-component H4M/H5M decision-vector rate, joint false
+support is any positive support under exact independence, and coverage is gated at nominal
+0.95 ± 0.02 using Monte Carlo Clopper-Pearson intervals. Undefined H4M coverage is `null` or
+not applicable, never zero. If clean-scenario coverage fails, the main-draw state is a failure
+state rather than a success relabelled as validation; otherwise small runs remain
+`INDETERMINATE_BY_DESIGN`.
+
+**Ordering limitation, exactly.** The original amendment text, freeze artifact and validation
+output entered in one commit, and this corrective amendment, regenerated freeze and regenerated
+output also enter in one commit. The artifacts' self-generated timestamps, parent-commit pins
+and hashes are consistency evidence only; they do **not** prove amendment-before-output
+ordering. No such ordering is claimed.
+
+**Privacy limitation before real-frame use.** The synthetic allocation audit remains
+aggregate-only. Before any real manifest is used, the unkeyed frame/allocation commitment
+construction and the privacy of allocation quantiles, certainty share and exact frame counts
+require either a concrete non-inversion argument or a keyed/non-inverting commitment design
+under the project's private-evidence rules. That analysis is not present and real-frame use
+remains blocked.
+
+**Reverses if:** before any corpus exposure value is read, a fresh owner amendment replaces
+this correction with a fully specified design-based or model-based uncertainty procedure whose
+bootstrap failure accounting, covariance definition, missingness provenance, allocation shape,
+joint power/false-support/coverage gates and privacy commitments are at least as strict; or a
+separate freeze commit is created before any output artifact so amendment-before-output
+ordering can be proven by commit ancestry. Any relaxation marks every affected validation
+table post hoc and does not alter registered H3/H4/H5.
