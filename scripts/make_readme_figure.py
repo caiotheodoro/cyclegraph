@@ -9,6 +9,9 @@ gain over the texture seeds with its lowest and highest seed, for Farneback and 
 RAFT-small, and the depth ratio the artifact expects as the floor. It is rendered synthetics
 and nothing else; no corpus frame is behind it (`docs/BENCHMARK_CARD.md`).
 
+Farneback, the flow the pipeline uses, is drawn in the loud tone; RAFT-small, the rules and the
+note are stepped down. The figure carries no heading: the README's caption names it.
+
 Every number printed in the figure is a value of the result file, formatted with `repr` and
 not rounded. Gain is a ratio, so the vertical scale runs from zero to one by definition; the
 horizontal scale ends at the largest displacement in the file.
@@ -25,14 +28,21 @@ ROOT = Path(__file__).resolve().parent.parent
 SOURCE = ROOT / "results" / "flow_gain_seeds.json"
 OUT = ROOT / "docs" / "assets"
 WIDTH_KEY = "960"
+# One ladder for both grounds: loud for Farneback, muted for RAFT-small and the secondary
+# labels, mid for RAFT-small's seed range, rule for the two hairlines.
 THEMES: dict[str, dict[str, str]] = {
-    "light": {"ink": "#111111", "muted": "#666660"},
-    "dark": {"ink": "#fffff5", "muted": "#9a9a90"},
+    "light": {"loud": "#111111", "muted": "#666660", "mid": "#b9b8ab", "rule": "#d9d8cb"},
+    "dark": {"loud": "#fffff5", "muted": "#9a9a90", "mid": "#4d5662", "rule": "#2f3742"},
 }
+# Two stroke weights and nothing else. Light strokes read heavier on a dark ground, so the
+# dark file draws the heavy one a tenth thinner.
+THIN = 2.0
+HEAVY = {"light": 3.5, "dark": 3.2}
 FONT = "-apple-system,BlinkMacSystemFont,'Segoe UI',Helvetica,Arial,sans-serif"
-W, H = 880, 400
+W, H = 880, 382
 SIZE = 23  # 10 px when the README shows the figure 390 px wide
-LEFT, RIGHT, TOP, BOTTOM = 16.0, 864.0, 108.0, 352.0
+LEFT, RIGHT, TOP, BOTTOM = 16.0, 864.0, 44.0, 288.0
+AXIS_Y, NOTE_Y = 320.0, 366.0
 
 
 def _points(arm: dict[str, Any]) -> list[tuple[float, float, float, float]]:
@@ -46,8 +56,11 @@ def render(data: dict[str, Any], theme: str) -> str:
     farneback = data["farneback_by_width"][WIDTH_KEY]
     raft = data["raft"]["by_width"][WIDTH_KEY]
     floor = float(data["floor_ratio_expected"])
-    arms = [("RAFT-small", c["muted"], 5.0, _points(raft)),
-            ("Farneback", c["ink"], 2.5, _points(farneback))]
+    heavy = HEAVY[theme]
+    # (line colour, seed-range colour, seed-range weight, points). RAFT-small goes down first
+    # and its range is the wide one, so Farneback's thin range still shows where they overlap.
+    arms = [(c["muted"], c["mid"], heavy, _points(raft)),
+            (c["loud"], c["loud"], THIN, _points(farneback))]
     lowest = min(p[0] for _, _, _, pts in arms for p in pts)
     highest = max(p[0] for _, _, _, pts in arms for p in pts)
 
@@ -57,10 +70,9 @@ def render(data: dict[str, Any], theme: str) -> str:
     def y(gain: float) -> float:
         return BOTTOM - gain * (BOTTOM - TOP)
 
-    def text(px: float, py: float, s: str, fill: str, anchor: str = "start",
-             weight: str = "400") -> str:
+    def text(px: float, py: float, s: str, fill: str, anchor: str = "start") -> str:
         return (f'<text x="{px:.1f}" y="{py:.1f}" fill="{fill}" font-size="{SIZE}" '
-                f'font-weight="{weight}" text-anchor="{anchor}">{s}</text>')
+                f'text-anchor="{anchor}">{s}</text>')
 
     frame = "x".join(repr(int(v)) for v in farneback["frame_size"])
     title = "Flow gain inside the hand box, synthetic renders"
@@ -72,22 +84,21 @@ def render(data: dict[str, Any], theme: str) -> str:
         (f"<title>{title}. {sub}. Gain against hand displacement between frames, from "
          f"{lowest!r} to {highest!r} px, with the depth ratio {floor!r} as a reference "
          "line.</title>"),
-        text(LEFT, 30, title, c["ink"], weight="600"),
-        text(LEFT, 62, sub, c["muted"]),
-        (f'<path fill="none" stroke="{c["muted"]}" stroke-width="1.5" '
+        (f'<path fill="none" stroke="{c["rule"]}" stroke-width="{THIN}" '
          f'd="M{LEFT:.1f} {y(1.0):.1f}H{RIGHT:.1f}M{LEFT:.1f} {y(0.0):.1f}H{RIGHT:.1f}"/>'),
-        (f'<path fill="none" stroke="{c["muted"]}" stroke-width="1.5" stroke-dasharray="7 7" '
-         f'd="M{LEFT:.1f} {y(floor):.1f}H{RIGHT:.1f}"/>'),
-        text(RIGHT, y(1.0) - 10, "the hand's true speed", c["muted"], "end"),
-        text(x(highest) * 0.69, y(floor) - 12, f"depth ratio {floor!r}", c["muted"], "middle"),
+        (f'<path fill="none" stroke="{c["muted"]}" stroke-width="{THIN}" stroke-dasharray="2 8" '
+         f'stroke-linecap="round" d="M{LEFT:.1f} {y(floor):.1f}H{RIGHT:.1f}"/>'),
+        # The three right-hand labels share the right edge of the plot.
+        text(RIGHT, y(1.0) - 12, "the hand's true speed", c["muted"], "end"),
+        text(RIGHT, y(floor) - 14, f"depth ratio {floor!r}", c["muted"], "end"),
     ]
-    for _, colour, stroke, pts in arms:
+    for colour, range_colour, stroke, pts in arms:
         line = " ".join(f"{x(d):.1f} {y(mean):.1f}" for d, mean, _, _ in pts)
         whiskers = "".join(f"M{x(d):.1f} {y(lo):.1f}V{y(hi):.1f}" for d, _, lo, hi in pts)
-        out.append(f'<path fill="none" stroke="{colour}" stroke-width="{stroke}" '
+        out.append(f'<path fill="none" stroke="{range_colour}" stroke-width="{stroke}" '
                    f'stroke-linecap="round" d="{whiskers}"/>')
-        out.append(f'<path fill="none" stroke="{colour}" stroke-width="3" '
-                   f'stroke-linejoin="round" d="M{line}"/>')
+        out.append(f'<path fill="none" stroke="{colour}" stroke-width="{heavy}" '
+                   f'stroke-linecap="round" stroke-linejoin="round" d="M{line}"/>')
         out += [f'<circle cx="{x(d):.1f}" cy="{y(mean):.1f}" r="4.5" fill="{colour}"/>'
                 for d, mean, _, _ in pts]
     # Each arm is named beside its own fall: Farneback to the left of it, RAFT-small to the right.
@@ -97,12 +108,13 @@ def render(data: dict[str, Any], theme: str) -> str:
     first_low_r = next(p for p in fall_r if p[1] < 0.5)
     before_f = fall_f[fall_f.index(first_low_f) - 1]
     out += [
-        text(x(before_f[0]) - 14, y(0.36), "Farneback", c["ink"], "end"),
+        text(x(before_f[0]) - 14, y(0.36), "Farneback", c["loud"], "end"),
         text(x(first_low_r[0]) + 14, y(0.56), "RAFT-small", c["muted"]),
-        text(x(lowest), H - 12, f"{lowest!r} px", c["muted"], "middle"),
-        text((LEFT + RIGHT) / 2, H - 12, "hand displacement between frames", c["muted"],
+        text(LEFT, AXIS_Y, f"{lowest!r} px", c["muted"]),
+        text((LEFT + RIGHT) / 2, AXIS_Y, "hand displacement between frames", c["muted"],
              "middle"),
-        text(RIGHT, H - 12, f"{highest!r} px", c["muted"], "end"),
+        text(RIGHT, AXIS_Y, f"{highest!r} px", c["muted"], "end"),
+        text(LEFT, NOTE_Y, sub, c["muted"]),
         "</svg>",
     ]
     return "\n".join(out) + "\n"

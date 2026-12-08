@@ -7,9 +7,10 @@ as dashes: each dash is "on", each gap is "off". That rhythm is duty cycle.
 
 | Role | Light ground `#ffffff` | Dark ground `#0d1117` |
 |---|---|---|
-| Ink: labels, Farneback in the figure | `#111111` | `#fffff5` |
-| Muted: the unfilled rest of the line, RAFT-small, axes | `#666660` | `#9a9a90` |
-| Lime: the dashes, flat fill, nothing else | `#7c9400` (3.45:1) | `#c6f135` (14.45:1) |
+| Loud: the hero's trail, its `duty cycle` label, Farneback | `#111111` | `#fffff5` |
+| Muted: `active manipulation`, RAFT-small, figure labels | `#666660` | `#9a9a90` |
+| Mid, rule: RAFT-small's seed range; unfilled line, hairlines | `#b9b8ab`, `#d9d8cb` | `#4d5662`, `#2f3742` |
+| Lime: the mark; in the hero only the filled share | `#7c9400` (3.45:1) | hero `#a3c930` (9.87:1), mark `#c6f135` |
 
 ## Mark
 
@@ -26,15 +27,14 @@ once and crosses itself. No letters. In one colour, fill the path with ink.
 
 ## Hero
 
-`docs/assets/hero-light.svg`, `docs/assets/hero-dark.svg`, on a 1200 by 400 canvas. The mark's
-loop at 2.25 times its size, then the same trail run straight along a time axis as six more
-dashes. Below, those six are pushed together and a muted line carries on to where the trail
-ends: the filled share is the duty cycle. The dash lengths are drawn, not measured, and no value
-is printed. The labels are lowercase Satoshi Medium outlined to paths; the font file is not in
-this repository. Mark and hero have no build step; they are static files.
+`docs/assets/hero-light.svg`, `docs/assets/hero-dark.svg`, 880 by 266, static, no build step. The
+mark's curve at 1.75 times its size, same dash fractions, drawn 18 wide (a tenth thinner in the
+dark file), then six more dashes run straight on. Below, those six are pushed together in lime on
+a line as long as the straight run: the filled share is the duty cycle. Each label ends the row it
+names. Dash lengths are drawn, not measured. Labels are outlined Satoshi Medium; no font file here.
 
 ## Figure
 
-`scripts/make_readme_figure.py` reads `results/flow_gain_seeds.json` and writes
-`docs/assets/fig-flow-gain-light.svg` and `docs/assets/fig-flow-gain-dark.svg` in ink and muted.
-Every number it prints is a value of that file. `--check` fails when the files are stale.
+`scripts/make_readme_figure.py` reads `results/flow_gain_seeds.json` and writes both
+`fig-flow-gain` files on the same ladder, with no lime. Every number it prints is a value of
+that file. `--check` fails when the files are stale.
