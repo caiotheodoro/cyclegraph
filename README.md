@@ -20,7 +20,7 @@ Five claims have been withdrawn, the shipped result is synthetic, and no registe
 <p align="center">
   <picture>
     <source media="(prefers-color-scheme: dark)" srcset="docs/assets/hero-dark.svg">
-    <img src="docs/assets/hero-light.svg" alt="Illustration, not a measurement: a dashed light trail loops once and runs straight on, labelled active manipulation. Below it the same dashes are pushed together in lime and fill part of a line of the same length, labelled duty cycle." width="880">
+    <img src="docs/assets/hero-light.svg" alt="Illustration, not a measurement. Left, captioned 'a hand on video', a dashed light trail loops once. Right, captioned 'frames labelled active manipulation', the same six dashes lie along a straight line. Under it, captioned 'duty cycle', the same six are pushed together in lime on a line with the same two ends and fill part of it." width="880">
   </picture>
 </p>
 
