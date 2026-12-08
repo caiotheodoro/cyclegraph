@@ -1,4 +1,28 @@
-# cyclegraph
+<h1 align="center">
+  <picture>
+    <source media="(prefers-color-scheme: dark)" srcset="docs/assets/mark-dark.svg">
+    <img src="docs/assets/mark-light.svg" alt="" width="100" height="72" align="absmiddle">
+  </picture>
+  &nbsp;cyclegraph
+</h1>
+
+<p align="center"><strong>A dataset vendor's quality metric, read as an occupational-exposure metric.</strong><br>
+Five claims have been withdrawn, the shipped result is synthetic, and no registered claim has been tested on the corpus.</p>
+
+<p align="center">
+  <a href="https://github.com/caiotheodoro/cyclegraph/actions/workflows/ci.yml"><img src="https://img.shields.io/github/actions/workflow/status/caiotheodoro/cyclegraph/ci.yml?branch=main&amp;style=flat-square&amp;label=validate&amp;labelColor=111111" alt="validate workflow status"></a>
+  <a href="LICENSE"><img src="https://img.shields.io/badge/license-Apache--2.0-666660?style=flat-square&amp;labelColor=111111" alt="License: Apache-2.0"></a>
+  <a href="https://doi.org/10.5281/zenodo.24481779"><img src="https://img.shields.io/badge/doi-10.5281%2Fzenodo.24481779-666660?style=flat-square&amp;labelColor=111111" alt="DOI: 10.5281/zenodo.24481779"></a>
+</p>
+
+<p align="center"><a href="#status"><strong>Status</strong></a> · <a href="#what-this-cannot-do-said-first">What this cannot do</a> · <a href="docs/RETRACTIONS.md">Retractions</a> · <a href="#reproduce">Reproduce</a> · <a href="#map">Map</a> · <a href="#data-and-license">Data and license</a></p>
+
+<p align="center">
+  <picture>
+    <source media="(prefers-color-scheme: dark)" srcset="docs/assets/hero-dark.svg">
+    <img src="docs/assets/hero-light.svg" alt="Illustration, not a measurement: a dashed light trail loops once and then runs straight along a time axis, labelled active manipulation. Below it the same dashes are pushed together and fill part of a line, labelled duty cycle." width="880">
+  </picture>
+</p>
 
 **A dataset vendor's quality metric is, dimensionally, an occupational-exposure metric.
 This project reads it that way; the corpus measurement itself is blocked on cost.** What has
@@ -22,6 +46,15 @@ drew on public kitchen frames, the alignment check fixed beforehand did not pass
 numbers are published and **no reading is given a word** (`results/visor_manual_reference.json`,
 D096). The control rules' power is in `results/power_controls.json`. No registered claim has
 been tested on the corpus.
+
+<p align="center">
+  <picture>
+    <source media="(prefers-color-scheme: dark)" srcset="docs/assets/fig-flow-gain-dark.svg">
+    <img src="docs/assets/fig-flow-gain-light.svg" alt="Line chart of flow gain against hand displacement between frames for Farneback and RAFT-small on synthetic renders. Both start at the hand's true speed and fall to a shelf near the depth ratio." width="880">
+  </picture>
+</p>
+
+Flow gain inside the hand box on rendered synthetics, mean and seed range by hand displacement (`results/flow_gain_seeds.json`). No corpus frame is behind it. Regenerate: `python3 scripts/make_readme_figure.py`.
 
 Build AI sells 10,000 hours of egocentric factory video and publishes one quality figure: the
 share of 10,000 randomly sampled frames that a language model (`gemini-2.5-flash`) labelled *active
@@ -106,6 +139,18 @@ without protocols does not get to improvise its own.
 published since 2013, always third-person; no egocentric system scores it. Two reviews could
 not be opened and stay `[S]`; nothing rests on them.
 
+## Reproduce
+
+The paper's Farneback numbers, on Python 3.11:
+
+```
+pip install -c constraints.txt -e ".[dev,corpus,signal,cycles,exposure,estimation]"
+python3 scripts/measure_flow_gain_seeds.py --raft-seeds 0
+python3 scripts/export_paper_tables.py --check
+```
+
+`make validate` runs every gate. What the RAFT arms need is in the folded notes under [Data and license](#data-and-license), and `docs/REPRODUCTION.md` has the measured outcome of each command.
+
 ## Map
 
 | | |
@@ -135,6 +180,10 @@ manipulation probe, because `docs/MODEL_CARD.md` says no model ships and because
 either repository states whether `../vernier`'s judge labels may be redistributed. No
 permission and no prohibition is an open question, not a licence. `docs/DECISIONS.md` D071.
 
+## Citation
+
+`CITATION.cff` carries the metadata. The paper is on [Zenodo](https://doi.org/10.5281/zenodo.24481779) and is not peer reviewed.
+
 ## Data and license
 
 - Code and the committed results are `Apache-2.0` (`LICENSE`). No corpus frame, worker
@@ -145,6 +194,10 @@ permission and no prohibition is an open question, not a licence. `docs/DECISION
   `PILOT-VALUE-ALLOWLIST.txt`, and `make validate` fails on a new file of those shapes (D084).
   The scan is a tripwire, not a proof of absence: D087 records one file it had missed and
   what it still cannot see.
+
+<details>
+<summary><strong>The vendor's figure, the hosted copies, the paper and the post hoc artifacts</strong></summary>
+
 - `results/vendor_claim.json` copies what the vendor's own public pages say about the
   active-manipulation figure, with the retrieval date and the card's hash. The corpus itself is the
   vendor's, gated, and released by them under Apache-2.0; that is their licence to grant and not
@@ -169,5 +222,7 @@ permission and no prohibition is an open question, not a licence. `docs/DECISION
   knee and floor, and `results/flow_gain_sparse.json` measures the sparse-tracking
   alternative that v2.0 of the paper advised without having tested; the advice is withdrawn
   (D086, `docs/RETRACTIONS.md` R4).
+
+</details>
 
 Apache-2.0.
