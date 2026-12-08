@@ -8,7 +8,7 @@ as dashes: each dash is "on", each gap is "off". That rhythm is duty cycle.
 | Role | Light ground `#ffffff` | Dark ground `#0d1117` |
 |---|---|---|
 | Loud: the hero's trail, its `duty cycle` label, Farneback | `#111111` | `#fffff5` |
-| Muted: the hero's other two labels, RAFT-small, figure labels | `#666660` | `#9a9a90` |
+| Muted: the hero's other two labels and thin line, RAFT-small, figure labels | `#666660` | `#9a9a90` |
 | Mid, rule: RAFT-small's seed range; unfilled line, hairlines | `#b9b8ab`, `#d9d8cb` | `#4d5662`, `#2f3742` |
 | Lime: the mark; in the hero only the filled share | `#7c9400` (3.45:1) | `#a3c930` (9.87:1), mark and hero |
 
@@ -28,10 +28,10 @@ once and crosses itself. No letters. In one colour, fill the path with ink.
 ## Hero
 
 `docs/assets/hero-light.svg`, `docs/assets/hero-dark.svg`, 880 by 241, static, no build step. Left:
-the mark's loop at 1.773 times its size, 18 wide (a tenth thinner in the dark file). Right: its
-six dashes unrolled on a straight line as long as the loop's drawn length, so each dash and gap
-keeps its length. Under it the same six, pushed together in lime on a line with the same two ends:
-the filled share is the duty cycle. Labels sit above what they name, in outlined Satoshi Medium.
+the mark's loop at 1.773 times its size, 18 wide (a tenth thinner in the dark file). Its trail runs
+on to the right as a 1.5 line holding the six dashes unrolled, as long as the loop's drawn length.
+Above, the same six packed in lime on a line with the same two ends: the filled share is the duty
+cycle. Labels sit above what they name, in outlined Satoshi Medium.
 
 ## Figure
 
