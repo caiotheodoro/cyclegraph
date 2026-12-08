@@ -10,7 +10,7 @@ as dashes: each dash is "on", each gap is "off". That rhythm is duty cycle.
 | Loud: the hero's trail, its `duty cycle` label, Farneback | `#111111` | `#fffff5` |
 | Muted: the hero's other two labels, RAFT-small, figure labels | `#666660` | `#9a9a90` |
 | Mid, rule: RAFT-small's seed range; unfilled line, hairlines | `#b9b8ab`, `#d9d8cb` | `#4d5662`, `#2f3742` |
-| Lime: the mark; in the hero only the filled share | `#7c9400` (3.45:1) | hero `#a3c930` (9.87:1), mark `#c6f135` |
+| Lime: the mark; in the hero only the filled share | `#7c9400` (3.45:1) | `#a3c930` (9.87:1), mark and hero |
 
 ## Mark
 
