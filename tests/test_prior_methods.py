@@ -6,9 +6,11 @@ import json
 import subprocess
 import sys
 from pathlib import Path
-from typing import Any
+from types import TracebackType
+from typing import Any, Literal
 
 import numpy as np
+import numpy.typing as npt
 import pytest
 
 ROOT = Path(__file__).resolve().parent.parent
@@ -192,37 +194,100 @@ def test_fetch_script_is_shell_parseable_and_pins_every_external_input() -> None
     assert "third_party" in (ROOT / ".gitignore").read_text()
 
 
-def test_cotracker_torch_hub_loads_the_offline_model(monkeypatch: pytest.MonkeyPatch) -> None:
-    torch = pytest.importorskip("torch")
-    captured: dict[str, object] = {}
+class _TorchlessTensor:
+    """The small tensor surface `CoTrackerPair` uses, implemented without torch."""
 
-    class HubModel:
-        def to(self, device: str) -> "HubModel":
-            return self
+    def __init__(self, array: npt.NDArray[Any]) -> None:
+        self.array = np.asarray(array)
 
-        def eval(self) -> "HubModel":
-            return self
+    def permute(self, *dims: int) -> "_TorchlessTensor":
+        return _TorchlessTensor(self.array.transpose(dims))
 
-    def fake_load(repo: str, entrypoint: str, **kwargs: object) -> HubModel:
-        captured["repo"] = repo
-        captured["entrypoint"] = entrypoint
-        captured["kwargs"] = kwargs
-        return HubModel()
+    def float(self) -> "_TorchlessTensor":
+        return _TorchlessTensor(self.array.astype(np.float32, copy=False))
 
-    monkeypatch.setattr(torch.hub, "load", fake_load)
-    flow_arms.CoTrackerPair.torch_hub()
-    assert captured["repo"] == f"facebookresearch/co-tracker:{flow_arms.COTRACKER_COMMIT}"
-    assert captured["entrypoint"] == "cotracker3_offline"
-    assert captured["kwargs"] == {"source": "github", "pretrained": True}
+    def __getitem__(self, key: Any) -> "_TorchlessTensor":
+        return _TorchlessTensor(np.asarray(self.array[key]))
+
+    def to(self, device: str) -> "_TorchlessTensor":
+        return self
+
+    def detach(self) -> "_TorchlessTensor":
+        return self
+
+    def cpu(self) -> "_TorchlessTensor":
+        return self
+
+    def numpy(self) -> npt.NDArray[Any]:
+        return np.array(self.array, copy=True)
+
+
+class _TorchlessNoGrad:
+    def __enter__(self) -> None:
+        return None
+
+    def __exit__(self, exc_type: type[BaseException] | None,
+                 exc: BaseException | None, traceback: TracebackType | None) -> Literal[False]:
+        return False
+
+
+class _TorchlessHubModel:
+    def __init__(self) -> None:
+        self.events: list[str] = []
+
+    def to(self, device: str) -> "_TorchlessHubModel":
+        self.events.append(f"to:{device}")
+        return self
+
+    def eval(self) -> "_TorchlessHubModel":
+        self.events.append("eval")
+        return self
+
+
+class _TorchlessHub:
+    def __init__(self) -> None:
+        self.calls: list[tuple[str, str, dict[str, object]]] = []
+        self.models: list[_TorchlessHubModel] = []
+
+    def load(self, repo: str, entrypoint: str, **kwargs: object) -> _TorchlessHubModel:
+        self.calls.append((repo, entrypoint, dict(kwargs)))
+        model = _TorchlessHubModel()
+        self.models.append(model)
+        return model
+
+
+class _TorchlessTorch:
+    """Test double for the injected tensor runtime, not a torch import."""
+
+    def __init__(self) -> None:
+        self.hub = _TorchlessHub()
+
+    def from_numpy(self, array: npt.NDArray[Any]) -> _TorchlessTensor:
+        return _TorchlessTensor(array)
+
+    def no_grad(self) -> _TorchlessNoGrad:
+        return _TorchlessNoGrad()
+
+
+def test_cotracker_torch_hub_loads_the_offline_model() -> None:
+    torch = _TorchlessTorch()
+    flow_arms.CoTrackerPair.torch_hub(torch_mod=torch)
+    expected_repo = f"facebookresearch/co-tracker:{flow_arms.COTRACKER_COMMIT}"
+    assert torch.hub.calls == [
+        (expected_repo, "cotracker3_offline", {"source": "github", "pretrained": True}),
+    ]
+    assert torch.hub.models[0].events == ["to:cpu", "eval"]
 
 
 def _fake_cotracker(visible_count: int) -> tuple[flow_arms.CoTrackerPair, dict[str, Any]]:
-    torch = pytest.importorskip("torch")
+    torch = _TorchlessTorch()
     seen: dict[str, Any] = {}
 
     class Model:
         def __call__(self, video: Any, queries: Any = None) -> tuple[Any, Any]:
             assert queries is not None
+            seen["video_shape"] = video.array.shape
+            seen["query_batch_shape"] = queries.array.shape
             seen["queries"] = queries
             q = queries[0].detach().cpu().numpy()
             n = q.shape[0]
@@ -245,6 +310,8 @@ def test_cotracker_grid_is_inside_hand_box_and_reduced_to_median_constant_field(
     field = tracker.flow(first, first)
     assert field is not None
     queries = seen["queries"][0].detach().cpu().numpy()
+    assert seen["video_shape"] == (1, 2, 3, 12, 12)
+    assert seen["query_batch_shape"] == (1, 9, 3)
     assert queries.shape == (9, 3)
     assert np.all(queries[:, 0] == 0)
     assert 2.0 < float(queries[:, 1].min())

@@ -162,13 +162,23 @@ class CoTrackerPair:
         self.last_visible_count = 0
 
     @classmethod
-    def torch_hub(cls, device: str = "cpu", grid_size: int = 20) -> "CoTrackerPair":
-        import torch
+    def torch_hub(cls, device: str = "cpu", grid_size: int = 20,
+                  torch_mod: Any | None = None) -> "CoTrackerPair":
+        """Load the pinned offline hub entrypoint, with the tensor runtime injected.
 
-        model = torch.hub.load(  # type: ignore[no-untyped-call]
+        Production callers omit `torch_mod`, so the torch import remains lazy and happens only
+        after the measurement freeze gate. Tests pass a minimal in-memory implementation rather
+        than making the torchless validation lane depend on torch.
+        """
+        if torch_mod is None:
+            import torch
+
+            torch_mod = torch
+
+        model = torch_mod.hub.load(
             f"facebookresearch/co-tracker:{COTRACKER_COMMIT}",
             "cotracker3_offline", source="github", pretrained=True)
-        return cls(model.to(device).eval(), torch, device=device, grid_size=grid_size)
+        return cls(model.to(device).eval(), torch_mod, device=device, grid_size=grid_size)
 
     def _box_for(self, shape: tuple[int, ...]) -> HandBox:
         if self._hand_box is not None:
