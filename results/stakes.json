@@ -1,0 +1,215 @@
+{
+ "what_this_is": "What a HAL under-read of the measured synthetic size would cost, per 1,000 worker-years, in CTS cases; days away are blocked because the primary BLS input could not be opened. Post hoc arithmetic over committed inputs; no new measurement.",
+ "status": "blocked_external_input",
+ "complete": false,
+ "blocking_inputs": [
+  "cts_median_days_away"
+ ],
+ "users": [
+  "occupational-health or EHS lead ranking jobs for review",
+  "researcher or buyer reading the vendor's figure as duty cycle",
+  "the vendor"
+ ],
+ "who_loses": "workers on fast jobs, because dense flow under-reads speed and therefore under-reads HAL; the over-read direction costs review effort but no committed figure prices a review",
+ "inputs": {
+  "sources": "results/stakes_sources.json",
+  "gain": "results/flow_gain_seeds.json#farneback_by_width.960.by_displacement",
+  "speed": "results/flow_gain_by_resolution.json#scales[frame_size[0]=960].rows",
+  "duty_cycle_pct": "results/a14_translation_floor.json#assumptions.duty_cycle_pct_for_pricing"
+ },
+ "source_access": {
+  "cts_median_days_away": {
+   "status": "blocked_primary_source_http_403",
+   "primary_source_opened": false,
+   "blocked": true,
+   "secondary_source_substituted": false,
+   "issue_value_used": false,
+   "probes": [
+    {
+     "date": "2026-12-09",
+     "url": "https://www.bls.gov/news.release/archives/osh2_11102016.htm",
+     "method": "GET",
+     "http_status": 403,
+     "reason": "Forbidden",
+     "content_type": "text/html"
+    },
+    {
+     "date": "2026-12-09",
+     "url": "https://www.bls.gov/news.release/archives/osh2_11102016.txt",
+     "method": "GET",
+     "http_status": 403,
+     "reason": "Forbidden",
+     "content_type": "text/html"
+    },
+    {
+     "date": "2026-12-09",
+     "url": "https://www.bls.gov/news.release/archives/osh2_11102016.pdf",
+     "method": "GET",
+     "http_status": 403,
+     "reason": "Forbidden",
+     "content_type": "text/html"
+    }
+   ],
+   "resolution_trigger": "lawful direct access to the primary BLS release, or an owner-supplied archived primary copy whose provenance can be checked"
+  }
+ },
+ "delta_origin": "rendered synthetic instrument check; no corpus frame and no measured job distribution",
+ "rows": [
+  {
+   "displacement_px": 11.399,
+   "true_speed_mm_s": 301.0,
+   "in_hal_fitted_range": true,
+   "delta_hal_mean": 0.014390381748337289,
+   "delta_hal_seed_range": [
+    0.008099189494285008,
+    0.023664200614966546
+   ],
+   "extrapolated": false,
+   "by_hr": {
+    "hr_hal_unadjusted": {
+     "hazard_ratio_per_unit_hal": 1.1,
+     "hazard_ratio_interval": [
+      0.99,
+      1.21
+     ],
+     "excess_cases_per_1000_wy": 0.04090022812193119,
+     "hr_ci_bounds": [
+      -0.004309607802143689,
+      0.08185659143381173
+     ],
+     "seed_range_bounds": [
+      0.023012550123784694,
+      0.06728794203011615
+     ],
+     "days_away_per_1000_wy": null,
+     "days_away_status": "blocked_primary_source_http_403"
+    },
+    "hr_hal_adjusted_pf": {
+     "hazard_ratio_per_unit_hal": 1.04,
+     "hazard_ratio_interval": [
+      0.93,
+      1.15
+     ],
+     "excess_cases_per_1000_wy": 0.01682389810073395,
+     "hr_ci_bounds": [
+      -0.03110449086687981,
+      0.059994897075199075
+     ],
+     "seed_range_bounds": [
+      0.009467652088875766,
+      0.027671018485670374
+     ],
+     "days_away_per_1000_wy": null,
+     "days_away_status": "blocked_primary_source_http_403"
+    }
+   }
+  },
+  {
+   "displacement_px": 22.794,
+   "true_speed_mm_s": 601.9,
+   "in_hal_fitted_range": true,
+   "delta_hal_mean": 0.6990918917289166,
+   "delta_hal_seed_range": [
+    0.0421985254206092,
+    2.6386857752543005
+   ],
+   "extrapolated": false,
+   "by_hr": {
+    "hr_hal_unadjusted": {
+     "hazard_ratio_per_unit_hal": 1.1,
+     "hazard_ratio_interval": [
+      0.99,
+      1.21
+     ],
+     "excess_cases_per_1000_wy": 2.0532356591317127,
+     "hr_ci_bounds": [
+      -0.20864419079822102,
+      4.2479403340999955
+     ],
+     "seed_range_bounds": [
+      0.12009542850808619,
+      8.521151766880655
+     ],
+     "days_away_per_1000_wy": null,
+     "days_away_status": "blocked_primary_source_http_403"
+    },
+    "hr_hal_adjusted_pf": {
+     "hazard_ratio_per_unit_hal": 1.04,
+     "hazard_ratio_interval": [
+      0.93,
+      1.15
+     ],
+     "excess_cases_per_1000_wy": 0.8283875328317246,
+     "hr_ci_bounds": [
+      -1.474150133600684,
+      3.0586436194091586
+     ],
+     "seed_range_bounds": [
+      0.0493615133514226,
+      3.2492717547951107
+     ],
+     "days_away_per_1000_wy": null,
+     "days_away_status": "blocked_primary_source_http_403"
+    }
+   }
+  },
+  {
+   "displacement_px": 34.181,
+   "true_speed_mm_s": 902.7,
+   "in_hal_fitted_range": true,
+   "delta_hal_mean": 6.016609887102871,
+   "delta_hal_seed_range": [
+    4.533171769178789,
+    6.637715386783315
+   ],
+   "extrapolated": true,
+   "by_hr": {
+    "hr_hal_unadjusted": {
+     "hazard_ratio_per_unit_hal": 1.1,
+     "hazard_ratio_interval": [
+      0.99,
+      1.21
+     ],
+     "excess_cases_per_1000_wy": 23.076159365673142,
+     "hr_ci_bounds": [
+      -1.748574701838044,
+      64.0217526598678
+     ],
+     "seed_range_bounds": [
+      16.104622034476343,
+      26.300809415907572
+     ],
+     "days_away_per_1000_wy": null,
+     "days_away_status": "blocked_primary_source_http_403"
+    },
+    "hr_hal_adjusted_pf": {
+     "hazard_ratio_per_unit_hal": 1.04,
+     "hazard_ratio_interval": [
+      0.93,
+      1.15
+     ],
+     "excess_cases_per_1000_wy": 7.9310787188518175,
+     "hr_ci_bounds": [
+      -10.542918841402136,
+      39.28941103414729
+     ],
+     "seed_range_bounds": [
+      5.79846870914747,
+      8.861502005331417
+     ],
+     "days_away_per_1000_wy": null,
+     "days_away_status": "blocked_primary_source_http_403"
+    }
+   }
+  }
+ ],
+ "negative_sentence": "Both hazard ratios' 95% intervals include 1 (Kapellusch et al. 2014), so the interval on this cost includes zero: the cohort cannot rule out that an under-read of this size causes no extra cases.",
+ "range_limits": [
+  "The hazard ratio is per unit HAL in a cohort whose HAL was rated by observers, not read from video.",
+  "Applying it as HR^delta assumes log-linear risk across delta units.",
+  "Rows marked extrapolated have a mean under-read larger than one HAL unit.",
+  "No action-limit or threshold category is used because those categories require an unobserved physical input.",
+  "The days-away field is null while the BLS primary source is blocked; no secondary-source value is substituted."
+ ],
+ "resolution_trigger": "lawful direct access to the primary BLS release, or an owner-supplied archived primary copy whose provenance can be checked"
+}
