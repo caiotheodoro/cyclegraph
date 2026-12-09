@@ -45,6 +45,11 @@ RESULTS = ROOT / "results"
 
 DATASET_ID = "caiotheodoro/cyclegraph-flow-gain"
 SPACE_URL = "https://huggingface.co/spaces/caiotheodoro/cyclegraph"
+WITHDRAWAL_BANNER = (
+    "**Corrections:** {n} claims made with this data have been withdrawn. Read "
+    "`docs/RETRACTIONS.md` in the source repository before using the single-seed tables; "
+    "the `gain_seeds` and `gain_seed_intervals` configs are the corrected seed-spread surface."
+)
 REPO_URL = "https://github.com/caiotheodoro/cyclegraph"
 
 # Copied verbatim into the release so it is self-describing without a clone.
@@ -110,6 +115,69 @@ def _gain_rows(doc: dict[str, Any], source: str) -> list[dict[str, Any]]:
                 "flow_returned_none": row["flow_returned_none"],
                 "seed": doc["seed"],
                 "source_file": source,
+            })
+    return out
+
+
+def _gain_seed_rows(doc: dict[str, Any]) -> list[dict[str, Any]]:
+    """One row per estimator, width, texture seed and displacement from the corrected sweep."""
+    out: list[dict[str, Any]] = []
+    arms: list[tuple[str, str, dict[str, Any], str]] = []
+    for width, arm in doc["farneback_by_width"].items():
+        arms.append(("farneback-cv2", width, arm, "farneback_by_width"))
+    arms.append(("farneback-cv2-fine", "960", doc["farneback_fine_960"], "farneback_fine_960"))
+    for width, arm in doc["raft"]["by_width"].items():
+        arms.append(("raft-small", width, arm, "raft.by_width"))
+    for estimator, width, arm, parent in arms:
+        frame_width, frame_height = arm["frame_size"]
+        box = arm["hand_box_width_px"]
+        translations = [c["translation_m"] for c in arm["by_displacement"]]
+        displacements = [c["hand_displacement_px"] for c in arm["by_displacement"]]
+        for seed_row in arm["per_seed"]:
+            for translation, displacement, gain in zip(
+                    translations, displacements, seed_row["gains"], strict=True):
+                out.append({
+                    "estimator": estimator,
+                    "frame_width": frame_width,
+                    "frame_height": frame_height,
+                    "hand_box_width_px": box,
+                    "seed": seed_row["seed"],
+                    "translation_m_per_pair": translation,
+                    "hand_displacement_px": displacement,
+                    "displacement_over_box_width": round(displacement / box, 4),
+                    "gain": gain,
+                    "seed_knee_px": seed_row["knee_px"],
+                    "seed_collapse_px": seed_row["collapse_px"],
+                    "seed_half_crossing_px": seed_row["half_crossing_px"],
+                    "seed_floor_gain": seed_row["floor_gain"],
+                    "pair_interval_s": doc["pair_interval_s"],
+                    "source_file": "flow_gain_seeds.json",
+                    "source_parent": parent,
+                })
+    return out
+
+
+def _gain_seed_interval_rows(doc: dict[str, Any]) -> list[dict[str, Any]]:
+    """One row per arm and seed-bootstrapped quantity, with interval and range explicit."""
+    out: list[dict[str, Any]] = []
+    for arm, payload in doc["arms"].items():
+        for quantity in ("half_crossing_px", "knee_px", "floor_gain"):
+            q = payload[quantity]
+            out.append({
+                "arm": arm,
+                "quantity": quantity,
+                "n": q["n"],
+                "mean": q["mean"],
+                "ci_low": None if q["ci"] is None else q["ci"][0],
+                "ci_high": None if q["ci"] is None else q["ci"][1],
+                "min": q.get("min"),
+                "max": q.get("max"),
+                "n_seeds_without": q["n_seeds_without"],
+                "level": doc["level"],
+                "bootstrap_b": doc["bootstrap_b"],
+                "bootstrap_seed": doc["seed"],
+                "unit_of_resampling": doc["unit_of_resampling"],
+                "source_file": "flow_gain_seed_intervals.json",
             })
     return out
 
@@ -217,6 +285,10 @@ def _readme(counts: dict[str, int]) -> str:
     consent = consent.replace("**", "").strip()
     assert consent.endswith("."), f"consent quote is truncated: {consent!r}"
 
+    retractions = len(set(re.findall(r"^### (R\d+)\.",
+                                      (ROOT / "docs" / "RETRACTIONS.md").read_text(), re.M)))
+    assert retractions == 5, "the banner names the retraction count; update it deliberately"
+
     fm = "\n".join([
         "---",
         "license: apache-2.0",
@@ -235,9 +307,10 @@ def _readme(counts: dict[str, int]) -> str:
         "configs:",
     ] + [f"  - config_name: {name}\n    data_files: data/{name}.jsonl"
          for name in ("displacement_gain", "displacement_gain_raft", "gain_by_resolution",
-                      "estimator_benchmark", "geometry_floor")] + ["---", ""])
+                      "estimator_benchmark", "geometry_floor", "gain_seeds",
+                      "gain_seed_intervals")] + ["---", ""])
 
-    body = f"""# cyclegraph flow gain
+    body = WITHDRAWAL_BANNER.format(n=retractions) + "\n\n" + f"""# cyclegraph flow gain
 
 **How much of a hand's motion a dense optical flow estimator actually recovers, and what it
 reports instead once it stops.** Rendered under the corpus's own fisheye, where the true flow
@@ -309,6 +382,8 @@ estimator would leave, which is under-recovery rather than accuracy.
 | `gain_by_resolution` | {counts['gain_by_resolution']} | farneback across four decode sizes, {byres['pair_interval_s']} s baseline |
 | `estimator_benchmark` | {counts['estimator_benchmark']} | one estimator: its A14 rotation residual against the exact-geometry floor |
 | `geometry_floor` | {counts['geometry_floor']} | closed-form apparent speed under one camera motion |
+| `gain_seeds` | {counts['gain_seeds']} | one estimator, width, texture seed and displacement |
+| `gain_seed_intervals` | {counts['gain_seed_intervals']} | one arm and seed-bootstrapped quantity |
 
 **On baselines.** `displacement_gain` and `displacement_gain_raft` use the
 {fb['pair_interval_s']} s pair interval; `gain_by_resolution` uses the clip's own rate,
@@ -412,6 +487,11 @@ def export(out_dir: Path) -> dict[str, int]:
             data / "estimator_benchmark.jsonl", _benchmark_rows(_load("flow_benchmark.json"))),
         "geometry_floor": _write_jsonl(
             data / "geometry_floor.jsonl", _floor_rows(_load("a14_translation_floor.json"))),
+        "gain_seeds": _write_jsonl(
+            data / "gain_seeds.jsonl", _gain_seed_rows(_load("flow_gain_seeds.json"))),
+        "gain_seed_intervals": _write_jsonl(
+            data / "gain_seed_intervals.jsonl",
+            _gain_seed_interval_rows(_load("flow_gain_seed_intervals.json"))),
     }
 
     raw = out_dir / "results"
@@ -420,7 +500,8 @@ def export(out_dir: Path) -> dict[str, int]:
     # over decoded pilot pairs (D059). The synthetic A14 columns reach the release through
     # `_benchmark_rows` instead.
     for name in ("flow_displacement_gain.json", "flow_gain_raft.json",
-                 "flow_gain_by_resolution.json", "a14_translation_floor.json"):
+                 "flow_gain_by_resolution.json", "a14_translation_floor.json",
+                 "flow_gain_seeds.json", "flow_gain_seed_intervals.json"):
         atomic_write_bytes(raw / name, (RESULTS / name).read_bytes())
 
     for src, dst in DOC_COPIES.items():

@@ -37,8 +37,10 @@ PILOT_FIELDS = ("pairs_per_s", "pairs_per_s_unbatched", "pairs_per_s_batched_8",
                 "flow_null_rate", "clips_probed", "open_failure_rate", "truncation")
 
 # Figures that are pilot measurements and would otherwise pass every structural check.
-# 676 and 120 are `docs/RUBRIC.md`'s v1.5.0 amendment, which was being copied verbatim.
-PILOT_FIGURES = ("7.568", "21.494", "676", "120 pilot")
+# 676 px and 120 pilot frames are `docs/RUBRIC.md`'s v1.5.0 amendment, which was being copied
+# verbatim. The bare digits 676 also occur in legitimate synthetic measurements (for example
+# 37.676 px), so the release gate uses the same unit-anchored figure as scripts/validate.py.
+PILOT_FIGURES = ("7.568", "21.494", "676 px", "120 pilot")
 
 
 @pytest.fixture(scope="module")
