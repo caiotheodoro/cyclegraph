@@ -40,6 +40,19 @@ pip install -c constraints.txt -e ".[dev,corpus,signal,cycles,exposure,estimatio
 make reproduce
 ```
 
+**Platform scope (D107).** Exact reproduction is pinned to Linux x86_64 with the torch build
+the protected artifact itself declares. The reason is structural, not preferential: the
+artifact embeds the generating torch build's version string verbatim, PyTorch publishes no
+`+cpu` macOS wheel so macOS torch reports a different version string than the artifact embeds,
+and numerical-library byte equality across operating systems and architectures is unclaimed
+evidence. The driver reads `raft.torch_version` out of the protected artifact and refuses
+before any measurement starts when torch is absent, when the platform is outside the pin, or
+when the runtime torch version differs from the declared one — a macOS run cannot regenerate
+the artifact's own provenance line, so byte equality there is impossible before numerics are
+considered, and the driver says so instead of failing the comparison after the full sweep.
+The measurement scripts remain directly runnable on any platform as a development path; what
+they produce there is a measurement, never reproduction of the protected bytes.
+
 The driver refuses if a protected headline artifact is dirty in the index or working tree
 before it starts, and refuses when torch is absent. It hashes every protected artifact, copies
 the tracked tree into an isolated temporary tree, verifies those copies byte-for-byte and then

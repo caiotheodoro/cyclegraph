@@ -7,6 +7,7 @@ import json
 import shutil
 import subprocess
 import sys
+import types
 from pathlib import Path
 
 import pytest
@@ -18,6 +19,24 @@ import reproduce  # noqa: E402
 
 PROVENANCE_KEYS = ("torch_version", "weights_sha256")
 BASE_ARTIFACT = "1fc395505dd07627c05c08a5fe8f6eb01dd558a6:results/flow_gain_seeds.json"
+
+
+def _declared_raft_torch_version() -> str:
+    payload = json.loads((ROOT / "results" / "flow_gain_seeds.json").read_text())
+    version = payload["raft"]["torch_version"]
+    assert isinstance(version, str) and version
+    return version
+
+
+def _pin_reproducing_runtime(monkeypatch: pytest.MonkeyPatch) -> None:
+    """Shape the runtime as the pinned one: the artifact's declared torch, Linux x86_64.
+
+    The suite runs on macOS too, so the pinned runtime is injected rather than assumed;
+    the pure platform probes below are what exercise the Darwin-shaped refusal.
+    """
+    fake_torch = types.SimpleNamespace(__version__=_declared_raft_torch_version())
+    monkeypatch.setitem(sys.modules, "torch", fake_torch)
+    monkeypatch.setattr(reproduce, "runtime_platform", lambda: ("Linux", "x86_64"))
 
 
 def _without_raft_provenance(payload: dict[str, object]) -> dict[str, object]:
@@ -171,12 +190,72 @@ def test_reproduce_refuses_when_torch_is_absent(
     assert "torch is not importable" in capsys.readouterr().err
 
 
+def test_runtime_refusals_platform_semantics() -> None:
+    """The platform contract is exact: one runtime reproduces, every other shape refuses."""
+    declared = "2.15.0+cpu"
+    assert reproduce.runtime_refusals("Linux", "x86_64", "2.15.0+cpu", declared) == []
+    assert reproduce.runtime_refusals("Linux", "AMD64", "2.15.0+cpu", declared) == []
+
+    # The exact rejected-CI shape: PyTorch publishes no +cpu macOS wheel, so an ordinary
+    # macOS torch reports 2.15.0 and cannot regenerate the embedded provenance line. Both
+    # the platform scope and the version mismatch must be named.
+    darwin = reproduce.runtime_refusals("Darwin", "arm64", "2.15.0", declared)
+    assert any("pinned to Linux" in reason for reason in darwin)
+    assert any("2.15.0+cpu" in reason and "2.15.0" in reason for reason in darwin)
+
+    # Even a version string that happens to match does not put a non-pinned platform inside
+    # the claim: numerical-library byte equality outside the pin is unclaimed evidence.
+    off_platform = reproduce.runtime_refusals("Darwin", "arm64", "2.15.0+cpu", declared)
+    assert off_platform and all("does not match" not in reason for reason in off_platform)
+
+    # A wrong torch build on the right platform still cannot match the provenance line.
+    wrong_torch = reproduce.runtime_refusals("Linux", "x86_64", "2.15.0", declared)
+    assert any("does not match the artifact's declared torch_version" in reason
+               for reason in wrong_torch)
+
+    missing_torch = reproduce.runtime_refusals("Linux", "x86_64", None, declared)
+    assert any("torch is not importable" in reason for reason in missing_torch)
+
+    undeclared = reproduce.runtime_refusals("Linux", "x86_64", "2.15.0+cpu", None)
+    assert any("no runtime contract" in reason for reason in undeclared)
+
+
+def test_declared_torch_version_is_read_from_the_protected_artifact() -> None:
+    assert reproduce.declared_torch_version(ROOT) == "2.15.0+cpu"
+
+
+def test_declared_torch_version_missing_is_none_not_an_error(tmp_path: Path) -> None:
+    (tmp_path / "results").mkdir()
+    assert reproduce.declared_torch_version(tmp_path) is None
+    target = tmp_path / "results" / "flow_gain_seeds.json"
+    target.write_text(json.dumps({"raft": {"estimator": "raft-small"}}))
+    assert reproduce.declared_torch_version(tmp_path) is None
+    target.write_text("not json")
+    assert reproduce.declared_torch_version(tmp_path) is None
+
+
+def test_reproduce_refuses_a_darwin_shaped_runtime_before_any_measurement(
+        monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]) -> None:
+    """The rejected CI shape fails fast and honestly: no measurement child ever starts."""
+    monkeypatch.setattr(reproduce, "git_diff_quiet", lambda *paths: True)
+    monkeypatch.setattr(reproduce, "runtime_platform", lambda: ("Darwin", "arm64"))
+    fake_torch = types.SimpleNamespace(__version__="2.15.0")
+    monkeypatch.setitem(sys.modules, "torch", fake_torch)
+    calls: list[list[str]] = []
+    monkeypatch.setattr(reproduce, "run", lambda argv, cwd: calls.append(argv))
+    assert reproduce.main() == 2
+    assert calls == []
+    err = capsys.readouterr().err
+    assert "pinned to Linux" in err
+    assert "does not match the artifact's declared torch_version" in err
+
+
 def test_reproduce_command_order_isolated_copy_and_real_bytes_unchanged(
         monkeypatch: pytest.MonkeyPatch) -> None:
     commands: list[list[str]] = []
     workspaces: list[Path] = []
     monkeypatch.setattr(reproduce, "git_diff_quiet", lambda *paths: True)
-    monkeypatch.setitem(sys.modules, "torch", object())
+    _pin_reproducing_runtime(monkeypatch)
 
     def fake_run(argv: list[str], cwd: Path) -> None:
         assert cwd != ROOT
@@ -204,7 +283,7 @@ def test_reproduce_command_order_isolated_copy_and_real_bytes_unchanged(
 def test_reproduce_fails_closed_on_isolated_mutation_without_touching_real_bytes(
         monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]) -> None:
     monkeypatch.setattr(reproduce, "git_diff_quiet", lambda *paths: True)
-    monkeypatch.setitem(sys.modules, "torch", object())
+    _pin_reproducing_runtime(monkeypatch)
 
     def fake_run(argv: list[str], cwd: Path) -> None:
         _regenerate_expected_outputs(argv, cwd)
@@ -224,7 +303,7 @@ def test_reproduce_fails_closed_on_isolated_mutation_without_touching_real_bytes
 def test_reproduce_fails_closed_on_isolated_omission(
         monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]) -> None:
     monkeypatch.setattr(reproduce, "git_diff_quiet", lambda *paths: True)
-    monkeypatch.setitem(sys.modules, "torch", object())
+    _pin_reproducing_runtime(monkeypatch)
 
     def fake_run(argv: list[str], cwd: Path) -> None:
         if Path(argv[1]).name != "make_readme_figure.py":

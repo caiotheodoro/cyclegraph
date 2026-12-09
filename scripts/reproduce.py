@@ -11,12 +11,23 @@ isolated copy is verified, its protected copies are removed so a stale copied ar
 masquerade as a regenerated one. Exactness is a byte comparison (sha256 plus size), not a
 clean-diff coincidence: a mutation, omission or one appended byte in the isolated output
 fails closed.
+
+Exact reproduction is platform-scoped (docs/DECISIONS.md D107). The protected artifact embeds
+the generating torch build's version string verbatim, PyTorch publishes no `+cpu` macOS wheel,
+and numerical-library bytes differ across operating systems and architectures, so byte-exact
+reproduction is pinned to Linux x86_64 with the torch build the artifact itself declares. A
+runtime outside that pin is refused before any measurement, loudly and early, rather than
+failing the byte comparison after the full sweep. The measurement scripts remain directly
+runnable anywhere as an ungated development path; what they produce there is a measurement,
+never reproduction of the protected bytes.
 """
 
 from __future__ import annotations
 
 import hashlib
+import json
 import os
+import platform
 import shutil
 import subprocess
 import sys
@@ -30,6 +41,13 @@ PROTECTED = (
     "docs/assets/fig-flow-gain-light.svg",
     "docs/assets/fig-flow-gain-dark.svg",
 )
+
+# The platform tuple exact reproduction is pinned to (D107). Outside it the byte comparison
+# is unclaimable: the artifact embeds torch's platform-split version string, and no evidence
+# covers numerical-library byte equality across operating systems or architectures.
+PINNED_SYSTEM = "Linux"
+PINNED_MACHINES = ("x86_64", "AMD64")
+FLOW_GAIN_SEEDS = "results/flow_gain_seeds.json"
 
 Fingerprint = tuple[str, int]  # (sha256 hex digest, exact byte length)
 
@@ -70,6 +88,77 @@ def git_diff_quiet(*paths: str) -> bool:
         return False
     status = _completed(["git", "status", "--porcelain=v1", "--", *paths])
     return status.returncode == 0 and not status.stdout.strip()
+
+
+def runtime_platform() -> tuple[str, str]:
+    """The running platform as (system, machine); a seam the tests pin honestly."""
+    return platform.system(), platform.machine()
+
+
+def runtime_torch_version() -> str | None:
+    """The importable torch build's version string, or None when torch is absent."""
+    try:
+        import torch
+    except ImportError:
+        return None
+    version = getattr(torch, "__version__", None)
+    return str(version) if version else None
+
+
+def declared_torch_version(root: Path) -> str | None:
+    """The torch build the protected artifact declares as its generator, or None.
+
+    D105 put `raft.torch_version` into the evidence bytes; D107 makes that declaration the
+    reproduction contract. A runtime torch whose version string differs cannot regenerate the
+    artifact's own provenance line, so byte equality is impossible before numerics are even
+    considered, and the driver says so instead of discovering it after the sweep.
+    """
+    try:
+        payload = json.loads((root / FLOW_GAIN_SEEDS).read_text())
+    except (OSError, json.JSONDecodeError):
+        return None
+    if not isinstance(payload, dict):
+        return None
+    raft = payload.get("raft")
+    if not isinstance(raft, dict):
+        return None
+    version = raft.get("torch_version")
+    return version if isinstance(version, str) and version else None
+
+
+def runtime_refusals(system: str, machine: str, torch_version: str | None,
+                     declared: str | None) -> list[str]:
+    """Every reason this runtime cannot exactly reproduce the protected headline; empty is a go.
+
+    Pure and platform-injected so the validate lane exercises the macOS-shaped refusal on
+    macOS itself without torch. The refusal is deliberately not overridable: outside the
+    pinned tuple the gate simply does not adjudicate, and the measurement scripts remain
+    directly runnable as a development path.
+    """
+    reasons = []
+    if torch_version is None:
+        reasons.append(
+            "torch is not importable. Install the `flow` extra; a missing RAFT runtime "
+            "cannot masquerade as reproduction through the carry-over path.")
+    if declared is None:
+        reasons.append(
+            f"the protected artifact {FLOW_GAIN_SEEDS} declares no raft.torch_version "
+            "provenance, so exact reproduction has no runtime contract to enforce.")
+    if system != PINNED_SYSTEM or machine not in PINNED_MACHINES:
+        machines = " or ".join(PINNED_MACHINES)
+        reasons.append(
+            f"exact reproduction is pinned to {PINNED_SYSTEM} ({machines}) "
+            f"(docs/DECISIONS.md D107); this runtime is {system}/{machine}. PyTorch publishes "
+            "no +cpu wheel for every platform, so the artifact's embedded torch provenance is "
+            "platform-split by construction, and numerical-library byte equality outside the "
+            "pin is unclaimed evidence, not a result. The measurement scripts remain runnable "
+            "directly as a development path; their output there is not reproduction.")
+    if torch_version is not None and declared is not None and torch_version != declared:
+        reasons.append(
+            f"runtime torch {torch_version} does not match the artifact's declared "
+            f"torch_version {declared}; the embedded provenance line alone makes byte "
+            "equality impossible, before any numerical behavior is considered.")
+    return reasons
 
 
 def sha256_file(path: Path) -> Fingerprint:
@@ -147,12 +236,12 @@ def main() -> int:
     except ProtectedArtifactError as exc:
         print(f"REFUSING: {exc}", file=sys.stderr)
         return 2
-    try:
-        import torch  # noqa: F401
-    except ImportError:
-        print("REFUSING: torch is not importable. Install the `flow` extra; a missing RAFT "
-              "runtime cannot masquerade as reproduction through the carry-over path.",
-              file=sys.stderr)
+    system, machine = runtime_platform()
+    refusals = runtime_refusals(system, machine, runtime_torch_version(),
+                                declared_torch_version(ROOT))
+    if refusals:
+        for reason in refusals:
+            print(f"REFUSING: {reason}", file=sys.stderr)
         return 2
 
     py = sys.executable

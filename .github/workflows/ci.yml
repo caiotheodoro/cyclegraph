@@ -56,12 +56,14 @@ jobs:
           fi
         shell: bash
 
+  # Exact byte reproduction is pinned to Linux x86_64 (docs/DECISIONS.md D107). The protected
+  # artifact embeds torch's version string verbatim, and PyTorch publishes no separate +cpu
+  # macOS wheel, so a macOS run could never regenerate the protected bytes: a macOS lane here
+  # was a job structurally unable to pass, not coverage. Validation still runs on macOS, and
+  # the validate lane's test suite exercises the Darwin-shaped refusal itself, so the
+  # platform scope is tested on both operating systems rather than silently absent.
   reproduce:
-    strategy:
-      fail-fast: false
-      matrix:
-        os: [ubuntu-latest, macos-14]
-    runs-on: ${{ matrix.os }}
+    runs-on: ubuntu-latest
     env:
       TZ: Asia/Tokyo
     steps:
@@ -77,16 +79,11 @@ jobs:
           path: ~/.cache/torch/hub/checkpoints
           key: ${{ runner.os }}-torch-hub-${{ hashFiles('pyproject.toml', 'constraints.txt') }}
           restore-keys: ${{ runner.os }}-torch-hub-
-      - name: install poppler (Linux)
-        if: runner.os == 'Linux'
+      - name: install poppler
         run: sudo apt-get update && sudo apt-get install -y poppler-utils
-      - name: install poppler (macOS)
-        if: runner.os == 'macOS'
-        run: brew install poppler
       - run: python -m pip install --upgrade pip
-      # The CPU index supplies +cpu wheels where they exist; the lock's platform split keeps
-      # CUDA packages out of Linux reproduction. The macOS resolution uses PyTorch's ordinary
-      # macOS wheels because PyTorch publishes no separate +cpu wheel for that platform.
+      # The CPU index supplies the +cpu wheels the lock pins for Linux; the pinned runtime
+      # matches the torch build the protected artifact declares, which reproduce.py enforces.
       - run: >-
           pip install -c constraints.txt -e
           ".[dev,corpus,signal,cycles,exposure,estimation,flow]"

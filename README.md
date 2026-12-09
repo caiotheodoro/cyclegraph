@@ -152,7 +152,10 @@ make reproduce
 `make reproduce` re-measures all seeds in an isolated copy of the tracked tree, never uses the
 carry-over RAFT path, checks the paper macros and fails unless every protected artifact matches
 the real evidence byte-for-byte by hash and length; the real artifacts are never rewrite targets.
-`make validate` stays offline and torch-free.
+Exact reproduction is pinned to Linux x86_64 with the torch build the artifact itself declares
+(D107): PyTorch publishes no `+cpu` macOS wheel, so no macOS run can regenerate the embedded
+provenance line, and the driver refuses a non-pinned runtime before measuring rather than
+failing afterwards. `make validate` stays offline and torch-free.
 A torch-free partial development path is still available as
 `python3 scripts/measure_flow_gain_seeds.py --raft-seeds 0`; it keeps the prior RAFT arm and is
 not reproduction of the headline. `docs/REPRODUCTION.md` records what has and has not yet been
