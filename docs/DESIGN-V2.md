@@ -3,7 +3,7 @@
 Status: **design, not a registration.** Written 2026-11-23 alongside the paper v2 revision.
 Nothing here is frozen, nothing has been run, no paid call has been made, and every choice
 marked **owner** is open. Any corpus-scale measurement remains governed by the frozen
-`docs/PRE-REGISTRATION.md` (v1.5.0) and its k-anonymity and pilot-withholding rules
+`docs/PRE-REGISTRATION.md` (v1.7.0) and its k-anonymity and pilot-withholding rules
 (`docs/ETHICS.md`, D018, D019).
 
 ## Why
@@ -39,7 +39,7 @@ footage, a richer renderer, or paid compute:
 - The nominal Kannala--Brandt corpus lens (`CORPUS_CAMERA`, D025) and exact analytic ground truth.
 - The privacy and ethics boundaries (`docs/ETHICS.md`, D018, D019): no per-worker, per-factory,
   sub-floor, or pilot-factory value ever leaves `results/`.
-- The frozen pre-registration (`docs/PRE-REGISTRATION.md` v1.5.0) for any corpus-level HAL claim.
+- The frozen pre-registration (`docs/PRE-REGISTRATION.md` v1.7.0) for any corpus-level HAL claim.
 
 ## Planned workstreams
 

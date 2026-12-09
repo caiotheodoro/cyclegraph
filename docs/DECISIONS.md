@@ -4429,3 +4429,44 @@ may be restored or widened by a further amendment that names those weights exact
 owner instead judges the measured-draw estimand too narrow to publish, the rows are
 withdrawn rather than silently re-labelled. The factory-resampled contrast may be replaced
 only by a further dated entry that states its target and weighting.
+
+## D101 — Public traceability is generated and pinned; dynamic surfaces are named dynamic
+
+2026-12-09. Post hoc public-surface hardening; no registered claim changes and no corpus,
+pilot, human-label or external-adoption outcome is created.
+
+The README's claim table is generated from `MEASUREMENT_CARD.json` between explicit markers
+rather than paraphrased by hand. `docs/DECISIONS-INDEX.md` is generated from the append-only
+decision log, and `README-NUMBERS.json` plus `scripts/check_readme_numbers.py` pin numeric
+public statements to committed artifacts where a one-to-one machine-readable source exists.
+`results/external_figures.json` names externally visible surfaces. The frozen pre-registration
+is a post-freeze file and is byte-pinned there; dynamic landing pages and status badges are
+explicitly not byte-pinned, because one fixed hash would be false.
+
+This is a traceability control, not proof that every English sentence in the README has been
+reduced to a scalar database lookup. In particular, the published-worker count 2,153 remains
+a documented upstream fact in prose and decisions, not a new measurement made here.
+
+**Reverses if:** a stronger public traceability mechanism replaces these generated surfaces,
+or an externally visible artifact gains immutable content-addressed bytes that can replace a
+dynamic-URL entry.
+
+## D102 — HAL propagation is a shared pure function; the BLS days-away input remains unverified here
+
+2026-12-09. Post hoc refactoring and source verification; no paper macro changes and no
+registered claim changes.
+
+The HAL-loss rows previously computed inline in `scripts/export_paper_tables.py` are now
+computed by `src/cyclegraph/exposure/propagation.py` so the paper exporter and a future stakes
+calculation share one arithmetic path. `python3 scripts/export_paper_tables.py --check` passed
+after the move with the committed generated paper files unchanged. The Kapellusch cohort
+article was opened at its DOI/public article page on this date and the incidence and HAL hazard
+ratio passages were located. The US Bureau of Labor Statistics page cited for the 28-day median
+returned HTTP 403 to this machine on repeated direct attempts, including its text and PDF
+variants. Under rule 5 it is therefore not `[V]` here. No stakes result depending on that input
+is emitted from this branch, and no quote is copied from a secondary source as a substitute.
+
+**Reverses if:** the primary BLS source is opened lawfully and the quoted passage verified, in
+which case the blocked stakes computation may be implemented exactly against the opened source;
+or if a pooled cohort with video-rated HAL gives an exposure-response relation that replaces
+the observer-rated cohort for this use.
