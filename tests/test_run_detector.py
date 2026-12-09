@@ -29,7 +29,7 @@ from run_detector import (  # noqa: E402
     scale_box,
 )
 
-from cyclegraph.corpus.sampling import sample_times
+from cyclegraph.corpus.sampling import sample_times  # noqa: E402
 from cyclegraph.models import ClipRef  # noqa: E402
 from cyclegraph.signal.ports import HandBox, MaskSource  # noqa: E402
 from cyclegraph.signal.stores import JsonlDetectionStore  # noqa: E402

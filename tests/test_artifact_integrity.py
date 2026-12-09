@@ -18,14 +18,14 @@ import pytest
 ROOT = Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(ROOT / "scripts"))
 
-import build_clip_manifest
-import build_signal
-import compare_rates
-import draw_sample
-import roll_up_claims
-import run_detector
-import run_labeller
-from artifact_io import (
+import build_clip_manifest  # noqa: E402
+import build_signal  # noqa: E402
+import compare_rates  # noqa: E402
+import draw_sample  # noqa: E402
+import roll_up_claims  # noqa: E402
+import run_detector  # noqa: E402
+import run_labeller  # noqa: E402
+from artifact_io import (  # noqa: E402
     MalformedJsonlError,
     atomic_output,
     atomic_output_bytes,
@@ -33,10 +33,10 @@ from artifact_io import (
     atomic_write_text,
 )
 
-from cyclegraph.corpus.draw import DRAW_SEED, stratified_draw
-from cyclegraph.corpus.manifest import MetadataRow
-from cyclegraph.corpus.sampling import sample_times
-from cyclegraph.models import FrameSignal
+from cyclegraph.corpus.draw import DRAW_SEED, stratified_draw  # noqa: E402
+from cyclegraph.corpus.manifest import MetadataRow  # noqa: E402
+from cyclegraph.corpus.sampling import sample_times  # noqa: E402
+from cyclegraph.models import FrameSignal  # noqa: E402
 
 
 def test_atomic_write_text_preserves_the_exact_successful_bytes(tmp_path: Path) -> None:

@@ -22,7 +22,7 @@ from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent.parent
 
-from artifact_io import atomic_write_text
+from artifact_io import atomic_write_text  # noqa: E402
 
 FENCE = re.compile(r"^```")
 HEADING = re.compile(r"^#{1,6}\s")

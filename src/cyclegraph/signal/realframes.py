@@ -381,7 +381,8 @@ def mirrored_box(box: tuple[float, float, float, float], frame_width: int = FRAM
 def overlaps_any(box: tuple[float, float, float, float],
                  others: Sequence[tuple[float, float, float, float]]) -> bool:
     left, top, right, bottom = box
-    return any(l < right and left < r and t < bottom and top < b for l, t, r, b in others)
+    return any(other_left < right and left < other_right and other_top < bottom and top < other_bottom
+           for other_left, other_top, other_right, other_bottom in others)
 
 
 def bin_index(reference_px: float) -> int:

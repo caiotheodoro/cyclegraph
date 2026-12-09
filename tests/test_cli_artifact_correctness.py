@@ -286,10 +286,10 @@ def test_no_script_bypasses_the_atomic_single_file_write_boundary() -> None:
     assert offenders == []
 
 
-def test_validate_includes_the_pyflakes_only_ruff_gate() -> None:
+def test_validate_includes_the_deterministic_ruff_gate() -> None:
     makefile = (ROOT / "Makefile").read_text()
     validate = next(line for line in makefile.splitlines() if line.startswith("validate:"))
     lint = next(line for line in makefile.splitlines() if line.startswith("lint:"))
     assert " lint" in validate
-    assert "Pyflakes rules only" in lint
-    assert "python3 -m ruff check --select F ." in makefile
+    assert "Deterministic syntax/artifact-correctness lint surface" in lint
+    assert "python3 -m ruff check --select E4,E7,E9,F src scripts tests" in makefile
