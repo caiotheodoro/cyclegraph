@@ -1,5 +1,5 @@
 {
-  "what_this_is": "One pin for every printed number in README.md after the public-surface rewrite. A pin names the committed JSON field, generated LaTeX macro, tracked literal, or commit-pinned external figure it equals. scripts/check_readme_numbers.py fails both on an unpinned printed number and on a pin whose source disagrees.",
+  "what_this_is": "One pin for every printed number in README.md after the public-surface rewrite. A pin names the committed JSON field, generated LaTeX macro, tracked literal, or commit-pinned external figure it equals. scripts/check_readme_numbers.py fails both on a printed numeric occurrence outside its pin context and on a pin whose source disagrees.",
   "pins": [
     {
       "id": "withdrawn_claims",

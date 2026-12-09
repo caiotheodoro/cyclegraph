@@ -39,6 +39,23 @@ def test_unpinned_number_fails() -> None:
     assert any("has no pin" in error for error in errors)
 
 
+def test_repeated_pinned_value_outside_its_context_fails() -> None:
+    checker = load_checker()
+    text = (ROOT / "README.md").read_text() + (
+        "\nThe table says 2 failed; separately there are 2 additional unmeasured claims.\n"
+    )
+    errors = checker.check(text)
+    occurrence_errors = [error for error in errors
+                         if "2 has no pin at this occurrence" in error]
+    assert len(occurrence_errors) == 1
+
+
+def test_repeated_exact_pin_context_is_still_pinned() -> None:
+    checker = load_checker()
+    text = (ROOT / "README.md").read_text() + "\nFor emphasis: 2 failed.\n"
+    assert checker.check(text) == []
+
+
 def test_ids_dates_versions_and_citations_are_not_numbers() -> None:
     checker = load_checker()
     line = ("D071 H3 v1.7.0 2026-12-04 `docs/METHOD.md:168-170` "

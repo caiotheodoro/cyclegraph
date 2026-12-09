@@ -4497,8 +4497,8 @@ computed by `src/cyclegraph/exposure/propagation.py` so the paper exporter and a
 calculation share one arithmetic path. `python3 scripts/export_paper_tables.py --check` passed
 after the move with the committed generated paper files unchanged. The Kapellusch cohort
 article was opened at its DOI/public article page on this date and the incidence and HAL hazard
-ratio passages were located. The US Bureau of Labor Statistics page cited for the 28-day median
-returned HTTP 403 to this machine on repeated direct attempts, including its text and PDF
+ratio passages were located. The US Bureau of Labor Statistics page cited for the days-away
+median returned HTTP 403 to this machine on repeated direct attempts, including its text and PDF
 variants. Under rule 5 it is therefore not `[V]` here. No stakes result depending on that input
 is emitted from this branch, and no quote is copied from a secondary source as a substitute.
 
@@ -4536,3 +4536,41 @@ partial may be replaced by the complete registered arithmetic. A pooled cohort w
 HAL could instead replace the observer-rated exposure-response input. A stronger traceability
 mechanism could replace the scanner or external-figure registry, provided it does not weaken
 the unpinned-number or dynamic-surface distinctions.
+
+## D106 — Public-number pins are occurrence-positional, flattened external figures are exact copies, and the blocked median stays out of arithmetic tests
+
+2026-12-09. Post hoc structural correction of the public-surface branch; no registered claim
+changes and no corpus, pilot, human-label, money-pricing or external-adoption outcome is
+created.
+
+`scripts/check_readme_numbers.py` no longer treats a pin context anywhere on a line as evidence
+for every occurrence of the same value on that line. A printed number is pinned only when that
+numeric occurrence lies inside an occurrence of the pin's context, every pin's declared value is
+checked against its source independently of the README, and a pin that covers no printed numeric
+occurrence fails. Negative controls cover both a repeated but unpinned occurrence of an
+already-pinned value and a repeated exact context that remains pinned.
+
+`results/external_figures.json` now names the nested `source_figure` for each flattened figure.
+`scripts/external_figure_consistency.py` is the offline canonical comparison: except for the
+flattening linkage fields, the flattened record must deep-equal the named commit-pinned source
+figure, including value, unit, lines, quote and immutable source metadata. The source figure's
+value must also be visibly present in its exact quote, so coordinated drift of the nested and
+flattened copies away from the quoted figure still fails. The network checker uses the same rule,
+`scripts/validate.py` runs it offline without fetching anything, and negative controls cover
+value drift, coordinated quote drift and gate surfacing. Dynamic surfaces remain explicitly
+un-byte-pinned.
+
+The stakes arithmetic test now uses a synthetic multiplication fixture rather than the
+inaccessible BLS median or a pilot-derived figure, and D102 no longer republishes the unopened
+median value as prose. This does not complete the blocked computation: `results/stakes.json`
+remains `blocked_external_input`, with null days-away fields. Contract models are loaded lazily
+by `src/cyclegraph/__init__.py` so importing the pure exposure arithmetic does not require the
+contract-model dependency; asking for a contract model still imports `cyclegraph.models` and its
+declared dependency.
+
+**Reverses if:** a stronger occurrence-aware provenance mechanism replaces these pins without
+allowing unpinned repeated values; or external figures are generated directly from the pinned
+entries by a checked generator rather than deep-compared after flattening. The lazy model boundary
+may be replaced by an explicit lightweight package boundary, but not by a return to importing the
+contract models as a side effect of pure arithmetic. The blocked days-away arithmetic may be
+completed only under D105's primary-source condition.

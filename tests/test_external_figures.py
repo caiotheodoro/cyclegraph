@@ -59,6 +59,7 @@ def test_vernier_figures_are_commit_pinned_and_carry_line_quotes() -> None:
         assert figure["path"] == entry["path"]
     flattened = registry()["figures"]
     assert flattened["vernier_f12_workers_published"]["value"] == 2153
+    assert flattened["vernier_f12_workers_published"]["source_figure"] == "workers_published"
     assert flattened["vernier_f12_workers_published"]["commit"] == entry["commit"]
     assert flattened["vernier_f12_workers_published"]["path"] == entry["path"]
     assert flattened["vernier_f12_workers_published"]["line"]
@@ -82,6 +83,36 @@ def test_checker_rejects_flattened_figure_metadata_drift() -> None:
     drifted = json.loads(json.dumps(data))
     drifted["figures"]["vernier_f12_workers_published"]["commit"] = "0" * 40
     assert any("commit" in finding for finding in checker.consistency_findings(drifted))
+
+
+def test_checker_rejects_flattened_figure_value_drift() -> None:
+    checker = load_checker()
+    drifted = json.loads(json.dumps(registry()))
+    drifted["figures"]["vernier_f12_workers_published"]["value"] = 9999
+    findings = checker.consistency_findings(drifted)
+    assert any("at value" in finding for finding in findings)
+
+
+def test_checker_rejects_coordinated_value_drift_away_from_the_quote() -> None:
+    checker = load_checker()
+    drifted = json.loads(json.dumps(registry()))
+    entry = next(e for e in drifted["entries"] if e["name"] == "vernier_upstream_findings_f12")
+    entry["figures"]["workers_published"]["value"] = 9999
+    drifted["figures"]["vernier_f12_workers_published"]["value"] = 9999
+    findings = checker.consistency_findings(drifted)
+    assert any("value is not present in its quote" in finding for finding in findings)
+
+
+def test_validate_external_figure_gate_surfaces_consistency_failure(monkeypatch: Any) -> None:
+    import sys
+    monkeypatch.setattr(sys, "path", [str(ROOT / "scripts"), *sys.path])
+    import external_figure_consistency
+    import validate
+
+    monkeypatch.setattr(external_figure_consistency, "consistency_findings",
+                        lambda _registry: ["flattened value drift"])
+    assert validate.gate_external_figure_consistency() == [
+        "external-figures: flattened value drift"]
 
 
 def test_checker_pure_evaluation_detects_changed_or_incomplete_pinned_bytes() -> None:

@@ -13,6 +13,7 @@ from __future__ import annotations
 import csv
 import hashlib
 import io
+import json
 import re
 import shutil
 import subprocess
@@ -661,6 +662,20 @@ def gate_no_pilot_value_in_tracked_tree() -> list[str]:
     return failures
 
 
+def gate_external_figure_consistency() -> list[str]:
+    """Flattened external figures are exact copies of their pinned source metadata."""
+    try:
+        import external_figure_consistency  # noqa: PLC0415
+        path = ROOT / "results" / "external_figures.json"
+        if not path.exists():
+            return ["external-figures: results/external_figures.json is missing"]
+        registry = json.loads(path.read_text())
+        return [f"external-figures: {finding}"
+                for finding in external_figure_consistency.consistency_findings(registry)]
+    except Exception as error:  # a broken gate is a failure, never a pass
+        return [f"external-figures: checker failed to run: {error}"]
+
+
 def gate_readme_numbers() -> list[str]:
     """Every printed README number is pinned and the pin's source agrees."""
     try:
@@ -718,6 +733,7 @@ GATES = (
     ("no-identifier-in-results", gate_no_identifier_in_results),
     ("no-pilot-value-in-tracked-tree", gate_no_pilot_value_in_tracked_tree),
     ("retracted-claims", gate_retracted_claims),
+    ("external-figure-consistency", gate_external_figure_consistency),
     ("readme-numbers", gate_readme_numbers),
     ("readme-status", gate_readme_status),
     ("decision-index", gate_decision_index),

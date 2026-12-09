@@ -27,6 +27,15 @@ def test_zero_underread_costs_nothing() -> None:
     assert excess_cases_per_1000(0.0, 1.10, 2.98) == 0.0
 
 
+def test_pure_exposure_import_does_not_load_contract_models() -> None:
+    code = (
+        "import sys; sys.path.insert(0, 'src'); "
+        "import cyclegraph.exposure.stakes; "
+        "assert 'cyclegraph.models' not in sys.modules"
+    )
+    subprocess.run([sys.executable, "-c", code], cwd=ROOT, check=True)
+
+
 def test_monotone_in_delta_and_in_hr() -> None:
     base = excess_cases_per_1000(0.7, 1.10, 2.98)
     assert excess_cases_per_1000(0.8, 1.10, 2.98) > base
@@ -42,13 +51,14 @@ def test_invalid_inputs_are_rejected() -> None:
     with pytest.raises(ValueError):
         excess_cases_per_1000(0.1, 1.10, -2.98)
     with pytest.raises(ValueError):
-        days_away(-1.0, 28.0)
+        days_away(-1.0, 10.0)
 
 
 def test_worked_example() -> None:
     cases = excess_cases_per_1000(0.7, 1.10, 2.98)
     assert abs(cases - 2.056) < 1e-3
-    assert abs(days_away(2.056, 28) - 57.568) < 1e-2
+    # Synthetic arithmetic fixture: the blocked BLS median is not a test input.
+    assert days_away(2.0, 10.0) == 20.0
 
 
 def test_stakes_artifacts_are_not_gitignored() -> None:

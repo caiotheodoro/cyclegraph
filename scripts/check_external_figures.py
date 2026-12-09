@@ -19,6 +19,10 @@ from pathlib import Path
 from typing import Any, cast
 
 ROOT = Path(__file__).resolve().parent.parent
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+
+from external_figure_consistency import consistency_findings  # noqa: E402
+
 REGISTRY = ROOT / "results" / "external_figures.json"
 USER_AGENT = "cyclegraph-external-figures-readonly-checker"
 
@@ -99,23 +103,6 @@ def evaluate_entry(entry: dict[str, Any], body: bytes | None, *, root: Path = RO
     result["status"] = "fail"
     findings.append(f"unknown hash candidate {entry.get('hash_candidate')!r}")
     return result
-
-
-def consistency_findings(registry: dict[str, Any]) -> list[str]:
-    """Flattened figure records must be exact copies of their commit-pinned entry metadata."""
-    entries = {entry.get("name"): entry for entry in registry.get("entries", [])}
-    findings: list[str] = []
-    for name, figure in registry.get("figures", {}).items():
-        entry = entries.get(figure.get("entry"))
-        if entry is None:
-            findings.append(f"{name}: unknown source entry {figure.get('entry')!r}")
-            continue
-        for field in ("repository", "commit", "path"):
-            if figure.get(field) != entry.get(field):
-                findings.append(f"{name}: {field} does not match {entry.get('name')}")
-        if not figure.get("line") or not figure.get("quote"):
-            findings.append(f"{name}: line and quote are required")
-    return findings
 
 
 def sibling_source_bytes(entry: dict[str, Any], sibling_root: Path) -> tuple[bytes | None, str | None]:

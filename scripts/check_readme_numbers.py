@@ -69,9 +69,14 @@ def _inside(spans: list[tuple[int, int]], index: int) -> bool:
     return any(start <= index < end for start, end in spans)
 
 
-def printed_numbers(text: str) -> list[tuple[int, str, str]]:
-    """(line number, visible line, number) outside fences, link targets and skip forms."""
-    out: list[tuple[int, str, str]] = []
+def _visible_line(original: str) -> str:
+    line = MARKDOWN_LINK.sub(lambda match: match.group(1), original)
+    return HTML_TAG.sub(" ", line)
+
+
+def _printed_number_matches(text: str) -> list[tuple[int, str, re.Match[str]]]:
+    """Regex matches for visible printed numbers, retaining their positions."""
+    out: list[tuple[int, str, re.Match[str]]] = []
     fenced = False
     for lineno, original in enumerate(text.splitlines(), 1):
         if original.lstrip().startswith("```"):
@@ -79,13 +84,44 @@ def printed_numbers(text: str) -> list[tuple[int, str, str]]:
             continue
         if fenced:
             continue
-        line = MARKDOWN_LINK.sub(lambda match: match.group(1), original)
-        line = HTML_TAG.sub(" ", line)
+        line = _visible_line(original)
         spans = _skip_spans(line)
         for match in NUMBER.finditer(line):
             if not _inside(spans, match.start()):
-                out.append((lineno, line, match.group(0)))
+                out.append((lineno, line, match))
     return out
+
+
+def printed_numbers(text: str) -> list[tuple[int, str, str]]:
+    """(line number, visible line, number) outside fences, link targets and skip forms."""
+    return [(lineno, line, match.group(0))
+            for lineno, line, match in _printed_number_matches(text)]
+
+
+def _context_spans(context: str, line: str) -> list[tuple[int, int]]:
+    """Every occurrence of a pin context in one visible line, including overlaps."""
+    if not context:
+        return []
+    spans: list[tuple[int, int]] = []
+    start = 0
+    while True:
+        found = line.find(context, start)
+        if found < 0:
+            return spans
+        spans.append((found, found + len(context)))
+        start = found + 1
+
+
+def pin_covers(pin: dict[str, Any], line: str, match: re.Match[str]) -> bool:
+    """True only when this numeric occurrence is inside a matching pin context.
+
+    Presence elsewhere on the line is not evidence. That distinction is what keeps a repeated
+    but otherwise unpinned occurrence of an already-pinned value from false-passing.
+    """
+    if not same(pin.get("value"), match.group(0)):
+        return False
+    return any(start <= match.start() and match.end() <= end
+               for start, end in _context_spans(str(pin.get("context", "")), line))
 
 
 def json_pointer(obj: Any, pointer: str) -> Any:
@@ -174,19 +210,29 @@ def check(text: str | None = None, *, root: Path = ROOT) -> list[str]:
         if str(pin.get("context", "")) not in readme:
             errors.append(f"{pid}: pin context not found in README")
         try:
-            source_value(pin["source"], root=root)
+            resolved = source_value(pin["source"], root=root)
         except (KeyError, IndexError, TypeError, json.JSONDecodeError) as error:
             errors.append(f"{pid}: source does not resolve: {error}")
+        else:
+            if not same(resolved, str(pin.get("value"))):
+                errors.append(f"{pid}: pin value {pin.get('value')!r} != source {resolved!r}")
 
-    for lineno, line, num in printed_numbers(readme):
-        matches = [pin for pin in all_pins
-                   if str(pin.get("context", "")) in line and same(pin.get("value"), num)]
+    covered: dict[str, int] = {str(pin.get("id", pin.get("context"))): 0 for pin in all_pins}
+    for lineno, line, match in _printed_number_matches(readme):
+        num = match.group(0)
+        matches = [pin for pin in all_pins if pin_covers(pin, line, match)]
+        for pin in matches:
+            covered[str(pin.get("id", pin.get("context")))] += 1
         if not matches:
-            errors.append(f"README.md:{lineno}: {num} has no pin")
+            errors.append(f"README.md:{lineno}: {num} has no pin at this occurrence")
             continue
         pin = matches[0]
         if not source_equals(pin, num, root=root):
             errors.append(f"README.md:{lineno}: {num} != {pin['source']}")
+    for pin in all_pins:
+        pid = str(pin.get("id", pin.get("context")))
+        if covered.get(pid, 0) == 0:
+            errors.append(f"{pid}: pin context covers no printed numeric occurrence")
     return errors
 
 
