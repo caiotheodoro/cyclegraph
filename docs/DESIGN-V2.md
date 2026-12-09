@@ -100,3 +100,50 @@ footage, a richer renderer, or paid compute:
    Farneback flow with parametric rotation compensation + sparse/global-matching tracking before
    running the main corpus draw.
 3. Funding allocation for H1a and Arm A vs Arm B (`docs/BLOCKED.md`).
+
+## Registered held-out comparator measurement — preparation draft (D104)
+
+**Status: registered design prepared for maintainer review, not permission to run.** No seed
+1000--1019 has been rendered or measured, no external comparator has been run, and
+`results/flow_gain_prior_methods.json` deliberately does not exist. The measurement may start
+only after this registration is merged by the maintainer and the owner creates the
+`heldout-seeds-v1` tag and GitHub release before the first run.
+
+**Seeds.** 1000--1019 inclusive. They are disjoint from every integer in a `seeds` list in the
+committed result artifacts at the preparation base. Development smoke tests, if any, may use
+seeds 0--19 only and are never written as results.
+
+**Renderer and cases.** The v1 two-plane renderer and the v2 occlusion-aware renderer, both at
+960×540 and the corpus lens. Nine camera translations are the published sweep's: 0.005, 0.01,
+0.02, 0.03, 0.04, 0.06, 0.08, 0.12 and 0.15 m per pair. Pair interval 1/30 s. Device CPU.
+
+**Arms.** Farneback at the published OpenCV parameters; RAFT-small at the D086/D099 pins;
+GMFlow scale1 Things from UniMatch commit
+`943a99006950ab6c84ea72a72beb147fdd03c19a`, checkpoint
+`gmflow-scale1-things-e9887eda.pth` with sha256
+`e9887eda6165e0813c03f35998d6af86e265aafce2e3349af93d691a59696088`, padding factor 16, one
+scale, upsample factor 8, attention split list `[2]`, correlation radius list `[-1]` and
+propagation radius list `[-1]`; CoTracker3 through torch hub at commit
+`82e02e8029753ad4ef13cf06be7f4fc5facdda4d`, grid size 20, two-frame sequences, abstaining when
+no grid point is visible in both frames; zero-motion, constant-background and exact-oracle
+floors. `None` means failure or abstention and is never coerced to zero.
+
+**Primary metrics.** Gain against hand displacement inside the hand box; half-crossing, knee,
+collapse and floor as in the existing harness. Each learned method also carries its own error
+metric where upstream defines one: endpoint error against analytic flow for dense methods, and
+track endpoint error over visible grid points for CoTracker. Floors score by the same harness.
+
+**Comparison.** Paired by seed and translation. Bootstrap resamples seed indices once per
+replicate and applies the same indices to both arms, B=10,000, seed 777, percentile 95%
+interval. Abstentions are excluded pairwise and counted, never imputed.
+
+**Exact negative sentences for the README if the outcome is adverse.** If GMFlow does not beat
+Farneback's half-crossing: “GMFlow does not move the half-crossing materially on this harness.”
+If CoTracker does not beat the sparse baselines: “CoTracker3 does not rescue sparse tracking on
+this harness.” If no learned method separates from the constant-background floor: “The learned
+methods do not separate from the trivial background floor here.” These sentences are negative
+outcomes, not reasons to alter the configuration.
+
+**Freeze rule.** After maintainer-approved registration and the owner-authorized tag/release,
+no arm, seed, renderer, grid, bootstrap or metric configuration changes. A change is a new
+registered comparison, not an edit of this one.

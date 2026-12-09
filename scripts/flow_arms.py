@@ -1,0 +1,215 @@
+"""Comparator arms for the registered held-out flow-gain measurement.
+
+The model arms are adapters, not vendored implementations. torch, UniMatch/GMFlow and
+CoTracker imports are lazy so the offline test suite remains torch-free. `None` always means
+failure or abstention; it is never coerced to a zero flow field.
+"""
+
+from __future__ import annotations
+
+import sys
+from pathlib import Path
+from typing import Any, Iterable
+
+import numpy as np
+import numpy.typing as npt
+
+ROOT = Path(__file__).resolve().parent.parent
+sys.path.insert(0, str(ROOT / "scripts"))
+
+from measure_flow_gain_sparse import _constant_field  # noqa: E402
+
+from cyclegraph.signal.ports import Flow  # noqa: E402
+
+UNIMATCH_COMMIT = "943a99006950ab6c84ea72a72beb147fdd03c19a"
+COTRACKER_COMMIT = "82e02e8029753ad4ef13cf06be7f4fc5facdda4d"
+GMFLOW_CHECKPOINT_SHA256 = "e9887eda6165e0813c03f35998d6af86e265aafce2e3349af93d691a59696088"
+GMFLOW_PADDING_FACTOR = 16
+GMFLOW_NUM_SCALES = 1
+GMFLOW_UPSAMPLE_FACTOR = 8
+GMFLOW_ATTN_SPLITS = [2]
+GMFLOW_CORR_RADIUS = [-1]
+GMFLOW_PROP_RADIUS = [-1]
+
+
+def _as_rgb(frame: npt.NDArray[np.uint8]) -> npt.NDArray[np.uint8]:
+    if frame.ndim == 2:
+        return np.repeat(frame[:, :, None], 3, axis=2)
+    if frame.ndim == 3 and frame.shape[2] == 3:
+        return frame
+    raise ValueError(f"expected a grey or RGB frame, got shape {frame.shape}")
+
+
+class GmflowFlow:
+    """GMFlow scale1 behind the pair-flow port, CPU-only in the registered measurement."""
+
+    def __init__(self, checkpoint: Path, unimatch_root: Path, device: str = "cpu") -> None:
+        self._checkpoint = checkpoint
+        self._root = unimatch_root
+        self._device = device
+        self._model: Any = None
+        self._torch: Any = None
+
+    def _load(self) -> Any:
+        if self._model is not None:
+            return self._model
+        import torch
+        import torch.nn.functional as F  # noqa: F401  # imported here so torch import failure is lazy
+
+        sys.path.insert(0, str(self._root))
+        from unimatch.unimatch import UniMatch  # type: ignore[import-not-found]
+
+        model = UniMatch(feature_channels=128, num_scales=GMFLOW_NUM_SCALES,
+                         upsample_factor=GMFLOW_UPSAMPLE_FACTOR, num_head=1,
+                         ffn_dim_expansion=4, num_transformer_layers=6,
+                         reg_refine=False, task="flow")
+        state = torch.load(self._checkpoint, map_location=self._device)
+        model.load_state_dict(state["model"] if isinstance(state, dict) and "model" in state else state)
+        self._model = model.to(self._device).eval()
+        self._torch = torch
+        return self._model
+
+    def flow(self, first: npt.NDArray[np.uint8],
+             second: npt.NDArray[np.uint8]) -> Flow | None:
+        if first.shape != second.shape or first.size == 0:
+            return None
+        try:
+            model = self._load()
+            torch = self._torch
+            import torch.nn.functional as F
+
+            left = torch.from_numpy(_as_rgb(first)).permute(2, 0, 1).float()[None].to(self._device)
+            right = torch.from_numpy(_as_rgb(second)).permute(2, 0, 1).float()[None].to(self._device)
+            original = left.shape[-2:]
+            nearest = [int(np.ceil(original[0] / GMFLOW_PADDING_FACTOR)) * GMFLOW_PADDING_FACTOR,
+                       int(np.ceil(original[1] / GMFLOW_PADDING_FACTOR)) * GMFLOW_PADDING_FACTOR]
+            if list(original) != nearest:
+                left = F.interpolate(left, size=nearest, mode="bilinear", align_corners=True)
+                right = F.interpolate(right, size=nearest, mode="bilinear", align_corners=True)
+            with torch.no_grad():
+                result = model(left, right, attn_type="swin",
+                               attn_splits_list=GMFLOW_ATTN_SPLITS,
+                               corr_radius_list=GMFLOW_CORR_RADIUS,
+                               prop_radius_list=GMFLOW_PROP_RADIUS,
+                               num_reg_refine=1, task="flow")
+            prediction = result["flow_preds"][-1]
+            if list(original) != nearest:
+                prediction = F.interpolate(prediction, size=original, mode="bilinear",
+                                           align_corners=True)
+                prediction[:, 0] *= original[-1] / nearest[-1]
+                prediction[:, 1] *= original[-2] / nearest[-2]
+            field = prediction[0].permute(1, 2, 0).detach().cpu().numpy().astype(np.float32)
+        except (ImportError, RuntimeError, ValueError, KeyError, FileNotFoundError):
+            return None
+        if not np.isfinite(field).all():
+            return None
+        out: Flow = field
+        return out
+
+
+class CoTrackerPair:
+    """CoTracker3 grid tracks reduced to a pair-flow field.
+
+    CoTracker is sequence-native. The registered pair arm uses the shortest possible sequence
+    (two frames), a fixed grid, and inverse-distance-independent rasterisation by resizing the
+    grid measurement to the image shape. A grid with no visible tracks in either frame abstains
+    with `None`; partial visibility is represented only at visible grid points before resize.
+    """
+
+    def __init__(self, model: Any, torch_mod: Any, device: str = "cpu", grid_size: int = 20) -> None:
+        self._model = model
+        self._torch = torch_mod
+        self._device = device
+        self.grid_size = grid_size
+
+    @classmethod
+    def torch_hub(cls, device: str = "cpu", grid_size: int = 20) -> "CoTrackerPair":
+        import torch
+
+        model = torch.hub.load(f"facebookresearch/co-tracker@{COTRACKER_COMMIT}",
+                               "cotracker3_online", source="github", pretrained=True)
+        return cls(model.to(device).eval(), torch, device=device, grid_size=grid_size)
+
+    def flow(self, first: npt.NDArray[np.uint8],
+             second: npt.NDArray[np.uint8]) -> Flow | None:
+        if first.shape != second.shape or first.size == 0:
+            return None
+        try:
+            torch = self._torch
+            frames = np.stack([_as_rgb(first), _as_rgb(second)])
+            video = torch.from_numpy(frames).permute(0, 3, 1, 2).float()[None].to(self._device)
+            with torch.no_grad():
+                tracks, visibility = self._model(video, grid_size=self.grid_size)
+            xy = tracks[0].detach().cpu().numpy()  # [T, N, 2]
+            visible = visibility[0].detach().cpu().numpy()  # [T, N]
+            if xy.shape[0] < 2 or not bool((visible[0] & visible[1]).any()):
+                return None
+            delta = xy[1] - xy[0]
+            side = self.grid_size
+            if delta.shape[0] != side * side:
+                # CoTracker's grid semantics are upstream's; a shape mismatch is a failure,
+                # not something to reshape into a plausible-looking field.
+                return None
+            coarse = delta.reshape(side, side, 2).astype(np.float32)
+            import cv2
+
+            field = cv2.resize(coarse, (first.shape[1], first.shape[0]),
+                               interpolation=cv2.INTER_LINEAR).astype(np.float32)
+        except (ImportError, RuntimeError, ValueError, TypeError):
+            return None
+        if not np.isfinite(field).all():
+            return None
+        out: Flow = field
+        return out
+
+
+class ZeroMotion:
+    """Trivial floor: every pixel is assigned exactly zero motion."""
+
+    def flow(self, first: npt.NDArray[np.uint8],
+             second: npt.NDArray[np.uint8]) -> Flow | None:
+        if first.shape != second.shape or first.ndim != 2 or first.size == 0:
+            return None
+        out: Flow = np.zeros((*first.shape, 2), dtype=np.float32)
+        return out
+
+
+class BackgroundLock:
+    """Trivial floor: one constant vector everywhere, supplied by the measurement harness.
+
+    In the registered synthetic the vector is the background plane's analytic displacement for
+    that translation. It is a floor on the failure mechanism, not a claim that a real estimator
+    can know the vector without measuring it.
+    """
+
+    def __init__(self, vector: tuple[float, float]) -> None:
+        self.vector = vector
+
+    def flow(self, first: npt.NDArray[np.uint8],
+             second: npt.NDArray[np.uint8]) -> Flow | None:
+        if first.shape != second.shape or first.ndim != 2 or first.size == 0:
+            return None
+        return _constant_field(np.asarray(self.vector, dtype=np.float32), first.shape)
+
+
+class OracleFields:
+    """Oracle floor: exact fields supplied in measurement order by the harness.
+
+    The oracle may consume each field once. Shape mismatches or exhaustion return `None`; they
+    are harness defects and are never converted into zeros.
+    """
+
+    def __init__(self, fields: Iterable[Flow]) -> None:
+        self._fields = iter(fields)
+
+    def flow(self, first: npt.NDArray[np.uint8],
+             second: npt.NDArray[np.uint8]) -> Flow | None:
+        if first.shape != second.shape or first.ndim != 2 or first.size == 0:
+            return None
+        try:
+            field = next(self._fields)
+        except StopIteration:
+            return None
+        if field.shape != (*first.shape, 2) or not np.isfinite(field).all():
+            return None
+        return field.astype(np.float32, copy=True)

@@ -4465,3 +4465,31 @@ canonical discriminator, in which case a further dated entry names it before use
 review shows that file-wide rate inference rejects a lawful append format, in which case the
 format is amended first and the inference is changed only against that amendment. Lint rules
 may be widened further but not narrowed to hide a class once gated.
+
+## D104 — The held-out comparator comparison is registered in preparation, with external pins and no outcome
+
+2026-12-09. **Protocol preparation only; no seed 1000--1019 was rendered or measured, no
+external comparator ran, and `results/flow_gain_prior_methods.json` deliberately does not
+exist.** `docs/DESIGN-V2.md` now carries the held-out comparator registration draft: seeds
+1000--1019, v1/v2 renderers, the nine published translations, CPU execution, Farneback,
+RAFT-small, GMFlow scale1, CoTracker3, zero-motion/constant-background/oracle floors, paired
+seed bootstrap B=10,000 seed 777, explicit abstention semantics and exact negative README
+sentences. `scripts/fetch_comparators.sh` pins UniMatch commit
+`943a99006950ab6c84ea72a72beb147fdd03c19a`, CoTracker commit
+`82e02e8029753ad4ef13cf06be7f4fc5facdda4d`, and the GMFlow checkpoint sha256
+`e9887eda6165e0813c03f35998d6af86e265aafce2e3349af93d691a59696088`; `third_party/` is ignored
+so external code and weights are not redistributed.
+
+The harness refuses to measure unless `heldout-seeds-v1` exists and is an ancestor of HEAD.
+That ordering is the substance of the freeze: maintainer-approved registration first,
+owner-authorized tag and release second, only then fetching or running an arm. Development
+smoke tests, if needed, are restricted to seeds 0--19 and may not be written as results. The
+paired bootstrap resamples seed indices once per replicate across arms; independently
+resampling arms would erase pairing. This preparation changes no registered claim, frozen
+protocol text, measurement artifact, README performance table, tag or release.
+
+**Reverses if:** the maintainer rejects or materially amends the registration before the tag;
+then the preparation is marked superseded and no measurement inherits authority from it. After
+the owner-authorized freeze it does not reverse: configuration changes become a new registered
+comparison, and missing external assets or CPU infeasibility are recorded as limitations rather
+than repaired post hoc.

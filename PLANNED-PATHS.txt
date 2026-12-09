@@ -17,3 +17,7 @@ results/bootstrap_replicates.json
 # place a future release path is declared before it is written.
 
 # D094 -- the manual-reference check on VISOR, declared with its protocol and before its code.
+
+# heldout-seeds-v1 comparator measurement -- declared before the owner-authorized freeze;
+# preparation branches register the harness but must not carry the outcome.
+results/flow_gain_prior_methods.json
