@@ -46,12 +46,14 @@ ROOT = Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(ROOT / "src"))
 sys.path.insert(0, str(ROOT / "scripts"))
 
+from artifact_io import atomic_output_bytes, atomic_write_text  # noqa: E402
+
 import numpy as np  # noqa: E402
 import numpy.typing as npt  # noqa: E402
 
 from cyclegraph.signal import realframes as rf  # noqa: E402
 from cyclegraph.signal.flow_farneback import FarnebackFlow  # noqa: E402
-from cyclegraph.signal.gain import TRANSLATIONS_M, sweep  # noqa: E402
+from cyclegraph.signal.gain import sweep  # noqa: E402
 from cyclegraph.signal.synthetic import BACKGROUND_DISTANCE_M, HAND_DISTANCE_M  # noqa: E402
 from measure_flow_gain_seeds import _half_crossing_px  # noqa: E402
 
@@ -140,7 +142,7 @@ def cmd_draw(work: Path) -> int:
     eligible = rf.eligible_videos(rows)
     order = rf.draw_order(eligible)
     info = {r["video_id"]: r for r in rows}
-    path.write_text(json.dumps({
+    atomic_write_text(path, json.dumps({
         "source": VIDEO_INFO_URL,
         "source_sha256": hashlib.sha256(raw).hexdigest(),
         "seed": rf.DRAW_SEED,
@@ -175,7 +177,7 @@ def cmd_fetch(work: Path) -> int:
         det_size = _length(detection_url(video))
         if found is None or det_size is None:
             state["failed"].append({"video_id": video, "why": "video or detections not served"})
-            path.write_text(json.dumps(state, indent=1) + "\n")
+            atomic_write_text(path, json.dumps(state, indent=1) + "\n")
             continue
         url, size = found
         mp4, pkl = videos / f"{video}.MP4", videos / f"{video}.pkl"
@@ -186,14 +188,14 @@ def cmd_fetch(work: Path) -> int:
                 download(detection_url(video), pkl, det_size)
         except OSError as error:
             state["failed"].append({"video_id": video, "why": str(error)})
-            path.write_text(json.dumps(state, indent=1) + "\n")
+            atomic_write_text(path, json.dumps(state, indent=1) + "\n")
             continue
         state["fetched"].append({
             "video_id": video, "fps": entry["fps"], "video_url": url, "video_bytes": size,
             "video_sha256": _sha256(mp4), "detections_url": detection_url(video),
             "detections_bytes": det_size, "detections_sha256": _sha256(pkl),
             "wall_s": round(time.time() - t0, 1)})
-        path.write_text(json.dumps(state, indent=1) + "\n")
+        atomic_write_text(path, json.dumps(state, indent=1) + "\n")
         print(f"fetched {len(state['fetched'])}/{draw['n_wanted']}: {size / 1e6:.0f} MB "
               f"in {time.time() - t0:.0f} s", flush=True)
     return 0 if len(state["fetched"]) >= draw["n_wanted"] else 1
@@ -382,7 +384,9 @@ def measure_video(work: Path, video: str, fps: float) -> None:
         window.append(frame)
         alignment.add(decoded, frame)
         if decoded in texture_at:
-            np.save(work / f"texture_{video}_{texture_at[decoded]}.npy", frame)
+            texture_path = work / f"texture_{video}_{texture_at[decoded]}.npy"
+            with atomic_output_bytes(texture_path) as out:
+                np.save(out, frame)
         if decoded in by_end and len(window) == rf.WINDOW + 1:
             for start in by_end[decoded]:
                 pairs.extend(pair_records(list(window), tracks, start, estimator))
@@ -390,7 +394,7 @@ def measure_video(work: Path, video: str, fps: float) -> None:
     process.wait()
     if process.returncode != 0:
         raise RuntimeError(f"ffmpeg exited {process.returncode} on {video}")
-    done.write_text(json.dumps({
+    atomic_write_text(done, json.dumps({
         "video_id": video, "frames_decoded": decoded, "frames_in_detections": n,
         "extraction_rate": rate, "alignment_best_offsets": alignment.best_offsets(),
         "n_starts": len(starts),
@@ -433,7 +437,7 @@ def cmd_textures(work: Path) -> int:
                 rows.append({"video": v, "plane": plane, "displacements_px": displacements,
                              "gains": gains,
                              "half_crossing_px": _half_crossing_px(displacements, gains)})
-    path.write_text(json.dumps({"rows": rows,
+    atomic_write_text(path, json.dumps({"rows": rows,
                                 "cpu_s": round(time.process_time() - cpu0, 1)}) + "\n")
     return 0
 
@@ -668,7 +672,7 @@ def cmd_summarise(work: Path, out: Path) -> int:
             "note": ("CPU-seconds are this process's own; the ffmpeg decode child is not in "
                      "them.")},
     }
-    out.write_text(json.dumps(payload, indent=1) + "\n")
+    atomic_write_text(out, json.dumps(payload, indent=1) + "\n")
     print(f"wrote {out}")
     return 0
 

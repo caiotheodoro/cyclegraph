@@ -67,7 +67,7 @@ def main(argv: list[str] | None = None) -> int:
     estimator = _load_estimator(args.estimator) if args.estimator else _reference()
     curve = gain_curve(estimator, width=args.width)
 
-    print(f"\n  displacement   gain")
+    print("\n  displacement   gain")
     for row in curve.rows:
         flag = "  <- lost the hand" if row.gain is not None and row.gain < 0.5 else ""
         shown = "FAILED" if row.gain is None else f"{row.gain:.4f}"

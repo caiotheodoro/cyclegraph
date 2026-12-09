@@ -29,6 +29,10 @@ from __future__ import annotations
 import sys
 from pathlib import Path
 
+sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
+
+from artifact_io import atomic_write_text  # noqa: E402
+
 SUBSTITUTIONS: tuple[tuple[str, str], ...] = (
     (".type().is_cuda()", ".is_cuda()"),
     (".type() ==", ".scalar_type() =="),
@@ -52,7 +56,7 @@ def patch_tree(root: Path) -> list[str]:
         for old, new in SUBSTITUTIONS:
             after = after.replace(old, new)
         if after != before:
-            path.write_text(after)
+            atomic_write_text(path, after)
             changed.append(str(path.relative_to(root)))
     return changed
 

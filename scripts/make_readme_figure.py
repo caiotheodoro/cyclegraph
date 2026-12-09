@@ -25,6 +25,8 @@ from pathlib import Path
 from typing import Any
 
 ROOT = Path(__file__).resolve().parent.parent
+
+from artifact_io import atomic_write_text
 SOURCE = ROOT / "results" / "flow_gain_seeds.json"
 OUT = ROOT / "docs" / "assets"
 WIDTH_KEY = "960"
@@ -132,7 +134,7 @@ def main(argv: list[str] | None = None) -> int:
                 stale.append(path.name)
         else:
             OUT.mkdir(parents=True, exist_ok=True)
-            path.write_text(svg)
+            atomic_write_text(path, svg)
             print(f"wrote {path.relative_to(ROOT)}")
     if stale:
         print("stale: " + ", ".join(stale) + "; run python3 scripts/make_readme_figure.py")

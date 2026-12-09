@@ -27,23 +27,15 @@ from dataclasses import asdict
 from pathlib import Path
 from typing import Any
 
-import numpy as np
 
 ROOT = Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(ROOT / "src"))
 
+from artifact_io import atomic_write_text  # noqa: E402
+
 from cyclegraph.corpus.sampling import ANALYSIS_HZ  # noqa: E402
 from cyclegraph.signal.flow_farneback import FarnebackFlow  # noqa: E402
-from cyclegraph.signal.ports import FlowEstimator, box_mask  # noqa: E402
-from cyclegraph.signal.speed import HAND_BREADTH_MM  # noqa: E402
-from cyclegraph.signal.synthetic import (  # noqa: E402
-    CORPUS_CAMERA,
-    Camera,
-    Scene,
-    analytic_flow,
-    hand_box_for,
-    render_pair,
-)
+from cyclegraph.signal.ports import FlowEstimator  # noqa: E402
 
 # The sweep itself lives in `src/cyclegraph/signal/gain.py` so this script and the published
 # harness run the same code rather than two copies that can drift.
@@ -106,7 +98,7 @@ def main(argv: list[str] | None = None) -> int:
     }
     out = ROOT / args.out
     out.parent.mkdir(parents=True, exist_ok=True)
-    out.write_text(json.dumps(payload, indent=2) + "\n")
+    atomic_write_text(out, json.dumps(payload, indent=2) + "\n")
     print(f"wrote {args.out}")
     for scale in scales:
         w, h = scale["frame_size"]

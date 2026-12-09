@@ -29,6 +29,8 @@ ROOT = Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(ROOT / "src"))
 sys.path.insert(0, str(ROOT / "scripts"))
 
+from artifact_io import atomic_write_text  # noqa: E402
+
 import numpy as np  # noqa: E402
 import numpy.typing as npt  # noqa: E402
 
@@ -143,7 +145,7 @@ def main(argv: list[str] | None = None) -> int:
     args = p.parse_args(argv)
     t0 = time.process_time()
     payload = build(list(range(args.seeds)))
-    args.out.write_text(json.dumps(payload, indent=1) + "\n")
+    atomic_write_text(args.out, json.dumps(payload, indent=1) + "\n")
     for a in payload["arms"]:
         col = {c["hand_displacement_px"]: c for c in a["by_displacement"]}
         at = min(col, key=lambda d: abs(d - 45.5))

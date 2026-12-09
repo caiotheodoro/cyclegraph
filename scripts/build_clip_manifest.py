@@ -90,6 +90,21 @@ def _scan_one(shard: str, token: str | None) -> tuple[str, list[MetadataRow], in
         return shard, [], 0, f"{type(exc).__name__}: {exc}"
 
 
+def pilot_gate_rows(n_clips: int, n_workers: int, long_enough: int,
+                    failures: list[str]) -> list[tuple[str, bool]]:
+    """Pass/fail pilot gates, with empty input failed rather than vacuously satisfied."""
+    return [
+        ("manifest built", n_clips > 0),
+        ("no failed shards", not failures),
+        # `long_enough == n_clips` is true at zero clips. That is not evidence that any clip
+        # clears the floor, and CONTRACTS.md allows this surface only pass/fail words, so the
+        # empty case fails closed here rather than acquiring a third verdict word.
+        ("clips clear the 60 s floor", n_clips > 0 and long_enough == n_clips),
+        ("more than one worker (D012 degeneracy)", n_workers > 1),
+        ("enough workers to see within-factory spread (D012)", n_workers >= 5),
+    ]
+
+
 def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--factory", default=None, help="one factory; default is the pilot")
@@ -163,17 +178,11 @@ def main(argv: list[str] | None = None) -> int:
         # gitignored manifest. A script that printed them would be the leak the aggregation
         # floor exists to prevent, whatever the operator intended to do with the output.
         long_enough = sum(1 for r in refs if not is_too_short(r))
-        gates = {
-            "manifest built": n_clips > 0,
-            "no failed shards": not failures,
-            "clips clear the 60 s floor": long_enough == n_clips,
-            "more than one worker (D012 degeneracy)": n_workers > 1,
-            "enough workers to see within-factory spread (D012)": n_workers >= 5,
-        }
+        gates = pilot_gate_rows(n_clips, n_workers, long_enough, failures)
         print(f"\n{label} pilot gates (values stay in results/, D018):")
-        for name, ok in gates.items():
+        for name, ok in gates:
             print(f"  {'PASS' if ok else 'FAIL'}  {name}")
-        if not all(gates.values()):
+        if not all(ok for _, ok in gates):
             return 1
 
     if args.all:

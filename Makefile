@@ -5,7 +5,7 @@
 
 NOT_YET = @echo "not yet implemented -- see docs/HANDOFF.md for the wave that lands this" >&2 && exit 1
 
-.PHONY: help validate privacy-gate check-placeholders check-claims card-check test typecheck lock \
+.PHONY: help validate privacy-gate check-placeholders check-claims card-check test typecheck lint lock \
         survey manifest signal cycles hal estimate h1a controls card paper paper-check
 
 help:  ## This list.
@@ -13,7 +13,7 @@ help:  ## This list.
 
 # --- gates -------------------------------------------------------------------
 
-validate: privacy-gate check-placeholders check-claims card-check test typecheck  ## All gates. The exit condition for every wave.
+validate: privacy-gate check-placeholders check-claims card-check test typecheck lint  ## All gates. The exit condition for every wave.
 
 privacy-gate:  ## Fail loudly if anything under docs/private/ is stageable.
 	@if git add -A --dry-run 2>/dev/null | grep -q 'docs/private'; then \
@@ -54,6 +54,9 @@ typecheck:  ## mypy --strict over tests and scripts, and over src once it exists
 		echo "typecheck: src/ is empty (W0); checking tests and scripts"; \
 		python3 -m mypy --strict tests scripts; \
 	fi
+
+lint:  ## Pyflakes rules only; the full advisory ruff surface is documented in docs/REPRODUCTION.md.
+	python3 -m ruff check --select F .
 
 lock:  ## Regenerate constraints.txt from pyproject. CI installs under it; see docs/REPRODUCTION.md.
 	uv pip compile --all-extras --universal --python-version 3.11 -o constraints.txt pyproject.toml

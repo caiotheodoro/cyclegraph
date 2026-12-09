@@ -8,7 +8,6 @@ whitelist still runs, just with `file:` re-enabled.
 
 from __future__ import annotations
 
-import numpy as np
 import pytest
 
 from cyclegraph.corpus.decode import (

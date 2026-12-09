@@ -32,6 +32,8 @@ import numpy as np
 ROOT = Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(ROOT / "src"))
 
+from artifact_io import atomic_write_text  # noqa: E402
+
 from cyclegraph.corpus.decode import decode_gray_frames, ffmpeg_clip_argv  # noqa: E402
 from cyclegraph.corpus.manifest import MetadataRow, clip_refs  # noqa: E402
 from cyclegraph.corpus.shards import REPO_ID, ShardReader  # noqa: E402
@@ -303,7 +305,7 @@ def main(argv: list[str] | None = None) -> int:
     }
     out = ROOT / args.out
     out.parent.mkdir(parents=True, exist_ok=True)
-    out.write_text(json.dumps(payload, indent=2) + "\n")
+    atomic_write_text(out, json.dumps(payload, indent=2) + "\n")
     print(f"\nwrote {args.out}")
     fb = results["farneback-cv2"]
     print(f"  farneback: {fb['pairs_per_s']} pairs/s, null rate {fb['flow_null_rate']}, "

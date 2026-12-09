@@ -47,6 +47,8 @@ from numpy.typing import NDArray
 ROOT = Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(ROOT / "src"))
 
+from artifact_io import atomic_write_text  # noqa: E402
+
 from cyclegraph.estimation.bootstrap import (  # noqa: E402
     BOOTSTRAP_SEED,
     CI_LEVEL,
@@ -331,7 +333,7 @@ def main(argv: list[str] | None = None) -> int:
     payload = build(args.replicates, args.b)
     out = ROOT / args.out
     out.parent.mkdir(parents=True, exist_ok=True)
-    out.write_text(json.dumps(payload, indent=1) + "\n")
+    atomic_write_text(out, json.dumps(payload, indent=1) + "\n")
     print(f"wrote {args.out}")
     return 0
 

@@ -36,10 +36,11 @@ from datetime import datetime, timezone
 from pathlib import Path
 from typing import Any
 
-import numpy as np
 
 ROOT = Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(ROOT / "src"))
+
+from artifact_io import atomic_write_text  # noqa: E402
 
 from cyclegraph.exposure.hal import hal_akkas_2015  # noqa: E402
 from cyclegraph.signal.ports import box_mask  # noqa: E402
@@ -204,7 +205,7 @@ def main(argv: list[str] | None = None) -> int:
 
     out = ROOT / args.out
     out.parent.mkdir(parents=True, exist_ok=True)
-    out.write_text(json.dumps(payload, indent=2) + "\n")
+    atomic_write_text(out, json.dumps(payload, indent=2) + "\n")
     print(f"wrote {args.out}")
     print(f"  lens: half-angle {payload['lens']['max_half_angle_deg']}deg, "
           f"{100 * float(payload['lens']['fraction_of_frame_inside_image_circle']):.1f}% of frame usable")

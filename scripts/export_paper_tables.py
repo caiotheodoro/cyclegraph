@@ -22,6 +22,8 @@ from typing import Any
 ROOT = Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(ROOT / "src"))
 
+from artifact_io import atomic_write_text  # noqa: E402
+
 from cyclegraph.exposure.hal import AKKAS_2015_RANGE, hal_akkas_2015  # noqa: E402
 from cyclegraph.signal.speed import HAND_BREADTH_MM  # noqa: E402
 from cyclegraph.signal.synthetic import (  # noqa: E402
@@ -1000,7 +1002,7 @@ def main(argv: list[str] | None = None) -> int:
         if existing.name not in files:
             existing.unlink()
     for n, t in files.items():
-        (OUT / n).write_text(t)
+        atomic_write_text(OUT / n, t)
     print(f"wrote {len(files)} files to paper/generated/")
     return 0
 

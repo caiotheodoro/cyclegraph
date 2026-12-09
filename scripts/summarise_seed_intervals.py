@@ -25,6 +25,8 @@ import numpy as np
 ROOT = Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(ROOT / "src"))
 
+from artifact_io import atomic_write_text  # noqa: E402
+
 from cyclegraph.estimation.bootstrap import BOOTSTRAP_B, BOOTSTRAP_SEED, CI_LEVEL  # noqa: E402
 
 SOURCE = "results/flow_gain_seeds.json"
@@ -94,7 +96,7 @@ def main(argv: list[str] | None = None) -> int:
             return 1
         print(f"seed-intervals: {args.out} is what {SOURCE} regenerates.")
         return 0
-    out.write_text(text)
+    atomic_write_text(out, text)
     print(f"wrote {args.out}")
     return 0
 

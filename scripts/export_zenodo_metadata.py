@@ -21,6 +21,8 @@ from pathlib import Path
 from typing import Any
 
 ROOT = Path(__file__).resolve().parent.parent
+
+from artifact_io import atomic_write_text
 PAPER = ROOT / "paper"
 OUT = ROOT / ".zenodo.json"
 VERSION = "paper-v2.0"
@@ -148,7 +150,7 @@ def main(argv: list[str] | None = None) -> int:
     text = json.dumps(build(), indent=2, ensure_ascii=False) + "\n"
     if args.check:
         return 0 if OUT.exists() and OUT.read_text() == text else 1
-    OUT.write_text(text)
+    atomic_write_text(OUT, text)
     print("wrote .zenodo.json", file=sys.stderr)
     return 0
 

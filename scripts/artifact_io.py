@@ -11,8 +11,8 @@ work completes and are read back so an interrupted run can resume. Those writers
 `atomic_output` for the append itself; their boundary is documented on the writer. They do use
 `atomic_write_text` when a resume rewrite replaces the file wholesale.
 
-No schema, ordering, or bytes are changed by these helpers: the caller chooses the exact text,
-and a successful write is exactly that text.
+No schema, ordering, or bytes are changed by these helpers: the caller chooses the exact text
+or bytes, and a successful write is exactly that payload.
 """
 
 from __future__ import annotations
@@ -24,7 +24,7 @@ import stat
 from collections.abc import Iterator
 from contextlib import contextmanager
 from pathlib import Path
-from typing import Any, TextIO
+from typing import Any, BinaryIO, TextIO
 
 
 def _open_temporary(target: Path) -> tuple[int, Path]:
@@ -95,6 +95,35 @@ def atomic_write_text(target: Path, text: str, *, encoding: str = "utf-8") -> No
     """Write exactly `text` to `target` through the single-file atomic protocol."""
     with atomic_output(target, encoding=encoding) as handle:
         handle.write(text)
+
+
+@contextmanager
+def atomic_output_bytes(target: Path) -> Iterator[BinaryIO]:
+    """The `atomic_output` visibility boundary for a binary complete artifact."""
+    fd, temporary = _open_temporary(target)
+    renamed = False
+    try:
+        try:
+            handle = os.fdopen(fd, "wb")
+        except BaseException:
+            os.close(fd)
+            raise
+        with handle:
+            yield handle
+            handle.flush()
+            os.fsync(handle.fileno())
+        os.replace(temporary, target)
+        renamed = True
+        _fsync_directory(target.parent)
+    finally:
+        if not renamed:
+            temporary.unlink(missing_ok=True)
+
+
+def atomic_write_bytes(target: Path, data: bytes) -> None:
+    """Write exactly `data` to `target` through the single-file atomic protocol."""
+    with atomic_output_bytes(target) as handle:
+        handle.write(data)
 
 
 class MalformedJsonlError(ValueError):

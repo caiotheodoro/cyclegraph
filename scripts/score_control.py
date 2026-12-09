@@ -49,7 +49,7 @@ sys.path.insert(0, str(ROOT / "src"))
 sys.path.insert(0, str(ROOT / "scripts"))
 
 import measure_epic_instrument as mei  # noqa: E402
-from artifact_io import atomic_write_text  # noqa: E402
+from artifact_io import atomic_write_bytes, atomic_write_text  # noqa: E402
 from cyclegraph.corpus.sampling import ANALYSIS_HZ, sample_times  # noqa: E402
 from cyclegraph.estimation import controls  # noqa: E402
 from cyclegraph.exposure.duty import H1A_LABEL_SOURCE_MAD, agreement, duty_cycle_estimate  # noqa: E402
@@ -348,7 +348,7 @@ def _annotations(work: Path) -> tuple[dict[str, list[tuple[int, int, bool]]], di
         path = work / name
         if not path.exists():
             with urllib.request.urlopen(ANNOTATIONS_URL + name, timeout=120) as response:
-                path.write_bytes(response.read())
+                atomic_write_bytes(path, response.read())
         raw = path.read_bytes()
         hashes[name] = hashlib.sha256(raw).hexdigest()
         texts[name] = raw.decode()

@@ -25,7 +25,13 @@ import draw_sample
 import roll_up_claims
 import run_detector
 import run_labeller
-from artifact_io import MalformedJsonlError, atomic_output, atomic_write_text
+from artifact_io import (
+    MalformedJsonlError,
+    atomic_output,
+    atomic_output_bytes,
+    atomic_write_bytes,
+    atomic_write_text,
+)
 
 from cyclegraph.corpus.draw import DRAW_SEED, stratified_draw
 from cyclegraph.corpus.manifest import MetadataRow
@@ -64,6 +70,38 @@ def test_a_write_time_failure_leaves_the_prior_complete_artifact_in_place(
         atomic_write_text(target, b'{"status": "HOLDS"}\n'.decode())
     assert target.read_bytes() == before
     assert not list(tmp_path.glob(".verdict.json.*.tmp"))
+
+
+def test_atomic_write_bytes_preserves_the_exact_successful_bytes(tmp_path: Path) -> None:
+    payload = b"\x00joblib-like-binary\xff\nnot-json"
+    target = tmp_path / "probe.bin"
+    atomic_write_bytes(target, payload)
+    assert target.read_bytes() == payload
+
+
+def test_a_binary_write_failure_leaves_the_prior_complete_artifact_in_place(
+        tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    target = tmp_path / "probe.bin"
+    before = b"previous fitted head"
+    target.write_bytes(before)
+
+    def fail_fsync(fd: int) -> None:
+        raise RuntimeError(f"injected fsync failure on {fd}")
+
+    monkeypatch.setattr(os, "fsync", fail_fsync)
+    with pytest.raises(RuntimeError, match="injected fsync failure"):
+        atomic_write_bytes(target, b"replacement fitted head")
+    assert target.read_bytes() == before
+    assert not list(tmp_path.glob(".probe.bin.*.tmp"))
+
+
+def test_an_exception_inside_a_binary_write_leaves_no_partial_final_file(tmp_path: Path) -> None:
+    target = tmp_path / "probe.bin"
+    with pytest.raises(ValueError, match="controlled"), atomic_output_bytes(target) as handle:
+        handle.write(b"partial")
+        raise ValueError("controlled")
+    assert not target.exists()
+    assert not list(tmp_path.glob(".probe.bin.*.tmp"))
 
 
 def test_an_exception_inside_a_streaming_jsonl_write_leaves_no_partial_final_file(

@@ -26,6 +26,8 @@ from typing import Callable
 ROOT = Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(ROOT / "scripts"))
 
+from artifact_io import atomic_write_text  # noqa: E402
+
 import measure_epic_instrument as mei  # noqa: E402
 
 OUT = ROOT / "results" / "access_probe.json"
@@ -116,7 +118,7 @@ def main(argv: list[str] | None = None) -> int:
     record = probe()
     out = Path(args.out)
     out.parent.mkdir(parents=True, exist_ok=True)
-    out.write_text(json.dumps(record, indent=2) + "\n")
+    atomic_write_text(out, json.dumps(record, indent=2) + "\n")
     targets = record["targets"]
     assert isinstance(targets, dict)
     for name, entry in targets.items():

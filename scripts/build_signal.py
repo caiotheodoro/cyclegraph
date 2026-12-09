@@ -142,6 +142,10 @@ def _record_not_attempted(args: argparse.Namespace) -> int:
     rows = [MetadataRow(**json.loads(line))
             for line in (ROOT / args.manifest).read_text().splitlines() if line.strip()]
     refs = clip_refs(rows, corpus_rev=args.corpus_rev)
+    if not refs:
+        print("REFUSING: the manifest contains no clips; placeholder records over nothing "
+              "would be empty artifacts, not evidence of a completed stage.", file=sys.stderr)
+        return 2
     out_dir = ROOT / args.out_dir
     out_dir.mkdir(parents=True, exist_ok=True)
     refusal = _refuse_to_overwrite(out_dir)
@@ -290,6 +294,10 @@ def main(argv: list[str] | None = None) -> int:
     refs: list[ClipRef] = clip_refs(rows, corpus_rev=args.corpus_rev)
     if args.limit:
         refs = refs[: args.limit]
+    if not refs:
+        print("REFUSING: the selected manifest contains no clips; empty signal artifacts "
+              "would not be evidence of a completed stage.", file=sys.stderr)
+        return 2
 
     out_dir = ROOT / args.out_dir
     out_dir.mkdir(parents=True, exist_ok=True)
@@ -428,8 +436,10 @@ def main(argv: list[str] | None = None) -> int:
     # Not `>= 0`, which is what this checked and which no run could ever fail. A gate that
     # cannot fail is not a gate; the labeller's equivalent bound is 10% of frames (D038).
     conflict_rate = conflicts_total / total_samples if total_samples else 0.0
-    print(f"  {'PASS' if conflict_rate < 0.10 else 'FAIL'}  "
-          f"detector and labeller contradict each other on under 10% of samples")
+    conflict_evaluable = total_samples > 0
+    print(f"  {'PASS' if conflict_evaluable and conflict_rate < 0.10 else 'FAIL'}  "
+          f"detector and labeller contradict each other on under 10% of samples"
+          f"{'' if conflict_evaluable else ' (no scored sample: not evaluable, not satisfied)'}")
     print(f"  {'PASS' if coverage >= COVERAGE_FLOOR else 'FAIL'}  "
           f"H2c: hand-box coverage clears the pre-registered {COVERAGE_FLOOR:.0%} floor")
     print(f"  {'PASS' if null_evaluable and null_rate <= FLOW_NULL_CEILING else 'FAIL'}  "

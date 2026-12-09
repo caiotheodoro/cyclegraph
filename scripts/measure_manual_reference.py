@@ -38,6 +38,8 @@ ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT / "src"))
 sys.path.insert(0, str(ROOT / "scripts"))
 
+from artifact_io import atomic_write_text  # noqa: E402
+
 import measure_epic_instrument as mei  # noqa: E402
 from cyclegraph.signal import manualref as mr  # noqa: E402
 from cyclegraph.signal import realframes as rf  # noqa: E402
@@ -56,9 +58,7 @@ ROW = re.compile(r'<a href="([^"]+)"[^>]*>\s*([^<]+?)\s*</a>.*?</td>\s*<td[^>]*>
 
 
 def _write(path: Path, payload: Any) -> None:
-    tmp = path.with_suffix(path.suffix + ".tmp")
-    tmp.write_text(json.dumps(payload, indent=1, sort_keys=True) + "\n")
-    tmp.replace(path)
+    atomic_write_text(path, json.dumps(payload, indent=1, sort_keys=True) + "\n")
 
 
 def _listing(url: str) -> dict[str, int]:
@@ -353,6 +353,81 @@ def load_records(work: Path) -> tuple[list[dict[str, Any]], dict[str, Any]]:
     return records, ledger
 
 
+def _usable_rows(record: dict[str, Any]) -> list[dict[str, Any]]:
+    """Frame rows carrying the census fields. A row without them is not usable input."""
+    rows = record.get("rows")
+    if not isinstance(rows, list):
+        return []
+    required = {"name", "manual", "manual_nota", "manual_nohand", "detector"}
+    return [row for row in rows
+            if isinstance(row, dict) and bool(row.get("name")) and required <= set(row)]
+
+
+def pool_input_problems(work: Path, census: dict[str, Any]) -> list[str]:
+    """Zero-input conditions under which pooling would manufacture a successful artifact.
+
+    This is deliberately not a statistical-power or class-balance gate. Partial input remains
+    visible in the pooled artifact's missing-input counts, and small or one-class samples keep
+    their honest null and `UNTESTED` semantics. What may not be pooled as a success is no
+    measurement input at all: no census record, no annotated frame, or no probe-arm sample.
+    """
+    folder = work / "records"
+    census_paths = sorted(folder.glob("census_*.json"))
+    problems: list[str] = []
+    if not census_paths:
+        problems.append("records/ contains no census records")
+
+    drawn = census.get("probe_arm", [])
+    probe_arm = {str(video) for video in drawn} if isinstance(drawn, list) else set()
+    if not probe_arm:
+        problems.append("census.json contains an empty probe arm")
+
+    rows_total = 0
+    arm_rows_total = 0
+    arm_probe_samples = 0
+    malformed: list[Path] = []
+    for path in census_paths:
+        try:
+            record = json.loads(path.read_text())
+        except (OSError, json.JSONDecodeError):
+            malformed.append(path)
+            continue
+        if not isinstance(record, dict):
+            malformed.append(path)
+            continue
+        rows = _usable_rows(record)
+        rows_total += len(rows)
+        video = str(record.get("video", path.stem.removeprefix("census_")))
+        if video not in probe_arm:
+            continue
+        arm_rows_total += len(rows)
+        probe_path = folder / f"probe_{video}.json"
+        predictions: dict[str, Any] = {}
+        if probe_path.exists():
+            try:
+                probe_record = json.loads(probe_path.read_text())
+            except (OSError, json.JSONDecodeError):
+                malformed.append(probe_path)
+                probe_record = None
+            if isinstance(probe_record, dict):
+                raw_predictions = probe_record.get("predictions")
+                if isinstance(raw_predictions, dict):
+                    predictions = raw_predictions
+        names = {str(row["name"]) for row in rows}
+        arm_probe_samples += len(names & set(predictions))
+
+    if malformed:
+        problems.append("unparseable record files: "
+                        + ", ".join(path.name for path in sorted(malformed)))
+    if census_paths and rows_total == 0:
+        problems.append("the census records contain zero annotated samples")
+    if probe_arm and arm_rows_total == 0:
+        problems.append("the probe-arm census records contain zero annotated samples")
+    if probe_arm and arm_rows_total > 0 and arm_probe_samples == 0:
+        problems.append("the probe-arm records contain zero scored probe samples")
+    return problems
+
+
 def build(work: Path) -> dict[str, Any]:
     records, ledger = load_records(work)
     census = json.loads((work / "census.json").read_text())
@@ -405,7 +480,32 @@ def build(work: Path) -> dict[str, Any]:
     }
 
 
-def cmd_pool(work: Path, check: bool) -> None:
+def cmd_pool(work: Path, check: bool) -> int:
+    required = [work / "census.json"]
+    missing = [path for path in required if not path.exists()]
+    if not (work / "records").is_dir():
+        missing.append(work / "records")
+    if check and not OUT.exists():
+        missing.append(OUT)
+    if missing:
+        print("REFUSING: pool consumes records earlier manual-reference steps write.",
+              file=sys.stderr)
+        for path in missing:
+            print(f"  missing: {path}", file=sys.stderr)
+        print("  run list, census and probe first; nothing was written.", file=sys.stderr)
+        return 2
+
+    census = json.loads((work / "census.json").read_text())
+    problems = pool_input_problems(work, census)
+    if problems:
+        print("REFUSING: pool inputs contain no sufficient measurement population.",
+              file=sys.stderr)
+        for problem in problems:
+            print(f"  insufficient: {problem}", file=sys.stderr)
+        print("  rerun census and probe far enough to produce usable records; "
+              "nothing was written.", file=sys.stderr)
+        return 2
+
     payload = build(work)
     payload["effort"]["cpu_s_pool"] = round(
         resource.getrusage(resource.RUSAGE_SELF).ru_utime, 1)
@@ -416,12 +516,13 @@ def cmd_pool(work: Path, check: bool) -> None:
         if payload != tracked:
             raise SystemExit("the records do not reproduce the tracked pooled file")
         print("the records reproduce the tracked pooled file")
-        return
-    OUT.write_text(json.dumps(payload, indent=2, sort_keys=True) + "\n")
+        return 0
+    atomic_write_text(OUT, json.dumps(payload, indent=2, sort_keys=True) + "\n")
     print(json.dumps({k: payload[k] for k in ("sample", "alignment")}, indent=1))
+    return 0
 
 
-def main() -> None:
+def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(description=__doc__.splitlines()[0])
     parser.add_argument("command", choices=("list", "census", "probe", "pool"))
     parser.add_argument("--work", type=Path, default=ROOT / "results" / "visor_reference")
@@ -429,17 +530,19 @@ def main() -> None:
     parser.add_argument("--of", type=int, default=1)
     parser.add_argument("--check", action="store_true",
                         help="with pool: compare to the tracked file and write nothing")
-    args = parser.parse_args()
+    args = parser.parse_args(argv)
     if args.command == "list":
         cmd_list(args.work)
-    elif args.command == "census":
+        return 0
+    if args.command == "census":
         cmd_census(args.work, args.shard, args.of)
-    elif args.command == "probe":
+        return 0
+    if args.command == "probe":
         cmd_probe(args.work, args.shard, args.of)
-    else:
-        cmd_pool(args.work, args.check)
+        return 0
+    return cmd_pool(args.work, args.check)
 
 
 if __name__ == "__main__":
-    main()
+    raise SystemExit(main())
 

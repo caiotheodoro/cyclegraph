@@ -6,7 +6,6 @@ last test in this file pins a defect rather than a behaviour, and says so.
 
 from __future__ import annotations
 
-import math
 
 import numpy as np
 import pytest

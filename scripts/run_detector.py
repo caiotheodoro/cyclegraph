@@ -236,7 +236,15 @@ def main(argv: Sequence[str] | None = None) -> int:
     args = parser.parse_args(list(argv) if argv is not None else None)
 
     token = _token()
-    clips = list(iter_clips(ROOT / args.manifest, args.corpus_rev))
+    manifest_path = ROOT / args.manifest
+    if not manifest_path.exists():
+        print("REFUSING: the detector consumes the clip manifest earlier stages write.",
+              file=sys.stderr)
+        print(f"  missing: {manifest_path}", file=sys.stderr)
+        print("  run scripts/build_clip_manifest.py for the intended factory first; no "
+              "detector was constructed and nothing was written.", file=sys.stderr)
+        return 2
+    clips = list(iter_clips(manifest_path, args.corpus_rev))
     detector = build_detector(args.detector)
 
     if args.smoke:
@@ -263,7 +271,7 @@ def main(argv: Sequence[str] | None = None) -> int:
         rate = decoded / elapsed if elapsed else 0.0
         print(f"smoke: {decoded} frames in {elapsed:.1f}s -> {rate:.1f} frames/s "
               f"(decode + detect, end to end)")
-        print(f"  docs/METHOD.md E3 estimates ~20 frames/s for the detector alone")
+        print("  docs/METHOD.md E3 estimates ~20 frames/s for the detector alone")
         # The install-sanity signal. An mmcv-full that does not match the installed torch can
         # import cleanly and then produce empty or nonsense output; a box coverage near zero
         # means a broken install far more often than it means a corpus without hands. It is
