@@ -124,6 +124,26 @@ be neutral either.
 
 ## Status
 
+<!-- status:start -->
+The verdicts below are regenerated from `MEASUREMENT_CARD.json`; the card, not this
+table, is the machine-readable record. `UNTESTED` means no registered evidence has been
+taken yet. Pilot verdicts are not corpus measurements.
+
+| Claim | Status | Plain wording | Decision entries |
+|---|---|---|---|
+| `H1` | **UNTESTED** | duty cycle is a property of the clip, not of the labeller — not tested yet. | D010, D018, D020, D038, D062, D069, D075 |
+| `H1a` | **UNTESTED** | duty cycle agrees across label sources — not tested yet. | D010, D018, D020, D038, D040, D062, D069, D075, D088, D089, D092, D093, D094, D096 |
+| `H1b` | **HOLDS** | duty cycle agrees across sampling rates — holds in the pilot. | D010, D018, D020, D038, D062, D063, D069, D075 |
+| `H2` | **FAILED** | exertion frequency is recoverable without segmenting exertions — fails in the pilot. | D005, D018, D020, D039, D040, D042, D046, D052, D058, D062, D088 |
+| `H2a` | **FAILED** | spectral and transition-counting frequency agree — fails in the pilot. | D005, D018, D020, D039, D040, D042, D046, D052, D058, D062, D088 |
+| `H2b` | **HOLDS** | enough clips carry a resolvable dominant cycle — holds in the pilot. | D005, D018, D020, D033, D039, D040, D042, D046, D052, D053, D058, D062, D088 |
+| `H2c` | **HOLDS** | detector coverage and flow-null rate clear their bounds — holds in the pilot. | D005, D018, D020, D022, D023, D024, D030, D037, D039, D040, D042, D044, D045, D046, D047, D052, D056, D058, D060, D061, D062, D065, D066, D088, D089, D092, D093, D094 |
+| `H3` | **UNTESTED** | the measured-draw median HAL is plausible against the pooled cohort — not tested yet. | D009, D014, D018, D020, D061, D088, D089, D092, D093 |
+| `H4` | **UNTESTED** | exposure structure is between sites, not between people — not tested yet. | D018, D053, D058, D061, D063, D064, D083, D087, D088, D089, D097 |
+| `H5` | **UNTESTED** | clip observations are not independent — not tested yet. | D017, D018, D033, D061, D083, D088, D089, D097, D098 |
+| `NC-dc` | **UNTESTED** | the pipeline separates factory work from non-factory work on duty cycle — not tested yet. | D092, D093, D094, D096 |
+| `NC-f` | **UNTESTED** | the pipeline separates factory work from kitchen work on the speed path — not tested yet. | D090, D091, D092, D093, D094, D096 |
+<!-- status:end -->
 **Pre-registration v1.7.0; rubric v1.5.0; contracts v1.6; W2 landed and reviewed (D020);
 W3's code landed and its corpus gates passed; W9 published the synthetic instrument work (D071); the seed spread and the short paper are D076.** The clip manifest reconciles against two independent scans and
 confirms the vendor's published worker count is nine too high (`docs/DECISIONS.md` D027); the
