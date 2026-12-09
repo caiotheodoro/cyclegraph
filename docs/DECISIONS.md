@@ -4465,3 +4465,32 @@ canonical discriminator, in which case a further dated entry names it before use
 review shows that file-wide rate inference rejects a lawful append format, in which case the
 format is amended first and the inference is changed only against that amendment. Lint rules
 may be widened further but not narrowed to hide a class once gated.
+
+## D099 — The RAFT runtime is declared for exact synthetic-headline reproduction, while model runtimes remain outside `src/`
+
+2026-12-09. **Post hoc packaging correction; no registered claim, measurement value, seed,
+threshold or paper number changes.** D022's load-bearing rule was narrower than the way it had
+been paraphrased: model runtimes must stay out of `src/cyclegraph/` so the package does not
+acquire an architectural dependency on a detector or estimator. It was never a good reason for
+the published synthetic RAFT arm to depend on an unversioned machine-local torch install. The
+`flow` extra now pins torch and torchvision at the versions whose CPU-wheel measurement was
+already recorded under D086, and `requirements-flow.txt` is an installation note rather than a
+second version source. `constraints.txt` is regenerated with the prior lock as an input
+constraint; a package-by-package comparison changes no pre-existing pin and adds only the flow
+dependency closure. Linux resolves `+cpu` wheels and the lock contains no `nvidia-*` package.
+PyTorch publishes no separate `+cpu` macOS wheel, so the ordinary macOS wheel is the correct
+non-CUDA resolution there.
+
+`make reproduce` is exact reproduction, not a smoke test: it refuses a dirty protected
+artifact, refuses when torch is absent, re-measures the full Farneback and RAFT-small seed
+sweeps without the carry-over path, regenerates the seed intervals and README figures, checks
+the generated paper tables and Zenodo metadata, and fails on any diff in the protected
+artifacts. The torch-free `--raft-seeds 0` command remains a partial development path and is
+never represented as headline reproduction. The paper metadata test now reads the PDF raw date
+and forces `TZ=UTC` for the human-readable representation, because the host timezone is not
+part of the claim being tested.
+
+**Reverses if:** a later decision removes the RAFT arm from the synthetic headline, replaces
+the measured estimator or moves exact reproduction to a differently pinned runtime. A failure
+of the full sweep to reproduce the committed artifact is a reproduction finding to be recorded
+and investigated, never a reason to weaken the diff, drop RAFT or alter a seed.

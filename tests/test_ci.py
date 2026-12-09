@@ -1,0 +1,24 @@
+"""CI shape checks for the validation and reproduction matrices."""
+
+from __future__ import annotations
+
+from pathlib import Path
+
+ROOT = Path(__file__).resolve().parent.parent
+CI = (ROOT / ".github" / "workflows" / "ci.yml").read_text()
+
+
+def test_validate_runs_on_both_operating_systems_and_both_timezones() -> None:
+    assert "os: [ubuntu-latest, macos-14]" in CI
+    assert "tz: [UTC, Asia/Tokyo]" in CI
+    assert "TZ: ${{ matrix.tz }}" in CI
+    assert "run: make validate" in CI
+
+
+def test_reproduce_runs_on_both_operating_systems_with_the_flow_extra() -> None:
+    assert "reproduce:" in CI
+    assert "TZ: Asia/Tokyo" in CI
+    assert "exposure,estimation,flow" in CI
+    assert "download.pytorch.org/whl/cpu" in CI
+    assert "run: make reproduce" in CI
+    assert "continue-on-error" not in CI

@@ -28,6 +28,31 @@ pilot (`docs/DECISIONS.md` D018, D085).
   in `docs/SURVEY.md` S3, transcribed into `src/cyclegraph/exposure/hal.py` with golden
   tests against the papers' table cells.
 
+## Synthetic headline reproduction
+
+The primary command is `make reproduce` (D099). It installs nothing itself; the environment is
+created with the `flow` extra and the PyTorch CPU index:
+
+```sh
+pip install -c constraints.txt -e ".[dev,corpus,signal,cycles,exposure,estimation,flow]" \
+  --extra-index-url https://download.pytorch.org/whl/cpu
+make reproduce
+```
+
+The driver refuses if a protected headline artifact is dirty before it starts, refuses when
+torch is absent, runs the full Farneback and RAFT-small seed sweeps with no carry-over arm,
+regenerates the seed intervals and README figures, checks the generated paper tables and Zenodo
+metadata, and exits nonzero if any protected artifact differs. Validation remains deliberately
+torch-free; reproduction is the target that proves the flow runtime.
+
+`constraints.txt` was regenerated with the prior lock as an input constraint. The package pins
+outside the flow dependency closure are unchanged; the added lines are torch, torchvision and
+their transitive dependencies, and no `nvidia-*` package is locked. Linux uses `+cpu` wheels.
+PyTorch publishes no separate `+cpu` wheel for macOS, so the lock uses the ordinary macOS wheel
+there; that is not evidence of CUDA contamination because macOS wheels do not carry CUDA.
+
+The torch-free command below is a partial development path, not reproduction of the headline.
+
 ## The free path — $0, no token, no network after install
 
 ```
@@ -40,7 +65,9 @@ make validate
 `scripts/validate.py` (cited paths, the frozen pre-registration, the tracked-tree pilot-value
 gate among them), `scripts/refresh_card.py --check`, the test suite, `mypy --strict`, and a
 deterministic ruff gate (`ruff check --select E4,E7,E9,F src scripts tests`). The extras are
-the ones `.github/workflows/ci.yml` installs. `pip install -e ".[dev]"`, which this file used to give,
+the ones `.github/workflows/ci.yml` installs. Validation is offline and torch-free;
+`make reproduce` is the separate exact-reproduction target for the synthetic flow headline.
+`pip install -e ".[dev]"`, which this file used to give,
 does not install OpenCV or scikit-learn and fails at collection.
 
 The gated lint surface is exact and deterministic: `E4` (import formatting that can hide a

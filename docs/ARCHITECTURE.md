@@ -143,6 +143,15 @@ number, and transcribed numbers are how a claim quietly stops being true. `make 
 nonzero unless the verdict is `VERIFIED`, and v1's verdict is `NOT_VERIFIED` by construction
 because `docs/COVERAGE.md`'s gaps are open.
 
+## Packaging boundary for measured script runtimes
+
+`src/cyclegraph/` still imports no model runtime. That is the part of D022 that remains a
+structural rule. The `flow` packaging extra is different in kind: it pins torch and torchvision
+for the synthetic RAFT comparison arm in `scripts/measure_flow_gain_seeds.py`, because that
+arm is part of the published headline and `make reproduce` must install exactly the measured
+estimator. The extra is script runtime evidence, not a new architectural layer, and no module
+under `src/` may import it. D099 records the correction.
+
 ## Known seams
 
 1. `corpus_rev` on the record, not in config.
