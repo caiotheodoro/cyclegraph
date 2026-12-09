@@ -145,6 +145,33 @@ def _quivers() -> list[dict[str, Any]]:
     return panels
 
 
+def _seed_spread() -> dict[str, Any]:
+    """Compact corrected seed-spread surface for the correction banner and future plots."""
+    seeds = _load("flow_gain_seeds.json")
+    intervals = _load("flow_gain_seed_intervals.json")
+    arms: dict[str, Any] = {}
+    for width, arm in seeds["farneback_by_width"].items():
+        arms[f"farneback_{width}"] = {
+            "frame_size": arm["frame_size"],
+            "hand_box_width_px": arm["hand_box_width_px"],
+            "n_seeds": arm["n_seeds"],
+            "by_displacement": arm["by_displacement"],
+        }
+    for width, arm in seeds["raft"]["by_width"].items():
+        arms[f"raft_small_{width}"] = {
+            "frame_size": arm["frame_size"],
+            "hand_box_width_px": arm["hand_box_width_px"],
+            "n_seeds": arm["n_seeds"],
+            "by_displacement": arm["by_displacement"],
+        }
+    return {
+        "source_files": ["flow_gain_seeds.json", "flow_gain_seed_intervals.json"],
+        "pair_interval_s": seeds["pair_interval_s"],
+        "arms": arms,
+        "intervals": intervals["arms"],
+    }
+
+
 def build() -> dict[str, Any]:
     floor = _load("a14_translation_floor.json")
     bench = _load("flow_benchmark.json")
@@ -191,6 +218,7 @@ def build() -> dict[str, Any]:
             "pre_registered_bound_hal": floor["pre_registered_bound_hal"],
         },
         "quivers": _quivers(),
+        "seed_spread": _seed_spread(),
     }
 
 

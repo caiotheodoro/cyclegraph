@@ -166,3 +166,17 @@ def test_the_space_publishes_no_pilot_column(payload: dict[str, Any]) -> None:
     assert set(payload["a14_residuals"]) == {"farneback-cv2", "raft-small"}
     for arm in payload["a14_residuals"].values():
         assert set(arm) == {"with_estimator_px", "geometry_only_px"}
+
+
+def test_the_space_payload_carries_the_corrected_seed_spread(
+        payload: dict[str, Any]) -> None:
+    spread = payload["seed_spread"]
+    assert spread["source_files"] == ["flow_gain_seeds.json", "flow_gain_seed_intervals.json"]
+    assert "farneback_960" in spread["arms"]
+    assert "raft_small_960" in spread["arms"]
+    assert spread["arms"]["farneback_960"]["by_displacement"]
+    assert "farneback_960" in spread["intervals"]
+    html = (ROOT / "space" / "index.html").read_text()
+    banner = html.index("claims made with this data have\n  been withdrawn")
+    detailed = html.index("Everything on this page is one synthetic")
+    assert banner < detailed

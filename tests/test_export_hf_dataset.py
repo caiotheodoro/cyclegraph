@@ -60,6 +60,15 @@ def test_row_counts_equal_the_sources(built: tuple[Path, dict[str, int]]) -> Non
     expected["geometry_floor"] = sum(len(floor[k]) for k in (
         "rotation_only_corpus_lens", "rotation_only_narrow_lens_control",
         "translation_only_corpus_lens"))
+    seeds = json.loads((ROOT / "results" / "flow_gain_seeds.json").read_text())
+    expected["gain_seeds"] = sum(len(arm["per_seed"]) * len(arm["by_displacement"])
+                                 for arm in seeds["farneback_by_width"].values())
+    expected["gain_seeds"] += len(seeds["farneback_fine_960"]["per_seed"]) * len(
+        seeds["farneback_fine_960"]["by_displacement"])
+    expected["gain_seeds"] += sum(len(arm["per_seed"]) * len(arm["by_displacement"])
+                                  for arm in seeds["raft"]["by_width"].values())
+    intervals = json.loads((ROOT / "results" / "flow_gain_seed_intervals.json").read_text())
+    expected["gain_seed_intervals"] = len(intervals["arms"]) * 3
 
     assert counts == expected
     for cfg, n in counts.items():
@@ -185,3 +194,37 @@ def test_the_harness_source_has_no_repo_imports_left(built: tuple[Path, dict[str
     out, _ = built
     for path in (out / "cyclegraph_flow_gain").glob("*.py"):
         assert "from cyclegraph." not in path.read_text(), path.name
+
+
+def test_seed_spread_configs_export_every_source_row_and_the_banner(
+        built: tuple[Path, dict[str, int]]) -> None:
+    out, counts = built
+    readme = (out / "README.md").read_text()
+    assert readme.index("**Corrections:**") < readme.index("# cyclegraph flow gain")
+    assert "5 claims made with this data have been withdrawn" in readme
+    assert "config_name: gain_seeds" in readme
+    assert "config_name: gain_seed_intervals" in readme
+
+    seeds = json.loads((ROOT / "results" / "flow_gain_seeds.json").read_text())
+    expected = sum(len(arm["per_seed"]) * len(arm["by_displacement"])
+                   for arm in seeds["farneback_by_width"].values())
+    expected += len(seeds["farneback_fine_960"]["per_seed"]) * len(
+        seeds["farneback_fine_960"]["by_displacement"])
+    expected += sum(len(arm["per_seed"]) * len(arm["by_displacement"])
+                    for arm in seeds["raft"]["by_width"].values())
+    assert counts["gain_seeds"] == expected
+    rows = _jsonl(out / "data" / "gain_seeds.jsonl")
+    first_arm = seeds["farneback_by_width"]["480"]
+    first_seed = first_arm["per_seed"][0]
+    first = rows[0]
+    assert first["seed"] == first_seed["seed"]
+    assert first["gain"] == first_seed["gains"][0]
+    assert first["hand_displacement_px"] == first_arm["by_displacement"][0]["hand_displacement_px"]
+
+    intervals = json.loads((ROOT / "results" / "flow_gain_seed_intervals.json").read_text())
+    interval_rows = _jsonl(out / "data" / "gain_seed_intervals.jsonl")
+    assert counts["gain_seed_intervals"] == len(interval_rows) == 6 * 3
+    first_interval = interval_rows[0]
+    source = intervals["arms"]["farneback_480"]["half_crossing_px"]
+    assert first_interval["mean"] == source["mean"]
+    assert first_interval["ci_low"] == source["ci"][0]
