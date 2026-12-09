@@ -88,3 +88,60 @@ def test_rows_from_two_corpus_revisions_are_refused(tmp_path: Path) -> None:
     labels.write_text("".join(json.dumps(r) + "\n" for r in rows))
     assert verify_labels.main(["--manifest", str(manifest), "--labels", str(labels),
                               "--corpus-rev", REV]) == 1
+
+
+def _write_shaped_rows(path: Path, *, boxes: bool, revision: bool = True) -> None:
+    """A complete two-clip artifact at the sample plan's rate, in either row shape."""
+    full = len(sample_times(DURATION_S))
+    rows = []
+    step = 1.0 / ANALYSIS_HZ
+    for index in range(2):
+        cid = f"factory_001/worker_001/{index:06d}"
+        for j in range(full):
+            row: dict[str, object] = {"clip_id": cid, "t_s": j * step}
+            if revision:
+                row["corpus_rev"] = REV
+            if boxes:
+                row["boxes"] = []
+            rows.append(row)
+    path.write_text("".join(json.dumps(r) + "\n" for r in rows))
+
+
+def test_detection_shape_needs_no_revision_regardless_of_filename(tmp_path: Path) -> None:
+    """D058's detections carry no corpus revision. Calling the file `labels.jsonl` does not
+    turn detection rows into label rows."""
+    manifest, labels = tmp_path / "m.jsonl", tmp_path / "labels.jsonl"
+    _manifest(manifest, 2)
+    _write_shaped_rows(labels, boxes=True, revision=False)
+    assert verify_labels.main(["--manifest", str(manifest), "--labels", str(labels),
+                              "--corpus-rev", REV]) == 0
+
+
+def test_label_shape_needs_revision_even_in_a_detection_named_file(tmp_path: Path) -> None:
+    """The filename is not evidence about the bytes. Label rows without provenance fail even
+    when the path happens to contain `detection`."""
+    manifest, labels = tmp_path / "m.jsonl", tmp_path / "detections.jsonl"
+    _manifest(manifest, 2)
+    _write_shaped_rows(labels, boxes=False, revision=False)
+    assert verify_labels.main(["--manifest", str(manifest), "--labels", str(labels),
+                              "--corpus-rev", REV]) == 1
+
+
+def test_mixed_detection_and_label_shapes_are_refused(tmp_path: Path) -> None:
+    manifest, labels = tmp_path / "m.jsonl", tmp_path / "mixed.jsonl"
+    _manifest(manifest, 2)
+    full = len(sample_times(DURATION_S))
+    step = 1.0 / ANALYSIS_HZ
+    rows = []
+    for index in range(2):
+        cid = f"factory_001/worker_001/{index:06d}"
+        for j in range(full):
+            row: dict[str, object] = {"clip_id": cid, "t_s": j * step}
+            if index == 0:
+                row["boxes"] = []
+            else:
+                row["corpus_rev"] = REV
+            rows.append(row)
+    labels.write_text("".join(json.dumps(r) + "\n" for r in rows))
+    assert verify_labels.main(["--manifest", str(manifest), "--labels", str(labels),
+                              "--corpus-rev", REV]) == 2

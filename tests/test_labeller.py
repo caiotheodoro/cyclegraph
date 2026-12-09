@@ -244,3 +244,88 @@ def test_a_run_at_a_different_rate_refuses_rather_than_deleting_the_file(
     # deleted. Assert the refusal actually happened (D065).
     assert "holds labels at 4.0 Hz" in capsys.readouterr().err
     assert len(out.read_text().splitlines()) == 8   # untouched
+
+
+def test_rate_inference_uses_later_clips_when_the_first_is_truncated(tmp_path: Path) -> None:
+    """A shard whose first clip was killed after one row still carries decisive evidence in
+    the next clip. The one-row clip is undecidable; it is not a verdict on the whole file."""
+    import run_labeller as rl
+
+    path = tmp_path / "labels.jsonl"
+    rows = [{"clip_id": "factory_001/worker_001/000000", "t_s": 0.0}]
+    rows += [{"clip_id": "factory_001/worker_001/000001", "t_s": i * 0.25}
+             for i in range(5)]
+    path.write_text("".join(json.dumps(r) + "\n" for r in rows))
+    assert rl.rate_of(path) == 4.0
+    assert rl.undecidable_clips(path) == {"factory_001/worker_001/000000"}
+
+
+def test_rate_inference_refuses_mixed_rates_without_naming_a_clip(tmp_path: Path) -> None:
+    """A file concatenated across rates is not a slow file or a fast file; it is two artifacts
+    in one byte stream, and resume must not choose one silently."""
+    import run_labeller as rl
+
+    path = tmp_path / "labels.jsonl"
+    rows = [{"clip_id": "factory_001/worker_001/000000", "t_s": i * 0.25}
+            for i in range(5)]
+    rows += [{"clip_id": "factory_001/worker_001/000001", "t_s": i * 0.125}
+             for i in range(5)]
+    path.write_text("".join(json.dumps(r) + "\n" for r in rows))
+    with pytest.raises(rl.MixedRateError) as error:
+        rl.rate_of(path)
+    assert "factory_001" not in str(error.value)
+
+
+def test_resume_preserves_foreign_rows_when_rate_evidence_is_undecidable(
+        tmp_path: Path, capsys: pytest.CaptureFixture[str]) -> None:
+    """An undecidable clip belonging to this manifest can be dropped. A foreign clip in a
+    shared output cannot: even when it leaves the rate undecidable, deletion is worse than a
+    refusal, because another shard may own those rows."""
+    import run_labeller as rl
+
+    hand_probe = tmp_path / "hand.joblib"
+    _synthetic_hand_probe(hand_probe)
+    out = tmp_path / "labels.jsonl"
+    first = {"clip_id": "factory_001/worker_001/000000", "t_s": 0.0}
+    foreign = {"clip_id": "factory_001/worker_002/000000", "t_s": 0.0}
+    out.write_text("".join(json.dumps(r) + "\n" for r in [first, foreign]))
+    manifest = tmp_path / "m.jsonl"
+    manifest.write_text(json.dumps({
+        "factory_id": "factory_001", "worker_id": "worker_001", "clip_index": 0,
+        "shard": "f/w/p.tar", "byte_start": 1, "byte_end": 2, "duration_s": 180.0,
+        "fps": 30.0, "width": 1920, "height": 1080, "codec": "h264",
+    }) + "\n")
+
+    code = rl.main(["--manifest", str(manifest), "--probe", "results/probe_manipulation.joblib",
+                    "--hand-probe", str(hand_probe), "--out", str(out),
+                    "--device", "cpu"])
+    assert code == 2
+    assert "rate cannot be determined" in capsys.readouterr().err
+    remaining = [json.loads(line) for line in out.read_text().splitlines()]
+    assert [r["clip_id"] for r in remaining] == [foreign["clip_id"]]
+
+
+def test_resume_refuses_mixed_rates_before_touching_the_file(
+        tmp_path: Path, capsys: pytest.CaptureFixture[str]) -> None:
+    import run_labeller as rl
+
+    hand_probe = tmp_path / "hand.joblib"
+    _synthetic_hand_probe(hand_probe)
+    out = tmp_path / "labels.jsonl"
+    rows = [{"clip_id": "factory_001/worker_001/000000", "t_s": i * 0.25}
+            for i in range(4)]
+    rows += [{"clip_id": "factory_001/worker_001/000001", "t_s": i * 0.125}
+             for i in range(4)]
+    before = "".join(json.dumps(r) + "\n" for r in rows)
+    out.write_text(before)
+    manifest = tmp_path / "empty.jsonl"
+    manifest.write_text("")
+
+    code = rl.main(["--manifest", str(manifest), "--probe", "results/probe_manipulation.joblib",
+                    "--hand-probe", str(hand_probe), "--out", str(out),
+                    "--device", "cpu"])
+    assert code == 2
+    err = capsys.readouterr().err
+    assert "different analysis rates" in err
+    assert "factory_001" not in err
+    assert out.read_text() == before

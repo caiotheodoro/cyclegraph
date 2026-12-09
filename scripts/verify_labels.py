@@ -26,7 +26,13 @@ from cyclegraph.corpus.manifest import MetadataRow, clip_refs  # noqa: E402
 from cyclegraph.corpus.sampling import sample_times  # noqa: E402
 
 sys.path.insert(0, str(ROOT / "scripts"))
-from run_labeller import rate_of as _rate_of  # noqa: E402
+from run_labeller import MixedRateError, rate_of as _rate_of  # noqa: E402
+
+
+def detection_rows(rows: list[dict[str, object]]) -> list[bool]:
+    """Shape inference: a detection row carries a `boxes` list by contract, a label row does
+    not. The filename is user-controlled metadata, not evidence about the bytes."""
+    return [isinstance(row.get("boxes"), list) for row in rows]
 
 
 def main(argv: list[str] | None = None) -> int:
@@ -58,7 +64,11 @@ def main(argv: list[str] | None = None) -> int:
     refs = clip_refs(rows, corpus_rev=args.corpus_rev)
     # Inferred rather than assumed. `run_labeller.rate_of` derives it from instant spacing,
     # which every row carries; hard-coding 4 Hz meant an 8 Hz file's every clip read as short.
-    rate = args.fps if args.fps is not None else _rate_of(labels)
+    try:
+        rate = args.fps if args.fps is not None else _rate_of(labels)
+    except MixedRateError as error:
+        print(f"REFUSING: {error}", file=sys.stderr)
+        return 2
     if rate is None:
         print(f"REFUSING: cannot determine the analysis rate of {labels}; pass --fps.",
               file=sys.stderr)
@@ -69,9 +79,11 @@ def main(argv: list[str] | None = None) -> int:
     counted: Counter[str] = Counter()
     revisions: set[str] = set()
     without_rev = 0
+    artifact_rows: list[dict[str, object]] = []
     for line in labels.read_text().splitlines():
         if line.strip():
             row = json.loads(line)
+            artifact_rows.append(row)
             counted[row["clip_id"]] += 1
             if "corpus_rev" in row:
                 revisions.add(row["corpus_rev"])
@@ -96,9 +108,15 @@ def main(argv: list[str] | None = None) -> int:
         print(f"corpus revisions present: {len(revisions)}")
 
     # Detections are the artifact D058 records as carrying no revision; a labels file that
-    # lost its provenance still has to fail. Default from the filename, override explicitly.
+    # lost its provenance still has to fail. Row shape is the evidence, never the filename.
+    shapes = detection_rows(artifact_rows)
+    if any(shapes) and not all(shapes):
+        print("REFUSING: rows mix detection shape (`boxes` list) and label shape; "
+              "the artifacts are never pooled", file=sys.stderr)
+        return 2
+    is_detection = bool(shapes) and all(shapes)
     expect_rev = (args.expect_corpus_rev if args.expect_corpus_rev is not None
-                  else "detection" not in Path(args.labels).name)
+                  else not is_detection)
     if without_rev and not expect_rev:
         print("  (no corpus_rev expected on this artifact; D058)")
     ok = True

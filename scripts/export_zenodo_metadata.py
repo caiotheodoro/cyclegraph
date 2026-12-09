@@ -22,7 +22,7 @@ from typing import Any
 
 ROOT = Path(__file__).resolve().parent.parent
 
-from artifact_io import atomic_write_text
+from artifact_io import atomic_write_text  # noqa: E402
 PAPER = ROOT / "paper"
 OUT = ROOT / ".zenodo.json"
 VERSION = "paper-v2.0"

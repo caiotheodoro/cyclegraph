@@ -4429,3 +4429,39 @@ may be restored or widened by a further amendment that names those weights exact
 owner instead judges the measured-draw estimand too narrow to publish, the rows are
 withdrawn rather than silently re-labelled. The factory-resampled contrast may be replaced
 only by a further dated entry that states its target and weighting.
+
+## D100 — Label-file shape and rate provenance are inferred from rows, mixed rates refuse, and the deterministic lint surface widens
+
+2026-12-09. **Post hoc engineering correction; no published number, registered claim, seed,
+threshold or measurement artifact changes.** This closes the three correctness defects left
+open by D066 without reopening that review cycle.
+
+**Artifact shape is row shape.** `verify_labels.py` no longer infers whether provenance is
+required from the artifact's filename. A detection row is one carrying the contractual `boxes`
+list; a manipulation-label row does not. Detection rows need no `corpus_rev` regardless of the
+file name, label rows still fail closed without it regardless of the file name, and a byte
+stream mixing the two shapes is refused because the artifacts are never pooled. Only counts are
+printed; no clip identifier is emitted.
+
+**Rate inference is file-wide.** `run_labeller.rate_of` now examines every clip rather than
+letting the first clip stand for the file. A clip with fewer than two distinct instants is
+undecidable but does not erase the evidence carried by later clips; disagreement between
+clips raises `MixedRateError` and is refused before resume can delete rows. When no clip can
+decide, resume drops only rate-undecidable clips belonging to the manifest, atomically, then
+reads the rate again. Foreign rows in a shared output are preserved even when that means the
+run still refuses. This preserves the ownership rule while making the destructive boundary
+explicit.
+
+**Lint.** The validation lint gate widened from Pyflakes-only `F` over the whole tree to
+`E4,E7,E9,F` over `src`, `scripts` and `tests`. At the base the candidate set reported 17
+findings: 16 `E402` imports that deliberately follow a sys.path insertion and one `E741`
+ambiguous loop variable. The imports now name `E402` precisely and the variable is renamed;
+the ending count is zero. A test requires every `noqa` in those directories to name a rule.
+The full advisory ruff surface remains outside validation because converting broad style and
+modernization findings would be unrelated churn, not artifact correctness.
+
+**Reverses if:** a contractual schema change gives detection and label rows a different
+canonical discriminator, in which case a further dated entry names it before use; or a later
+review shows that file-wide rate inference rejects a lawful append format, in which case the
+format is amended first and the inference is changed only against that amendment. Lint rules
+may be widened further but not narrowed to hide a class once gated.

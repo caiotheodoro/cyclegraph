@@ -201,36 +201,32 @@ def iter_clips(manifest: Path, corpus_rev: str) -> Iterator[ClipRef]:
     yield from clip_refs(rows, corpus_rev=corpus_rev)
 
 
-def rate_of(path: Path) -> float | None:
-    """The analysis rate the rows in a label file were written at, or None if undecidable.
+class MixedRateError(ValueError):
+    """Rows in one label file were written at more than one analysis rate."""
 
-    Resume compares row counts against a plan computed at `--fps`. Point `--fps 8` at 4 Hz
-    labels and every clip looks short, `drop_partial_clips` keeps nothing, and the labels are
-    gone (`docs/DECISIONS.md` D064).
 
-    **The modal gap over the first clip's instants**, not the first two. Two instants is a thin
-    basis and failed three ways: a first clip truncated to one row gave None, so the guard did
-    not fire on exactly the file `drop_partial_clips` exists for; a gap at the second instant
-    inferred double the rate and refused a correct run; and rows out of `t_s` order inferred
-    nonsense. The mode survives all three, because a gap or a swap is a minority of the
-    spacings and the real step is the majority (D065).
-    """
+def _instants_by_clip(path: Path) -> dict[str, list[float]]:
+    """Every clip's instants, in file order, without printing or returning identifiers
+    anywhere else. The ids are keys here only because rate inference is per clip."""
+    clips: dict[str, list[float]] = {}
     if not path.exists():
-        return None
-    first_clip: str | None = None
-    instants: list[float] = []
+        return clips
     for line_number, line in enumerate(path.read_text().splitlines(), 1):
         if not line.strip():
             continue
         row = parse_jsonl_row(path, line_number, line)
-        clip = str(row["clip_id"])
-        if first_clip is None:
-            first_clip = clip
-        if clip != first_clip:
-            break
-        instants.append(float(row["t_s"]))
-    if len(instants) < 2:
-        return None
+        clips.setdefault(str(row["clip_id"]), []).append(float(row["t_s"]))
+    return clips
+
+
+def _rate_from_instants(instants: list[float]) -> float | None:
+    """Infer one clip's rate from the modal spacing of distinct instants.
+
+    Two instants is a thin basis and failed three ways: a gap at the second instant inferred
+    double the rate, rows out of `t_s` order inferred nonsense, and a truncated clip had no
+    evidence at all. The mode survives the first two because a gap or a swap is a minority of
+    the spacings and the real step is the majority (D065).
+    """
     ordered = sorted(set(instants))
     if len(ordered) < 2:
         return None
@@ -240,13 +236,40 @@ def rate_of(path: Path) -> float | None:
     # Group by a rounded key but return the **raw** representative. Rounding the gap itself
     # made `1/round(1/fps, 6)` disagree with `fps` wherever `1/fps` does not terminate in six
     # decimals -- 6 Hz inferred as 5.999988, 3 Hz as 3.000003 -- so the guard refused a resume
-    # of a file the run itself had written. Exact at 4 and 8 Hz, which is the only reason it
-    # was not hit (`docs/DECISIONS.md` D066).
+    # of a file the run itself had written (docs/DECISIONS.md D066).
     grouped: dict[float, list[float]] = {}
     for gap in gaps:
         grouped.setdefault(round(gap, 6), []).append(gap)
     step = max(grouped.values(), key=len)[0]
     return None if step <= 0 else 1.0 / step
+
+
+def undecidable_clips(path: Path) -> set[str]:
+    """Clips whose rows cannot decide an analysis rate: fewer than two distinct instants."""
+    return {clip for clip, instants in _instants_by_clip(path).items()
+            if len(set(instants)) < 2}
+
+
+def rate_of(path: Path) -> float | None:
+    """The analysis rate the rows in a label file were written at, or None if no clip decides.
+
+    The first clip used to be the whole answer. A resume shard can start with a one-row
+    truncated clip while a later clip carries enough instants, and a file concatenated across
+    rates can have a coherent first clip followed by incoherent ones. Both mistakes then set
+    the resume boundary. Rate is therefore inferred across every clip; disagreement is refused
+    explicitly, while an undecidable clip does not erase the evidence a later clip carries.
+    """
+    rates: dict[str, float] = {}
+    for clip, instants in _instants_by_clip(path).items():
+        rate = _rate_from_instants(instants)
+        if rate is not None:
+            rates[clip] = rate
+    distinct = set(rates.values())
+    if len(distinct) > 1:
+        raise MixedRateError(
+            f"{path} holds rows written at {len(distinct)} different analysis rates; "
+            "they are never pooled and no clip identifier is printed")
+    return next(iter(distinct), None)
 
 
 def rows_per_clip(path: Path) -> dict[str, int]:
@@ -313,16 +336,29 @@ def main(argv: list[str] | None = None) -> int:
 
     out = ROOT / args.out
     out.parent.mkdir(parents=True, exist_ok=True)
+    every = list(iter_clips(ROOT / args.manifest, args.corpus_rev))
+    owned = {c.clip_id for c in every}
     try:
         existing_rate = rate_of(out)
         have = rows_per_clip(out)
-    except MalformedJsonlError as error:
+        if have and existing_rate is None:
+            # Non-empty and undecidable -- normally a first clip truncated to one row. That is
+            # exactly the state `drop_partial_clips` exists for: remove only the clips with
+            # fewer than two distinct instants, atomically, then read the rate again. Clips
+            # foreign to this manifest are rows in the file too, but dropping is by evidence
+            # rather than ownership here because the rate guard protects the file itself.
+            undecidable = undecidable_clips(out)
+            droppable = undecidable & owned
+            if droppable:
+                kept = drop_partial_clips(out, droppable)
+                print(f"dropped {len(droppable)} rate-undecidable clips, {kept} rows kept",
+                      flush=True)
+                existing_rate = rate_of(out)
+                have = rows_per_clip(out)
+    except (MalformedJsonlError, MixedRateError) as error:
         print(f"REFUSING: {error}", file=sys.stderr)
         return 2
     if have and existing_rate is None:
-        # Non-empty and undecidable -- a first clip truncated to one row, say. That is exactly
-        # the state `drop_partial_clips` exists for, and it is the state where guessing the
-        # rate wrong costs the whole file. Refuse rather than assume (D065).
         print(f"REFUSING: {out} holds rows but its analysis rate cannot be determined from "
               f"them. Resuming could treat every clip as partial and delete the file. Move it "
               f"aside or write to a different --out.", file=sys.stderr)
@@ -332,7 +368,6 @@ def main(argv: list[str] | None = None) -> int:
               f"Resuming would treat every clip as partial and delete the file. Write the new "
               f"rate to its own --out.", file=sys.stderr)
         return 2
-    every = list(iter_clips(ROOT / args.manifest, args.corpus_rev))
     expected = {c.clip_id: len(sample_times(c.duration_s, fps_sampled=args.fps))
                 for c in every}
     complete = {cid for cid, n in have.items() if n == expected.get(cid)}

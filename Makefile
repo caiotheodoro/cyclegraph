@@ -55,8 +55,8 @@ typecheck:  ## mypy --strict over tests and scripts, and over src once it exists
 		python3 -m mypy --strict tests scripts; \
 	fi
 
-lint:  ## Pyflakes rules only; the full advisory ruff surface is documented in docs/REPRODUCTION.md.
-	python3 -m ruff check --select F .
+lint:  ## Deterministic syntax/artifact-correctness lint surface; broader style remains advisory.
+	python3 -m ruff check --select E4,E7,E9,F src scripts tests
 
 lock:  ## Regenerate constraints.txt from pyproject. CI installs under it; see docs/REPRODUCTION.md.
 	uv pip compile --all-extras --universal --python-version 3.11 -o constraints.txt pyproject.toml
