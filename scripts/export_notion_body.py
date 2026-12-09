@@ -18,10 +18,11 @@ from __future__ import annotations
 
 import argparse
 import re
-import sys
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent.parent
+
+from artifact_io import atomic_write_text
 
 FENCE = re.compile(r"^```")
 HEADING = re.compile(r"^#{1,6}\s")
@@ -98,7 +99,7 @@ def main(argv: list[str] | None = None) -> int:
         text = text[:idx] + block + "\n\n" + text[idx:]
 
     body = unwrap(text)
-    Path(args.out).write_text(body)
+    atomic_write_text(Path(args.out), body)
 
     blocks = sum(1 for ln in body.split("\n") if ln.strip())
     print(f"wrote {args.out}  ({len(body.split())} words, {blocks} non-empty lines)")

@@ -35,6 +35,8 @@ ROOT = Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(ROOT / "src"))
 sys.path.insert(0, str(ROOT / "scripts"))
 
+from artifact_io import atomic_write_text  # noqa: E402
+
 from labellers.probe import (  # noqa: E402
     BACKBONE,
     ManipulationProbe,
@@ -79,7 +81,7 @@ def main(argv: list[str] | None = None) -> int:
             "errors cancel across a pool in a way they do not within a clip."
         ),
     }
-    (ROOT / args.report).write_text(json.dumps(report, indent=2) + "\n")
+    atomic_write_text(ROOT / args.report, json.dumps(report, indent=2) + "\n")
 
     print(f"trained on {fidelity.n} frames from {BACKBONE} features")
     print(f"  accuracy          {fidelity.accuracy:.4f}")

@@ -17,6 +17,8 @@ from typing import Any
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT / "src"))
 
+from artifact_io import atomic_write_text  # noqa: E402
+
 from cyclegraph.estimation import controls  # noqa: E402
 from cyclegraph.signal import manualref as mr  # noqa: E402
 
@@ -104,7 +106,7 @@ def main() -> None:
             raise SystemExit("results/power_controls.json is not what this script writes")
         print("results/power_controls.json is current")
         return
-    OUT.write_text(text)
+    atomic_write_text(OUT, text)
     print(f"wrote {OUT.relative_to(ROOT)}")
 
 

@@ -23,10 +23,13 @@ from __future__ import annotations
 
 import json
 from dataclasses import dataclass
+from io import BytesIO
 from pathlib import Path
 from typing import Any, Final, Sequence
 
 import numpy as np
+
+from artifact_io import atomic_write_bytes
 
 BACKBONE: Final[str] = "facebook/dinov2-small"
 FEATURE_DIM: Final[int] = 384
@@ -90,8 +93,10 @@ class ManipulationProbe:
         if self._model is None:
             raise RuntimeError("refusing to save an unfitted probe")
         path.parent.mkdir(parents=True, exist_ok=True)
+        buffer = BytesIO()
         joblib.dump({"model": self._model, "backbone": BACKBONE,
-                     "feature_dim": FEATURE_DIM, "target": "manipulation"}, path)
+                     "feature_dim": FEATURE_DIM, "target": "manipulation"}, buffer)
+        atomic_write_bytes(path, buffer.getvalue())
 
     @classmethod
     def load(cls, path: Path) -> ManipulationProbe:

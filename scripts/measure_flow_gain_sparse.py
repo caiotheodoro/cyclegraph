@@ -51,6 +51,8 @@ import numpy.typing as npt
 ROOT = Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(ROOT / "src"))
 
+from artifact_io import atomic_write_text  # noqa: E402
+
 from cyclegraph.signal.flow_farneback import FarnebackFlow  # noqa: E402
 from cyclegraph.signal.gain import TRANSLATIONS_M, scaled_camera, sweep  # noqa: E402
 from cyclegraph.signal.synthetic import (  # noqa: E402
@@ -285,7 +287,7 @@ def main(argv: list[str] | None = None) -> int:
     }
     out = ROOT / args.out
     out.parent.mkdir(parents=True, exist_ok=True)
-    out.write_text(json.dumps(doc, indent=1) + "\n")
+    atomic_write_text(out, json.dumps(doc, indent=1) + "\n")
     print(f"wrote {args.out}: verdict {doc['verdict']['label']}")
     return 0
 

@@ -38,6 +38,8 @@ ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT / "src"))
 sys.path.insert(0, str(ROOT / "scripts"))
 
+from artifact_io import atomic_write_text  # noqa: E402
+
 import measure_epic_instrument as mei  # noqa: E402
 from cyclegraph.signal import manualref as mr  # noqa: E402
 from cyclegraph.signal import realframes as rf  # noqa: E402
@@ -56,9 +58,7 @@ ROW = re.compile(r'<a href="([^"]+)"[^>]*>\s*([^<]+?)\s*</a>.*?</td>\s*<td[^>]*>
 
 
 def _write(path: Path, payload: Any) -> None:
-    tmp = path.with_suffix(path.suffix + ".tmp")
-    tmp.write_text(json.dumps(payload, indent=1, sort_keys=True) + "\n")
-    tmp.replace(path)
+    atomic_write_text(path, json.dumps(payload, indent=1, sort_keys=True) + "\n")
 
 
 def _listing(url: str) -> dict[str, int]:
@@ -405,7 +405,21 @@ def build(work: Path) -> dict[str, Any]:
     }
 
 
-def cmd_pool(work: Path, check: bool) -> None:
+def cmd_pool(work: Path, check: bool) -> int:
+    required = [work / "census.json"]
+    missing = [path for path in required if not path.exists()]
+    if not (work / "records").is_dir():
+        missing.append(work / "records")
+    if check and not OUT.exists():
+        missing.append(OUT)
+    if missing:
+        print("REFUSING: pool consumes records earlier manual-reference steps write.",
+              file=sys.stderr)
+        for path in missing:
+            print(f"  missing: {path}", file=sys.stderr)
+        print("  run list, census and probe first; nothing was written.", file=sys.stderr)
+        return 2
+
     payload = build(work)
     payload["effort"]["cpu_s_pool"] = round(
         resource.getrusage(resource.RUSAGE_SELF).ru_utime, 1)
@@ -416,12 +430,13 @@ def cmd_pool(work: Path, check: bool) -> None:
         if payload != tracked:
             raise SystemExit("the records do not reproduce the tracked pooled file")
         print("the records reproduce the tracked pooled file")
-        return
-    OUT.write_text(json.dumps(payload, indent=2, sort_keys=True) + "\n")
+        return 0
+    atomic_write_text(OUT, json.dumps(payload, indent=2, sort_keys=True) + "\n")
     print(json.dumps({k: payload[k] for k in ("sample", "alignment")}, indent=1))
+    return 0
 
 
-def main() -> None:
+def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(description=__doc__.splitlines()[0])
     parser.add_argument("command", choices=("list", "census", "probe", "pool"))
     parser.add_argument("--work", type=Path, default=ROOT / "results" / "visor_reference")
@@ -429,17 +444,19 @@ def main() -> None:
     parser.add_argument("--of", type=int, default=1)
     parser.add_argument("--check", action="store_true",
                         help="with pool: compare to the tracked file and write nothing")
-    args = parser.parse_args()
+    args = parser.parse_args(argv)
     if args.command == "list":
         cmd_list(args.work)
-    elif args.command == "census":
+        return 0
+    if args.command == "census":
         cmd_census(args.work, args.shard, args.of)
-    elif args.command == "probe":
+        return 0
+    if args.command == "probe":
         cmd_probe(args.work, args.shard, args.of)
-    else:
-        cmd_pool(args.work, args.check)
+        return 0
+    return cmd_pool(args.work, args.check)
 
 
 if __name__ == "__main__":
-    main()
+    raise SystemExit(main())
 

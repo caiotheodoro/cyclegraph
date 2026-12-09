@@ -27,6 +27,8 @@ import numpy as np
 ROOT = Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(ROOT / "src"))
 
+from artifact_io import atomic_write_text  # noqa: E402
+
 from cyclegraph.signal.flow_farneback import FarnebackFlow  # noqa: E402
 from cyclegraph.signal.gain import (  # noqa: E402
     TRANSLATIONS_M,
@@ -146,7 +148,6 @@ def _quivers() -> list[dict[str, Any]]:
 def build() -> dict[str, Any]:
     floor = _load("a14_translation_floor.json")
     bench = _load("flow_benchmark.json")
-    a = floor["assumptions"]
     cam = scaled_camera(QUIVER_WIDTH)
     scene = Scene(camera=cam, hand_box=hand_box_for(cam))
 
@@ -201,7 +202,7 @@ def main(argv: list[str] | None = None) -> int:
     out = ROOT / args.out
     out.parent.mkdir(parents=True, exist_ok=True)
     payload = build()
-    out.write_text(json.dumps(payload, separators=(",", ":"), allow_nan=False))
+    atomic_write_text(out, json.dumps(payload, separators=(",", ":"), allow_nan=False))
     kb = out.stat().st_size / 1024
     print(f"wrote {out}  ({kb:.0f} kB, {len(payload['quivers'])} quiver panels, "
           f"{len(payload['quivers'][0]['vectors'])} vectors each)")

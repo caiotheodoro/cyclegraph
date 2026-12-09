@@ -34,7 +34,7 @@ sys.path.insert(0, str(ROOT / "src"))
 from cyclegraph.card.build import ClaimSource, read_claim  # noqa: E402
 from cyclegraph.corpus.draw import DRAW_SEED, REGISTERED_N  # noqa: E402
 from cyclegraph.corpus.manifest import MetadataRow, clip_refs  # noqa: E402
-from cyclegraph.corpus.sampling import ANALYSIS_HZ, sample_times  # noqa: E402
+from cyclegraph.corpus.sampling import sample_times  # noqa: E402
 from cyclegraph.estimation.aggregate import (  # noqa: E402
     TERCILE_ORDER,
     ClipObservation,

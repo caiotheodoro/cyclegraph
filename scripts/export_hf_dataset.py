@@ -39,6 +39,8 @@ from typing import Any
 ROOT = Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(ROOT / "src"))
 
+from artifact_io import atomic_output, atomic_write_bytes, atomic_write_text  # noqa: E402
+
 RESULTS = ROOT / "results"
 
 DATASET_ID = "caiotheodoro/cyclegraph-flow-gain"
@@ -76,7 +78,7 @@ def _load(name: str) -> dict[str, Any]:
 
 def _write_jsonl(path: Path, rows: list[dict[str, Any]]) -> int:
     path.parent.mkdir(parents=True, exist_ok=True)
-    with path.open("w") as fh:
+    with atomic_output(path) as fh:
         for row in rows:
             fh.write(json.dumps(row) + "\n")
     return len(rows)
@@ -354,13 +356,13 @@ def _vendor_harness(out_dir: Path) -> list[str]:
         src = (ROOT / "src" / "cyclegraph" / "signal" / name).read_text()
         for pattern, replacement in IMPORT_REWRITES:
             src = re.sub(pattern, replacement, src)
-        (pkg / name).write_text(src)
+        atomic_write_text(pkg / name, src)
         written.append(name)
 
     breadth = re.search(r"HAND_BREADTH_MM: Final\[float\] = ([\d.]+)",
                         (ROOT / "src" / "cyclegraph" / "signal" / "speed.py").read_text())
     assert breadth is not None, "speed.py no longer declares HAND_BREADTH_MM"
-    (pkg / "_constants.py").write_text(
+    atomic_write_text(pkg / "_constants.py",
         '"""Constants the harness needs, lifted out of the package that defines them.\n\n'
         "`speed.py` owns this number but imports pydantic contract records the harness never\n"
         "touches, so it is carried here instead of vendoring that dependency.\n"
@@ -373,7 +375,7 @@ def _vendor_harness(out_dir: Path) -> list[str]:
     for cache in pkg.rglob("__pycache__"):
         shutil.rmtree(cache)
 
-    (pkg / "__init__.py").write_text(
+    atomic_write_text(pkg / "__init__.py",
         '"""The cyclegraph flow-gain test.\n\n'
         "Point `gain_curve` at your own estimator and it reports where your gain leaves 1.0,\n"
         "the floor it lands on, and the depth ratio that floor equals if the estimator has\n"
@@ -419,14 +421,15 @@ def export(out_dir: Path) -> dict[str, int]:
     # `_benchmark_rows` instead.
     for name in ("flow_displacement_gain.json", "flow_gain_raft.json",
                  "flow_gain_by_resolution.json", "a14_translation_floor.json"):
-        shutil.copyfile(RESULTS / name, raw / name)
+        atomic_write_bytes(raw / name, (RESULTS / name).read_bytes())
 
     for src, dst in DOC_COPIES.items():
-        shutil.copyfile(ROOT / src, out_dir / dst)
+        atomic_write_bytes(out_dir / dst, (ROOT / src).read_bytes())
 
     _vendor_harness(out_dir)
-    shutil.copyfile(ROOT / "scripts" / "run_gain_test.py", out_dir / "run_gain_test.py")
-    (out_dir / "README.md").write_text(_readme(counts))
+    atomic_write_bytes(out_dir / "run_gain_test.py",
+                       (ROOT / "scripts" / "run_gain_test.py").read_bytes())
+    atomic_write_text(out_dir / "README.md", _readme(counts))
     return counts
 
 

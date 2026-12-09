@@ -26,6 +26,8 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(ROOT / "src"))
 
+from artifact_io import atomic_write_text  # noqa: E402
+
 from cyclegraph.corpus.manifest import MetadataRow, clip_refs  # noqa: E402
 from cyclegraph.corpus.sampling import sample_times  # noqa: E402
 from cyclegraph.signal.frames import box_is_contradicted  # noqa: E402
@@ -45,6 +47,10 @@ def main(argv: list[str] | None = None) -> int:
     rows = [MetadataRow(**json.loads(line))
             for line in (ROOT / args.manifest).read_text().splitlines() if line.strip()]
     refs = clip_refs(rows, corpus_rev=args.corpus_rev)
+    if not refs:
+        print("REFUSING: the manifest contains no clips; a conflict count over nothing is "
+              "not a passing completeness artifact.", file=sys.stderr)
+        return 2
 
     labels: dict[tuple[str, float], FrameLabel] = {}
     for line in (ROOT / args.labels).read_text().splitlines():
@@ -105,7 +111,7 @@ def main(argv: list[str] | None = None) -> int:
     }
     out = ROOT / args.out
     out.parent.mkdir(parents=True, exist_ok=True)
-    out.write_text(json.dumps(payload, indent=2) + "\n")
+    atomic_write_text(out, json.dumps(payload, indent=2) + "\n")
     print(f"wrote {args.out}")
     # Counts stay in the file. What is printed is the shape of the answer, not the numbers.
     # The old check summed the three branches and compared them to their own total, which is

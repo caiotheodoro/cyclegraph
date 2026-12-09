@@ -29,6 +29,8 @@ ROOT = Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(ROOT / "src"))
 sys.path.insert(0, str(ROOT / "scripts"))
 
+from artifact_io import atomic_write_text  # noqa: E402
+
 from cyclegraph.signal.flow_farneback import FarnebackFlow  # noqa: E402
 from cyclegraph.signal.gain import (  # noqa: E402
     SEED,
@@ -183,7 +185,7 @@ def main(argv: list[str] | None = None) -> int:
     if kept:
         print(f"kept the existing raft arm in {args.out} ({kept} seeds); it was not re-measured")
     out.parent.mkdir(parents=True, exist_ok=True)
-    out.write_text(json.dumps(payload, indent=1) + "\n")
+    atomic_write_text(out, json.dumps(payload, indent=1) + "\n")
     print(f"wrote {args.out}")
     return 0
 

@@ -48,6 +48,8 @@ from numpy.typing import NDArray
 ROOT = Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(ROOT / "src"))
 
+from artifact_io import atomic_write_text  # noqa: E402
+
 from cyclegraph.exposure.duty import H1A_LABEL_SOURCE_MAD, agreement  # noqa: E402
 from cyclegraph.models import DutyCycleEstimate  # noqa: E402
 
@@ -159,7 +161,7 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument("--out", default="results/h1a_null_control.json")
     args = parser.parse_args(argv)
     result = run()
-    (ROOT / args.out).write_text(json.dumps(result, indent=2) + "\n")
+    atomic_write_text(ROOT / args.out, json.dumps(result, indent=2) + "\n")
     print(f"{'mean':>6} {'sd':>5}  " + "  ".join(f"{n:>22}" for n in LABELLERS))
     by_cell: dict[tuple[float, float], dict[str, float]] = {}
     for row in result["rows"]:

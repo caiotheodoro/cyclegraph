@@ -31,6 +31,8 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(ROOT / "src"))
 
+from artifact_io import atomic_write_text  # noqa: E402
+
 from cyclegraph.corpus.decode import decode_gray_frames, ffmpeg_clip_argv  # noqa: E402
 from cyclegraph.corpus.manifest import MetadataRow, clip_refs  # noqa: E402
 from cyclegraph.corpus.sampling import n_samples  # noqa: E402
@@ -91,6 +93,14 @@ def main(argv: list[str] | None = None) -> int:
     rows = [MetadataRow(**json.loads(line))
             for line in (ROOT / args.manifest).read_text().splitlines() if line.strip()]
     refs = clip_refs(rows, corpus_rev="probe")
+    if not refs:
+        print("REFUSING: the manifest contains no clips; E2's decode gate has no pair "
+              "denominator and cannot pass on an empty input.", file=sys.stderr)
+        return 2
+    if args.full_sample < 1:
+        print("REFUSING: --full-sample is zero; the truncation half of E2's decode gate "
+              "would have no denominator.", file=sys.stderr)
+        return 2
     print(f"probing {len(refs)} clips at {PROBE_FRAMES} frames each", flush=True)
 
     with ThreadPoolExecutor(max_workers=args.workers) as pool:
@@ -109,9 +119,14 @@ def main(argv: list[str] | None = None) -> int:
     trunc_decoded = sum(max(r.frames - 1, 0) for r in fulls)
     trunc_missing = max(trunc_planned - trunc_decoded, 0)
 
-    open_pair_rate = failed_pairs / planned_total if planned_total else 0.0
-    open_clip_rate = len(failed_clips) / len(opens) if opens else 0.0
-    trunc_rate = trunc_missing / trunc_planned if trunc_planned else 0.0
+    if planned_total == 0 or trunc_planned == 0:
+        print("REFUSING: the selected clips plan no decode pairs; E2's gate has no "
+              "denominator and no artifact was written.", file=sys.stderr)
+        return 2
+
+    open_pair_rate = failed_pairs / planned_total
+    open_clip_rate = len(failed_clips) / len(opens)
+    trunc_rate = trunc_missing / trunc_planned
 
     payload = {
         "gate": GATE,
@@ -130,7 +145,7 @@ def main(argv: list[str] | None = None) -> int:
     }
     out = ROOT / args.out
     out.parent.mkdir(parents=True, exist_ok=True)
-    out.write_text(json.dumps(payload, indent=2) + "\n")
+    atomic_write_text(out, json.dumps(payload, indent=2) + "\n")
 
     print(f"\nwrote {args.out}")
     print(f"  open failure, per pair : {open_pair_rate:.4%}")

@@ -17,6 +17,7 @@ import pytest
 ROOT = Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(ROOT / "scripts"))
 
+import labellers.probe as probe_module  # noqa: E402
 from labellers.probe import (  # noqa: E402
     FEATURE_DIM,
     ManipulationProbe,
@@ -118,6 +119,23 @@ def test_a_saved_head_round_trips_and_names_its_backbone(tmp_path: Path) -> None
     path = tmp_path / "p.joblib"
     probe.save(path)
     assert ManipulationProbe.load(path).predict(features[:5]) == probe.predict(features[:5])
+
+
+def test_a_failed_probe_head_write_preserves_the_prior_complete_head(
+        tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    features, manipulation = _synthetic(n=20)
+    probe = ManipulationProbe.fit(features, manipulation)
+    path = tmp_path / "p.joblib"
+    before = b"previous complete fitted head"
+    path.write_bytes(before)
+
+    def fail_write(target: Path, data: bytes) -> None:
+        raise RuntimeError(f"controlled write failure for {target.name}: {len(data)}")
+
+    monkeypatch.setattr(probe_module, "atomic_write_bytes", fail_write)
+    with pytest.raises(RuntimeError, match="controlled write failure"):
+        probe.save(path)
+    assert path.read_bytes() == before
 
 
 def test_a_head_fitted_to_other_features_is_refused(tmp_path: Path) -> None:
