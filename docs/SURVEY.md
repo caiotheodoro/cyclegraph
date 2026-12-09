@@ -211,6 +211,19 @@ rehabilitation, not ergonomics. Two reviews could not be opened and are not reli
 Recorded in `docs/LINEAGE.md` so the route is visible. All remain `[S]`; none is load-bearing
 on anything in this project because none is a claim this project makes.
 
+## S7 — Comparator assets for the flow-gain harness. **Prepared, not measured.** `[V]`
+
+| Asset | What upstream predates | What this project adds | Status |
+|---|---|---|---|
+| UniMatch/GMFlow, commit `943a99006950ab6c84ea72a72beb147fdd03c19a` | Global-matching optical flow implementation and scale1 Things checkpoint | A lazy CPU pair-flow adapter and pinned fetch script | Prepared only; no held-out run |
+| CoTracker, commit `82e02e8029753ad4ef13cf06be7f4fc5facdda4d` | Sequence-native point tracking | A two-frame offline adapter querying a grid inside the hand box, with explicit abstention below five visible points | Prepared only; no held-out run |
+| Zero/background/oracle floors | Trivial estimators inside this harness | Paired seed bootstrap and schema/refusal tests | Prepared only; no outcome artifact |
+
+The primary source for UniMatch's `main_flow.py` and `evaluate_flow.py` was opened at the pinned
+commit during preparation; the scale1 defaults recorded in `docs/DESIGN-V2.md` come from that
+source. The checkpoint hash is the planning-verified sha256. This table is a positioning record,
+not evidence that either comparator works on the harness.
+
 ## Stop condition
 
 Not triggered. If a later source shows egocentric HAL already published, the correct action
