@@ -48,6 +48,8 @@ from cyclegraph.corpus.draw import (  # noqa: E402
 )
 from cyclegraph.corpus.manifest import MetadataRow  # noqa: E402
 
+from artifact_io import atomic_write_text  # noqa: E402
+
 ARM_N = {arm: n for n, arm in REGISTERED_N.items()}
 
 
@@ -111,7 +113,7 @@ def main(argv: list[str] | None = None) -> int:
     label = f"arm_{summary.arm.lower()}" if summary.arm else f"unregistered_{n}"
     body = "".join(json.dumps(asdict(row), sort_keys=True) + "\n" for row in draw.rows)
     out_dir.mkdir(parents=True, exist_ok=True)
-    (out_dir / f"clips_{label}.jsonl").write_text(body)
+    atomic_write_text(out_dir / f"clips_{label}.jsonl", body)
     record = {
         "what_this_is": "how the main draw was made; corpus-level counts only",
         "registered": summary.registered,
@@ -122,7 +124,8 @@ def main(argv: list[str] | None = None) -> int:
         "draw_sha256": hashlib.sha256(body.encode()).hexdigest(),
         "floor": "docs/DECISIONS.md#d019",
     }
-    (out_dir / f"draw_{label}.json").write_text(json.dumps(record, indent=2, sort_keys=True) + "\n")
+    atomic_write_text(out_dir / f"draw_{label}.json",
+                      json.dumps(record, indent=2, sort_keys=True) + "\n")
 
     print(f"PASS  drew {summary.n_drawn} clips under seed {summary.seed}, "
           f"factories {summary.factory_allocation}, workers {summary.worker_allocation}")

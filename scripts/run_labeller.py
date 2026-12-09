@@ -23,6 +23,15 @@ of one labeller.
 **The `label_rev` names the head and the backbone**, because a linear head is meaningless
 without the exact features it was fitted to and neither travels with the other.
 
+**Resumable per clip, and intentionally not a rename-atomic artifact.** Rows are appended and
+fsynced after each clip so a preempted spot instance does not re-buy finished work. The resume
+boundary is exact row count against the clip's sample plan: complete clips are kept, a
+well-formed partly written clip is dropped wholesale on the next invocation and labelled again.
+Rows inside a clip may be partial after an interruption; they are outside the boundary until the
+clip reaches its planned count. A nonblank row torn inside its JSON cannot be attributed to a
+clip, so it is outside automatic resume entirely: the invocation refuses rather than guessing
+which finished rows to delete.
+
 Usage:
     python3 scripts/run_labeller.py --probe results/probe_manipulation.joblib
 """
@@ -57,6 +66,13 @@ from labellers.probe import (  # noqa: E402
     RESIZE_SHORTEST_EDGE,
     HandCountProbe,
     ManipulationProbe,
+)
+
+from artifact_io import (  # noqa: E402
+    MalformedJsonlError,
+    atomic_write_text,
+    flush_and_fsync,
+    parse_jsonl_row,
 )
 
 DECODE_WIDTH, DECODE_HEIGHT = 960, 540
@@ -204,10 +220,10 @@ def rate_of(path: Path) -> float | None:
         return None
     first_clip: str | None = None
     instants: list[float] = []
-    for line in path.read_text().splitlines():
+    for line_number, line in enumerate(path.read_text().splitlines(), 1):
         if not line.strip():
             continue
-        row = json.loads(line)
+        row = parse_jsonl_row(path, line_number, line)
         clip = str(row["clip_id"])
         if first_clip is None:
             first_clip = clip
@@ -241,9 +257,9 @@ def rows_per_clip(path: Path) -> dict[str, int]:
     if not path.exists():
         return {}
     counts: dict[str, int] = {}
-    for line in path.read_text().splitlines():
+    for line_number, line in enumerate(path.read_text().splitlines(), 1):
         if line.strip():
-            cid = json.loads(line)["clip_id"]
+            cid = parse_jsonl_row(path, line_number, line)["clip_id"]
             counts[cid] = counts.get(cid, 0) + 1
     return counts
 
@@ -253,9 +269,11 @@ def drop_partial_clips(path: Path, partial: set[str]) -> int:
     appends a whole clip rather than duplicating the part that survived."""
     if not partial or not path.exists():
         return 0
-    kept = [line for line in path.read_text().splitlines()
-            if line.strip() and json.loads(line)["clip_id"] not in partial]
-    path.write_text("".join(line + "\n" for line in kept))
+    kept = [line for line_number, line in enumerate(path.read_text().splitlines(), 1)
+            if line.strip() and parse_jsonl_row(path, line_number, line)["clip_id"] not in partial]
+    # This is a whole-file rewrite, not the append path: a failure here must not replace a
+    # resumable output with the prefix that happened to reach disk before the failure.
+    atomic_write_text(path, "".join(line + "\n" for line in kept))
     return len(kept)
 
 
@@ -296,8 +314,12 @@ def main(argv: list[str] | None = None) -> int:
 
     out = ROOT / args.out
     out.parent.mkdir(parents=True, exist_ok=True)
-    existing_rate = rate_of(out)
-    have = rows_per_clip(out)
+    try:
+        existing_rate = rate_of(out)
+        have = rows_per_clip(out)
+    except MalformedJsonlError as error:
+        print(f"REFUSING: {error}", file=sys.stderr)
+        return 2
     if have and existing_rate is None:
         # Non-empty and undecidable -- a first clip truncated to one row, say. That is exactly
         # the state `drop_partial_clips` exists for, and it is the state where guessing the
@@ -402,7 +424,7 @@ def main(argv: list[str] | None = None) -> int:
                 })
             for row in rows:
                 handle.write(json.dumps(row) + "\n")
-            handle.flush()
+            flush_and_fsync(handle)
             total += len(predictions)
             conflicts_total += conflicts
             print(f"  {i}/{len(clips)} clips, {total} frames, "

@@ -33,6 +33,8 @@ sys.path.insert(0, str(ROOT / "src"))
 
 from cyclegraph.card.build import ClaimSource, build_card  # noqa: E402
 
+from artifact_io import atomic_write_text  # noqa: E402
+
 PILOT_REV = "3e5f87c88c54ce8343865d8e2a8c171f18385a05"
 
 CLAIMS: tuple[ClaimSource, ...] = (
@@ -108,7 +110,7 @@ def main(argv: list[str] | None = None) -> int:
     )
     if args.check:
         return _check(json.loads(card.model_dump_json()), ROOT / args.out)
-    (ROOT / args.out).write_text(card.model_dump_json(indent=2) + "\n")
+    atomic_write_text(ROOT / args.out, card.model_dump_json(indent=2) + "\n")
 
     print(f"wrote {args.out}")
     print(f"  verdict: {card.verdict}")

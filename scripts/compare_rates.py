@@ -31,6 +31,8 @@ from cyclegraph.exposure.duty import (  # noqa: E402
 )
 from cyclegraph.models import ClipRef, DutyCycleEstimate  # noqa: E402
 
+from artifact_io import atomic_write_text  # noqa: E402
+
 
 def _estimates(labels_path: Path, refs: list[ClipRef],
                fps: float) -> list[DutyCycleEstimate]:
@@ -83,7 +85,7 @@ def main(argv: list[str] | None = None) -> int:
                  if counts.get(c.clip_id, 0) != len(sample_times(c.duration_s,
                                                                  fps_sampled=rate))]
         if short:
-            (ROOT / args.out).write_text(json.dumps({
+            atomic_write_text(ROOT / args.out, json.dumps({
                 "claim": "H1b", "status": "UNTESTED",
                 "reason": (f"the {label} labels cover {len(refs) - len(short)} of {len(refs)} "
                            f"clips; H1b is pre-registered on the pilot and is not computed "
@@ -98,7 +100,7 @@ def main(argv: list[str] | None = None) -> int:
     eight = _estimates(ROOT / args.labels_8hz, refs, 8.0)
     result = agreement(four, eight, threshold=H1B_SAMPLING_RATE_MAD)
 
-    (ROOT / args.out).write_text(json.dumps({
+    atomic_write_text(ROOT / args.out, json.dumps({
         "claim": "H1b", "status": "HOLDS" if result.holds else "FAILED",
         "threshold_mad": H1B_SAMPLING_RATE_MAD,
         "n_pairs": result.n_pairs,

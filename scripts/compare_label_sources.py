@@ -46,6 +46,8 @@ from cyclegraph.exposure.duty import (  # noqa: E402
 from cyclegraph.models import ClipRef, DutyCycleEstimate  # noqa: E402
 from cyclegraph.signal.stores import JsonlLabelStore  # noqa: E402
 
+from artifact_io import atomic_write_text  # noqa: E402
+
 PILOT_REV = "3e5f87c88c54ce8343865d8e2a8c171f18385a05"
 
 
@@ -106,8 +108,8 @@ def main(argv: list[str] | None = None) -> int:
     out.parent.mkdir(parents=True, exist_ok=True)
 
     def untested(reason: str) -> int:
-        out.write_text(json.dumps({"claim": "H1a", "status": "UNTESTED", "reason": reason,
-                                   **provenance}, indent=2) + "\n")
+        atomic_write_text(out, json.dumps({"claim": "H1a", "status": "UNTESTED",
+                                           "reason": reason, **provenance}, indent=2) + "\n")
         print(f"  NOT EVALUABLE  H1a: {reason}")
         return 1
 
@@ -126,7 +128,7 @@ def main(argv: list[str] | None = None) -> int:
     except ValueError as error:
         return untested(str(error))
 
-    out.write_text(json.dumps({
+    atomic_write_text(out, json.dumps({
         "claim": "H1a", "status": "HOLDS" if result.holds else "FAILED",
         "n_pairs": result.n_pairs, "clips_in_manifest": len(refs),
         "mean_absolute_difference": result.mean_absolute_difference,

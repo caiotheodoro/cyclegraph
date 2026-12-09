@@ -5,7 +5,12 @@ Never downloads a shard. A tar member header is 512 bytes at a computable offset
 corpus indexes with small ranged reads (`../vernier/docs/DECISIONS.md` D071).
 
 Output is JSONL, appended per shard and resumable, because a scan that loses everything on
-interruption gets re-spent.
+interruption gets re-spent. The resume unit is shard-name presence in the rows: a shard whose
+scan returned is buffered and appended as one block, then fsynced, and a shard whose scan
+raised is absent. A hard kill inside the append itself can leave a partial block; no completion
+marker exists in the frozen row schema, so that case is outside the resume boundary rather than
+being silently repaired. A nonblank row torn inside its JSON cannot even be attributed to a
+shard, so automatic resume refuses it rather than guessing whether a partial block is present.
 
 The reconciliation is three-way on purpose. The vendor's dataset card and the corpus itself
 disagree about how many workers shipped, and a gate against a single source would either
@@ -47,6 +52,8 @@ from cyclegraph.corpus.shards import (  # noqa: E402
     shards_for_factory,
 )
 
+from artifact_io import MalformedJsonlError, flush_and_fsync, parse_jsonl_row  # noqa: E402
+
 # The vendor's own dataset card, quoted in ../vernier/docs/ETHICS.md.
 VENDOR = PublishedCounts(source="vendor dataset card", n_factories=85, n_clips=192_900,
                          n_workers=2_153, total_duration_s=10_000 * 3600.0)
@@ -67,7 +74,11 @@ def _token() -> str | None:
 def _scanned(path: Path) -> set[str]:
     if not path.exists():
         return set()
-    return {json.loads(line)["shard"] for line in path.read_text().splitlines() if line.strip()}
+    return {
+        parse_jsonl_row(path, line_number, line)["shard"]
+        for line_number, line in enumerate(path.read_text().splitlines(), 1)
+        if line.strip()
+    }
 
 
 def _scan_one(shard: str, token: str | None) -> tuple[str, list[MetadataRow], int, str | None]:
@@ -102,7 +113,11 @@ def main(argv: list[str] | None = None) -> int:
 
     out = ROOT / (args.out or f"results/pilot/clips_{label}.jsonl")
     out.parent.mkdir(parents=True, exist_ok=True)
-    done = _scanned(out)
+    try:
+        done = _scanned(out)
+    except MalformedJsonlError as corruption:
+        print(f"REFUSING: {corruption}", file=sys.stderr)
+        return 2
     todo = [s for s in selected if s not in done]
     print(f"{len(selected)} shards selected, {len(done)} already scanned, {len(todo)} to go",
           flush=True)
@@ -117,14 +132,18 @@ def main(argv: list[str] | None = None) -> int:
                 failures.append(f"{shard}: {error}")
                 continue
             dropped_total += dropped
-            for row in rows:
-                handle.write(json.dumps(asdict(row)) + "\n")
-            handle.flush()
+            # This output is intentionally append-only and resumable. Rows for one shard are
+            # buffered and appended as one block so an ordinary write failure does not split
+            # the shard. A hard kill inside the append can still leave part of the block; the
+            # module docstring names that as outside this resumable writer's boundary. It is
+            # not a complete-file atomic artifact.
+            handle.write("".join(json.dumps(asdict(row)) + "\n" for row in rows))
+            flush_and_fsync(handle)
             if i % 250 == 0 or i == len(todo):
                 print(f"  {i}/{len(todo)} shards", flush=True)
 
-    rows = [MetadataRow(**json.loads(line))
-            for line in out.read_text().splitlines() if line.strip()]
+    rows = [MetadataRow(**parse_jsonl_row(out, line_number, line))
+            for line_number, line in enumerate(out.read_text().splitlines(), 1) if line.strip()]
     refs = clip_refs(rows, corpus_rev=revision)
     print(f"\nfailed shards: {len(failures)}")
     print(f"sidecars dropped (orphan or oversized): {dropped_total}")

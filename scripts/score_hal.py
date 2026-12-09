@@ -53,6 +53,8 @@ from cyclegraph.models import (  # noqa: E402
 )
 from cyclegraph.signal.stores import JsonlLabelStore  # noqa: E402
 
+from artifact_io import atomic_output, atomic_write_text  # noqa: E402
+
 PILOT_REV = "3e5f87c88c54ce8343865d8e2a8c171f18385a05"
 
 ARM_LABEL_SOURCE = {"A": "probe", "B": "judge"}
@@ -187,7 +189,9 @@ def main(argv: list[str] | None = None) -> int:
     unlabelled = 0
     scored = 0
 
-    with (out_dir / "hal.jsonl").open("w") as handle:
+    # A complete-run JSONL artifact: rows stream to a temporary sibling and the final name
+    # appears only after every clip in the manifest has been scored or explicitly skipped.
+    with atomic_output(out_dir / "hal.jsonl") as handle:
         for clip in refs:
             times = sample_times(clip.duration_s)
             series = [store.label(clip.clip_id, t).manipulation for t in times]
@@ -267,7 +271,7 @@ def main(argv: list[str] | None = None) -> int:
               "part of it")
     else:
         status = "HOLDS" if h2c_holds else "FAILED"
-    (out_dir / "h2c.json").write_text(json.dumps({
+    atomic_write_text(out_dir / "h2c.json", json.dumps({
         "claim": "H2c", "status": status,
         "clips_scored": len(speeds), "clips_in_manifest": len(refs),
         "corpus_rev": args.corpus_rev,
@@ -391,8 +395,8 @@ def main(argv: list[str] | None = None) -> int:
     assert aggregate is not None
     assert aggregate.design_effect is not None  # the corpus row is clip-weighted
     results_dir.mkdir(parents=True, exist_ok=True)
-    (results_dir / "exposure_aggregate.json").write_text(
-        aggregate.model_dump_json(indent=2) + "\n")
+    atomic_write_text(results_dir / "exposure_aggregate.json",
+                      aggregate.model_dump_json(indent=2) + "\n")
     # D019's only stratified rows. They are built after every refusal above, so a partial
     # draw cannot emit them; the producer itself worker-weights the rows and applies
     # complementary suppression before anything is written (D097).
@@ -419,17 +423,16 @@ def main(argv: list[str] | None = None) -> int:
             if tercile.factory_resampling95_sensitivity is not None:
                 row["factory_resampling95_sensitivity"] = list(tercile.factory_resampling95_sensitivity)
         tercile_rows.append(row)
-    (results_dir / "size_tercile_aggregates.json").write_text(
-        json.dumps({
-            "estimand": "measured_draw",
-            "estimand_definition": "docs/PRE-REGISTRATION.md",
-            "size_frame": "whole pinned-release clip manifest; distinct frame workers per factory",
-            "rows": tercile_rows,
-        }, indent=2) + "\n")
+    atomic_write_text(results_dir / "size_tercile_aggregates.json", json.dumps({
+        "estimand": "measured_draw",
+        "estimand_definition": "docs/PRE-REGISTRATION.md",
+        "size_frame": "whole pinned-release clip manifest; distinct frame workers per factory",
+        "rows": tercile_rows,
+    }, indent=2) + "\n")
     replicate_rows: dict[str, object] = {"corpus": _replicate_json(outcome)}
     for stratum in TERCILE_ORDER:
         replicate_rows[stratum] = _replicate_json(tercile_outcomes[stratum])
-    (results_dir / "bootstrap_replicates.json").write_text(json.dumps({
+    atomic_write_text(results_dir / "bootstrap_replicates.json", json.dumps({
         "seed": aggregate.seed, "b": aggregate.bootstrap_b,
         "estimand": "measured_draw",
         "note": ("the exact replicate-mean vectors behind every published interval; null is "
@@ -439,7 +442,7 @@ def main(argv: list[str] | None = None) -> int:
     # The factory side of both negative controls, for `judge_negative_control.py`. Corpus
     # level, from a registered draw and from nothing else (every refusal above returns
     # before this line). The median duty cycle is over the clips the aggregate holds.
-    (results_dir / "factory_side.json").write_text(json.dumps({
+    atomic_write_text(results_dir / "factory_side.json", json.dumps({
         "corpus": "builddotai/Egocentric-10K", "registered": True, "arm": arm,
         "mapping": aggregate.mapping, "label_source": aggregate.label_source,
         "n_clips": aggregate.n_clips, "median_hal": aggregate.hal_quantiles["p50"],
@@ -483,7 +486,7 @@ def main(argv: list[str] | None = None) -> int:
         record["clips_aggregated"] = aggregate.n_clips
         record["estimand"] = "measured_draw"
         record.update(provenance)
-        (results_dir / name).write_text(json.dumps(record, indent=2) + "\n")
+        atomic_write_text(results_dir / name, json.dumps(record, indent=2) + "\n")
         print(f"  {record['claim']}: {record['status']}  ({record['note']})")
     if outcome.factory_resampling95_sensitivity is not None:
         lo, hi = outcome.factory_resampling95_sensitivity

@@ -10,9 +10,14 @@ stage is a script and not a module: 100DOH needs torch, the `signal` extra decla
 because `hand_box_width_px` is the hand-breadth scale and a consumer must not have to know
 this script's decode size to interpret it.
 
-**Resumable per clip.** A spot instance is interrupted, not asked. A run that lost its work on
-preemption would have to be re-bought, so completed clips are skipped on restart and the
-output is appended.
+**Resumable per clip, and intentionally not a rename-atomic artifact.** A spot instance is
+interrupted, not asked. A run that lost its work on preemption would have to be re-bought, so
+rows are appended and fsynced after each clip. The resume boundary is exact row count against
+the clip's sample plan: complete clips are kept, a well-formed partly written clip is dropped
+wholesale on the next invocation and detected again. Rows inside a clip may be partial after an
+interruption; they are outside the boundary until the clip reaches its planned count. A nonblank
+row torn inside its JSON cannot be attributed to a clip, so it is outside automatic resume
+entirely: the invocation refuses rather than guessing which finished rows to delete.
 
 **`--smoke` measures throughput instead of guessing it.** `docs/METHOD.md` E3 estimates
 100DOH at ~20 frames/s and that figure has never been measured; the smoke path runs a bounded
@@ -46,6 +51,13 @@ from cyclegraph.corpus.sampling import ANALYSIS_HZ, sample_times  # noqa: E402
 from cyclegraph.corpus.shards import REPO_ID, ShardReader  # noqa: E402
 from cyclegraph.models import ClipRef  # noqa: E402
 from cyclegraph.signal.ports import HandBox, MaskSource  # noqa: E402
+
+from artifact_io import (  # noqa: E402
+    MalformedJsonlError,
+    atomic_write_text,
+    flush_and_fsync,
+    parse_jsonl_row,
+)
 
 DECODE_WIDTH, DECODE_HEIGHT = 960, 540
 """Large enough for a hand at arm's length to survive detection, small enough to decode at
@@ -131,9 +143,9 @@ def rows_per_clip(path: Path) -> dict[str, int]:
     if not path.exists():
         return {}
     counts: dict[str, int] = {}
-    for line in path.read_text().splitlines():
+    for line_number, line in enumerate(path.read_text().splitlines(), 1):
         if line.strip():
-            cid = json.loads(line)["clip_id"]
+            cid = parse_jsonl_row(path, line_number, line)["clip_id"]
             counts[cid] = counts.get(cid, 0) + 1
     return counts
 
@@ -143,9 +155,11 @@ def drop_partial_clips(path: Path, partial: set[str]) -> int:
     rather than duplicating the part that survived."""
     if not partial or not path.exists():
         return 0
-    kept = [line for line in path.read_text().splitlines()
-            if line.strip() and json.loads(line)["clip_id"] not in partial]
-    path.write_text("".join(line + "\n" for line in kept))
+    kept = [line for line_number, line in enumerate(path.read_text().splitlines(), 1)
+            if line.strip() and parse_jsonl_row(path, line_number, line)["clip_id"] not in partial]
+    # This is a whole-file rewrite, not the append path: a failure here must not replace a
+    # resumable output with the prefix that happened to reach disk before the failure.
+    atomic_write_text(path, "".join(line + "\n" for line in kept))
     return len(kept)
 
 
@@ -277,7 +291,11 @@ def main(argv: Sequence[str] | None = None) -> int:
 
     out = ROOT / args.out
     out.parent.mkdir(parents=True, exist_ok=True)
-    have = rows_per_clip(out)
+    try:
+        have = rows_per_clip(out)
+    except MalformedJsonlError as error:
+        print(f"REFUSING: {error}", file=sys.stderr)
+        return 2
     expected = {c.clip_id: len(sample_times(c.duration_s)) for c in clips}
     # A clip this invocation knows nothing about is left alone, not deleted. `expected.get(cid)`
     # returns None for a clip another shard wrote into a shared `--out`, so it never equalled
@@ -303,7 +321,7 @@ def main(argv: Sequence[str] | None = None) -> int:
                 for row in detections_for_clip(one, detector):
                     handle.write(json.dumps(row) + "\n")
                 n_frames += 1
-            handle.flush()  # a preemption after this loses at most one clip
+            flush_and_fsync(handle)  # a preemption after this loses at most one clip
             frames_total += n_frames
             elapsed = time.time() - started
             print(f"  {i}/{len(todo)} clips, {frames_total} frames, "

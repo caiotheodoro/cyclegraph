@@ -43,6 +43,8 @@ from cyclegraph.estimation.controls import (  # noqa: E402
     nc_frequency_record,
 )
 
+from artifact_io import atomic_write_text  # noqa: E402
+
 
 def read_side(path: Path) -> tuple[Side | None, str | None]:
     """A side, or None with why. A file that is there and malformed is an error, not an
@@ -77,7 +79,7 @@ def main(argv: list[str] | None = None) -> int:
     results.mkdir(parents=True, exist_ok=True)
     for name, record in (("nc_frequency.json", nc_frequency_record(factory, epic)),
                          ("nc_duty_cycle.json", nc_duty_cycle_record(factory, ego4d))):
-        (results / name).write_text(json.dumps(record, indent=2) + "\n")
+        atomic_write_text(results / name, json.dumps(record, indent=2) + "\n")
         print(f"  {record['claim']}: {record['status']}  ({record['note']})")
     return 0
 
