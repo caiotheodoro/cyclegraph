@@ -45,6 +45,8 @@ from cyclegraph.cycles.transitions import (  # noqa: E402
 )
 from cyclegraph.signal.stores import JsonlLabelStore  # noqa: E402
 
+from artifact_io import atomic_output, atomic_write_text  # noqa: E402
+
 PILOT_REV = "3e5f87c88c54ce8343865d8e2a8c171f18385a05"
 
 
@@ -81,9 +83,11 @@ def main(argv: list[str] | None = None) -> int:
     # the segment count is where the labels ran out rather than what the hands did. Written
     # per clip beside the estimates, never subtracted from them, and never printed: these are
     # pilot values and D018 keeps them in `results/`.
-    boundaries = (out_dir / "bout_boundaries.jsonl").open("w")
-
-    with (out_dir / "frequency.jsonl").open("w") as handle:
+    # Both files are complete-run artifacts: they appear at their final names only after
+    # every clip has been written. The writes themselves still stream row by row, into the
+    # temporary sibling `atomic_output` renames on clean exit.
+    with atomic_output(out_dir / "bout_boundaries.jsonl") as boundaries, \
+         atomic_output(out_dir / "frequency.jsonl") as handle:
         for clip in refs:
             series = [store.label(clip.clip_id, t).manipulation
                       for t in sample_times(clip.duration_s)]
@@ -106,7 +110,6 @@ def main(argv: list[str] | None = None) -> int:
             }) + "\n")
             if spectral.hz is not None and counted.hz is not None:
                 agreements.append(relative_difference(spectral.hz, counted.hz))
-    boundaries.close()
 
     print(f"  bout boundaries written to {args.out_dir}/bout_boundaries.jsonl (D042); "
           f"docs/BENCHMARK.md publishes them beside the segment count")
@@ -128,7 +131,7 @@ def main(argv: list[str] | None = None) -> int:
     # (`docs/DECISIONS.md` D062). H2 is the conjunction: it is recoverable only if both halves
     # hold, and H2c is written by `scripts/score_hal.py` from the records it reads.
     def _verdict(name: str, holds: bool, note: str) -> None:
-        (out_dir / f"{name}.json").write_text(json.dumps({
+        atomic_write_text(out_dir / f"{name}.json", json.dumps({
             "claim": name, "status": "HOLDS" if holds else "FAILED",
             "corpus_rev": args.corpus_rev, "note": note,
         }, indent=2) + "\n")

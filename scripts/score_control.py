@@ -49,6 +49,7 @@ sys.path.insert(0, str(ROOT / "src"))
 sys.path.insert(0, str(ROOT / "scripts"))
 
 import measure_epic_instrument as mei  # noqa: E402
+from artifact_io import atomic_write_text  # noqa: E402
 from cyclegraph.corpus.sampling import ANALYSIS_HZ, sample_times  # noqa: E402
 from cyclegraph.estimation import controls  # noqa: E402
 from cyclegraph.exposure.duty import H1A_LABEL_SOURCE_MAD, agreement, duty_cycle_estimate  # noqa: E402
@@ -321,16 +322,14 @@ def cmd_run(work: Path, shard: int, of: int) -> int:
         try:
             fetch = _fetch(video, videos)
         except OSError as error:
-            missing.write_text(json.dumps({"video_id": video, "why": str(error)}) + "\n")
+            atomic_write_text(missing, json.dumps({"video_id": video, "why": str(error)}) + "\n")
             failed += 1
             continue
         mp4, pkl = Path(fetch.pop("mp4")), Path(fetch.pop("pkl"))
         record = measure_video(entry, mp4, pkl, features, probe)
         record["draw_position"] = position
         record["fetch"] = fetch
-        tmp = done.with_suffix(".tmp")
-        tmp.write_text(json.dumps(record) + "\n")
-        tmp.rename(done)
+        atomic_write_text(done, json.dumps(record) + "\n")
         if fetch["fetched_here"]:
             mp4.unlink()  # the detections are small and kept; the video is refetchable
         print(f"measured draw position {position}: {record['cpu_s_python']} + "
@@ -583,7 +582,7 @@ def cmd_summarise(work: Path) -> int:
                     "forward passes are inside the python figure",
         },
     }
-    OUT.write_text(json.dumps(summary, indent=1) + "\n")
+    atomic_write_text(OUT, json.dumps(summary, indent=1) + "\n")
     print(f"wrote {OUT.relative_to(ROOT)}")
     return 0
 

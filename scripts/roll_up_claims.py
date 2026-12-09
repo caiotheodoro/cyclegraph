@@ -18,10 +18,11 @@ from __future__ import annotations
 
 import argparse
 import json
-import sys
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent.parent
+
+from artifact_io import atomic_write_text  # noqa: E402
 
 PARENTS: dict[str, tuple[str, ...]] = {
     "h1": ("h1a", "h1b"),
@@ -56,7 +57,7 @@ def main(argv: list[str] | None = None) -> int:
             status = "HOLDS"
         else:
             status = "UNTESTED"
-        (out_dir / f"{parent}.json").write_text(json.dumps({
+        atomic_write_text(out_dir / f"{parent}.json", json.dumps({
             "claim": parent.upper(), "status": status, "parts": statuses,
             "note": ("a conjunction: the parent holds only if every part does, and is UNTESTED "
                      "while any part is, because a conjunction over an incomplete set is "

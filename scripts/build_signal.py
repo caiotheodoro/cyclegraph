@@ -69,6 +69,8 @@ from cyclegraph.signal.speed import (  # noqa: E402
 )
 from cyclegraph.signal.stores import JsonlDetectionStore, JsonlLabelStore  # noqa: E402
 
+from artifact_io import atomic_output  # noqa: E402
+
 WIDTH, HEIGHT = 960, 540
 """Flow and the box-width scale are both ratios of pixels, so a uniform downscale cancels in
 mm/s. It does not cancel in the detector's coordinates, which is why boxes are scaled below.
@@ -100,7 +102,7 @@ def _scaled(box: HandBox, sx: float, sy: float) -> HandBox:
 def _refuse_to_overwrite(out_dir: Path) -> str | None:
     """Why writing placeholders here would destroy something, or None if it would not.
 
-    `--record-not-attempted` opens both outputs in mode `"w"`. Before D064 it then died on the
+    `--record-not-attempted` replaces both complete-run outputs. Before D064 it then died on the
     validator, leaving two empty files and an obvious incident. D064 fixed the record and left
     the truncation, so at the default `--out-dir` the flag now *succeeds* at replacing the
     pilot's measured records with placeholders -- and `score_hal` then reads 97 records with no
@@ -148,8 +150,11 @@ def _record_not_attempted(args: argparse.Namespace) -> int:
         return 2
 
     written = 0
-    with (out_dir / "frame_signal.jsonl").open("w") as signals, \
-         (out_dir / "hand_speed.jsonl").open("w") as speeds:
+    # These placeholders are complete-run artifacts. The rows still stream, but neither final
+    # name is replaced until every clip has both records; a validation or write failure cannot
+    # truncate the measured files the overwrite guard exists to protect.
+    with atomic_output(out_dir / "frame_signal.jsonl") as signals, \
+         atomic_output(out_dir / "hand_speed.jsonl") as speeds:
         for clip in refs:
             planned = n_samples(clip.duration_s)
             signal = FrameSignal(
@@ -288,113 +293,114 @@ def main(argv: list[str] | None = None) -> int:
 
     out_dir = ROOT / args.out_dir
     out_dir.mkdir(parents=True, exist_ok=True)
-    signals = (out_dir / "frame_signal.jsonl").open("w")
-    speeds = (out_dir / "hand_speed.jsonl").open("w")
     conflicts_total = 0
     built = 0
     estimates: list[HandSpeedEstimate] = []
-
     failed_clips: list[dict[str, object]] = []
-    for clip in refs:
-        started = time.time()
-        times = sample_times(clip.duration_s)
-        sx, sy = WIDTH / clip.width, HEIGHT / clip.height
-        # The pair spans one source frame, so this is what a pixel of displacement is worth in
-        # seconds. Using the analysis period here instead -- which this did -- divides every
-        # speed by the wrong number, by the ratio of the two baselines (D045).
-        dt_s = pair_offset_s(clip.fps)
-        no_pair = "no decoded pair at this instant"
 
-        def _sample(k: int, t_s: float, field: Flow | None, reason: str | None
-                    ) -> tuple[FrameSample, SpeedSample]:
-            detection = detections.detect(clip.clip_id, t_s)
-            boxes = [_scaled(b, sx, sy) for b in detection.boxes]
-            biggest = largest_box(boxes)
-            label = labels.label(clip.clip_id, t_s)
-            frame_sample = FrameSample(
-                t_s=t_s, label=label,
-                hand_box_width_px=None if biggest is None else biggest.width / sx,
-                decode_reason=reason,
-            )
-            # D022's drop applies to *both* records. `resolve_conflicts` below nulls the box on
-            # the FrameSignal and counts it; the speed path was still handed the unresolved
-            # boxes, so a box the contract had discarded was counted in `n_with_box` and an RMS
-            # was taken inside it (D056). The raw width stays on `frame_sample` so the conflict
-            # is still counted where it is reported.
-            dropped_because = contradiction_reason(label)
-            for_speed = [] if dropped_because is not None else boxes
-            return frame_sample, speed_sample(
-                field, for_speed, t_s=t_s, dt_s=dt_s, flow_reason=reason,
-                no_box_reason=dropped_because if boxes else None)
+    # These are complete-run artifacts. They are streamed row by row rather than materialised,
+    # but the final names are replaced only after every clip in this invocation has both
+    # records. An interrupted run leaves the prior artifacts intact instead of a plausibly
+    # truncated pair.
+    with atomic_output(out_dir / "frame_signal.jsonl") as signals, \
+         atomic_output(out_dir / "hand_speed.jsonl") as speeds:
+        for clip in refs:
+            started = time.time()
+            times = sample_times(clip.duration_s)
+            sx, sy = WIDTH / clip.width, HEIGHT / clip.height
+            # The pair spans one source frame, so this is what a pixel of displacement is worth in
+            # seconds. Using the analysis period here instead -- which this did -- divides every
+            # speed by the wrong number, by the ratio of the two baselines (D045).
+            dt_s = pair_offset_s(clip.fps)
+            no_pair = "no decoded pair at this instant"
 
-        built_samples: list[FrameSample | None] = [None] * len(times)
-        built_speeds: list[SpeedSample | None] = [None] * len(times)
-        try:
-            for k, t_s, first, second in stream_pairs(clip, token, width=WIDTH, height=HEIGHT):
-                # Dense flow costs 0.13 s a pair at 960x540 and is 83% of this stage's wall-clock.
-                # A pair with no usable box produces a "no detected hand box" sample whatever the
-                # field is -- `speed_sample` tests the box before the flow -- so computing one is
-                # work whose result is discarded. Skipping it is not an approximation: the sample
-                # is identical either way, and on the pilot's coverage it is a sixth of the run.
-                usable = detections.detect(clip.clip_id, t_s).boxes and not box_is_contradicted(
-                    labels.label(clip.clip_id, t_s))
-                if not usable:
-                    built_samples[k], built_speeds[k] = _sample(k, t_s, None, None)
-                    continue
-                if np.array_equal(first, second):
-                    # The same frame twice. `docs/RED-TEAM.md` A15 and D023 make a dead flow a null
-                    # with a reason and never a zero, but the exact-zero rule they rely on does not
-                    # fire here: Farneback on identical frames returns a *tiny non-zero* field, so
-                    # the residual is ~1e-07 rather than 0.0 and passes through as a real
-                    # measurement of almost no motion -- the flattering direction. Frame equality
-                    # is exact, needs no threshold, and catches the case D023 names (D051).
+            def _sample(k: int, t_s: float, field: Flow | None, reason: str | None
+                        ) -> tuple[FrameSample, SpeedSample]:
+                detection = detections.detect(clip.clip_id, t_s)
+                boxes = [_scaled(b, sx, sy) for b in detection.boxes]
+                biggest = largest_box(boxes)
+                label = labels.label(clip.clip_id, t_s)
+                frame_sample = FrameSample(
+                    t_s=t_s, label=label,
+                    hand_box_width_px=None if biggest is None else biggest.width / sx,
+                    decode_reason=reason,
+                )
+                # D022's drop applies to *both* records. `resolve_conflicts` below nulls the box on
+                # the FrameSignal and counts it; the speed path was still handed the unresolved
+                # boxes, so a box the contract had discarded was counted in `n_with_box` and an RMS
+                # was taken inside it (D056). The raw width stays on `frame_sample` so the conflict
+                # is still counted where it is reported.
+                dropped_because = contradiction_reason(label)
+                for_speed = [] if dropped_because is not None else boxes
+                return frame_sample, speed_sample(
+                    field, for_speed, t_s=t_s, dt_s=dt_s, flow_reason=reason,
+                    no_box_reason=dropped_because if boxes else None)
+
+            built_samples: list[FrameSample | None] = [None] * len(times)
+            built_speeds: list[SpeedSample | None] = [None] * len(times)
+            try:
+                for k, t_s, first, second in stream_pairs(clip, token, width=WIDTH, height=HEIGHT):
+                    # Dense flow costs 0.13 s a pair at 960x540 and is 83% of this stage's wall-clock.
+                    # A pair with no usable box produces a "no detected hand box" sample whatever the
+                    # field is -- `speed_sample` tests the box before the flow -- so computing one is
+                    # work whose result is discarded. Skipping it is not an approximation: the sample
+                    # is identical either way, and on the pilot's coverage it is a sixth of the run.
+                    usable = detections.detect(clip.clip_id, t_s).boxes and not box_is_contradicted(
+                        labels.label(clip.clip_id, t_s))
+                    if not usable:
+                        built_samples[k], built_speeds[k] = _sample(k, t_s, None, None)
+                        continue
+                    if np.array_equal(first, second):
+                        # The same frame twice. `docs/RED-TEAM.md` A15 and D023 make a dead flow a null
+                        # with a reason and never a zero, but the exact-zero rule they rely on does not
+                        # fire here: Farneback on identical frames returns a *tiny non-zero* field, so
+                        # the residual is ~1e-07 rather than 0.0 and passes through as a real
+                        # measurement of almost no motion -- the flattering direction. Frame equality
+                        # is exact, needs no threshold, and catches the case D023 names (D051).
+                        built_samples[k], built_speeds[k] = _sample(
+                            k, t_s, None, "the two frames of this pair are identical")
+                        continue
                     built_samples[k], built_speeds[k] = _sample(
-                        k, t_s, None, "the two frames of this pair are identical")
-                    continue
-                built_samples[k], built_speeds[k] = _sample(
-                    k, t_s, flow_estimator.flow(first, second), None)
-        except Exception as exc:  # a clip that cannot be read through is a value, not a stop
-            # A decode that dies mid-stream used to raise out of the worker, taking every
-            # clip still queued behind it. Two workers died that way and six clips of the
-            # pilot were simply absent from the output (`docs/DECISIONS.md` D060). What
-            # decoded is kept; the instants that did not are marked absent with a reason
-            # by the loop below, which is what the rubric asks for.
-            failed_clips.append({"clip_id": clip.clip_id,
-                                 "error": f"{type(exc).__name__}: {str(exc)[:160]}"})
-            print(f"  decode failed mid-clip, continuing: {type(exc).__name__}", flush=True)
-        for k, t_s in enumerate(times):
-            if built_samples[k] is None:
-                built_samples[k], built_speeds[k] = _sample(k, t_s, None, no_pair)
+                        k, t_s, flow_estimator.flow(first, second), None)
+            except Exception as exc:  # a clip that cannot be read through is a value, not a stop
+                # A decode that dies mid-stream used to raise out of the worker, taking every
+                # clip still queued behind it. Two workers died that way and six clips of the
+                # pilot were simply absent from the output (`docs/DECISIONS.md` D060). What
+                # decoded is kept; the instants that did not are marked absent with a reason
+                # by the loop below, which is what the rubric asks for.
+                failed_clips.append({"clip_id": clip.clip_id,
+                                     "error": f"{type(exc).__name__}: {str(exc)[:160]}"})
+                print(f"  decode failed mid-clip, continuing: {type(exc).__name__}", flush=True)
+            for k, t_s in enumerate(times):
+                if built_samples[k] is None:
+                    built_samples[k], built_speeds[k] = _sample(k, t_s, None, no_pair)
 
-        samples: list[FrameSample] = [s for s in built_samples if s is not None]
-        speed_samples = [s for s in built_speeds if s is not None]
+            samples: list[FrameSample] = [s for s in built_samples if s is not None]
+            speed_samples = [s for s in built_speeds if s is not None]
 
-        resolved, conflicts = resolve_conflicts(samples)
-        conflicts_total += conflicts.total
-        signal = build_frame_signal(
-            clip, resolved, provenance=labels.provenance,
-            hand_mask_source=detections.mask_source, flow_method=flow_estimator.flow_method,
-            fps_sampled=ANALYSIS_HZ,
-        )
-        speed = hand_speed_estimate(
-            clip, speed_samples, mask_source=detections.mask_source,
-            flow_method=flow_estimator.flow_method,
-            too_short=signal.status == "too_short",
-        )
-        signals.write(signal.model_dump_json() + "\n")
-        speeds.write(speed.model_dump_json() + "\n")
-        # Per clip, like the labeller and the detector. Without it a clip's records sit in the
-        # stdio buffer until the process exits, so a worker killed after two hours has written
-        # nothing and there is nothing to resume from -- the shape `docs/DECISIONS.md` D043
-        # records, in the one stage that had neither a flush nor a resume.
-        signals.flush()
-        speeds.flush()
-        estimates.append(speed)
-        built += 1
-        print(f"  {built}/{len(refs)} clips  ({time.time() - started:.1f}s)", flush=True)
+            resolved, conflicts = resolve_conflicts(samples)
+            conflicts_total += conflicts.total
+            signal = build_frame_signal(
+                clip, resolved, provenance=labels.provenance,
+                hand_mask_source=detections.mask_source, flow_method=flow_estimator.flow_method,
+                fps_sampled=ANALYSIS_HZ,
+            )
+            speed = hand_speed_estimate(
+                clip, speed_samples, mask_source=detections.mask_source,
+                flow_method=flow_estimator.flow_method,
+                too_short=signal.status == "too_short",
+            )
+            signals.write(signal.model_dump_json() + "\n")
+            speeds.write(speed.model_dump_json() + "\n")
+            # Keep the temporary files bounded at one clip of buffered rows. These flushes do
+            # not expose a partial artifact: the final names are still renamed only on clean
+            # completion of the whole invocation.
+            signals.flush()
+            speeds.flush()
+            estimates.append(speed)
+            built += 1
+            print(f"  {built}/{len(refs)} clips  ({time.time() - started:.1f}s)", flush=True)
 
-    signals.close()
-    speeds.close()
     if failed_clips:
         path = out_dir / "signal_failures.jsonl"
         with path.open("a") as handle:
