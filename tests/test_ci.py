@@ -22,3 +22,10 @@ def test_reproduce_runs_on_both_operating_systems_with_the_flow_extra() -> None:
     assert "download.pytorch.org/whl/cpu" in CI
     assert "run: make reproduce" in CI
     assert "continue-on-error" not in CI
+
+
+def test_reproduce_caches_torch_hub_weights() -> None:
+    reproduce_section = CI.split("  reproduce:", 1)[1]
+    assert "uses: actions/cache@v4" in reproduce_section
+    assert "path: ~/.cache/torch/hub/checkpoints" in reproduce_section
+    assert "torch-hub-" in reproduce_section

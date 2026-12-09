@@ -71,6 +71,12 @@ jobs:
       - uses: actions/setup-python@v5
         with:
           python-version: "3.11"
+      - name: cache torch hub weights
+        uses: actions/cache@v4
+        with:
+          path: ~/.cache/torch/hub/checkpoints
+          key: ${{ runner.os }}-torch-hub-${{ hashFiles('pyproject.toml', 'constraints.txt') }}
+          restore-keys: ${{ runner.os }}-torch-hub-
       - name: install poppler (Linux)
         if: runner.os == 'Linux'
         run: sudo apt-get update && sudo apt-get install -y poppler-utils

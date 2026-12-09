@@ -2419,6 +2419,8 @@
  "raft": {
   "estimator": "raft-small",
   "weights": "Raft_Small_Weights.DEFAULT",
+  "torch_version": "2.15.0+cpu",
+  "weights_sha256": "01064c6dba73b0fc9fc8edf772248560a00a3acfd62ac6677e9eeebad9680e27",
   "device": "cpu",
   "seeds": [
    0,

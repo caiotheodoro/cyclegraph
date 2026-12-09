@@ -4,12 +4,13 @@ How a third party re-runs this end to end. The standard cyclegraph applies to a 
 measurement applies here first: if this document does not let a stranger obtain commensurable
 numbers, the project has failed on its own terms.
 
-**Current state: the synthetic instrument check reproduces; the corpus measurement does not
-exist.** The flow-gain artifacts under `results/` and the paper's tables regenerate on a CPU
-with no token (below). No exposure value has been computed, so there is no corpus number to
-reproduce (`docs/BLOCKED.md`). The pilot's verdicts are published as pass or fail and its
-values are withheld, so a third party can rebuild the card from the tree but cannot audit the
-pilot (`docs/DECISIONS.md` D018, D085).
+**Current state: parts of the synthetic instrument check regenerate; the RAFT-inclusive
+exact headline reproduction is still awaiting a complete execution, and the corpus measurement
+does not exist.** The flow-gain artifacts under `results/` and the paper's tables have the
+partial regeneration evidence recorded below. No exposure value has been computed, so there is
+no corpus number to reproduce (`docs/BLOCKED.md`). The pilot's verdicts are published as pass
+or fail and its values are withheld, so a third party can rebuild the card from the tree but
+cannot audit the pilot (`docs/DECISIONS.md` D018, D085).
 
 ## Prerequisites
 
@@ -44,6 +45,20 @@ torch is absent, runs the full Farneback and RAFT-small seed sweeps with no carr
 regenerates the seed intervals and README figures, checks the generated paper tables and Zenodo
 metadata, and exits nonzero if any protected artifact differs. Validation remains deliberately
 torch-free; reproduction is the target that proves the flow runtime.
+
+**Execution status, 2026-12-09 correction:** `TZ=Asia/Tokyo make reproduce` has still not
+completed in any recorded environment, so this repository does **not** claim full exact
+reproduction. The outstanding workload is exact: 20 texture seeds times 47 Farneback sweep
+points (four widths times nine translations, plus the 11-point fine grid) is 940 Farneback
+measurements, and the RAFT arm is 11 seeds (0--9 plus published seed 11) times nine
+translations, or 99 RAFT-small CPU inferences, before the seed-interval, figure, paper and
+Zenodo checks. The prior partial evidence below is narrower: the Farneback-only path once took
+about three quarters of an hour on eight shared cores and differed in one stored digit, and
+RAFT-small seeds 0 and 11 once reproduced exactly under the pinned torch/torchvision versions.
+Neither partial run is evidence that all 99 RAFT inferences and all four protected artifacts
+reproduce byte-for-byte. The exact trigger that closes this gap is a completed
+`TZ=Asia/Tokyo make reproduce` followed by an empty `git status --porcelain` for the protected
+artifacts.
 
 `constraints.txt` was regenerated with the prior lock as an input constraint. The package pins
 outside the flow dependency closure are unchanged; the added lines are torch, torchvision and
@@ -143,10 +158,12 @@ python3 scripts/refresh_card.py --check                     # the card is what t
   `scripts/score_hal.py --aggregate`) and the control side files; with no factory side both
   are `UNTESTED` and say why. `python3 scripts/compare_label_sources.py` writes
   `results/pilot/h1a.json` from two label files over the pilot manifest.
-- The RAFT arms need `pip install -r requirements-flow.txt` (torch and torchvision, CPU
-  wheels are enough). They are not a declared extra (`docs/DECISIONS.md` D022). The file's
-  header says which versions were run by whom; the artifacts written before it do not record
-  the versions that produced them, which is a gap this document cannot close after the fact.
+- The RAFT arms need the locked `flow` extra (torch and torchvision; CPU wheels are enough),
+  installed as shown above. D099 corrects the old reading of D022 that kept this runtime outside
+  packaging. `results/flow_gain_seeds.json` now records the RAFT torch version and checkpoint
+  sha256; because the full exact reproduction has not completed, those fields are provenance
+  metadata for the pinned generator path, not evidence that the complete protected-artifact
+  gate has passed.
 - `python3 scripts/measure_bootstrap_coverage.py` and
   `python3 scripts/measure_flow_gain_sparse.py` regenerate the two post hoc artifacts
   (D083, D086); a few minutes and about a quarter of an hour on eight cores.

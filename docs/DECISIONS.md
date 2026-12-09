@@ -4494,3 +4494,28 @@ part of the claim being tested.
 the measured estimator or moves exact reproduction to a differently pinned runtime. A failure
 of the full sweep to reproduce the committed artifact is a reproduction finding to be recorded
 and investigated, never a reason to weaken the diff, drop RAFT or alter a seed.
+
+## D105 — RAFT provenance is part of the synthetic flow artifact
+
+2026-12-09. **Post hoc provenance correction; no registered claim, measurement value, seed,
+threshold or paper number changes.** D099 made the RAFT runtime reproducible but left the
+artifact unable to say which pinned torch runtime and checkpoint bytes the generator uses.
+`results/flow_gain_seeds.json` now carries exactly `raft.torch_version` and
+`raft.weights_sha256` beside the estimator name. The measurement script computes the checkpoint
+hash from the file the pinned torchvision weights object loads, after model construction; a
+missing checkpoint is an error rather than an empty provenance value. The no-drift test compares
+the artifact back to the pre-provenance base after dropping exactly those two keys, and its
+negative control changes one measured gain in a copy to show the comparison is not vacuous.
+
+This entry does not claim that the full RAFT-inclusive reproduction has completed. The exact
+outstanding workload and the trigger that closes it are recorded in `docs/REPRODUCTION.md`;
+until that trigger fires the new fields are provenance metadata for the pinned generator path,
+not evidence that the complete protected-artifact gate has passed. The CI reproduction job
+caches `~/.cache/torch/hub/checkpoints`, so the pinned checkpoint is not re-downloaded on every
+hosted exact-reproduction run. `AGENTS.md` and `llms.txt` now name `make reproduce` as the
+separate RAFT-inclusive exact-artifact gate while validation remains offline and torch-free.
+
+**Reverses if:** the RAFT arm is removed from the synthetic headline, the pinned weights object
+changes, or a later decision moves provenance into a content-addressed measurement manifest.
+Any numeric drift beyond the two provenance keys is a reproduction finding to be recorded and
+investigated, not a reason to weaken or bypass the comparison.

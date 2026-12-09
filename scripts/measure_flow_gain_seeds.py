@@ -19,6 +19,7 @@ Writes `results/flow_gain_seeds.json`. No corpus, no token, no GPU.
 from __future__ import annotations
 
 import argparse
+import hashlib
 import json
 import statistics
 import sys
@@ -109,14 +110,40 @@ def _arm(estimator: Any, width: int, translations: tuple[float, ...],
     }
 
 
-def _load_raft_cpu() -> Any:
+def _sha256(path: Path) -> str:
+    digest = hashlib.sha256()
+    with path.open("rb") as handle:
+        for chunk in iter(lambda: handle.read(1024 * 1024), b""):
+            digest.update(chunk)
+    return digest.hexdigest()
+
+
+def _raft_provenance(torch_mod: Any, weights: Any) -> dict[str, str]:
+    """The exact runtime and checkpoint bytes behind the measured RAFT arm.
+
+    The model constructor may download the checkpoint, so the hash is taken only after
+    construction and from torch's own cache path. A missing checkpoint is an error rather
+    than a silent empty provenance field.
+    """
+    filename = str(weights.url).rsplit("/", 1)[-1]
+    checkpoint = Path(torch_mod.hub.get_dir()) / "checkpoints" / filename
+    if not checkpoint.exists():
+        raise RuntimeError(f"RAFT checkpoint missing after model construction: {checkpoint}")
+    return {
+        "torch_version": str(torch_mod.__version__),
+        "weights_sha256": _sha256(checkpoint),
+    }
+
+
+def _load_raft_cpu() -> tuple[Any, dict[str, str]]:
     import torch
     from bench_flow import RaftFlow
     from torchvision.models.optical_flow import Raft_Small_Weights, raft_small
 
     torch.manual_seed(0)
-    model = raft_small(weights=Raft_Small_Weights.DEFAULT).eval()
-    return RaftFlow(model, "cpu", torch)
+    weights = Raft_Small_Weights.DEFAULT
+    model = raft_small(weights=weights).eval()
+    return RaftFlow(model, "cpu", torch), _raft_provenance(torch, weights)
 
 
 def _carry_over_raft(payload: dict[str, Any], out: Path) -> int:
@@ -169,13 +196,14 @@ def main(argv: list[str] | None = None) -> int:
             "farneback_fine_960": _arm(farneback, 960, FINE_M, seeds),
         }
     if args.raft_seeds > 0:
-        raft = _load_raft_cpu()
+        raft, provenance = _load_raft_cpu()
         # The published seed is always included, so the CPU arm can be checked against the
         # published curve, which was measured on a CUDA device.
         raft_seeds = sorted(set(range(args.raft_seeds)) | {SEED})
         payload["raft"] = {
             "estimator": "raft-small",
             "weights": "Raft_Small_Weights.DEFAULT",
+            **provenance,
             "device": "cpu",
             "seeds": raft_seeds,
             "by_width": {"960": _arm(raft, 960, TRANSLATIONS_M, raft_seeds)},

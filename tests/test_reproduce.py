@@ -2,6 +2,8 @@
 
 from __future__ import annotations
 
+import copy
+import json
 import subprocess
 import sys
 from pathlib import Path
@@ -12,6 +14,54 @@ ROOT = Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(ROOT / "scripts"))
 
 import reproduce  # noqa: E402
+
+PROVENANCE_KEYS = ("torch_version", "weights_sha256")
+BASE_ARTIFACT = "1fc395505dd07627c05c08a5fe8f6eb01dd558a6:results/flow_gain_seeds.json"
+
+
+def _without_raft_provenance(payload: dict[str, object]) -> dict[str, object]:
+    stripped = copy.deepcopy(payload)
+    raft = stripped["raft"]
+    assert isinstance(raft, dict)
+    for key in PROVENANCE_KEYS:
+        raft.pop(key, None)
+    return stripped
+
+
+def _base_flow_gain_seeds() -> dict[str, object]:
+    raw = subprocess.check_output(["git", "show", BASE_ARTIFACT], cwd=ROOT, text=True)
+    result = json.loads(raw)
+    assert isinstance(result, dict)
+    return result
+
+
+def test_provenance_edit_changed_no_number() -> None:
+    """The provenance edit adds exactly two keys and leaves every pre-existing value alone."""
+    current = json.loads((ROOT / "results" / "flow_gain_seeds.json").read_text())
+    raft = current["raft"]
+    assert isinstance(raft, dict)
+    for key in PROVENANCE_KEYS:
+        assert isinstance(raft.get(key), str) and raft[key]
+    assert _without_raft_provenance(current) == _base_flow_gain_seeds()
+
+
+def test_provenance_comparison_negative_control_detects_numeric_drift() -> None:
+    """The no-drift comparison is not vacuous: one changed measured gain fails it."""
+    current = json.loads((ROOT / "results" / "flow_gain_seeds.json").read_text())
+    stripped = _without_raft_provenance(current)
+    raft = stripped["raft"]
+    assert isinstance(raft, dict)
+    by_width = raft["by_width"]
+    assert isinstance(by_width, dict)
+    width = by_width["960"]
+    assert isinstance(width, dict)
+    rows = width["by_displacement"]
+    assert isinstance(rows, list)
+    row = rows[0]
+    assert isinstance(row, dict)
+    assert isinstance(row["mean"], float)
+    row["mean"] = row["mean"] + 0.0001
+    assert stripped != _base_flow_gain_seeds()
 
 
 def test_reproduce_uses_the_full_raft_arm_and_never_the_carry_over_path() -> None:
