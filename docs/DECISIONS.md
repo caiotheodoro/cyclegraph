@@ -4745,8 +4745,9 @@ must exist as a regular file and match the real artifact's sha256 and exact byte
 real artifacts are hashed again as well. Mutation, omission or appended bytes fail closed, and
 the real protected artifacts are never rewrite targets.
 
-D112 and D113 retain the numbers they carried on the concurrent branch even though D100
-reached `main` first; the ordering anomaly is integration history, not a hidden owner decision.
+D112--D115 do not retain their concurrent-branch numbers. They are renumbered from D099,
+D105, D106 and D107 because D100--D111 reached `main` first; the numbering change is integration
+history, not a hidden owner decision.
 This correction does not claim that the RAFT-inclusive reproduction has completed. The
 execution status and exact closing trigger remain those recorded in `docs/REPRODUCTION.md`.
 
