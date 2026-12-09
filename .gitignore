@@ -49,6 +49,9 @@ hf/
 # which is the drift the export exists to prevent. ---
 space/data.json
 
+# --- external comparator implementations and weights: licence/size boundary ---
+third_party/
+
 # --- python ---
 __pycache__/
 *.py[cod]

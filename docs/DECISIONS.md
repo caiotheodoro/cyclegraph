@@ -4590,3 +4590,88 @@ completed only under D105's primary-source condition.
 The same correction makes Zenodo resolution explicit. Record `24481779` is treated as a version record when the response binds that requested identifier to `id`/`recid`, while the concept identifier is `conceptrecid`; a concept request redirected by Zenodo is still classified as a concept request. The checker follows the record's own `links.latest` relation and inspects the PDF file discovered in that resolved latest version. If the relation is absent, unreachable, malformed, or bound to a different concept record, the surface is incomplete rather than assuming that the requested record is latest or inferring an ordering locally. This remains read-only preparation: no deposit, upload, tag, release, README correction claim, or passing `results/hosted_copies.json` is made here.
 
 **Reverses if:** the owner abandons the Zenodo/Hugging Face correction route, in which case the checker is removed or retargeted by a further dated entry; or Zenodo changes the meaning of its record type fields or `links.latest` relation, in which case the resolver is corrected only against primary API evidence and every hosted-copy result produced under the old semantics is marked post hoc and suspect.
+
+## D109 — The held-out comparator comparison is registered in preparation, with external pins and no outcome
+
+2026-12-09. **Protocol preparation only; no seed 1000--1019 was rendered or measured, no
+external comparator ran, and `results/flow_gain_prior_methods.json` deliberately does not
+exist.** `docs/DESIGN-V2.md` now carries the held-out comparator registration draft: seeds
+1000--1019, v1/v2 renderers, the nine published translations, CPU execution, Farneback,
+RAFT-small, GMFlow scale1, CoTracker3, zero-motion/constant-background/oracle floors, paired
+seed bootstrap B=10,000 seed 777, explicit abstention semantics and exact negative README
+sentences. `scripts/fetch_comparators.sh` pins UniMatch commit
+`943a99006950ab6c84ea72a72beb147fdd03c19a`, CoTracker commit
+`82e02e8029753ad4ef13cf06be7f4fc5facdda4d`, and the GMFlow checkpoint sha256
+`e9887eda6165e0813c03f35998d6af86e265aafce2e3349af93d691a59696088`; `third_party/` is ignored
+so external code and weights are not redistributed.
+
+The harness refuses to measure unless `heldout-seeds-v1` exists and is an ancestor of HEAD.
+That ordering is the substance of the freeze: maintainer-approved registration first,
+owner-authorized tag and release second, only then fetching or running an arm. Development
+smoke tests, if needed, are restricted to seeds 0--19 and may not be written as results. The
+paired bootstrap resamples seed indices once per replicate across arms; independently
+resampling arms would erase pairing. This preparation changes no registered claim, frozen
+protocol text, measurement artifact, README performance table, tag or release.
+
+**Reverses if:** the maintainer rejects or materially amends the registration before the tag;
+then the preparation is marked superseded and no measurement inherits authority from it. After
+the owner-authorized freeze it does not reverse: configuration changes become a new registered
+comparison, and missing external assets or CPU infeasibility are recorded as limitations rather
+than repaired post hoc.
+
+## D110 — Comparator preparation correction: offline hand-box CoTracker and an executable post-freeze harness
+
+2026-12-09. **Correction before maintainer merge, owner freeze, external comparator execution, or
+any rendering of seeds 1000--1019.** D109 remains append-only and unedited, but three defects in
+its preparation are corrected here before they can become frozen semantics. The registration
+draft now specifies `cotracker3_offline`; explicit queries in a 20×20 regular grid inside the
+hand box; reduction through the median displacement of points visible in both frames and
+`_constant_field`; and abstention only when fewer than five points are visible in both frames.
+The implementation no longer rasterizes or resizes a coarse whole-image grid, no longer treats
+one jointly visible point as sufficient, and no longer loads the online CoTracker entrypoint.
+The torch-hub reference uses PyTorch's `owner/repo:ref` form so the pinned load is executable.
+
+The measurement script is also a runner rather than a deliberate dead end. It carries the v1
+backward-warped renderer and a v2 ray-cast occlusion-aware two-layer renderer with distinct
+background and foreground texture families; rolling-shutter delay, articulated hand shape and
+illumination shift are stated as outside that renderer rather than silently absent. Absence or
+wrong placement of `heldout-seeds-v1`, and overlap between seeds 1000--1019 and committed result
+seed lists, remain refusal preconditions with exit 2. Once those gates pass there is no intentional
+exit-2 refusal: missing external assets, model-load failures, renderer failures and arithmetic
+failures are loud failed runs, and a successful run writes
+`results/flow_gain_prior_methods.json`. None of those post-freeze paths was executed here; no
+external asset was fetched, no held-out seed was rendered or measured, and the outcome artifact
+remains absent.
+
+**Reverses if:** the maintainer rejects or materially amends the registration before the
+owner-authorized freeze; then this corrected preparation is superseded with D109 and no
+measurement inherits authority from either entry. After the owner-authorized freeze it does not
+reverse: configuration changes become a new registered comparison, and missing assets or CPU
+infeasibility are limitations rather than facts to repair post hoc.
+
+## D111 — Comparator preparation correction: the freeze gate is an exact annotated tag object and the RAFT runtime pin is self-contained
+
+2026-12-09. **Correction before maintainer merge, owner freeze, external comparator execution, or
+any rendering of seeds 1000--1019.** D109 and D110 remain append-only. Two preparation defects are
+corrected before either can become frozen semantics.
+
+First, the registration no longer cites D099 for RAFT-small: that decision is absent from this
+tree. The arm now restates the real D086 CPU reproduction runtime directly — torch 2.15.0,
+torchvision 0.29.2, Python 3.11 and torchvision's `Raft_Small_Weights.DEFAULT` — so the
+pre-freeze registration is auditable without an unintegrated sibling branch.
+
+Second, the freeze gate is no longer a loose name lookup. The only acceptable evidence is exactly
+`refs/tags/heldout-seeds-v1` resolving to an annotated Git tag object whose direct target is a
+commit ancestral to the runner's HEAD. A branch merely named `heldout-seeds-v1`, a lightweight
+tag, an annotated tag to a non-commit object, and an annotated tag outside HEAD's history all
+refuse; offline negative controls construct each case in a temporary repository. The future
+outcome schema carries the freeze ref, tag object name and target commit so the object under
+which the measurement ran can be audited. No tag was created here, no freeze was invoked, no
+held-out seed was rendered or measured, no external asset was fetched, and
+`results/flow_gain_prior_methods.json` remains absent.
+
+**Reverses if:** the maintainer rejects or materially amends the registration before the
+owner-authorized freeze; then this corrected preparation is superseded with D109 and D110 and no
+measurement inherits authority from those entries. After the owner-authorized freeze it does not
+reverse: configuration changes become a new registered comparison, and missing assets or CPU
+infeasibility are limitations rather than facts to repair post hoc.

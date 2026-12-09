@@ -1,0 +1,285 @@
+"""Comparator arms for the registered held-out flow-gain measurement.
+
+The model arms are adapters, not vendored implementations. torch, UniMatch/GMFlow and
+CoTracker imports are lazy so the offline test suite remains torch-free. `None` always means
+failure or abstention; it is never coerced to a zero flow field.
+"""
+
+from __future__ import annotations
+
+import sys
+from pathlib import Path
+from typing import Any, Iterable
+
+import numpy as np
+import numpy.typing as npt
+
+ROOT = Path(__file__).resolve().parent.parent
+sys.path.insert(0, str(ROOT / "scripts"))
+
+from measure_flow_gain_sparse import _constant_field  # noqa: E402
+
+from cyclegraph.signal.gain import scaled_camera  # noqa: E402
+from cyclegraph.signal.ports import Flow, HandBox  # noqa: E402
+from cyclegraph.signal.synthetic import hand_box_for  # noqa: E402
+
+UNIMATCH_COMMIT = "943a99006950ab6c84ea72a72beb147fdd03c19a"
+COTRACKER_COMMIT = "82e02e8029753ad4ef13cf06be7f4fc5facdda4d"
+GMFLOW_CHECKPOINT_SHA256 = "e9887eda6165e0813c03f35998d6af86e265aafce2e3349af93d691a59696088"
+GMFLOW_PADDING_FACTOR = 16
+GMFLOW_NUM_SCALES = 1
+GMFLOW_UPSAMPLE_FACTOR = 8
+GMFLOW_ATTN_SPLITS = [2]
+GMFLOW_CORR_RADIUS = [-1]
+GMFLOW_PROP_RADIUS = [-1]
+
+
+def _as_rgb(frame: npt.NDArray[np.uint8]) -> npt.NDArray[np.uint8]:
+    if frame.ndim == 2:
+        return np.repeat(frame[:, :, None], 3, axis=2)
+    if frame.ndim == 3 and frame.shape[2] == 3:
+        return frame
+    raise ValueError(f"expected a grey or RGB frame, got shape {frame.shape}")
+
+
+class GmflowFlow:
+    """GMFlow scale1 behind the pair-flow port, CPU-only in the registered measurement."""
+
+    def __init__(self, checkpoint: Path, unimatch_root: Path, device: str = "cpu") -> None:
+        self._checkpoint = checkpoint
+        self._root = unimatch_root
+        self._device = device
+        self._model: Any = None
+        self._torch: Any = None
+
+    def _load(self) -> Any:
+        if self._model is not None:
+            return self._model
+        import torch
+        import torch.nn.functional as F  # noqa: F401  # imported here so torch import failure is lazy
+
+        sys.path.insert(0, str(self._root))
+        from unimatch.unimatch import UniMatch  # type: ignore[import-not-found]
+
+        model = UniMatch(feature_channels=128, num_scales=GMFLOW_NUM_SCALES,
+                         upsample_factor=GMFLOW_UPSAMPLE_FACTOR, num_head=1,
+                         ffn_dim_expansion=4, num_transformer_layers=6,
+                         reg_refine=False, task="flow")
+        state = torch.load(self._checkpoint, map_location=self._device)
+        model.load_state_dict(state["model"] if isinstance(state, dict) and "model" in state else state)
+        self._model = model.to(self._device).eval()
+        self._torch = torch
+        return self._model
+
+    def flow(self, first: npt.NDArray[np.uint8],
+             second: npt.NDArray[np.uint8]) -> Flow | None:
+        if first.shape != second.shape or first.size == 0:
+            return None
+        try:
+            model = self._load()
+            torch = self._torch
+            import torch.nn.functional as F
+
+            left = torch.from_numpy(_as_rgb(first)).permute(2, 0, 1).float()[None].to(self._device)
+            right = torch.from_numpy(_as_rgb(second)).permute(2, 0, 1).float()[None].to(self._device)
+            original = left.shape[-2:]
+            nearest = [int(np.ceil(original[0] / GMFLOW_PADDING_FACTOR)) * GMFLOW_PADDING_FACTOR,
+                       int(np.ceil(original[1] / GMFLOW_PADDING_FACTOR)) * GMFLOW_PADDING_FACTOR]
+            if list(original) != nearest:
+                left = F.interpolate(left, size=nearest, mode="bilinear", align_corners=True)
+                right = F.interpolate(right, size=nearest, mode="bilinear", align_corners=True)
+            with torch.no_grad():
+                result = model(left, right, attn_type="swin",
+                               attn_splits_list=GMFLOW_ATTN_SPLITS,
+                               corr_radius_list=GMFLOW_CORR_RADIUS,
+                               prop_radius_list=GMFLOW_PROP_RADIUS,
+                               num_reg_refine=1, task="flow")
+            prediction = result["flow_preds"][-1]
+            if list(original) != nearest:
+                prediction = F.interpolate(prediction, size=original, mode="bilinear",
+                                           align_corners=True)
+                prediction[:, 0] *= original[-1] / nearest[-1]
+                prediction[:, 1] *= original[-2] / nearest[-2]
+            field = prediction[0].permute(1, 2, 0).detach().cpu().numpy().astype(np.float32)
+        except (ImportError, RuntimeError, ValueError, KeyError, FileNotFoundError):
+            return None
+        if not np.isfinite(field).all():
+            return None
+        out: Flow = field
+        return out
+
+
+COTRACKER_MIN_VISIBLE_POINTS = 5
+
+
+def hand_box_grid(shape: tuple[int, ...], box: HandBox, grid_size: int) -> npt.NDArray[np.float32]:
+    """A `grid_size` by `grid_size` lattice inside `box`, as CoTracker query rows.
+
+    Query rows are `(t, x, y)` with `t=0`. The lattice is centred in its cells rather than
+    placed on the box edge, so every query is strictly inside the registered hand region.
+    """
+    if len(shape) < 2 or shape[0] <= 0 or shape[1] <= 0:
+        raise ValueError(f"frame shape has no image extent: {shape}")
+    if grid_size <= 0:
+        raise ValueError("grid_size is positive")
+    height, width = shape[:2]
+    if (box.x < 0 or box.y < 0 or box.x + box.width > width
+            or box.y + box.height > height):
+        raise ValueError("the hand box is not inside the frame")
+    steps = (np.arange(grid_size, dtype=np.float32) + np.float32(0.5)) / np.float32(grid_size)
+    xs = box.x + steps * box.width
+    ys = box.y + steps * box.height
+    xx, yy = np.meshgrid(xs, ys)
+    count = grid_size * grid_size
+    queries = np.zeros((count, 3), dtype=np.float32)
+    queries[:, 1] = xx.reshape(-1)
+    queries[:, 2] = yy.reshape(-1)
+    return queries
+
+
+class CoTrackerPair:
+    """CoTracker3 offline point tracks inside the hand box, reduced to one median vector.
+
+    CoTracker is sequence-native. The registered pair arm uses the shortest possible sequence
+    (two frames), explicit queries forming a regular grid inside the synthetic hand box, and
+    the median displacement of grid points visible in both frames. Fewer than five such points
+    is an abstention (`None`), never a zero or filled field. The sparse median is expanded only
+    through `_constant_field`; no coarse raster is resized into a dense displacement image.
+    """
+
+    def __init__(self, model: Any, torch_mod: Any, device: str = "cpu", grid_size: int = 20,
+                 hand_box: HandBox | None = None) -> None:
+        if grid_size <= 0:
+            raise ValueError("grid_size is positive")
+        self._model = model
+        self._torch = torch_mod
+        self._device = device
+        self.grid_size = grid_size
+        self._hand_box = hand_box
+        self.last_queries: npt.NDArray[np.float32] | None = None
+        self.last_tracks: npt.NDArray[np.float64] | None = None
+        self.last_visibility: npt.NDArray[np.bool_] | None = None
+        self.last_visible_count = 0
+
+    @classmethod
+    def torch_hub(cls, device: str = "cpu", grid_size: int = 20,
+                  torch_mod: Any | None = None) -> "CoTrackerPair":
+        """Load the pinned offline hub entrypoint, with the tensor runtime injected.
+
+        Production callers omit `torch_mod`, so the torch import remains lazy and happens only
+        after the measurement freeze gate. Tests pass a minimal in-memory implementation rather
+        than making the torchless validation lane depend on torch.
+        """
+        if torch_mod is None:
+            import torch
+
+            torch_mod = torch
+
+        model = torch_mod.hub.load(
+            f"facebookresearch/co-tracker:{COTRACKER_COMMIT}",
+            "cotracker3_offline", source="github", pretrained=True)
+        return cls(model.to(device).eval(), torch_mod, device=device, grid_size=grid_size)
+
+    def _box_for(self, shape: tuple[int, ...]) -> HandBox:
+        if self._hand_box is not None:
+            return self._hand_box
+        if len(shape) < 2:
+            raise ValueError(f"frame shape has no image extent: {shape}")
+        camera = scaled_camera(int(shape[1]))
+        if (camera.height, camera.width) != (int(shape[0]), int(shape[1])):
+            raise ValueError(
+                "no explicit hand box was supplied and the frame is not the corpus aspect")
+        return hand_box_for(camera)
+
+    def flow(self, first: npt.NDArray[np.uint8],
+             second: npt.NDArray[np.uint8]) -> Flow | None:
+        if first.shape != second.shape or first.size == 0:
+            return None
+        self.last_queries = None
+        self.last_tracks = None
+        self.last_visibility = None
+        self.last_visible_count = 0
+        try:
+            torch = self._torch
+            queries_np = hand_box_grid(first.shape, self._box_for(first.shape), self.grid_size)
+            frames = np.stack([_as_rgb(first), _as_rgb(second)])
+            video = torch.from_numpy(frames).permute(0, 3, 1, 2).float()[None].to(self._device)
+            queries = torch.from_numpy(queries_np)[None].to(self._device)
+            with torch.no_grad():
+                tracks, visibility = self._model(video, queries=queries)
+            xy = tracks[0].detach().cpu().numpy()  # [T, N, 2]
+            visible_raw = visibility[0].detach().cpu().numpy()  # [T, N]
+            if xy.ndim != 3 or xy.shape[0] < 2 or xy.shape[2] != 2:
+                return None
+            if visible_raw.shape[:2] != xy.shape[:2]:
+                return None
+            visible = visible_raw.astype(bool)
+            both_visible = visible[0] & visible[1]
+            finite = np.isfinite(xy[0]).all(axis=1) & np.isfinite(xy[1]).all(axis=1)
+            usable = both_visible & finite
+            self.last_queries = queries_np.copy()
+            self.last_tracks = np.asarray(xy, dtype=np.float64)
+            self.last_visibility = visible
+            self.last_visible_count = int(usable.sum())
+            if self.last_visible_count < COTRACKER_MIN_VISIBLE_POINTS:
+                return None
+            delta = xy[1, usable] - xy[0, usable]
+            field = _constant_field(np.median(delta, axis=0), first.shape)
+        except (ImportError, RuntimeError, ValueError, TypeError, IndexError):
+            return None
+        if not np.isfinite(field).all():
+            return None
+        out: Flow = field
+        return out
+
+
+class ZeroMotion:
+    """Trivial floor: every pixel is assigned exactly zero motion."""
+
+    def flow(self, first: npt.NDArray[np.uint8],
+             second: npt.NDArray[np.uint8]) -> Flow | None:
+        if first.shape != second.shape or first.ndim != 2 or first.size == 0:
+            return None
+        out: Flow = np.zeros((*first.shape, 2), dtype=np.float32)
+        return out
+
+
+class BackgroundLock:
+    """Trivial floor: one constant vector everywhere, supplied by the measurement harness.
+
+    In the registered synthetic the vector is the background plane's analytic displacement for
+    that translation. It is a floor on the failure mechanism, not a claim that a real estimator
+    can know the vector without measuring it.
+    """
+
+    def __init__(self, vector: tuple[float, float]) -> None:
+        self.vector = vector
+
+    def flow(self, first: npt.NDArray[np.uint8],
+             second: npt.NDArray[np.uint8]) -> Flow | None:
+        if first.shape != second.shape or first.ndim != 2 or first.size == 0:
+            return None
+        return _constant_field(np.asarray(self.vector, dtype=np.float32), first.shape)
+
+
+class OracleFields:
+    """Oracle floor: exact fields supplied in measurement order by the harness.
+
+    The oracle may consume each field once. Shape mismatches or exhaustion return `None`; they
+    are harness defects and are never converted into zeros.
+    """
+
+    def __init__(self, fields: Iterable[Flow]) -> None:
+        self._fields = iter(fields)
+
+    def flow(self, first: npt.NDArray[np.uint8],
+             second: npt.NDArray[np.uint8]) -> Flow | None:
+        if first.shape != second.shape or first.ndim != 2 or first.size == 0:
+            return None
+        try:
+            field = next(self._fields)
+        except StopIteration:
+            return None
+        if field.shape != (*first.shape, 2) or not np.isfinite(field).all():
+            return None
+        return field.astype(np.float32, copy=True)
