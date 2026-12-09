@@ -27,6 +27,6 @@ printf '%s  %s\n' "$GMFLOW_SHA256" "$checkpoint" | sha256sum -c -
 
 cat <<MSG
 UniMatch pinned at $UNIMATCH_COMMIT
-CoTracker is loaded through torch.hub at facebookresearch/co-tracker@$COTRACKER_COMMIT
+CoTracker3 offline is loaded through torch.hub at facebookresearch/co-tracker@$COTRACKER_COMMIT
 GMFlow checkpoint sha256 verified: $GMFLOW_SHA256
 MSG

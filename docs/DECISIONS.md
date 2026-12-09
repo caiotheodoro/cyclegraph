@@ -4493,3 +4493,33 @@ then the preparation is marked superseded and no measurement inherits authority 
 the owner-authorized freeze it does not reverse: configuration changes become a new registered
 comparison, and missing external assets or CPU infeasibility are recorded as limitations rather
 than repaired post hoc.
+
+## D105 — Comparator preparation correction: offline hand-box CoTracker and an executable post-freeze harness
+
+2026-12-09. **Correction before maintainer merge, owner freeze, external comparator execution, or
+any rendering of seeds 1000--1019.** D104 remains append-only and unedited, but three defects in
+its preparation are corrected here before they can become frozen semantics. The registration
+draft now specifies `cotracker3_offline`; explicit queries in a 20×20 regular grid inside the
+hand box; reduction through the median displacement of points visible in both frames and
+`_constant_field`; and abstention only when fewer than five points are visible in both frames.
+The implementation no longer rasterizes or resizes a coarse whole-image grid, no longer treats
+one jointly visible point as sufficient, and no longer loads the online CoTracker entrypoint.
+The torch-hub reference uses PyTorch's `owner/repo:ref` form so the pinned load is executable.
+
+The measurement script is also a runner rather than a deliberate dead end. It carries the v1
+backward-warped renderer and a v2 ray-cast occlusion-aware two-layer renderer with distinct
+background and foreground texture families; rolling-shutter delay, articulated hand shape and
+illumination shift are stated as outside that renderer rather than silently absent. Absence or
+wrong placement of `heldout-seeds-v1`, and overlap between seeds 1000--1019 and committed result
+seed lists, remain refusal preconditions with exit 2. Once those gates pass there is no intentional
+exit-2 refusal: missing external assets, model-load failures, renderer failures and arithmetic
+failures are loud failed runs, and a successful run writes
+`results/flow_gain_prior_methods.json`. None of those post-freeze paths was executed here; no
+external asset was fetched, no held-out seed was rendered or measured, and the outcome artifact
+remains absent.
+
+**Reverses if:** the maintainer rejects or materially amends the registration before the
+owner-authorized freeze; then this corrected preparation is superseded with D104 and no
+measurement inherits authority from either entry. After the owner-authorized freeze it does not
+reverse: configuration changes become a new registered comparison, and missing assets or CPU
+infeasibility are limitations rather than facts to repair post hoc.

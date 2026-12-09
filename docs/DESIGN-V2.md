@@ -113,9 +113,13 @@ only after this registration is merged by the maintainer and the owner creates t
 committed result artifacts at the preparation base. Development smoke tests, if any, may use
 seeds 0--19 only and are never written as results.
 
-**Renderer and cases.** The v1 two-plane renderer and the v2 occlusion-aware renderer, both at
-960×540 and the corpus lens. Nine camera translations are the published sweep's: 0.005, 0.01,
-0.02, 0.03, 0.04, 0.06, 0.08, 0.12 and 0.15 m per pair. Pair interval 1/30 s. Device CPU.
+**Renderer and cases.** The v1 two-plane backward-warped renderer and the v2 occlusion-aware
+renderer, both at 960×540 and the corpus lens. In v2 the hand is an opaque physical rectangle
+on the near plane ray-cast over the far plane, with distinct band-limited background and
+pink-noise foreground texture families; rolling-shutter scanline delay, articulated hand shape and
+illumination shift remain outside the renderer. Nine camera translations are the published
+sweep's: 0.005, 0.01, 0.02, 0.03, 0.04, 0.06, 0.08, 0.12 and 0.15 m per pair. Pair interval
+1/30 s. Device CPU.
 
 **Arms.** Farneback at the published OpenCV parameters; RAFT-small at the D086/D099 pins;
 GMFlow scale1 Things from UniMatch commit
@@ -123,10 +127,12 @@ GMFlow scale1 Things from UniMatch commit
 `gmflow-scale1-things-e9887eda.pth` with sha256
 `e9887eda6165e0813c03f35998d6af86e265aafce2e3349af93d691a59696088`, padding factor 16, one
 scale, upsample factor 8, attention split list `[2]`, correlation radius list `[-1]` and
-propagation radius list `[-1]`; CoTracker3 through torch hub at commit
-`82e02e8029753ad4ef13cf06be7f4fc5facdda4d`, grid size 20, two-frame sequences, abstaining when
-no grid point is visible in both frames; zero-motion, constant-background and exact-oracle
-floors. `None` means failure or abstention and is never coerced to zero.
+propagation radius list `[-1]`; CoTracker3 offline through torch hub at commit
+`82e02e8029753ad4ef13cf06be7f4fc5facdda4d`, explicit queries forming a 20×20 regular grid
+inside the hand box, two-frame sequences, the median displacement of points visible in both
+frames expanded through `_constant_field`, and abstention when fewer than five points are
+visible in both frames; zero-motion, constant-background and exact-oracle floors. `None` means
+failure or abstention and is never coerced to zero.
 
 **Primary metrics.** Gain against hand displacement inside the hand box; half-crossing, knee,
 collapse and floor as in the existing harness. Each learned method also carries its own error

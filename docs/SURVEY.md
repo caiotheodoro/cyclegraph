@@ -216,7 +216,7 @@ on anything in this project because none is a claim this project makes.
 | Asset | What upstream predates | What this project adds | Status |
 |---|---|---|---|
 | UniMatch/GMFlow, commit `943a99006950ab6c84ea72a72beb147fdd03c19a` | Global-matching optical flow implementation and scale1 Things checkpoint | A lazy CPU pair-flow adapter and pinned fetch script | Prepared only; no held-out run |
-| CoTracker, commit `82e02e8029753ad4ef13cf06be7f4fc5facdda4d` | Sequence-native point tracking | A two-frame grid adapter with explicit abstention | Prepared only; no held-out run |
+| CoTracker, commit `82e02e8029753ad4ef13cf06be7f4fc5facdda4d` | Sequence-native point tracking | A two-frame offline adapter querying a grid inside the hand box, with explicit abstention below five visible points | Prepared only; no held-out run |
 | Zero/background/oracle floors | Trivial estimators inside this harness | Paired seed bootstrap and schema/refusal tests | Prepared only; no outcome artifact |
 
 The primary source for UniMatch's `main_flow.py` and `evaluate_flow.py` was opened at the pinned

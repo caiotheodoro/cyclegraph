@@ -19,7 +19,9 @@ sys.path.insert(0, str(ROOT / "scripts"))
 
 from measure_flow_gain_sparse import _constant_field  # noqa: E402
 
-from cyclegraph.signal.ports import Flow  # noqa: E402
+from cyclegraph.signal.gain import scaled_camera  # noqa: E402
+from cyclegraph.signal.ports import Flow, HandBox  # noqa: E402
+from cyclegraph.signal.synthetic import hand_box_for  # noqa: E402
 
 UNIMATCH_COMMIT = "943a99006950ab6c84ea72a72beb147fdd03c19a"
 COTRACKER_COMMIT = "82e02e8029753ad4ef13cf06be7f4fc5facdda4d"
@@ -107,55 +109,113 @@ class GmflowFlow:
         return out
 
 
+COTRACKER_MIN_VISIBLE_POINTS = 5
+
+
+def hand_box_grid(shape: tuple[int, ...], box: HandBox, grid_size: int) -> npt.NDArray[np.float32]:
+    """A `grid_size` by `grid_size` lattice inside `box`, as CoTracker query rows.
+
+    Query rows are `(t, x, y)` with `t=0`. The lattice is centred in its cells rather than
+    placed on the box edge, so every query is strictly inside the registered hand region.
+    """
+    if len(shape) < 2 or shape[0] <= 0 or shape[1] <= 0:
+        raise ValueError(f"frame shape has no image extent: {shape}")
+    if grid_size <= 0:
+        raise ValueError("grid_size is positive")
+    height, width = shape[:2]
+    if (box.x < 0 or box.y < 0 or box.x + box.width > width
+            or box.y + box.height > height):
+        raise ValueError("the hand box is not inside the frame")
+    steps = (np.arange(grid_size, dtype=np.float32) + np.float32(0.5)) / np.float32(grid_size)
+    xs = box.x + steps * box.width
+    ys = box.y + steps * box.height
+    xx, yy = np.meshgrid(xs, ys)
+    count = grid_size * grid_size
+    queries = np.zeros((count, 3), dtype=np.float32)
+    queries[:, 1] = xx.reshape(-1)
+    queries[:, 2] = yy.reshape(-1)
+    return queries
+
+
 class CoTrackerPair:
-    """CoTracker3 grid tracks reduced to a pair-flow field.
+    """CoTracker3 offline point tracks inside the hand box, reduced to one median vector.
 
     CoTracker is sequence-native. The registered pair arm uses the shortest possible sequence
-    (two frames), a fixed grid, and inverse-distance-independent rasterisation by resizing the
-    grid measurement to the image shape. A grid with no visible tracks in either frame abstains
-    with `None`; partial visibility is represented only at visible grid points before resize.
+    (two frames), explicit queries forming a regular grid inside the synthetic hand box, and
+    the median displacement of grid points visible in both frames. Fewer than five such points
+    is an abstention (`None`), never a zero or filled field. The sparse median is expanded only
+    through `_constant_field`; no coarse raster is resized into a dense displacement image.
     """
 
-    def __init__(self, model: Any, torch_mod: Any, device: str = "cpu", grid_size: int = 20) -> None:
+    def __init__(self, model: Any, torch_mod: Any, device: str = "cpu", grid_size: int = 20,
+                 hand_box: HandBox | None = None) -> None:
+        if grid_size <= 0:
+            raise ValueError("grid_size is positive")
         self._model = model
         self._torch = torch_mod
         self._device = device
         self.grid_size = grid_size
+        self._hand_box = hand_box
+        self.last_queries: npt.NDArray[np.float32] | None = None
+        self.last_tracks: npt.NDArray[np.float64] | None = None
+        self.last_visibility: npt.NDArray[np.bool_] | None = None
+        self.last_visible_count = 0
 
     @classmethod
     def torch_hub(cls, device: str = "cpu", grid_size: int = 20) -> "CoTrackerPair":
         import torch
 
-        model = torch.hub.load(f"facebookresearch/co-tracker@{COTRACKER_COMMIT}",
-                               "cotracker3_online", source="github", pretrained=True)
+        model = torch.hub.load(  # type: ignore[no-untyped-call]
+            f"facebookresearch/co-tracker:{COTRACKER_COMMIT}",
+            "cotracker3_offline", source="github", pretrained=True)
         return cls(model.to(device).eval(), torch, device=device, grid_size=grid_size)
+
+    def _box_for(self, shape: tuple[int, ...]) -> HandBox:
+        if self._hand_box is not None:
+            return self._hand_box
+        if len(shape) < 2:
+            raise ValueError(f"frame shape has no image extent: {shape}")
+        camera = scaled_camera(int(shape[1]))
+        if (camera.height, camera.width) != (int(shape[0]), int(shape[1])):
+            raise ValueError(
+                "no explicit hand box was supplied and the frame is not the corpus aspect")
+        return hand_box_for(camera)
 
     def flow(self, first: npt.NDArray[np.uint8],
              second: npt.NDArray[np.uint8]) -> Flow | None:
         if first.shape != second.shape or first.size == 0:
             return None
+        self.last_queries = None
+        self.last_tracks = None
+        self.last_visibility = None
+        self.last_visible_count = 0
         try:
             torch = self._torch
+            queries_np = hand_box_grid(first.shape, self._box_for(first.shape), self.grid_size)
             frames = np.stack([_as_rgb(first), _as_rgb(second)])
             video = torch.from_numpy(frames).permute(0, 3, 1, 2).float()[None].to(self._device)
+            queries = torch.from_numpy(queries_np)[None].to(self._device)
             with torch.no_grad():
-                tracks, visibility = self._model(video, grid_size=self.grid_size)
+                tracks, visibility = self._model(video, queries=queries)
             xy = tracks[0].detach().cpu().numpy()  # [T, N, 2]
-            visible = visibility[0].detach().cpu().numpy()  # [T, N]
-            if xy.shape[0] < 2 or not bool((visible[0] & visible[1]).any()):
+            visible_raw = visibility[0].detach().cpu().numpy()  # [T, N]
+            if xy.ndim != 3 or xy.shape[0] < 2 or xy.shape[2] != 2:
                 return None
-            delta = xy[1] - xy[0]
-            side = self.grid_size
-            if delta.shape[0] != side * side:
-                # CoTracker's grid semantics are upstream's; a shape mismatch is a failure,
-                # not something to reshape into a plausible-looking field.
+            if visible_raw.shape[:2] != xy.shape[:2]:
                 return None
-            coarse = delta.reshape(side, side, 2).astype(np.float32)
-            import cv2
-
-            field = cv2.resize(coarse, (first.shape[1], first.shape[0]),
-                               interpolation=cv2.INTER_LINEAR).astype(np.float32)
-        except (ImportError, RuntimeError, ValueError, TypeError):
+            visible = visible_raw.astype(bool)
+            both_visible = visible[0] & visible[1]
+            finite = np.isfinite(xy[0]).all(axis=1) & np.isfinite(xy[1]).all(axis=1)
+            usable = both_visible & finite
+            self.last_queries = queries_np.copy()
+            self.last_tracks = np.asarray(xy, dtype=np.float64)
+            self.last_visibility = visible
+            self.last_visible_count = int(usable.sum())
+            if self.last_visible_count < COTRACKER_MIN_VISIBLE_POINTS:
+                return None
+            delta = xy[1, usable] - xy[0, usable]
+            field = _constant_field(np.median(delta, axis=0), first.shape)
+        except (ImportError, RuntimeError, ValueError, TypeError, IndexError):
             return None
         if not np.isfinite(field).all():
             return None
