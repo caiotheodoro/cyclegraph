@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import copy
 import json
+import shutil
 import subprocess
 import sys
 from pathlib import Path
@@ -33,6 +34,28 @@ def _base_flow_gain_seeds() -> dict[str, object]:
     result = json.loads(raw)
     assert isinstance(result, dict)
     return result
+
+
+def _copy_protected_tree(destination: Path) -> None:
+    """Copy only the public protected artifacts into an isolated test tree."""
+    for relative in reproduce.PROTECTED:
+        target = destination / relative
+        target.parent.mkdir(parents=True, exist_ok=True)
+        shutil.copyfile(ROOT / relative, target)
+
+
+def _regenerate_expected_outputs(argv: list[str], cwd: Path) -> None:
+    """Test-double generation: place the expected bytes where each real command would."""
+    script = Path(argv[1]).name
+    if script == "measure_flow_gain_seeds.py":
+        shutil.copyfile(ROOT / "results/flow_gain_seeds.json",
+                        cwd / "results/flow_gain_seeds.json")
+    elif script == "summarise_seed_intervals.py":
+        shutil.copyfile(ROOT / "results/flow_gain_seed_intervals.json",
+                        cwd / "results/flow_gain_seed_intervals.json")
+    elif script == "make_readme_figure.py":
+        for name in ("fig-flow-gain-light.svg", "fig-flow-gain-dark.svg"):
+            shutil.copyfile(ROOT / "docs/assets" / name, cwd / "docs/assets" / name)
 
 
 def test_provenance_edit_changed_no_number() -> None:
@@ -69,14 +92,66 @@ def test_reproduce_uses_the_full_raft_arm_and_never_the_carry_over_path() -> Non
     assert '"--seeds", "20", "--raft-seeds", "10"' in source
     assert "--raft-seeds\", \"0" not in source
     assert "import torch" in source
-    assert "git\", \"diff\", \"--exit-code" in source
+    assert '"diff", "--cached"' in source
+    assert '"status", "--porcelain=v1"' in source
+    assert "sha256_file" in source
+    assert "TemporaryDirectory" in source
+
+
+def test_staged_only_protected_corruption_is_dirty(
+        tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    """The original false-pass shape fails: working tree and index both differ from HEAD."""
+    subprocess.run(["git", "init", "-q"], cwd=tmp_path, check=True)
+    for relative in reproduce.PROTECTED:
+        path = tmp_path / relative
+        path.parent.mkdir(parents=True, exist_ok=True)
+        path.write_bytes(relative.encode() + b"\n")
+    subprocess.run(["git", "add", "."], cwd=tmp_path, check=True)
+    subprocess.run(["git", "-c", "user.name=test", "-c", "user.email=test@example.invalid",
+                    "commit", "-qm", "init"], cwd=tmp_path, check=True)
+    target = tmp_path / reproduce.PROTECTED[0]
+    target.write_bytes(b"staged corruption\n")
+    subprocess.run(["git", "add", reproduce.PROTECTED[0]], cwd=tmp_path, check=True)
+    plain_diff_empty = subprocess.run(
+        ["git", "diff", "--quiet", "--", *reproduce.PROTECTED], cwd=tmp_path,
+        check=False).returncode == 0
+    assert plain_diff_empty
+    monkeypatch.setattr(reproduce, "ROOT", tmp_path)
+    assert not reproduce.git_diff_quiet(*reproduce.PROTECTED)
+
+
+def test_fingerprint_negative_controls_use_isolated_copies(tmp_path: Path) -> None:
+    """Mutation, omission and appended bytes are all failures in artifact copies."""
+    _copy_protected_tree(tmp_path)
+    expected = reproduce.fingerprint_protected(tmp_path)
+
+    mutated = tmp_path / "mutation"
+    _copy_protected_tree(mutated)
+    target = mutated / "results/flow_gain_seed_intervals.json"
+    original = target.read_bytes()
+    target.write_bytes(bytes([original[0] ^ 1]) + original[1:])
+    assert reproduce.fingerprint_mismatches(expected, reproduce.fingerprint_protected(mutated))
+
+    omitted = tmp_path / "omission"
+    _copy_protected_tree(omitted)
+    (omitted / "docs/assets/fig-flow-gain-dark.svg").unlink()
+    with pytest.raises(reproduce.ProtectedArtifactError):
+        reproduce.fingerprint_protected(omitted)
+
+    appended = tmp_path / "appended"
+    _copy_protected_tree(appended)
+    with (appended / "docs/assets/fig-flow-gain-light.svg").open("ab") as handle:
+        handle.write(b"\0")
+    mismatches = reproduce.fingerprint_mismatches(
+        expected, reproduce.fingerprint_protected(appended))
+    assert mismatches and "size=" in mismatches[0]
 
 
 def test_reproduce_refuses_a_dirty_protected_artifact(
         monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]) -> None:
     monkeypatch.setattr(reproduce, "git_diff_quiet", lambda *paths: False)
     assert reproduce.main() == 2
-    assert "dirty before reproduction" in capsys.readouterr().err
+    assert "dirty in the index or working tree before reproduction" in capsys.readouterr().err
 
 
 def test_reproduce_refuses_when_torch_is_absent(
@@ -96,25 +171,67 @@ def test_reproduce_refuses_when_torch_is_absent(
     assert "torch is not importable" in capsys.readouterr().err
 
 
-def test_reproduce_command_order_and_exact_diff(
+def test_reproduce_command_order_isolated_copy_and_real_bytes_unchanged(
         monkeypatch: pytest.MonkeyPatch) -> None:
     commands: list[list[str]] = []
-    diffs: list[list[str]] = []
+    workspaces: list[Path] = []
     monkeypatch.setattr(reproduce, "git_diff_quiet", lambda *paths: True)
     monkeypatch.setitem(sys.modules, "torch", object())
-    monkeypatch.setattr(reproduce, "run", lambda argv: commands.append(argv))
 
-    def fake_run(argv: list[str], *, cwd: Path, check: bool) -> subprocess.CompletedProcess[str]:
-        assert cwd == ROOT
-        assert check is False
-        diffs.append(argv)
-        return subprocess.CompletedProcess(argv, 0)
+    def fake_run(argv: list[str], cwd: Path) -> None:
+        assert cwd != ROOT
+        assert cwd.is_dir()
+        commands.append(argv)
+        workspaces.append(cwd)
+        _regenerate_expected_outputs(argv, cwd)
 
-    monkeypatch.setattr(subprocess, "run", fake_run)
+    monkeypatch.setattr(reproduce, "run", fake_run)
+    before = reproduce.fingerprint_protected(ROOT)
     assert reproduce.main() == 0
+    assert reproduce.fingerprint_protected(ROOT) == before
+    assert len(set(workspaces)) == 1
     rendered = [" ".join(command) for command in commands]
     assert rendered[0].endswith(
         "scripts/measure_flow_gain_seeds.py --seeds 20 --raft-seeds 10")
+    assert rendered[1].endswith("scripts/summarise_seed_intervals.py")
+    assert rendered[2].endswith("scripts/make_readme_figure.py")
     assert any(command.endswith("scripts/export_paper_tables.py --check")
                for command in rendered)
-    assert diffs[-1][:4] == ["git", "diff", "--exit-code", "--"]
+    assert any(command.endswith("scripts/export_zenodo_metadata.py --check")
+               for command in rendered)
+
+
+def test_reproduce_fails_closed_on_isolated_mutation_without_touching_real_bytes(
+        monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]) -> None:
+    monkeypatch.setattr(reproduce, "git_diff_quiet", lambda *paths: True)
+    monkeypatch.setitem(sys.modules, "torch", object())
+
+    def fake_run(argv: list[str], cwd: Path) -> None:
+        _regenerate_expected_outputs(argv, cwd)
+        if Path(argv[1]).name == "export_zenodo_metadata.py":
+            target = cwd / "results/flow_gain_seed_intervals.json"
+            original = target.read_bytes()
+            target.write_bytes(original[:-1] + bytes([original[-1] ^ 1]))
+
+    monkeypatch.setattr(reproduce, "run", fake_run)
+    before = reproduce.fingerprint_protected(ROOT)
+    assert reproduce.main() == 1
+    assert reproduce.fingerprint_protected(ROOT) == before
+    assert "did not reproduce every protected headline artifact byte-for-byte" in (
+        capsys.readouterr().err)
+
+
+def test_reproduce_fails_closed_on_isolated_omission(
+        monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]) -> None:
+    monkeypatch.setattr(reproduce, "git_diff_quiet", lambda *paths: True)
+    monkeypatch.setitem(sys.modules, "torch", object())
+
+    def fake_run(argv: list[str], cwd: Path) -> None:
+        if Path(argv[1]).name != "make_readme_figure.py":
+            _regenerate_expected_outputs(argv, cwd)
+
+    monkeypatch.setattr(reproduce, "run", fake_run)
+    before = reproduce.fingerprint_protected(ROOT)
+    assert reproduce.main() == 1
+    assert reproduce.fingerprint_protected(ROOT) == before
+    assert "isolated reproduction failed closed" in capsys.readouterr().err

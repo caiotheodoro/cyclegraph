@@ -40,11 +40,16 @@ pip install -c constraints.txt -e ".[dev,corpus,signal,cycles,exposure,estimatio
 make reproduce
 ```
 
-The driver refuses if a protected headline artifact is dirty before it starts, refuses when
-torch is absent, runs the full Farneback and RAFT-small seed sweeps with no carry-over arm,
-regenerates the seed intervals and README figures, checks the generated paper tables and Zenodo
-metadata, and exits nonzero if any protected artifact differs. Validation remains deliberately
-torch-free; reproduction is the target that proves the flow runtime.
+The driver refuses if a protected headline artifact is dirty in the index or working tree
+before it starts, and refuses when torch is absent. It hashes every protected artifact, copies
+the tracked tree into an isolated temporary tree, verifies those copies byte-for-byte and then
+deletes the isolated protected copies so they must be regenerated. The full Farneback and
+RAFT-small seed sweeps run there with no carry-over arm, followed by the seed intervals, README
+figures, generated paper-table check and Zenodo-metadata check. The real protected artifacts
+are read before and after but are never rewrite targets. The gate exits nonzero unless every
+regenerated protected artifact is present as a regular file and matches the real artifact's
+sha256 and exact byte length; mutation, omission and appended bytes all fail. Validation
+remains deliberately torch-free; reproduction is the target that proves the flow runtime.
 
 **Execution status, 2026-12-09 correction:** `TZ=Asia/Tokyo make reproduce` has still not
 completed in any recorded environment, so this repository does **not** claim full exact
@@ -57,8 +62,8 @@ about three quarters of an hour on eight shared cores and differed in one stored
 RAFT-small seeds 0 and 11 once reproduced exactly under the pinned torch/torchvision versions.
 Neither partial run is evidence that all 99 RAFT inferences and all four protected artifacts
 reproduce byte-for-byte. The exact trigger that closes this gap is a completed
-`TZ=Asia/Tokyo make reproduce` followed by an empty `git status --porcelain` for the protected
-artifacts.
+`TZ=Asia/Tokyo make reproduce` whose isolated-output hash comparison passes while the real
+protected artifacts remain byte-for-byte unchanged.
 
 `constraints.txt` was regenerated with the prior lock as an input constraint. The package pins
 outside the flow dependency closure are unchanged; the added lines are torch, torchvision and

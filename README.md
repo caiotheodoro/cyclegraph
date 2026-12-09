@@ -149,8 +149,10 @@ pip install -c constraints.txt -e ".[dev,corpus,signal,cycles,exposure,estimatio
 make reproduce
 ```
 
-`make reproduce` re-measures all seeds, never uses the carry-over RAFT path, checks the paper
-macros and fails if any protected artifact differs. `make validate` stays offline and torch-free.
+`make reproduce` re-measures all seeds in an isolated copy of the tracked tree, never uses the
+carry-over RAFT path, checks the paper macros and fails unless every protected artifact matches
+the real evidence byte-for-byte by hash and length; the real artifacts are never rewrite targets.
+`make validate` stays offline and torch-free.
 A torch-free partial development path is still available as
 `python3 scripts/measure_flow_gain_seeds.py --raft-seeds 0`; it keeps the prior RAFT arm and is
 not reproduction of the headline. `docs/REPRODUCTION.md` records what has and has not yet been
