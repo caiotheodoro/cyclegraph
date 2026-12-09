@@ -107,7 +107,8 @@ footage, a richer renderer, or paid compute:
 1000--1019 has been rendered or measured, no external comparator has been run, and
 `results/flow_gain_prior_methods.json` deliberately does not exist. The measurement may start
 only after this registration is merged by the maintainer and the owner creates the
-`heldout-seeds-v1` tag and GitHub release before the first run.
+annotated Git tag object at exactly `refs/tags/heldout-seeds-v1`, directly targeting the
+maintainer-approved registration commit, plus the GitHub release, before the first run.
 
 **Seeds.** 1000--1019 inclusive. They are disjoint from every integer in a `seeds` list in the
 committed result artifacts at the preparation base. Development smoke tests, if any, may use
@@ -121,7 +122,9 @@ illumination shift remain outside the renderer. Nine camera translations are the
 sweep's: 0.005, 0.01, 0.02, 0.03, 0.04, 0.06, 0.08, 0.12 and 0.15 m per pair. Pair interval
 1/30 s. Device CPU.
 
-**Arms.** Farneback at the published OpenCV parameters; RAFT-small at the D086/D099 pins;
+**Arms.** Farneback at the published OpenCV parameters; RAFT-small with torchvision's
+`Raft_Small_Weights.DEFAULT` under the real D086 CPU reproduction runtime, restated here so
+this registration is self-contained: torch 2.15.0 and torchvision 0.29.2 on Python 3.11;
 GMFlow scale1 Things from UniMatch commit
 `943a99006950ab6c84ea72a72beb147fdd03c19a`, checkpoint
 `gmflow-scale1-things-e9887eda.pth` with sha256
@@ -152,4 +155,7 @@ outcomes, not reasons to alter the configuration.
 
 **Freeze rule.** After maintainer-approved registration and the owner-authorized tag/release,
 no arm, seed, renderer, grid, bootstrap or metric configuration changes. A change is a new
-registered comparison, not an edit of this one.
+registered comparison, not an edit of this one. The freeze evidence is exact: the runner accepts
+only an annotated tag object at `refs/tags/heldout-seeds-v1` whose direct target is a commit
+ancestral to the runner's HEAD; a branch, lightweight tag, non-commit target or non-ancestor
+refuses. The outcome artifact records the tag object name and target commit for audit.

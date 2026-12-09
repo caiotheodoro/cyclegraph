@@ -74,16 +74,82 @@ def test_paired_bootstrap_resamples_the_same_indices_for_both_arms(
     assert len(seen) == 1
 
 
+def _freeze_details() -> dict[str, str]:
+    return {"ref": prior.HELDOUT_TAG_REF, "object_sha": "0" * 40,
+            "target_commit": "1" * 40}
+
+
+def _git(repo: Path, *args: str, input_text: str | None = None) -> str:
+    result = subprocess.run(["git", *args], cwd=repo, input=input_text, text=True,
+                            capture_output=True, check=True)
+    return result.stdout.strip()
+
+
+def _freeze_repo(tmp_path: Path) -> Path:
+    repo = tmp_path / "repo"
+    repo.mkdir()
+    _git(repo, "init", "-q")
+    _git(repo, "config", "user.name", "offline test")
+    _git(repo, "config", "user.email", "offline@example.invalid")
+    (repo / "file.txt").write_text("base\n")
+    _git(repo, "add", "file.txt")
+    _git(repo, "commit", "-qm", "base")
+    return repo
+
+
+def test_freeze_gate_accepts_the_exact_annotated_tag_object(tmp_path: Path) -> None:
+    repo = _freeze_repo(tmp_path)
+    target = _git(repo, "rev-parse", "HEAD")
+    _git(repo, "tag", "-a", "-m", "registered freeze", prior.HELDOUT_TAG)
+    freeze = prior.heldout_freeze_tag(repo)
+    assert freeze is not None
+    assert freeze["ref"] == prior.HELDOUT_TAG_REF
+    assert freeze["target_commit"] == target
+    assert len(freeze["object_sha"]) == 40
+    assert prior.heldout_freeze_is_ancestor(repo)
+
+
+def test_freeze_gate_rejects_a_branch_merely_named_heldout_seeds(tmp_path: Path) -> None:
+    repo = _freeze_repo(tmp_path)
+    _git(repo, "branch", prior.HELDOUT_TAG)
+    assert prior.heldout_freeze_tag(repo) is None
+
+
+def test_freeze_gate_rejects_a_lightweight_tag(tmp_path: Path) -> None:
+    repo = _freeze_repo(tmp_path)
+    _git(repo, "tag", prior.HELDOUT_TAG)
+    assert prior.heldout_freeze_tag(repo) is None
+
+
+def test_freeze_gate_rejects_an_annotated_tag_to_a_noncommit(tmp_path: Path) -> None:
+    repo = _freeze_repo(tmp_path)
+    blob = _git(repo, "hash-object", "-w", "--stdin", input_text="not a commit\n")
+    _git(repo, "tag", "-a", "-m", "wrong object", prior.HELDOUT_TAG, blob)
+    assert prior.heldout_freeze_tag(repo) is None
+
+
+def test_freeze_gate_rejects_an_annotated_tag_outside_head_history(tmp_path: Path) -> None:
+    repo = _freeze_repo(tmp_path)
+    base_branch = _git(repo, "branch", "--show-current")
+    _git(repo, "checkout", "-qb", "side")
+    (repo / "file.txt").write_text("side\n")
+    _git(repo, "add", "file.txt")
+    _git(repo, "commit", "-qm", "side")
+    _git(repo, "tag", "-a", "-m", "non-ancestor freeze", prior.HELDOUT_TAG)
+    _git(repo, "checkout", "-q", base_branch)
+    assert prior.heldout_freeze_tag(repo) is None
+
+
 def test_measurement_refuses_without_the_freeze_tag(
         monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]) -> None:
-    monkeypatch.setattr(prior, "heldout_freeze_is_ancestor", lambda: False)
+    monkeypatch.setattr(prior, "heldout_freeze_tag", lambda: None)
     assert prior.main([]) == 2
     assert "heldout-seeds-v1" in capsys.readouterr().err
 
 
 def test_measurement_refuses_if_a_heldout_seed_already_appears(
         monkeypatch: pytest.MonkeyPatch) -> None:
-    monkeypatch.setattr(prior, "heldout_freeze_is_ancestor", lambda: True)
+    monkeypatch.setattr(prior, "heldout_freeze_tag", _freeze_details)
     monkeypatch.setattr(prior, "committed_seed_values", lambda: {1000, 3})
     assert prior.main([]) == 2
 
@@ -93,6 +159,7 @@ def test_check_mode_accepts_a_synthetic_schema_shaped_artifact(tmp_path: Path) -
     artifact.write_text(json.dumps({
         "heldout_tag": "heldout-seeds-v1", "seeds": list(range(1000, 1020)),
         "arms": {"zero_motion": {}}, "paired_comparisons": {},
+        "freeze": _freeze_details(),
     }))
     assert prior.main(["--check", "--out", str(artifact)]) == 0
 
@@ -101,6 +168,17 @@ def test_check_mode_refuses_an_absent_outcome_as_preparation(
         tmp_path: Path, capsys: pytest.CaptureFixture[str]) -> None:
     assert prior.main(["--check", "--out", str(tmp_path / "none.json")]) == 2
     assert "preparation branches carry none" in capsys.readouterr().err
+
+
+def test_check_mode_rejects_a_malformed_freeze_object_name(tmp_path: Path) -> None:
+    artifact = tmp_path / "bad-freeze.json"
+    freeze = _freeze_details()
+    freeze["object_sha"] = "not-an-object-name"
+    artifact.write_text(json.dumps({
+        "heldout_tag": "heldout-seeds-v1", "seeds": list(range(1000, 1020)),
+        "arms": {"zero_motion": {}}, "paired_comparisons": {}, "freeze": freeze,
+    }))
+    assert prior.main(["--check", "--out", str(artifact)]) == 1
 
 
 def test_fetch_script_is_shell_parseable_and_pins_every_external_input() -> None:
@@ -222,7 +300,7 @@ def test_run_measurement_renders_once_per_case_and_scores_floors() -> None:
 
 def test_measurement_executes_after_freeze_preconditions(
         monkeypatch: pytest.MonkeyPatch, tmp_path: Path) -> None:
-    monkeypatch.setattr(prior, "heldout_freeze_is_ancestor", lambda: True)
+    monkeypatch.setattr(prior, "heldout_freeze_tag", _freeze_details)
     monkeypatch.setattr(prior, "committed_seed_values", lambda: set())
     monkeypatch.setattr(prior, "load_registered_estimators", lambda device="cpu": {})
 
@@ -253,7 +331,7 @@ def test_v2_renderer_is_deterministic_occluding_geometry_on_a_development_seed()
 
 def test_postfreeze_missing_assets_fail_loudly_not_with_the_freeze_refusal(
         monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]) -> None:
-    monkeypatch.setattr(prior, "heldout_freeze_is_ancestor", lambda: True)
+    monkeypatch.setattr(prior, "heldout_freeze_tag", _freeze_details)
     monkeypatch.setattr(prior, "committed_seed_values", lambda: set())
 
     def missing_assets(device: str = "cpu") -> dict[str, object]:

@@ -4523,3 +4523,30 @@ owner-authorized freeze; then this corrected preparation is superseded with D104
 measurement inherits authority from either entry. After the owner-authorized freeze it does not
 reverse: configuration changes become a new registered comparison, and missing assets or CPU
 infeasibility are limitations rather than facts to repair post hoc.
+
+## D106 — Comparator preparation correction: the freeze gate is an exact annotated tag object and the RAFT runtime pin is self-contained
+
+2026-12-09. **Correction before maintainer merge, owner freeze, external comparator execution, or
+any rendering of seeds 1000--1019.** D104 and D105 remain append-only. Two preparation defects are
+corrected before either can become frozen semantics.
+
+First, the registration no longer cites D099 for RAFT-small: that decision is absent from this
+tree. The arm now restates the real D086 CPU reproduction runtime directly — torch 2.15.0,
+torchvision 0.29.2, Python 3.11 and torchvision's `Raft_Small_Weights.DEFAULT` — so the
+pre-freeze registration is auditable without an unintegrated sibling branch.
+
+Second, the freeze gate is no longer a loose name lookup. The only acceptable evidence is exactly
+`refs/tags/heldout-seeds-v1` resolving to an annotated Git tag object whose direct target is a
+commit ancestral to the runner's HEAD. A branch merely named `heldout-seeds-v1`, a lightweight
+tag, an annotated tag to a non-commit object, and an annotated tag outside HEAD's history all
+refuse; offline negative controls construct each case in a temporary repository. The future
+outcome schema carries the freeze ref, tag object name and target commit so the object under
+which the measurement ran can be audited. No tag was created here, no freeze was invoked, no
+held-out seed was rendered or measured, no external asset was fetched, and
+`results/flow_gain_prior_methods.json` remains absent.
+
+**Reverses if:** the maintainer rejects or materially amends the registration before the
+owner-authorized freeze; then this corrected preparation is superseded with D104 and D105 and no
+measurement inherits authority from those entries. After the owner-authorized freeze it does not
+reverse: configuration changes become a new registered comparison, and missing assets or CPU
+infeasibility are limitations rather than facts to repair post hoc.

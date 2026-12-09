@@ -1,7 +1,7 @@
 """Held-out comparator measurement harness.
 
-The measurement is freeze-gated, not impossible: before the owner-authorized
-`heldout-seeds-v1` tag exists as an ancestor of HEAD the script refuses with exit 2. After
+The measurement is freeze-gated, not impossible: before the exact annotated tag object at
+`refs/tags/heldout-seeds-v1` targets an ancestor of HEAD the script refuses with exit 2. After
 that precondition and the seed-disjointness precondition pass, missing external assets,
 missing renderer support, model-load failures or arithmetic failures are ordinary loud
 failures; there is no intentional post-freeze refusal. The offline tests inject renderers and
@@ -62,6 +62,7 @@ from cyclegraph.signal.synthetic import (  # noqa: E402
 )
 
 HELDOUT_TAG = "heldout-seeds-v1"
+HELDOUT_TAG_REF = f"refs/tags/{HELDOUT_TAG}"
 HELDOUT_SEEDS = tuple(range(1000, 1020))
 OUT = ROOT / "results" / "flow_gain_prior_methods.json"
 WIDTH = 960
@@ -96,15 +97,55 @@ class RenderedCase:
 RendererFn = Callable[[str, int, float], RenderedCase]
 
 
-def heldout_freeze_is_ancestor(root: Path = ROOT) -> bool:
-    """True only when the owner-authorized freeze tag exists and is ancestral to HEAD."""
-    tag = subprocess.run(["git", "rev-parse", "--verify", "--quiet", HELDOUT_TAG],
-                         cwd=root, capture_output=True, check=False)
-    if tag.returncode != 0:
-        return False
-    ancestor = subprocess.run(["git", "merge-base", "--is-ancestor", HELDOUT_TAG, "HEAD"],
+def _object_name(value: Any) -> bool:
+    """True for a lowercase hex Git object name in either supported object format."""
+    return (isinstance(value, str) and len(value) in (40, 64)
+            and all(character in "0123456789abcdef" for character in value))
+
+
+def heldout_freeze_tag(root: Path = ROOT) -> dict[str, str] | None:
+    """The exact annotated freeze tag object, or None when any gate fails.
+
+    The ref must be exactly `refs/tags/heldout-seeds-v1`; a branch or any other
+    ref merely carrying that name is not evidence. The ref must name an annotated
+    tag object, that object's direct target must be a commit, and the commit must
+    be ancestral to HEAD. The returned object name is recorded in the outcome so
+    the measured freeze object can be audited byte-for-byte after the run.
+    """
+    tag = subprocess.run(["git", "rev-parse", "--verify", "--quiet",
+                          f"{HELDOUT_TAG_REF}^{{tag}}"],
+                         cwd=root, capture_output=True, check=False, text=True)
+    object_sha = tag.stdout.strip()
+    if tag.returncode != 0 or not _object_name(object_sha):
+        return None
+    raw = subprocess.run(["git", "cat-file", "-p", object_sha],
+                         cwd=root, capture_output=True, check=False, text=True)
+    if raw.returncode != 0:
+        return None
+    headers: dict[str, str] = {}
+    for line in raw.stdout.splitlines():
+        if not line:
+            break
+        key, separator, value = line.partition(" ")
+        if separator:
+            headers[key] = value
+    target = headers.get("object", "")
+    if headers.get("type") != "commit" or not _object_name(target):
+        return None
+    commit = subprocess.run(["git", "cat-file", "-e", f"{target}^{{commit}}"],
+                            cwd=root, capture_output=True, check=False)
+    if commit.returncode != 0:
+        return None
+    ancestor = subprocess.run(["git", "merge-base", "--is-ancestor", target, "HEAD"],
                               cwd=root, capture_output=True, check=False)
-    return ancestor.returncode == 0
+    if ancestor.returncode != 0:
+        return None
+    return {"ref": HELDOUT_TAG_REF, "object_sha": object_sha, "target_commit": target}
+
+
+def heldout_freeze_is_ancestor(root: Path = ROOT) -> bool:
+    """True only for the exact ancestral annotated-tag freeze object."""
+    return heldout_freeze_tag(root) is not None
 
 
 def _walk_seeds(value: Any) -> Iterable[int]:
@@ -503,7 +544,7 @@ def run_measurement(estimators: Mapping[str, EstimatorLike], *,
     return {
         "what_this_is": (
             "The registered held-out comparator measurement over synthetic seeds 1000-1019. "
-            "It exists only after the owner-authorized freeze tag is ancestral to the runner."),
+            "It exists only after the exact annotated freeze tag targets an ancestor of the runner."),
         "heldout_tag": HELDOUT_TAG,
         "seeds": list(seeds),
         "renderers": list(renderers),
@@ -529,6 +570,11 @@ def check_artifact(payload: Mapping[str, Any]) -> list[str]:
         failures.append("arms")
     if not isinstance(payload.get("paired_comparisons"), dict):
         failures.append("paired_comparisons")
+    freeze = payload.get("freeze")
+    if (not isinstance(freeze, dict) or freeze.get("ref") != HELDOUT_TAG_REF
+            or not _object_name(freeze.get("object_sha"))
+            or not _object_name(freeze.get("target_commit"))):
+        failures.append("freeze")
     return failures
 
 
@@ -553,9 +599,11 @@ def main(argv: list[str] | None = None) -> int:
         print(f"prior-methods artifact schema passes: {out}")
         return 0
 
-    if not heldout_freeze_is_ancestor():
-        print(f"REFUSING: {HELDOUT_TAG} does not exist as an ancestor of HEAD. The held-out "
-              "comparator measurement cannot be run before the owner-authorized freeze.",
+    freeze = heldout_freeze_tag()
+    if freeze is None:
+        print(f"REFUSING: exact annotated tag ref {HELDOUT_TAG_REF} targeting an ancestor "
+              "of HEAD does not exist. The held-out comparator measurement cannot be run "
+              "before the owner-authorized freeze.",
               file=sys.stderr)
         return 2
     overlap = committed_seed_values() & set(HELDOUT_SEEDS)
@@ -566,6 +614,7 @@ def main(argv: list[str] | None = None) -> int:
 
     try:
         payload = run_measurement(load_registered_estimators(device="cpu"))
+        payload["freeze"] = freeze
     except (FileNotFoundError, ImportError, RuntimeError, ValueError) as error:
         print(f"FAILED: comparator preconditions or execution failed after the freeze gate: "
               f"{error}", file=sys.stderr)
