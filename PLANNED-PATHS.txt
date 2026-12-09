@@ -17,3 +17,7 @@ results/bootstrap_replicates.json
 # place a future release path is declared before it is written.
 
 # D094 -- the manual-reference check on VISOR, declared with its protocol and before its code.
+
+# Post-upload hosted correction evidence. It is deliberately absent until owner-authorized
+# external writes occur and scripts/check_hosted_copies.py records the resulting read-only check.
+results/hosted_copies.json

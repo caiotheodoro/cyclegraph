@@ -25,7 +25,7 @@ ROOT = Path(__file__).resolve().parent.parent
 from artifact_io import atomic_write_text  # noqa: E402
 PAPER = ROOT / "paper"
 OUT = ROOT / ".zenodo.json"
-VERSION = "paper-v2.0"
+VERSION = "paper-v2.1"
 PUBLICATION_DATE = "2026-09-08"
 TITLE = (
     "When Dense Optical Flow Measures the Background Instead of the Hand: "
@@ -37,7 +37,7 @@ ESSAY = "https://caio.theodoro.dev/blog/cyclegraph-flow-is-not-hand-speed"
 SIBLING_DOI = "10.5281/zenodo.24453957"
 NOTES = (
     f"First published on 8 September 2026 ({ESSAY}). "
-    f"This version, {VERSION}, is of 23 November 2026."
+    f"This version, {VERSION}, is of 6 December 2026."
 )
 
 

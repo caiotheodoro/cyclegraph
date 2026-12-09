@@ -25,9 +25,9 @@ def test_the_deposit_carries_the_owner_the_licence_and_the_limits() -> None:
     ]
     assert z["license"] == "cc-by-4.0"
     assert z["publication_date"] == "2026-09-08"
-    assert z["version"] == "paper-v2.0"
+    assert z["version"] == "paper-v2.1"
     assert "8 September 2026" in z["notes"]
-    assert "23 November 2026" in z["notes"]
+    assert "6 December 2026" in z["notes"]
     assert "Not peer reviewed" in z["description"]
     assert "no corpus exposure measurement" in z["description"]
     assert "\\" not in z["description"] and "cg" not in re.findall(r"\\cg\w+", z["description"])
