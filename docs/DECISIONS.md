@@ -4675,3 +4675,120 @@ owner-authorized freeze; then this corrected preparation is superseded with D109
 measurement inherits authority from those entries. After the owner-authorized freeze it does not
 reverse: configuration changes become a new registered comparison, and missing assets or CPU
 infeasibility are limitations rather than facts to repair post hoc.
+
+## D112 — The RAFT runtime is declared for exact synthetic-headline reproduction, while model runtimes remain outside `src/`
+
+2026-12-09. **Post hoc packaging correction; no registered claim, measurement value, seed,
+threshold or paper number changes.** D022's load-bearing rule was narrower than the way it had
+been paraphrased: model runtimes must stay out of `src/cyclegraph/` so the package does not
+acquire an architectural dependency on a detector or estimator. It was never a good reason for
+the published synthetic RAFT arm to depend on an unversioned machine-local torch install. The
+`flow` extra now pins torch and torchvision at the versions whose CPU-wheel measurement was
+already recorded under D086, and `requirements-flow.txt` is an installation note rather than a
+second version source. `constraints.txt` is regenerated with the prior lock as an input
+constraint; a package-by-package comparison changes no pre-existing pin and adds only the flow
+dependency closure. Linux resolves `+cpu` wheels and the lock contains no `nvidia-*` package.
+PyTorch publishes no separate `+cpu` macOS wheel, so the ordinary macOS wheel is the correct
+non-CUDA resolution there.
+
+`make reproduce` is exact reproduction, not a smoke test: it refuses a dirty protected
+artifact, refuses when torch is absent, re-measures the full Farneback and RAFT-small seed
+sweeps without the carry-over path, regenerates the seed intervals and README figures, checks
+the generated paper tables and Zenodo metadata, and fails on any diff in the protected
+artifacts. The torch-free `--raft-seeds 0` command remains a partial development path and is
+never represented as headline reproduction. The paper metadata test now reads the PDF raw date
+and forces `TZ=UTC` for the human-readable representation, because the host timezone is not
+part of the claim being tested.
+
+**Reverses if:** a later decision removes the RAFT arm from the synthetic headline, replaces
+the measured estimator or moves exact reproduction to a differently pinned runtime. A failure
+of the full sweep to reproduce the committed artifact is a reproduction finding to be recorded
+and investigated, never a reason to weaken the diff, drop RAFT or alter a seed.
+
+## D113 — RAFT provenance is part of the synthetic flow artifact
+
+2026-12-09. **Post hoc provenance correction; no registered claim, measurement value, seed,
+threshold or paper number changes.** D112 made the RAFT runtime reproducible but left the
+artifact unable to say which pinned torch runtime and checkpoint bytes the generator uses.
+`results/flow_gain_seeds.json` now carries exactly `raft.torch_version` and
+`raft.weights_sha256` beside the estimator name. The measurement script computes the checkpoint
+hash from the file the pinned torchvision weights object loads, after model construction; a
+missing checkpoint is an error rather than an empty provenance value. The no-drift test compares
+the artifact back to the pre-provenance base after dropping exactly those two keys, and its
+negative control changes one measured gain in a copy to show the comparison is not vacuous.
+
+This entry does not claim that the full RAFT-inclusive reproduction has completed. The exact
+outstanding workload and the trigger that closes it are recorded in `docs/REPRODUCTION.md`;
+until that trigger fires the new fields are provenance metadata for the pinned generator path,
+not evidence that the complete protected-artifact gate has passed. The CI reproduction job
+caches `~/.cache/torch/hub/checkpoints`, so the pinned checkpoint is not re-downloaded on every
+hosted exact-reproduction run. `AGENTS.md` and `llms.txt` now name `make reproduce` as the
+separate RAFT-inclusive exact-artifact gate while validation remains offline and torch-free.
+
+**Reverses if:** the RAFT arm is removed from the synthetic headline, the pinned weights object
+changes, or a later decision moves provenance into a content-addressed measurement manifest.
+Any numeric drift beyond the two provenance keys is a reproduction finding to be recorded and
+investigated, not a reason to weaken or bypass the comparison.
+
+## D114 — Exact reproduction is an isolated byte-hash gate
+
+2026-12-09. **Post hoc engineering correction; no registered claim, measurement value, seed,
+threshold or paper number changes.** D112's first driver judged protected artifacts with a
+working-tree diff after commands that rewrote those same artifacts in place. That made the
+gate depend on index/worktree bookkeeping and put the evidence bytes at risk before their
+comparison. The corrected driver requires clean unstaged and staged diffs plus empty porcelain
+status for the protected paths, hashes every protected artifact before measurement, copies
+only tracked files into an isolated temporary tree, verifies those copies byte-for-byte, and
+removes the isolated protected copies so a stale copy cannot masquerade as regeneration. The
+sweep and downstream generators run only in that tree. Afterwards every regenerated artifact
+must exist as a regular file and match the real artifact's sha256 and exact byte length; the
+real artifacts are hashed again as well. Mutation, omission or appended bytes fail closed, and
+the real protected artifacts are never rewrite targets.
+
+D112 and D113 retain the numbers they carried on the concurrent branch even though D100
+reached `main` first; the ordering anomaly is integration history, not a hidden owner decision.
+This correction does not claim that the RAFT-inclusive reproduction has completed. The
+execution status and exact closing trigger remain those recorded in `docs/REPRODUCTION.md`.
+
+**Reverses if:** reproduction moves to a stronger hermetic or content-addressed runner whose
+inputs, runtime and outputs are all pinned. A failure to reproduce, a missing output, or a
+real-artifact mutation is a finding to record and investigate, never a reason to weaken the
+hash comparison, omit a protected artifact, or copy generated bytes back over the evidence.
+
+## D115 — Exact synthetic-headline reproduction is pinned to Linux x86_64, and the artifact's declared torch version is the enforced runtime contract
+
+2026-12-09. **Post hoc engineering correction; no registered claim, measurement value, seed,
+threshold or paper number changes. No protected artifact byte changes.** D112--D114 left a
+structural contradiction: CI ran the exact byte-reproduction job on both Ubuntu and macOS,
+but the protected artifact embeds the generating torch build's version string verbatim
+(`raft.torch_version` in `results/flow_gain_seeds.json`), the lock pins `torch==2.15.0+cpu`
+off-Darwin and `torch==2.15.0` on Darwin because PyTorch publishes no `+cpu` macOS wheel, and
+`scripts/reproduce.py` requires byte-for-byte equality. A macOS run therefore could not
+regenerate the artifact's own provenance line, so the macOS lane was a job structurally
+unable to pass -- before any numerical behavior is even considered. Numerical-library bytes
+across operating systems and architectures are additionally unclaimed evidence either way.
+
+The corrected semantic is explicit and platform-scoped. Exact reproduction is pinned to
+Linux x86_64, CPython 3.11, and the torch build the protected artifact itself declares.
+`scripts/reproduce.py` now reads `raft.torch_version` out of the protected artifact and
+refuses -- before any measurement child starts -- when torch is absent, when the runtime
+platform is outside the pin, or when the runtime torch version differs from the declared
+one. The provenance D113 added is thereby executable rather than decorative: it is the
+reproduction contract, not just metadata. The CI reproduce job runs on Ubuntu only, with no
+`continue-on-error` and no skip; the validate job still runs on macOS, and the test suite it
+runs probes the Darwin-shaped refusal directly, so the platform scope is tested on macOS
+rather than silently absent. The macOS lane was removed because it could never pass, not to
+hide a failure: the refusal semantics and their reasons are public in the driver, the tests
+and this entry. The lock's platform split is unchanged because the `flow` extra remains
+installable on macOS for the development measurement path; what that path produces there is
+a measurement, never reproduction of the protected bytes.
+
+This entry does not claim that the full RAFT-inclusive reproduction has completed on the
+pinned platform either. The execution status and exact closing trigger remain those recorded
+in `docs/REPRODUCTION.md`.
+
+**Reverses if:** reproduction moves to a hermetic or content-addressed runner whose runtime
+bytes are pinned across platforms, or a measured cross-platform evidence base is recorded in
+a further dated entry that widens the pinned tuple. A failure to reproduce on the pinned
+platform is a reproduction finding to be recorded and investigated, never a reason to weaken
+the byte comparison, exempt a platform, or mutate the embedded provenance.

@@ -1,7 +1,8 @@
 name: validate
 
 # W0's claim is that the gates work on documentation alone, with src/ empty. That claim is
-# only worth anything if something other than the author's machine checks it.
+# only worth anything if something other than the author's machine checks it. The timezone
+# matrix is deliberate: the PDF metadata test used to pass only because the CI host was UTC.
 
 on:
   push:
@@ -11,7 +12,14 @@ on:
 
 jobs:
   validate:
-    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, macos-14]
+        tz: [UTC, Asia/Tokyo]
+    runs-on: ${{ matrix.os }}
+    env:
+      TZ: ${{ matrix.tz }}
     steps:
       - uses: actions/checkout@v4
         with:
@@ -22,9 +30,14 @@ jobs:
       - uses: actions/setup-python@v5
         with:
           python-version: "3.11"
-      # tests/test_paper.py reads the committed PDF through pdftotext and skips without it,
-      # so without poppler the paper's text was never checked here.
-      - run: sudo apt-get update && sudo apt-get install -y poppler-utils
+      # tests/test_paper.py reads the committed PDF through pdftotext/pdfinfo and skips
+      # without poppler, so without it the paper's text was never checked here.
+      - name: install poppler (Linux)
+        if: runner.os == 'Linux'
+        run: sudo apt-get update && sudo apt-get install -y poppler-utils
+      - name: install poppler (macOS)
+        if: runner.os == 'macOS'
+        run: brew install poppler
       - run: python -m pip install --upgrade pip
       # constraints.txt is `make lock`'s output. Without it every run resolved whatever was
       # newest that day, and a green run said nothing about the versions a reader would get.
@@ -41,3 +54,39 @@ jobs:
             echo "REFUSING: tests were skipped." >&2
             exit 1
           fi
+        shell: bash
+
+  # Exact byte reproduction is pinned to Linux x86_64 (docs/DECISIONS.md D115). The protected
+  # artifact embeds torch's version string verbatim, and PyTorch publishes no separate +cpu
+  # macOS wheel, so a macOS run could never regenerate the protected bytes: a macOS lane here
+  # was a job structurally unable to pass, not coverage. Validation still runs on macOS, and
+  # the validate lane's test suite exercises the Darwin-shaped refusal itself, so the
+  # platform scope is tested on both operating systems rather than silently absent.
+  reproduce:
+    runs-on: ubuntu-latest
+    env:
+      TZ: Asia/Tokyo
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+      - name: cache torch hub weights
+        uses: actions/cache@v4
+        with:
+          path: ~/.cache/torch/hub/checkpoints
+          key: ${{ runner.os }}-torch-hub-${{ hashFiles('pyproject.toml', 'constraints.txt') }}
+          restore-keys: ${{ runner.os }}-torch-hub-
+      - name: install poppler
+        run: sudo apt-get update && sudo apt-get install -y poppler-utils
+      - run: python -m pip install --upgrade pip
+      # The CPU index supplies the +cpu wheels the lock pins for Linux; the pinned runtime
+      # matches the torch build the protected artifact declares, which reproduce.py enforces.
+      - run: >-
+          pip install -c constraints.txt -e
+          ".[dev,corpus,signal,cycles,exposure,estimation,flow]"
+          --extra-index-url https://download.pytorch.org/whl/cpu
+      - run: python -c "import torch; print('torch', torch.__version__, 'cuda', torch.version.cuda)"
+      - run: make reproduce

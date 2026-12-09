@@ -122,6 +122,11 @@ at v1.7.0. W2 and W3 landed. Next, when money allows (`docs/BLOCKED.md`): `make 
 make validate
 ```
 
+After installing the locked `flow` extra, `make reproduce` re-runs the RAFT-inclusive
+synthetic headline and fails if any protected artifact differs. Exact reproduction is pinned
+to Linux x86_64 with the artifact's declared torch build (D115); other platforms are refused
+loudly before measurement, and validation stays offline and torch-free.
+
 ## Map
 
 | | |

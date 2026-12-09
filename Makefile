@@ -6,7 +6,7 @@
 NOT_YET = @echo "not yet implemented -- see docs/HANDOFF.md for the wave that lands this" >&2 && exit 1
 
 .PHONY: help validate privacy-gate check-placeholders check-claims card-check readme-traces test typecheck lint lock \
-        survey manifest signal cycles hal estimate h1a controls card paper paper-check
+        survey manifest signal cycles hal estimate h1a controls card paper paper-check reproduce
 
 help:  ## This list.
 	grep -E '^[a-z-]+:.*?## .*$$' $(MAKEFILE_LIST) | sed 's/:.*## /\t/'
@@ -65,7 +65,10 @@ lint:  ## Deterministic syntax/artifact-correctness lint surface; broader style 
 	python3 -m ruff check --select E4,E7,E9,F src scripts tests
 
 lock:  ## Regenerate constraints.txt from pyproject. CI installs under it; see docs/REPRODUCTION.md.
-	uv pip compile --all-extras --universal --python-version 3.11 -o constraints.txt pyproject.toml
+	uv pip compile --all-extras --universal --python-version 3.11 \
+		--extra-index-url https://download.pytorch.org/whl/cpu \
+		--index-strategy unsafe-best-match -c constraints.txt \
+		-o constraints.txt pyproject.toml
 
 # --- the short paper -----------------------------------------------------------
 
@@ -82,6 +85,9 @@ paper-check:  ## The paper's numbers, citations and PDF text against the artifac
 	python3 scripts/export_paper_tables.py --check
 	python3 scripts/export_zenodo_metadata.py --check
 	python3 -m pytest tests/test_paper.py tests/test_zenodo_metadata.py -q
+
+reproduce:  ## Re-measure the synthetic headline, RAFT included, and fail on any artifact diff. Pinned to Linux x86_64 with the artifact's declared torch (D115).
+	python3 scripts/reproduce.py
 
 # --- stages, in the order docs/WAVES.md fixes ---------------------------------
 

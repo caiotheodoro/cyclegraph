@@ -18,6 +18,7 @@ The PDF test needs `pdftotext` and skips without it. The rest are stdlib only.
 from __future__ import annotations
 
 import json
+import os
 import re
 import shutil
 import subprocess
@@ -387,5 +388,19 @@ def test_the_pdf_build_pins_its_timestamp() -> None:
 
 @needs_pdf
 def test_the_committed_pdf_carries_the_pinned_epoch() -> None:
-    out = subprocess.run(["pdfinfo", str(PDF)], capture_output=True, text=True, check=True)
+    """The PDF timestamp is checked in two representations, neither host-dependent.
+
+    Plain `pdfinfo` formats the date in the child process's local timezone, so it is run with
+    `TZ=UTC` explicitly. `-rawdates` exposes the PDF's own date string; comparing its UTC
+    rendering is independent of the host that invokes this test.
+    """
+    raw = subprocess.run(["pdfinfo", "-rawdates", str(PDF)],
+                         capture_output=True, text=True, check=True)
+    creation = next(line.split(":", 1)[1].strip() for line in raw.stdout.splitlines()
+                    if line.startswith("CreationDate:"))
+    assert creation.startswith("D:20261206000000"), creation
+
+    env = dict(os.environ, TZ="UTC")
+    out = subprocess.run(["pdfinfo", str(PDF)], capture_output=True, text=True,
+                         check=True, env=env)
     assert "CreationDate:    Sun Dec  6 00:00:00 2026 UTC" in out.stdout

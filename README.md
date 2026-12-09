@@ -184,15 +184,25 @@ not be opened and stay `[S]`; nothing rests on them.
 
 ## Reproduce
 
-The paper's Farneback numbers, on Python 3.11:
+The synthetic headline, Farneback and RAFT-small included, is one command on Python 3.11:
 
 ```
-pip install -c constraints.txt -e ".[dev,corpus,signal,cycles,exposure,estimation]"
-python3 scripts/measure_flow_gain_seeds.py --raft-seeds 0
-python3 scripts/export_paper_tables.py --check
+pip install -c constraints.txt -e ".[dev,corpus,signal,cycles,exposure,estimation,flow]" \
+  --extra-index-url https://download.pytorch.org/whl/cpu
+make reproduce
 ```
 
-`make validate` runs every gate. What the RAFT arms need is in the folded notes under [Data and license](#data-and-license), and `docs/REPRODUCTION.md` has the measured outcome of each command.
+`make reproduce` re-measures all seeds in an isolated copy of the tracked tree, never uses the
+carry-over RAFT path, checks the paper macros and fails unless every protected artifact matches
+the real evidence byte-for-byte by hash and length; the real artifacts are never rewrite targets.
+Exact reproduction is pinned to Linux x86_64 with the torch build the artifact itself declares
+(D115): PyTorch publishes no `+cpu` macOS wheel, so no macOS run can regenerate the embedded
+provenance line, and the driver refuses a non-pinned runtime before measuring rather than
+failing afterwards. `make validate` stays offline and torch-free.
+A torch-free partial development path is still available as
+`python3 scripts/measure_flow_gain_seeds.py --raft-seeds 0`; it keeps the prior RAFT arm and is
+not reproduction of the headline. `docs/REPRODUCTION.md` records what has and has not yet been
+re-executed.
 
 ## Map
 
@@ -250,12 +260,12 @@ permission and no prohibition is an open question, not a licence. `docs/DECISION
 - The paper (`paper/cyclegraph.tex`, v2.0, PDF and `.bbl` committed, built with `tectonic`) is
   `CC BY 4.0`, set in `.zenodo.json` and `CITATION.cff`, and v2 is deposited on
   [Zenodo](https://doi.org/10.5281/zenodo.24481779) (D082; v1 was D077, v2 revamp and experiments in D078--D081). It is not peer reviewed.
-- Reproduce the paper's Farneback numbers with no corpus, no token and no GPU. Install with
-  `pip install -c constraints.txt -e ".[dev,corpus,signal,cycles,exposure,estimation]"` on
-  Python 3.11, then `python3 scripts/measure_flow_gain_seeds.py --raft-seeds 0` and
-  `python3 scripts/export_paper_tables.py --check`. The RAFT arms need torch and torchvision,
-  which are not declared (D022) and are pinned in `requirements-flow.txt`; with
-  `--raft-seeds 0` the RAFT arm already in the artifact is kept, not re-measured, and the
+- Reproduce the synthetic paper headline with no corpus, no token and no GPU. Install with
+  `pip install -c constraints.txt -e ".[dev,corpus,signal,cycles,exposure,estimation,flow]"`
+  and the PyTorch CPU index on Python 3.11, then run `make reproduce`. The RAFT runtime is the
+  `flow` extra at the pins the measurement used (D112). The older
+  `python3 scripts/measure_flow_gain_seeds.py --raft-seeds 0` command is a partial torch-free
+  development path: the RAFT arm already in the artifact is kept, not re-measured, and the
   script says so. `make validate` and `make paper-check` check that the paper still says what
   the artifacts say. `docs/REPRODUCTION.md` has the measured outcomes of each command.
 - Three artifacts were added after the paper and are **post hoc**; the paper does not cite

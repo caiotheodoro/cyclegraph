@@ -50,6 +50,9 @@ Index, OCRA -- score what an egocentric camera does see.
 - `docs/LINEAGE.md` -- Gilbreth's cyclegraph, the TLV literature, and what is inherited
   from `vernier`.
 
-Run: `make validate`.
+Run: `make validate`. After installing the locked `flow` extra, run `make reproduce` for the
+RAFT-inclusive synthetic headline's exact-artifact gate, pinned to Linux x86_64 with the
+artifact's declared torch build (docs/DECISIONS.md D115); validation itself stays offline and
+torch-free.
 
 Apache-2.0.

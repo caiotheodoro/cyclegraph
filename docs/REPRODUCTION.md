@@ -4,12 +4,13 @@ How a third party re-runs this end to end. The standard cyclegraph applies to a 
 measurement applies here first: if this document does not let a stranger obtain commensurable
 numbers, the project has failed on its own terms.
 
-**Current state: the synthetic instrument check reproduces; the corpus measurement does not
-exist.** The flow-gain artifacts under `results/` and the paper's tables regenerate on a CPU
-with no token (below). No exposure value has been computed, so there is no corpus number to
-reproduce (`docs/BLOCKED.md`). The pilot's verdicts are published as pass or fail and its
-values are withheld, so a third party can rebuild the card from the tree but cannot audit the
-pilot (`docs/DECISIONS.md` D018, D085).
+**Current state: parts of the synthetic instrument check regenerate; the RAFT-inclusive
+exact headline reproduction is still awaiting a complete execution, and the corpus measurement
+does not exist.** The flow-gain artifacts under `results/` and the paper's tables have the
+partial regeneration evidence recorded below. No exposure value has been computed, so there is
+no corpus number to reproduce (`docs/BLOCKED.md`). The pilot's verdicts are published as pass
+or fail and its values are withheld, so a third party can rebuild the card from the tree but
+cannot audit the pilot (`docs/DECISIONS.md` D018, D085).
 
 ## Prerequisites
 
@@ -28,6 +29,63 @@ pilot (`docs/DECISIONS.md` D018, D085).
   in `docs/SURVEY.md` S3, transcribed into `src/cyclegraph/exposure/hal.py` with golden
   tests against the papers' table cells.
 
+## Synthetic headline reproduction
+
+The primary command is `make reproduce` (D112). It installs nothing itself; the environment is
+created with the `flow` extra and the PyTorch CPU index:
+
+```sh
+pip install -c constraints.txt -e ".[dev,corpus,signal,cycles,exposure,estimation,flow]" \
+  --extra-index-url https://download.pytorch.org/whl/cpu
+make reproduce
+```
+
+**Platform scope (D115).** Exact reproduction is pinned to Linux x86_64 with the torch build
+the protected artifact itself declares. The reason is structural, not preferential: the
+artifact embeds the generating torch build's version string verbatim, PyTorch publishes no
+`+cpu` macOS wheel so macOS torch reports a different version string than the artifact embeds,
+and numerical-library byte equality across operating systems and architectures is unclaimed
+evidence. The driver reads `raft.torch_version` out of the protected artifact and refuses
+before any measurement starts when torch is absent, when the platform is outside the pin, or
+when the runtime torch version differs from the declared one — a macOS run cannot regenerate
+the artifact's own provenance line, so byte equality there is impossible before numerics are
+considered, and the driver says so instead of failing the comparison after the full sweep.
+The measurement scripts remain directly runnable on any platform as a development path; what
+they produce there is a measurement, never reproduction of the protected bytes.
+
+The driver refuses if a protected headline artifact is dirty in the index or working tree
+before it starts, and refuses when torch is absent. It hashes every protected artifact, copies
+the tracked tree into an isolated temporary tree, verifies those copies byte-for-byte and then
+deletes the isolated protected copies so they must be regenerated. The full Farneback and
+RAFT-small seed sweeps run there with no carry-over arm, followed by the seed intervals, README
+figures, generated paper-table check and Zenodo-metadata check. The real protected artifacts
+are read before and after but are never rewrite targets. The gate exits nonzero unless every
+regenerated protected artifact is present as a regular file and matches the real artifact's
+sha256 and exact byte length; mutation, omission and appended bytes all fail. Validation
+remains deliberately torch-free; reproduction is the target that proves the flow runtime.
+
+**Execution status, 2026-12-09 correction:** `TZ=Asia/Tokyo make reproduce` has still not
+completed in any recorded environment, so this repository does **not** claim full exact
+reproduction. The outstanding workload is exact: 20 texture seeds times 47 Farneback sweep
+points (four widths times nine translations, plus the 11-point fine grid) is 940 Farneback
+measurements, and the RAFT arm is 11 seeds (0--9 plus published seed 11) times nine
+translations, or 99 RAFT-small CPU inferences, before the seed-interval, figure, paper and
+Zenodo checks. The prior partial evidence below is narrower: the Farneback-only path once took
+about three quarters of an hour on eight shared cores and differed in one stored digit, and
+RAFT-small seeds 0 and 11 once reproduced exactly under the pinned torch/torchvision versions.
+Neither partial run is evidence that all 99 RAFT inferences and all four protected artifacts
+reproduce byte-for-byte. The exact trigger that closes this gap is a completed
+`TZ=Asia/Tokyo make reproduce` whose isolated-output hash comparison passes while the real
+protected artifacts remain byte-for-byte unchanged.
+
+`constraints.txt` was regenerated with the prior lock as an input constraint. The package pins
+outside the flow dependency closure are unchanged; the added lines are torch, torchvision and
+their transitive dependencies, and no `nvidia-*` package is locked. Linux uses `+cpu` wheels.
+PyTorch publishes no separate `+cpu` wheel for macOS, so the lock uses the ordinary macOS wheel
+there; that is not evidence of CUDA contamination because macOS wheels do not carry CUDA.
+
+The torch-free command below is a partial development path, not reproduction of the headline.
+
 ## The free path — $0, no token, no network after install
 
 ```
@@ -40,7 +98,9 @@ make validate
 `scripts/validate.py` (cited paths, the frozen pre-registration, the tracked-tree pilot-value
 gate among them), `scripts/refresh_card.py --check`, the test suite, `mypy --strict`, and a
 deterministic ruff gate (`ruff check --select E4,E7,E9,F src scripts tests`). The extras are
-the ones `.github/workflows/ci.yml` installs. `pip install -e ".[dev]"`, which this file used to give,
+the ones `.github/workflows/ci.yml` installs. Validation is offline and torch-free;
+`make reproduce` is the separate exact-reproduction target for the synthetic flow headline.
+`pip install -e ".[dev]"`, which this file used to give,
 does not install OpenCV or scikit-learn and fails at collection.
 
 The gated lint surface is exact and deterministic: `E4` (import formatting that can hide a
@@ -116,10 +176,12 @@ python3 scripts/refresh_card.py --check                     # the card is what t
   `scripts/score_hal.py --aggregate`) and the control side files; with no factory side both
   are `UNTESTED` and say why. `python3 scripts/compare_label_sources.py` writes
   `results/pilot/h1a.json` from two label files over the pilot manifest.
-- The RAFT arms need `pip install -r requirements-flow.txt` (torch and torchvision, CPU
-  wheels are enough). They are not a declared extra (`docs/DECISIONS.md` D022). The file's
-  header says which versions were run by whom; the artifacts written before it do not record
-  the versions that produced them, which is a gap this document cannot close after the fact.
+- The RAFT arms need the locked `flow` extra (torch and torchvision; CPU wheels are enough),
+  installed as shown above. D112 corrects the old reading of D022 that kept this runtime outside
+  packaging. `results/flow_gain_seeds.json` now records the RAFT torch version and checkpoint
+  sha256; because the full exact reproduction has not completed, those fields are provenance
+  metadata for the pinned generator path, not evidence that the complete protected-artifact
+  gate has passed.
 - `python3 scripts/measure_bootstrap_coverage.py` and
   `python3 scripts/measure_flow_gain_sparse.py` regenerate the two post hoc artifacts
   (D083, D086); a few minutes and about a quarter of an hour on eight cores.
