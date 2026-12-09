@@ -1,0 +1,315 @@
+{
+ "what_this_is": "Registry of externally sourced figures and externally visible surfaces named by the public README. Commit-pinned source entries carry immutable-revision evidence; dynamic surfaces explicitly carry no byte hash. Flattened figures name their source_figure and must deep-equal it apart from linkage fields. Generated/updated manually on 2026-12-09; scripts/check_external_figures.py is the network checker and is not part of offline validate.",
+ "entries": [
+  {
+   "name": "vernier_upstream_findings_f12",
+   "kind": "commit_pinned_source_file",
+   "repository": "caiotheodoro/vernier",
+   "commit": "1451d9ddd7306686983e7080d4dcb5c75003ce99",
+   "path": "docs/UPSTREAM-FINDINGS.md",
+   "path_in_repo": null,
+   "url": "https://raw.githubusercontent.com/caiotheodoro/vernier/1451d9ddd7306686983e7080d4dcb5c75003ce99/docs/UPSTREAM-FINDINGS.md",
+   "sha256": "afb90ece41a1d539390d7c0f30d5e764f8576619304d7c2ce36201bd05fec053",
+   "hash_candidate": "GET_COMMIT_PINNED_RAW_SHA256",
+   "owner_approval": "public_process",
+   "access_date": "2026-12-09",
+   "exact_quotes": [
+    {
+     "lines": [
+      236,
+      237
+     ],
+     "quote": "\"10,000 hours of egocentric video\nfrom 2,153 workers across 85 factories (Egocentric-10K)\""
+    },
+    {
+     "lines": [
+      247
+     ],
+     "quote": "| Distinct `(factory_id, worker_id)` in the manifest's 192,903 clip sidecars | 2,144 |"
+    },
+    {
+     "lines": [
+      259,
+      262
+     ],
+     "quote": "| 85 factories | 85 | 0 |\n| ~10,000 hours | 10,000.13 recorded hours | +0.001% |\n| 192,900 clips (D003) | 192,903 | +3 |\n| **2,153 workers** | **2,144** | **-9 (-0.42%)** |"
+    }
+   ],
+   "figures": {
+    "workers_published": {
+     "value": 2153,
+     "unit": "workers",
+     "lines": [
+      237,
+      262
+     ],
+     "quote": "2,153 workers",
+     "line": 237,
+     "repository": "caiotheodoro/vernier",
+     "commit": "1451d9ddd7306686983e7080d4dcb5c75003ce99",
+     "path": "docs/UPSTREAM-FINDINGS.md"
+    },
+    "workers_shipped": {
+     "value": 2144,
+     "unit": "workers",
+     "lines": [
+      242,
+      247,
+      262
+     ],
+     "quote": "found **2,144** distinct",
+     "line": 242,
+     "repository": "caiotheodoro/vernier",
+     "commit": "1451d9ddd7306686983e7080d4dcb5c75003ce99",
+     "path": "docs/UPSTREAM-FINDINGS.md"
+    },
+    "clips_manifest": {
+     "value": 192903,
+     "unit": "clips",
+     "lines": [
+      247,
+      261
+     ],
+     "quote": "192,903 clip sidecars",
+     "line": 247,
+     "repository": "caiotheodoro/vernier",
+     "commit": "1451d9ddd7306686983e7080d4dcb5c75003ce99",
+     "path": "docs/UPSTREAM-FINDINGS.md"
+    },
+    "clips_published_rounded": {
+     "value": 192900,
+     "unit": "clips",
+     "lines": [
+      238,
+      261
+     ],
+     "quote": "192,900 clips",
+     "line": 238,
+     "repository": "caiotheodoro/vernier",
+     "commit": "1451d9ddd7306686983e7080d4dcb5c75003ce99",
+     "path": "docs/UPSTREAM-FINDINGS.md"
+    },
+    "factories": {
+     "value": 85,
+     "unit": "factories",
+     "lines": [
+      237,
+      259
+     ],
+     "quote": "85 factories",
+     "line": 237,
+     "repository": "caiotheodoro/vernier",
+     "commit": "1451d9ddd7306686983e7080d4dcb5c75003ce99",
+     "path": "docs/UPSTREAM-FINDINGS.md"
+    },
+    "hours_published": {
+     "value": 10000,
+     "unit": "hours",
+     "lines": [
+      236,
+      260
+     ],
+     "quote": "10,000 hours",
+     "line": 236,
+     "repository": "caiotheodoro/vernier",
+     "commit": "1451d9ddd7306686983e7080d4dcb5c75003ce99",
+     "path": "docs/UPSTREAM-FINDINGS.md"
+    },
+    "hours_recorded": {
+     "value": 10000.13,
+     "unit": "hours",
+     "lines": [
+      260
+     ],
+     "quote": "10,000.13 recorded hours",
+     "line": 260,
+     "repository": "caiotheodoro/vernier",
+     "commit": "1451d9ddd7306686983e7080d4dcb5c75003ce99",
+     "path": "docs/UPSTREAM-FINDINGS.md"
+    }
+   }
+  },
+  {
+   "name": "frozen_pre_registration_in_this_repository",
+   "kind": "tracked_file_bytes",
+   "repository": "caiotheodoro/cyclegraph",
+   "commit": null,
+   "path": "docs/PRE-REGISTRATION.md",
+   "path_in_repo": "docs/PRE-REGISTRATION.md",
+   "url": "https://github.com/caiotheodoro/cyclegraph/blob/main/docs/PRE-REGISTRATION.md",
+   "sha256": "ee3b218a3b6a71abc1a74aba790ef0362252689e0fb1cce2a3a5a55201d0a989",
+   "hash_candidate": "POST_SHA256",
+   "owner_approval": "public_process",
+   "access_date": "2026-12-09",
+   "exact_quotes": [],
+   "figures": {}
+  },
+  {
+   "name": "github_actions_validate_badge",
+   "kind": "dynamic_status_surface",
+   "repository": "caiotheodoro/cyclegraph",
+   "commit": null,
+   "path": null,
+   "path_in_repo": null,
+   "url": "https://github.com/caiotheodoro/cyclegraph/actions/workflows/ci.yml",
+   "sha256": null,
+   "hash_candidate": "not_applicable_dynamic_status_surface",
+   "owner_approval": "public_process",
+   "access_date": "2026-12-09",
+   "exact_quotes": [],
+   "figures": {}
+  },
+  {
+   "name": "zenodo_paper_landing",
+   "kind": "dynamic_landing_page",
+   "repository": "zenodo",
+   "commit": null,
+   "path": null,
+   "path_in_repo": null,
+   "url": "https://doi.org/10.5281/zenodo.24481779",
+   "sha256": null,
+   "hash_candidate": "not_applicable_dynamic_landing_page",
+   "owner_approval": "owner-upload",
+   "access_date": "2026-12-09",
+   "exact_quotes": [],
+   "figures": {}
+  },
+  {
+   "name": "huggingface_dataset",
+   "kind": "dynamic_hosted_dataset",
+   "repository": "huggingface/caiotheodoro/cyclegraph-flow-gain",
+   "commit": null,
+   "path": null,
+   "path_in_repo": null,
+   "url": "https://huggingface.co/datasets/caiotheodoro/cyclegraph-flow-gain",
+   "sha256": null,
+   "hash_candidate": "not_applicable_dynamic_hosted_surface",
+   "owner_approval": "owner-upload",
+   "access_date": "2026-12-09",
+   "exact_quotes": [],
+   "figures": {}
+  },
+  {
+   "name": "huggingface_space",
+   "kind": "dynamic_hosted_space",
+   "repository": "huggingface/caiotheodoro/cyclegraph-space",
+   "commit": null,
+   "path": null,
+   "path_in_repo": null,
+   "url": "https://huggingface.co/spaces/caiotheodoro/cyclegraph",
+   "sha256": null,
+   "hash_candidate": "not_applicable_dynamic_hosted_surface",
+   "owner_approval": "owner-upload",
+   "access_date": "2026-12-09",
+   "exact_quotes": [],
+   "figures": {}
+  }
+ ],
+ "figures": {
+  "vernier_f12_workers_published": {
+   "value": 2153,
+   "unit": "workers",
+   "lines": [
+    237,
+    262
+   ],
+   "quote": "2,153 workers",
+   "entry": "vernier_upstream_findings_f12",
+   "source_figure": "workers_published",
+   "repository": "caiotheodoro/vernier",
+   "commit": "1451d9ddd7306686983e7080d4dcb5c75003ce99",
+   "path": "docs/UPSTREAM-FINDINGS.md",
+   "line": 237
+  },
+  "vernier_f12_workers_shipped": {
+   "value": 2144,
+   "unit": "workers",
+   "lines": [
+    242,
+    247,
+    262
+   ],
+   "quote": "found **2,144** distinct",
+   "entry": "vernier_upstream_findings_f12",
+   "source_figure": "workers_shipped",
+   "repository": "caiotheodoro/vernier",
+   "commit": "1451d9ddd7306686983e7080d4dcb5c75003ce99",
+   "path": "docs/UPSTREAM-FINDINGS.md",
+   "line": 242
+  },
+  "vernier_f12_clips_manifest": {
+   "value": 192903,
+   "unit": "clips",
+   "lines": [
+    247,
+    261
+   ],
+   "quote": "192,903 clip sidecars",
+   "entry": "vernier_upstream_findings_f12",
+   "source_figure": "clips_manifest",
+   "repository": "caiotheodoro/vernier",
+   "commit": "1451d9ddd7306686983e7080d4dcb5c75003ce99",
+   "path": "docs/UPSTREAM-FINDINGS.md",
+   "line": 247
+  },
+  "vernier_f12_clips_published_rounded": {
+   "value": 192900,
+   "unit": "clips",
+   "lines": [
+    238,
+    261
+   ],
+   "quote": "192,900 clips",
+   "entry": "vernier_upstream_findings_f12",
+   "source_figure": "clips_published_rounded",
+   "repository": "caiotheodoro/vernier",
+   "commit": "1451d9ddd7306686983e7080d4dcb5c75003ce99",
+   "path": "docs/UPSTREAM-FINDINGS.md",
+   "line": 238
+  },
+  "vernier_f12_factories": {
+   "value": 85,
+   "unit": "factories",
+   "lines": [
+    237,
+    259
+   ],
+   "quote": "85 factories",
+   "entry": "vernier_upstream_findings_f12",
+   "source_figure": "factories",
+   "repository": "caiotheodoro/vernier",
+   "commit": "1451d9ddd7306686983e7080d4dcb5c75003ce99",
+   "path": "docs/UPSTREAM-FINDINGS.md",
+   "line": 237
+  },
+  "vernier_f12_hours_published": {
+   "value": 10000,
+   "unit": "hours",
+   "lines": [
+    236,
+    260
+   ],
+   "quote": "10,000 hours",
+   "entry": "vernier_upstream_findings_f12",
+   "source_figure": "hours_published",
+   "repository": "caiotheodoro/vernier",
+   "commit": "1451d9ddd7306686983e7080d4dcb5c75003ce99",
+   "path": "docs/UPSTREAM-FINDINGS.md",
+   "line": 236
+  },
+  "vernier_f12_hours_recorded": {
+   "value": 10000.13,
+   "unit": "hours",
+   "lines": [
+    260
+   ],
+   "quote": "10,000.13 recorded hours",
+   "entry": "vernier_upstream_findings_f12",
+   "source_figure": "hours_recorded",
+   "repository": "caiotheodoro/vernier",
+   "commit": "1451d9ddd7306686983e7080d4dcb5c75003ce99",
+   "path": "docs/UPSTREAM-FINDINGS.md",
+   "line": 260
+  }
+ }
+}

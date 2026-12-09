@@ -1,0 +1,221 @@
+{
+  "what_this_is": "One pin for every printed number in README.md after the public-surface rewrite. A pin names the committed JSON field, generated LaTeX macro, tracked literal, or commit-pinned external figure it equals. scripts/check_readme_numbers.py fails both on a printed numeric occurrence outside its pin context and on a pin whose source disagrees.",
+  "pins": [
+    {
+      "id": "withdrawn_claims",
+      "context": "5 claims have been withdrawn",
+      "value": "5",
+      "source": {
+        "kind": "literal",
+        "file": "docs/RETRACTIONS.md",
+        "literal": "### R5.",
+        "value": 5
+      }
+    },
+    {
+      "id": "corpus_hours",
+      "context": "10,000 hours",
+      "value": "10000",
+      "source": {
+        "kind": "json-pointer",
+        "file": "results/vendor_claim.json",
+        "pointer": "/corpus_hours"
+      }
+    },
+    {
+      "id": "sampled_frames",
+      "context": "10,000 randomly sampled frames",
+      "value": "10000",
+      "source": {
+        "kind": "json-pointer",
+        "file": "results/vendor_claim.json",
+        "pointer": "/frames_sampled"
+      }
+    },
+    {
+      "id": "video_hal_since",
+      "context": "since 2013",
+      "value": "2013",
+      "source": {
+        "kind": "literal",
+        "file": "docs/SURVEY.md",
+        "literal": "since 2013",
+        "value": 2013
+      }
+    },
+    {
+      "id": "corpus_factories",
+      "context": "85 factories",
+      "value": "85",
+      "source": {
+        "kind": "json-pointer",
+        "file": "results/vendor_claim.json",
+        "pointer": "/corpus_factories"
+      }
+    },
+    {
+      "id": "workers_shipped",
+      "context": "2,144 workers",
+      "value": "2144",
+      "source": {
+        "kind": "json-pointer",
+        "file": "results/provenance.json",
+        "pointer": "/lens_check/workers_shipped"
+      }
+    },
+    {
+      "id": "workers_published",
+      "context": "2,153 published",
+      "value": "2153",
+      "source": {
+        "kind": "external-figure",
+        "file": "results/external_figures.json",
+        "figure": "vernier_f12_workers_published"
+      }
+    },
+    {
+      "id": "status_holds",
+      "context": "3 claims holding on the pilot",
+      "value": "3",
+      "source": {
+        "kind": "latex-macro",
+        "file": "paper/generated/numbers.tex",
+        "macro": "cgCardHolds"
+      }
+    },
+    {
+      "id": "status_failed",
+      "context": "2 failed",
+      "value": "2",
+      "source": {
+        "kind": "latex-macro",
+        "file": "paper/generated/numbers.tex",
+        "macro": "cgCardFailed"
+      }
+    },
+    {
+      "id": "status_untested",
+      "context": "7 untested",
+      "value": "7",
+      "source": {
+        "kind": "latex-macro",
+        "file": "paper/generated/numbers.tex",
+        "macro": "cgCardUntested"
+      }
+    },
+    {
+      "id": "status_untested_of_twelve",
+      "context": "7 of 12 claims are untested",
+      "value": "7",
+      "source": {
+        "kind": "latex-macro",
+        "file": "paper/generated/numbers.tex",
+        "macro": "cgCardUntested"
+      }
+    },
+    {
+      "id": "status_twelve_claims",
+      "context": "12 claims are untested",
+      "value": "12",
+      "source": {
+        "kind": "latex-macro",
+        "file": "paper/generated/numbers.tex",
+        "macro": "cgCardClaims"
+      }
+    },
+    {
+      "id": "raft_seed_zero_command",
+      "context": "--raft-seeds 0",
+      "value": "0",
+      "source": {
+        "kind": "literal",
+        "file": "scripts/measure_flow_gain_seeds.py",
+        "literal": "`--raft-seeds 0`",
+        "value": 0
+      }
+    },
+    {
+      "id": "stakes_mid_speed",
+      "context": "At 602 mm/s",
+      "value": "602",
+      "source": {
+        "kind": "json-pointer",
+        "file": "results/stakes.json",
+        "pointer": "/rows/1/true_speed_mm_s"
+      }
+    },
+    {
+      "id": "stakes_mid_delta",
+      "context": "under-reads HAL by 0.7 on average",
+      "value": "0.7",
+      "source": {
+        "kind": "json-pointer",
+        "file": "results/stakes.json",
+        "pointer": "/rows/1/delta_hal_mean"
+      }
+    },
+    {
+      "id": "stakes_mid_cases",
+      "context": "2.1 extra carpal tunnel cases",
+      "value": "2.1",
+      "source": {
+        "kind": "json-pointer",
+        "file": "results/stakes.json",
+        "pointer": "/rows/1/by_hr/hr_hal_unadjusted/excess_cases_per_1000_wy"
+      }
+    },
+    {
+      "id": "stakes_worker_year_unit",
+      "context": "per 1,000 worker-years",
+      "value": "1000",
+      "source": {
+        "kind": "literal",
+        "file": "results/stakes.json",
+        "literal": "per 1,000 worker-years",
+        "value": 1000
+      }
+    },
+    {
+      "id": "stakes_hr_interval_confidence",
+      "context": "95% intervals",
+      "value": "95",
+      "source": {
+        "kind": "literal",
+        "file": "results/stakes.json",
+        "literal": "95% intervals",
+        "value": 95
+      }
+    },
+    {
+      "id": "stakes_interval_includes_one",
+      "context": "1 (Kapellusch et al. 2014)",
+      "value": "1",
+      "source": {
+        "kind": "literal",
+        "file": "results/stakes.json",
+        "literal": "include 1",
+        "value": 1
+      }
+    },
+    {
+      "id": "kapellusch_year",
+      "context": "Kapellusch et al. 2014",
+      "value": "2014",
+      "source": {
+        "kind": "json-pointer",
+        "file": "results/stakes_sources.json",
+        "pointer": "/figures/0/year"
+      }
+    },
+    {
+      "id": "bls_probe_http_status",
+      "context": "HTTP 403",
+      "value": "403",
+      "source": {
+        "kind": "json-pointer",
+        "file": "results/stakes_sources.json",
+        "pointer": "/figures/3/verification/probes/0/http_status"
+      }
+    }
+  ]
+}

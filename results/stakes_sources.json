@@ -1,0 +1,106 @@
+{
+  "what_this_is": "Literature inputs for the stakes computation, with primary-source verification state. Kapellusch records were opened directly on 2026-12-09. The BLS days-away input is represented as blocked rather than copied from the issue or a secondary source: every direct primary-source variant probed from this machine returned HTTP 403.",
+  "figures": [
+    {
+      "id": "cts_incidence",
+      "value": 2.98,
+      "unit": "cases per 100 person-years",
+      "interval": null,
+      "source_title": "Exposure–response relationships for the ACGIH threshold limit value for hand-activity level: results from a pooled data study of carpal tunnel syndrome",
+      "authors_or_org": "Kapellusch JM, Gerr FE, Malloy EJ, Garg A, Harris-Adamson C, Bao SS, Burt SE, Dale AM, Eisen EA, Evanoff BA, Hegmann KT, Silverstein BA, Theise MS, Rempel DM",
+      "year": 2014,
+      "url": "https://doi.org/10.5271/sjweh.3456",
+      "quote": "During follow-up, there were 186 incident cases of CTS in this cohort with an overall incident rate of 2.98 cases per 100 person-years.",
+      "opened": "2026-12-09",
+      "tag": "[V]",
+      "verification": {
+        "status": "opened_primary_source",
+        "primary_source_opened": true,
+        "final_url": "https://www.sjweh.fi/Exposure-response-relationships-for-the-ACGIH-threshold-limit-value-for-hand-activity,237269,0,2.html"
+      }
+    },
+    {
+      "id": "hr_hal_unadjusted",
+      "value": 1.10,
+      "unit": "hazard ratio per unit HAL",
+      "interval": [0.99, 1.21],
+      "source_title": "Exposure–response relationships for the ACGIH threshold limit value for hand-activity level: results from a pooled data study of carpal tunnel syndrome",
+      "authors_or_org": "Kapellusch JM, Gerr FE, Malloy EJ, Garg A, Harris-Adamson C, Bao SS, Burt SE, Dale AM, Eisen EA, Evanoff BA, Hegmann KT, Silverstein BA, Theise MS, Rempel DM",
+      "year": 2014,
+      "url": "https://doi.org/10.5271/sjweh.3456",
+      "quote": "In unadjusted models, both PF and HAL were linearly associated with incident CTS (HR=1.10 per unit, 95% CI 1.01–1.19 and HR=1.10 per unit, 95% CI 0.99–1.21, respectively)",
+      "opened": "2026-12-09",
+      "tag": "[V]",
+      "verification": {
+        "status": "opened_primary_source",
+        "primary_source_opened": true,
+        "final_url": "https://www.sjweh.fi/Exposure-response-relationships-for-the-ACGIH-threshold-limit-value-for-hand-activity,237269,0,2.html"
+      }
+    },
+    {
+      "id": "hr_hal_adjusted_pf",
+      "value": 1.04,
+      "unit": "hazard ratio per unit HAL in a model also containing peak force; sensitivity input only",
+      "interval": [0.93, 1.15],
+      "source_title": "Exposure–response relationships for the ACGIH threshold limit value for hand-activity level: results from a pooled data study of carpal tunnel syndrome",
+      "authors_or_org": "Kapellusch JM, Gerr FE, Malloy EJ, Garg A, Harris-Adamson C, Bao SS, Burt SE, Dale AM, Eisen EA, Evanoff BA, Hegmann KT, Silverstein BA, Theise MS, Rempel DM",
+      "year": 2014,
+      "url": "https://doi.org/10.5271/sjweh.3456",
+      "quote": "As independent variables (in the same adjusted model) the HR for peak force (PF) and HAL were 1.14 per unit (95% CI 1.05–1.25), and 1.04 per unit (95% CI 0.93–1.15), respectively.",
+      "opened": "2026-12-09",
+      "tag": "[V]",
+      "verification": {
+        "status": "opened_primary_source",
+        "primary_source_opened": true,
+        "final_url": "https://www.sjweh.fi/Exposure-response-relationships-for-the-ACGIH-threshold-limit-value-for-hand-activity,237269,0,2.html"
+      }
+    },
+    {
+      "id": "cts_median_days_away",
+      "value": null,
+      "unit": "days, median over cases with days away",
+      "interval": null,
+      "source_title": "Nonfatal Occupational Injuries and Illnesses Requiring Days Away From Work, 2015",
+      "authors_or_org": "US Bureau of Labor Statistics",
+      "year": 2016,
+      "url": "https://www.bls.gov/news.release/archives/osh2_11102016.htm",
+      "quote": null,
+      "opened": null,
+      "tag": null,
+      "verification": {
+        "status": "blocked_primary_source_http_403",
+        "primary_source_opened": false,
+        "blocked": true,
+        "secondary_source_substituted": false,
+        "issue_value_used": false,
+        "probes": [
+          {
+            "date": "2026-12-09",
+            "url": "https://www.bls.gov/news.release/archives/osh2_11102016.htm",
+            "method": "GET",
+            "http_status": 403,
+            "reason": "Forbidden",
+            "content_type": "text/html"
+          },
+          {
+            "date": "2026-12-09",
+            "url": "https://www.bls.gov/news.release/archives/osh2_11102016.txt",
+            "method": "GET",
+            "http_status": 403,
+            "reason": "Forbidden",
+            "content_type": "text/html"
+          },
+          {
+            "date": "2026-12-09",
+            "url": "https://www.bls.gov/news.release/archives/osh2_11102016.pdf",
+            "method": "GET",
+            "http_status": 403,
+            "reason": "Forbidden",
+            "content_type": "text/html"
+          }
+        ],
+        "resolution_trigger": "lawful direct access to the primary BLS release, or an owner-supplied archived primary copy whose provenance can be checked"
+      }
+    }
+  ]
+}

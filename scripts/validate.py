@@ -13,6 +13,7 @@ from __future__ import annotations
 import csv
 import hashlib
 import io
+import json
 import re
 import shutil
 import subprocess
@@ -661,6 +662,66 @@ def gate_no_pilot_value_in_tracked_tree() -> list[str]:
     return failures
 
 
+def gate_external_figure_consistency() -> list[str]:
+    """Flattened external figures are exact copies of their pinned source metadata."""
+    try:
+        import external_figure_consistency  # noqa: PLC0415
+        path = ROOT / "results" / "external_figures.json"
+        if not path.exists():
+            return ["external-figures: results/external_figures.json is missing"]
+        registry = json.loads(path.read_text())
+        return [f"external-figures: {finding}"
+                for finding in external_figure_consistency.consistency_findings(registry)]
+    except Exception as error:  # a broken gate is a failure, never a pass
+        return [f"external-figures: checker failed to run: {error}"]
+
+
+def gate_readme_numbers() -> list[str]:
+    """Every printed README number is pinned and the pin's source agrees."""
+    try:
+        import check_readme_numbers  # noqa: PLC0415
+        return check_readme_numbers.check()
+    except Exception as error:  # a broken gate is a failure, never a pass
+        return [f"readme-numbers: checker failed to run: {error}"]
+
+
+def gate_readme_status() -> list[str]:
+    """The README status table is what the measurement card and decision log regenerate."""
+    try:
+        import readme_status  # noqa: PLC0415
+        old = (ROOT / "README.md").read_text()
+        new = readme_status.splice(old, readme_status.generate())
+        return [] if new == old else ["readme-status: generated README status table is stale"]
+    except Exception as error:
+        return [f"readme-status: checker failed to run: {error}"]
+
+
+def gate_decision_index() -> list[str]:
+    """The generated decision index is current and complete."""
+    try:
+        import decision_index  # noqa: PLC0415
+        path = ROOT / "docs" / "DECISIONS-INDEX.md"
+        if not path.exists():
+            return ["decision-index: docs/DECISIONS-INDEX.md is missing"]
+        return [] if path.read_text() == decision_index.generate() else [
+            "decision-index: docs/DECISIONS-INDEX.md is stale"]
+    except Exception as error:
+        return [f"decision-index: checker failed to run: {error}"]
+
+
+def gate_stakes() -> list[str]:
+    """The honest blocked/partial stakes artifact is exactly what its script regenerates."""
+    try:
+        import stakes  # noqa: PLC0415
+        path = ROOT / "results" / "stakes.json"
+        if not path.exists():
+            return ["stakes: results/stakes.json is missing"]
+        return [] if path.read_text() == stakes.render() else [
+            "stakes: results/stakes.json is stale"]
+    except Exception as error:
+        return [f"stakes: checker failed to run: {error}"]
+
+
 GATES = (
     ("spine", gate_spine),
     ("privacy", gate_privacy),
@@ -672,6 +733,11 @@ GATES = (
     ("no-identifier-in-results", gate_no_identifier_in_results),
     ("no-pilot-value-in-tracked-tree", gate_no_pilot_value_in_tracked_tree),
     ("retracted-claims", gate_retracted_claims),
+    ("external-figure-consistency", gate_external_figure_consistency),
+    ("readme-numbers", gate_readme_numbers),
+    ("readme-status", gate_readme_status),
+    ("decision-index", gate_decision_index),
+    ("stakes", gate_stakes),
 )
 
 

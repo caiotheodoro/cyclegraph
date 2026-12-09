@@ -7,7 +7,7 @@
 </h1>
 
 <p align="center"><strong>A dataset vendor's quality metric, read as an occupational-exposure metric.</strong><br>
-Five claims have been withdrawn, the shipped result is synthetic, and no registered claim has been tested on the corpus.</p>
+5 claims have been withdrawn, the shipped result is synthetic, and no registered claim has been tested on the corpus.</p>
 
 <p align="center">
   <a href="https://github.com/caiotheodoro/cyclegraph/actions/workflows/ci.yml"><img src="https://img.shields.io/github/actions/workflow/status/caiotheodoro/cyclegraph/ci.yml?branch=main&amp;style=flat-square&amp;label=validate&amp;labelColor=111111" alt="validate workflow status"></a>
@@ -33,7 +33,7 @@ and no GPU. The short paper, [`paper/cyclegraph.tex`](paper/cyclegraph.tex), rep
 seed spread; the essay's single-seed claims were corrected there
 ([`docs/RETRACTIONS.md`](docs/RETRACTIONS.md) R1 to R3).
 
-**Five claims have been withdrawn, and the result is synthetic.** Besides R1 to R3: the advice
+**5 claims have been withdrawn, and the result is synthetic.** Besides R1 to R3: the advice
 to use sparse tracking instead rested on nothing, and a sparse tracker run since ends on the
 same shelf (R4); and the statement that the depth boundary causes the collapse is wrong for
 Farneback, which collapses with no boundary in the scene (R5). The paper source in this tree
@@ -69,6 +69,29 @@ standard for repetitive hand work — the standard whose whole purpose is predic
 musculoskeletal injury on exactly this kind of job.
 
 Nobody has read it that way, because the two communities do not share a corpus.
+
+## Who uses this answer, and what a wrong one costs
+
+**This section is deliberately incomplete while one primary source is blocked.** The users are
+an occupational-health or EHS lead ranking recorded jobs for ergonomic review, a researcher or
+dataset buyer deciding whether the vendor's active-manipulation figure can serve as a duty-cycle
+input, and the vendor whose figure is read that way. Workers on fast jobs lose in the under-read
+direction: dense flow under-reports hand speed, so HAL is under-read and the job ranks too low.
+The opposite error costs review effort on jobs that need none; no committed figure prices a
+review, and no money figure is used here.
+
+At 602 mm/s the synthetic instrument check under-reads HAL by 0.7 on average
+(`results/stakes.json`). Read through the opened cohort's HAL-only association, that is about
+2.1 extra carpal tunnel cases per 1,000 worker-years. Both hazard ratios' 95% intervals include
+1 (Kapellusch et al. 2014), so the interval on this cost includes zero: the cohort cannot rule
+out that an under-read of this size causes no extra cases. The fastest row is flagged as
+extrapolation in `results/stakes.json`; δ comes from rendered synthetics, not from a measured
+job or corpus distribution.
+
+No days-away number is printed. The primary BLS page and its text and PDF variants returned
+HTTP 403 from this machine, and `results/stakes_sources.json` records those probes and the
+blocked state machine-readably. No secondary-source number is substituted, so
+`results/stakes.json` is a blocked partial artifact rather than the complete issue #17 outcome.
 
 ## Why this viewpoint is empty, and it is not because nobody thought of it
 
@@ -107,7 +130,7 @@ or a validated occupational-health finding. `MEASUREMENT_CARD.json` carries
 | **The argument** | A published per-frame quality statistic is dimensionally an exposure primitive. Checkable by inspection, not by experiment. |
 | **The instrument** | Borrowed, not built: the Radwin lab's published speed–duty-cycle and frequency–duty-cycle HAL equations, fed from egocentric video with no new annotation. Hand speed from optical flow inside detected hand boxes, ego-motion subtracted; spectral bout frequency as a cross-check and a stated lower bound. |
 | **The distribution** | *Not produced.* The aim is HAL across 85 factories and 2,144 workers (2,153 published; `../vernier/docs/UPSTREAM-FINDINGS.md` F12), reported at corpus level and, where a k-anonymity floor is cleared, by factory-size tercile. Nothing finer. Under v1.7.0 the rows would be measured-draw estimands, not design-based estimates of unmeasured clips or workers (`docs/DECISIONS.md` D098). |
-| **The verifiable results** | *Mostly not produced: the card records three claims holding on the pilot, two failed and seven untested.* The plan is two label sources against each other; two sampling rates; spectral frequency against transition-counting; hand-box coverage and flow-failure rates; two negative controls on two corpora; variance decomposition; the design effect on clustered estimates. None needs external ground truth, and the evals card says so. Post hoc (`docs/DECISIONS.md` D093): the control side of the frequency control was measured alone on public kitchen video and two of its four readings went against the instrument (`results/epic_control_side.json`); neither control has a verdict, because the factory side is not accessible (`results/access_probe.json`). |
+| **The verifiable results** | *Mostly not produced: the card records 3 claims holding on the pilot, 2 failed and 7 untested.* The plan is two label sources against each other; two sampling rates; spectral frequency against transition-counting; hand-box coverage and flow-failure rates; two negative controls on two corpora; variance decomposition; the design effect on clustered estimates. None needs external ground truth, and the evals card says so. Post hoc (`docs/DECISIONS.md` D093): the control side of the frequency control was measured alone on public kitchen video and two of its four readings went against the instrument (`results/epic_control_side.json`); neither control has a verdict, because the factory side is not accessible (`results/access_probe.json`). |
 
 ## What is measured is people, and that decides the reporting
 
@@ -124,11 +147,31 @@ be neutral either.
 
 ## Status
 
+<!-- status:start -->
+The verdicts below are regenerated from `MEASUREMENT_CARD.json`; the card, not this
+table, is the machine-readable record. `UNTESTED` means no registered evidence has been
+taken yet. Pilot verdicts are not corpus measurements.
+
+| Claim | Status | Plain wording | Decision entries |
+|---|---|---|---|
+| `H1` | **UNTESTED** | duty cycle is a property of the clip, not of the labeller — not tested yet. | D010, D018, D020, D038, D062, D069, D075 |
+| `H1a` | **UNTESTED** | duty cycle agrees across label sources — not tested yet. | D010, D018, D020, D038, D040, D062, D069, D075, D088, D089, D092, D093, D094, D096 |
+| `H1b` | **HOLDS** | duty cycle agrees across sampling rates — holds in the pilot. | D010, D018, D020, D038, D062, D063, D069, D075 |
+| `H2` | **FAILED** | exertion frequency is recoverable without segmenting exertions — fails in the pilot. | D005, D018, D020, D039, D040, D042, D046, D052, D058, D062, D088 |
+| `H2a` | **FAILED** | spectral and transition-counting frequency agree — fails in the pilot. | D005, D018, D020, D039, D040, D042, D046, D052, D058, D062, D088 |
+| `H2b` | **HOLDS** | enough clips carry a resolvable dominant cycle — holds in the pilot. | D005, D018, D020, D033, D039, D040, D042, D046, D052, D053, D058, D062, D088 |
+| `H2c` | **HOLDS** | detector coverage and flow-null rate clear their bounds — holds in the pilot. | D005, D018, D020, D022, D023, D024, D030, D037, D039, D040, D042, D044, D045, D046, D047, D052, D056, D058, D060, D061, D062, D065, D066, D088, D089, D092, D093, D094 |
+| `H3` | **UNTESTED** | the measured-draw median HAL is plausible against the pooled cohort — not tested yet. | D009, D014, D018, D020, D061, D088, D089, D092, D093 |
+| `H4` | **UNTESTED** | exposure structure is between sites, not between people — not tested yet. | D018, D053, D058, D061, D063, D064, D083, D087, D088, D089, D097 |
+| `H5` | **UNTESTED** | clip observations are not independent — not tested yet. | D017, D018, D033, D061, D083, D088, D089, D097, D098 |
+| `NC-dc` | **UNTESTED** | the pipeline separates factory work from non-factory work on duty cycle — not tested yet. | D092, D093, D094, D096 |
+| `NC-f` | **UNTESTED** | the pipeline separates factory work from kitchen work on the speed path — not tested yet. | D090, D091, D092, D093, D094, D096 |
+<!-- status:end -->
 **Pre-registration v1.7.0; rubric v1.5.0; contracts v1.6; W2 landed and reviewed (D020);
 W3's code landed and its corpus gates passed; W9 published the synthetic instrument work (D071); the seed spread and the short paper are D076.** The clip manifest reconciles against two independent scans and
 confirms the vendor's published worker count is nine too high (`docs/DECISIONS.md` D027); the
 A14 residual floor is measured and published as a motion budget that is tighter than ordinary
-head movement (D026). A one-factory pilot has run end to end (D061, D069), and by D018 only its verdicts are published, in `MEASUREMENT_CARD.json`: seven of twelve claims are untested, and the corpus aggregate is suppressed under D019's floor. No exposure value exists, and the pilot's sources are not in this repository. `docs/PRE-REGISTRATION.md` and
+head movement (D026). A one-factory pilot has run end to end (D061, D069), and by D018 only its verdicts are published, in `MEASUREMENT_CARD.json`: 7 of 12 claims are untested, and the corpus aggregate is suppressed under D019's floor. No exposure value exists, and the pilot's sources are not in this repository. `docs/PRE-REGISTRATION.md` and
 `docs/RUBRIC.md` were committed before `src/` existed, and git history is the evidence of that
 ordering — checked by ancestry in `scripts/validate.py`, not by timestamp. Every amendment
 since quotes the sentence it replaced and cites a decision with a reversal clause; the gate

@@ -24,7 +24,8 @@ sys.path.insert(0, str(ROOT / "src"))
 
 from artifact_io import atomic_write_text  # noqa: E402
 
-from cyclegraph.exposure.hal import AKKAS_2015_RANGE, hal_akkas_2015  # noqa: E402
+from cyclegraph.exposure.hal import AKKAS_2015_RANGE  # noqa: E402
+from cyclegraph.exposure.propagation import hal_loss_rows  # noqa: E402
 from cyclegraph.signal.speed import HAND_BREADTH_MM  # noqa: E402
 from cyclegraph.signal.synthetic import (  # noqa: E402
     BACKGROUND_DISTANCE_M,
@@ -872,25 +873,22 @@ def build() -> dict[str, str]:
     # ----- HAL propagation table -----------------------------------------------------------------
     rows = []
     duty = floor["assumptions"]["duty_cycle_pct_for_pricing"]
-    for speed_disp in (11.399, 22.794, 34.181):
-        s_true = speed_at[speed_disp]
-        g = f960[speed_disp]
-        h_true = hal_akkas_2015(s_true, duty)
-        h_mean = hal_akkas_2015(s_true * g["mean"], duty)
-        h_lo = hal_akkas_2015(s_true * g["min"], duty)
-        h_hi = hal_akkas_2015(s_true * g["max"], duty)
-        tag = "in" if AKKAS_2015_RANGE.x_lo <= s_true <= AKKAS_2015_RANGE.x_hi else "out"
+    propagation = hal_loss_rows(f960, speed_at, duty)
+    for row in propagation:
+        g = f960[row.displacement_px]
         rows.append(
-            f"{_f(s_true, 0)}{'' if tag == 'in' else '$^{*}$'} & {_f(g['mean'], 2)} & "
-            f"{_f(h_true, 2)} & {_f(h_mean, 2)} & {_f(h_lo, 2)}--{_f(h_hi, 2)} & "
-            f"{_f(h_true - h_mean, 2)} \\\\"
+            f"{_f(row.true_speed_mm_s, 0)}{'' if row.in_fitted_range else '$^{*}$'} & "
+            f"{_f(g['mean'], 2)} & {_f(row.hal_true, 2)} & "
+            f"{_f(row.hal_recovered_mean, 2)} & "
+            f"{_f(row.hal_recovered_at_gain_min, 2)}--"
+            f"{_f(row.hal_recovered_at_gain_max, 2)} & {_f(row.loss_mean, 2)} \\\\"
         )
-        key = {11.399: "Lo", 22.794: "Mid", 34.181: "Hi"}[speed_disp]
-        m[f"HalTrue{key}"] = _f(h_true, 1)
-        m[f"HalLossMean{key}"] = _f(h_true - h_mean, 1)
-        m[f"HalLossSmall{key}"] = _f(h_true - h_hi, 1)
-        m[f"HalLossLarge{key}"] = _f(h_true - h_lo, 1)
-        m[f"SpeedRow{key}"] = _f(s_true, 0)
+        key = {11.399: "Lo", 22.794: "Mid", 34.181: "Hi"}[row.displacement_px]
+        m[f"HalTrue{key}"] = _f(row.hal_true, 1)
+        m[f"HalLossMean{key}"] = _f(row.loss_mean, 1)
+        m[f"HalLossSmall{key}"] = _f(row.loss_at_gain_max, 1)
+        m[f"HalLossLarge{key}"] = _f(row.loss_at_gain_min, 1)
+        m[f"SpeedRow{key}"] = _f(row.true_speed_mm_s, 0)
     files["tab_hal.tex"] = (
         "\\begin{tabular}{@{}rrrrcr@{}}\n\\toprule\n"
         "True speed (mm/s) & Mean gain & HAL, true & HAL, recovered & "

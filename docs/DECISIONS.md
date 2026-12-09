@@ -4465,3 +4465,112 @@ canonical discriminator, in which case a further dated entry names it before use
 review shows that file-wide rate inference rejects a lawful append format, in which case the
 format is amended first and the inference is changed only against that amendment. Lint rules
 may be widened further but not narrowed to hide a class once gated.
+
+## D101 — Public traceability is generated and pinned; dynamic surfaces are named dynamic
+
+2026-12-09. Post hoc public-surface hardening; no registered claim changes and no corpus,
+pilot, human-label or external-adoption outcome is created.
+
+The README's claim table is generated from `MEASUREMENT_CARD.json` between explicit markers
+rather than paraphrased by hand. `docs/DECISIONS-INDEX.md` is generated from the append-only
+decision log, and `README-NUMBERS.json` plus `scripts/check_readme_numbers.py` pin numeric
+public statements to committed artifacts where a one-to-one machine-readable source exists.
+`results/external_figures.json` names externally visible surfaces. The frozen pre-registration
+is a post-freeze file and is byte-pinned there; dynamic landing pages and status badges are
+explicitly not byte-pinned, because one fixed hash would be false.
+
+This is a traceability control, not proof that every English sentence in the README has been
+reduced to a scalar database lookup. In particular, the published-worker count 2,153 remains
+a documented upstream fact in prose and decisions, not a new measurement made here.
+
+**Reverses if:** a stronger public traceability mechanism replaces these generated surfaces,
+or an externally visible artifact gains immutable content-addressed bytes that can replace a
+dynamic-URL entry.
+
+## D102 — HAL propagation is a shared pure function; the BLS days-away input remains unverified here
+
+2026-12-09. Post hoc refactoring and source verification; no paper macro changes and no
+registered claim changes.
+
+The HAL-loss rows previously computed inline in `scripts/export_paper_tables.py` are now
+computed by `src/cyclegraph/exposure/propagation.py` so the paper exporter and a future stakes
+calculation share one arithmetic path. `python3 scripts/export_paper_tables.py --check` passed
+after the move with the committed generated paper files unchanged. The Kapellusch cohort
+article was opened at its DOI/public article page on this date and the incidence and HAL hazard
+ratio passages were located. The US Bureau of Labor Statistics page cited for the days-away
+median returned HTTP 403 to this machine on repeated direct attempts, including its text and PDF
+variants. Under rule 5 it is therefore not `[V]` here. No stakes result depending on that input
+is emitted from this branch, and no quote is copied from a secondary source as a substitute.
+
+**Reverses if:** the primary BLS source is opened lawfully and the quoted passage verified, in
+which case the blocked stakes computation may be implemented exactly against the opened source;
+or if a pooled cohort with video-rated HAL gives an exposure-response relation that replaces
+the observer-rated cohort for this use.
+
+## D105 — The stakes artifact is an honest blocked partial, not a completed #17 outcome
+
+2026-12-09. Post hoc correction of the public-surface branch; no registered claim changes and
+no corpus, pilot, human-label, money-pricing or external-adoption outcome is created.
+
+`results/stakes_sources.json` now records the opened Kapellusch passages as `[V]` and records
+the BLS days-away input as machine-readable blockage: the HTML, TXT and PDF primary-source URLs
+each returned HTTP 403 on 2026-12-09, no quote was opened, no value is marked `[V]`, no
+secondary source is substituted, and the unverified issue value is not used as an input.
+`src/cyclegraph/exposure/stakes.py`, `scripts/stakes.py` and `results/stakes.json` implement the
+case arithmetic that depends only on opened inputs. Because the days-away input remains blocked,
+`results/stakes.json` is explicitly `status: blocked_external_input`, `complete: false`, emits
+null days-away fields, and is not the complete issue #17 outcome. The README stakes section says
+the same rather than printing the inaccessible median or claiming completion.
+
+The same correction makes the public traceability surface structural rather than registry-only:
+`scripts/check_readme_numbers.py` scans for unpinned printed numbers outside the narrow
+identifier/date/version/citation skip forms; `results/external_figures.json` is tracked with the
+commit-pinned vernier source and dynamic surfaces named dynamic; and
+`scripts/check_external_figures.py` is a read-only manual/network checker outside offline
+validation. `scripts/validate.py` now carries the offline `readme-numbers`, `readme-status`,
+`decision-index` and `stakes` gates. No network checker is part of `make validate`.
+
+**Reverses if:** lawful direct access to the primary BLS release, or an owner-supplied archived
+primary copy whose provenance can be checked, verifies the days-away passage; then the blocked
+partial may be replaced by the complete registered arithmetic. A pooled cohort with video-rated
+HAL could instead replace the observer-rated exposure-response input. A stronger traceability
+mechanism could replace the scanner or external-figure registry, provided it does not weaken
+the unpinned-number or dynamic-surface distinctions.
+
+## D106 — Public-number pins are occurrence-positional, flattened external figures are exact copies, and the blocked median stays out of arithmetic tests
+
+2026-12-09. Post hoc structural correction of the public-surface branch; no registered claim
+changes and no corpus, pilot, human-label, money-pricing or external-adoption outcome is
+created.
+
+`scripts/check_readme_numbers.py` no longer treats a pin context anywhere on a line as evidence
+for every occurrence of the same value on that line. A printed number is pinned only when that
+numeric occurrence lies inside an occurrence of the pin's context, every pin's declared value is
+checked against its source independently of the README, and a pin that covers no printed numeric
+occurrence fails. Negative controls cover both a repeated but unpinned occurrence of an
+already-pinned value and a repeated exact context that remains pinned.
+
+`results/external_figures.json` now names the nested `source_figure` for each flattened figure.
+`scripts/external_figure_consistency.py` is the offline canonical comparison: except for the
+flattening linkage fields, the flattened record must deep-equal the named commit-pinned source
+figure, including value, unit, lines, quote and immutable source metadata. The source figure's
+value must also be visibly present in its exact quote, so coordinated drift of the nested and
+flattened copies away from the quoted figure still fails. The network checker uses the same rule,
+`scripts/validate.py` runs it offline without fetching anything, and negative controls cover
+value drift, coordinated quote drift and gate surfacing. Dynamic surfaces remain explicitly
+un-byte-pinned.
+
+The stakes arithmetic test now uses a synthetic multiplication fixture rather than the
+inaccessible BLS median or a pilot-derived figure, and D102 no longer republishes the unopened
+median value as prose. This does not complete the blocked computation: `results/stakes.json`
+remains `blocked_external_input`, with null days-away fields. Contract models are loaded lazily
+by `src/cyclegraph/__init__.py` so importing the pure exposure arithmetic does not require the
+contract-model dependency; asking for a contract model still imports `cyclegraph.models` and its
+declared dependency.
+
+**Reverses if:** a stronger occurrence-aware provenance mechanism replaces these pins without
+allowing unpinned repeated values; or external figures are generated directly from the pinned
+entries by a checked generator rather than deep-compared after flattening. The lazy model boundary
+may be replaced by an explicit lightweight package boundary, but not by a return to importing the
+contract models as a side effect of pure arithmetic. The blocked days-away arithmetic may be
+completed only under D105's primary-source condition.

@@ -5,7 +5,7 @@
 
 NOT_YET = @echo "not yet implemented -- see docs/HANDOFF.md for the wave that lands this" >&2 && exit 1
 
-.PHONY: help validate privacy-gate check-placeholders check-claims card-check test typecheck lint lock \
+.PHONY: help validate privacy-gate check-placeholders check-claims card-check readme-traces test typecheck lint lock \
         survey manifest signal cycles hal estimate h1a controls card paper paper-check
 
 help:  ## This list.
@@ -13,7 +13,7 @@ help:  ## This list.
 
 # --- gates -------------------------------------------------------------------
 
-validate: privacy-gate check-placeholders check-claims card-check test typecheck lint  ## All gates. The exit condition for every wave.
+validate: privacy-gate check-placeholders check-claims card-check readme-traces test typecheck lint  ## All gates. The exit condition for every wave.
 
 privacy-gate:  ## Fail loudly if anything under docs/private/ is stageable.
 	@if git add -A --dry-run 2>/dev/null | grep -q 'docs/private'; then \
@@ -37,6 +37,12 @@ check-placeholders:  ## No placeholder tokens in tracked files. Unknowns are nam
 
 check-claims:  ## Every cited path resolves, the spine is present, the pre-registration matches its hash.
 	python3 scripts/validate.py
+
+readme-traces:  ## Generated public traceability surfaces are current and artifact-pinned.
+	python3 scripts/check_readme_numbers.py
+	python3 scripts/readme_status.py --check
+	python3 scripts/decision_index.py --check
+	python3 scripts/stakes.py --check
 
 card-check:  ## The committed card is what the tracked tree regenerates, timestamp aside (D085).
 	python3 scripts/refresh_card.py --check
