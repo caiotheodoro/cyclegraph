@@ -119,7 +119,7 @@ def main(argv: list[str] | None = None) -> int:
     # cover the manifest's sample plan -- the thing this file is a denominator for (D064).
     print(f"  {'PASS' if complete else 'FAIL'}  detections cover the manifest's sample plan "
           f"({samples} rows against {planned} planned)")
-    return 0
+    return 0 if complete else 2
 
 
 if __name__ == "__main__":

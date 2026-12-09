@@ -102,8 +102,11 @@ python3 scripts/refresh_card.py --check                     # the card is what t
   numpy; `probe` fetches 31 frame archives, about 2.8 GB, and needs torch, transformers and
   the scikit-learn version above; both delete what they fetch, write one record per video
   under `results/visor_reference` (untracked) and resume, and `--shard k --of n` splits
-  them. `pool --check` compares the records to the tracked file. VISOR is CC BY-NC 4.0 and
-  nothing from it is redistributed. `python3 scripts/power_controls.py` rewrites
+  them. `pool --check` compares the records to the tracked file. `pool` refuses nonzero and
+  writes nothing when the record population is empty, has no annotated census samples, or has
+  no scored probe-arm samples; partial input remains explicit in the pooled missing-input
+  counts. VISOR is CC BY-NC 4.0 and nothing from it is redistributed.
+  `python3 scripts/power_controls.py` rewrites
   `results/power_controls.json` and needs no data.
   `python3 scripts/probe_access.py` rewrites `results/access_probe.json` (five requests, no
   token). `python3 scripts/judge_negative_control.py` rewrites `results/nc_frequency.json`
