@@ -4506,3 +4506,33 @@ is emitted from this branch, and no quote is copied from a secondary source as a
 which case the blocked stakes computation may be implemented exactly against the opened source;
 or if a pooled cohort with video-rated HAL gives an exposure-response relation that replaces
 the observer-rated cohort for this use.
+
+## D105 — The stakes artifact is an honest blocked partial, not a completed #17 outcome
+
+2026-12-09. Post hoc correction of the public-surface branch; no registered claim changes and
+no corpus, pilot, human-label, money-pricing or external-adoption outcome is created.
+
+`results/stakes_sources.json` now records the opened Kapellusch passages as `[V]` and records
+the BLS days-away input as machine-readable blockage: the HTML, TXT and PDF primary-source URLs
+each returned HTTP 403 on 2026-12-09, no quote was opened, no value is marked `[V]`, no
+secondary source is substituted, and the unverified issue value is not used as an input.
+`src/cyclegraph/exposure/stakes.py`, `scripts/stakes.py` and `results/stakes.json` implement the
+case arithmetic that depends only on opened inputs. Because the days-away input remains blocked,
+`results/stakes.json` is explicitly `status: blocked_external_input`, `complete: false`, emits
+null days-away fields, and is not the complete issue #17 outcome. The README stakes section says
+the same rather than printing the inaccessible median or claiming completion.
+
+The same correction makes the public traceability surface structural rather than registry-only:
+`scripts/check_readme_numbers.py` scans for unpinned printed numbers outside the narrow
+identifier/date/version/citation skip forms; `results/external_figures.json` is tracked with the
+commit-pinned vernier source and dynamic surfaces named dynamic; and
+`scripts/check_external_figures.py` is a read-only manual/network checker outside offline
+validation. `scripts/validate.py` now carries the offline `readme-numbers`, `readme-status`,
+`decision-index` and `stakes` gates. No network checker is part of `make validate`.
+
+**Reverses if:** lawful direct access to the primary BLS release, or an owner-supplied archived
+primary copy whose provenance can be checked, verifies the days-away passage; then the blocked
+partial may be replaced by the complete registered arithmetic. A pooled cohort with video-rated
+HAL could instead replace the observer-rated exposure-response input. A stronger traceability
+mechanism could replace the scanner or external-figure registry, provided it does not weaken
+the unpinned-number or dynamic-surface distinctions.

@@ -42,6 +42,7 @@ readme-traces:  ## Generated public traceability surfaces are current and artifa
 	python3 scripts/check_readme_numbers.py
 	python3 scripts/readme_status.py --check
 	python3 scripts/decision_index.py --check
+	python3 scripts/stakes.py --check
 
 card-check:  ## The committed card is what the tracked tree regenerates, timestamp aside (D085).
 	python3 scripts/refresh_card.py --check
