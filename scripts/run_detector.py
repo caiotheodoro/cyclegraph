@@ -15,9 +15,12 @@ interrupted, not asked. A run that lost its work on preemption would have to be 
 rows are appended and fsynced after each clip. The resume boundary is exact row count against
 the clip's sample plan: complete clips are kept, a well-formed partly written clip is dropped
 wholesale on the next invocation and detected again. Rows inside a clip may be partial after an
-interruption; they are outside the boundary until the clip reaches its planned count. A nonblank
-row torn inside its JSON cannot be attributed to a clip, so it is outside automatic resume
-entirely: the invocation refuses rather than guessing which finished rows to delete.
+interruption; they are outside the boundary until the clip reaches its planned count. A stream
+that ends short of the plan, runs past it, or fails mid-clip makes the invocation nonzero before
+the gate prints; the rows already written are still a partial clip, dropped wholesale on the
+next invocation rather than mistaken for a finished one. A nonblank row torn inside its JSON
+cannot be attributed to a clip, so it is outside automatic resume entirely: the invocation
+refuses rather than guessing which finished rows to delete.
 
 **`--smoke` measures throughput instead of guessing it.** `docs/METHOD.md` E3 estimates
 100DOH at ~20 frames/s and that figure has never been measured; the smoke path runs a bounded
@@ -107,7 +110,7 @@ def detections_for_clip(clip_frames: ClipFrames, detector: FrameDetector) -> lis
     """
     rows: list[dict[str, object]] = []
     clip = clip_frames.clip
-    for t_s, frame in zip(clip_frames.times, clip_frames.frames, strict=False):
+    for t_s, frame in zip(clip_frames.times, clip_frames.frames, strict=True):
         try:
             found = detector.boxes(frame)
             failed: str | None = None
@@ -187,7 +190,7 @@ def stream_clip(clip: ClipRef, token: str | None) -> Iterator[tuple[float, np.nd
                             width=DECODE_WIDTH, height=DECODE_HEIGHT,
                             max_frames=len(times), pix_fmt=DECODE_PIX_FMT)
     frames = decode_gray_frames(argv, DECODE_WIDTH, DECODE_HEIGHT, channels=3)
-    yield from zip(times, frames, strict=False)
+    yield from zip(times, frames, strict=True)
 
 
 def decode_clip(clip: ClipRef, token: str | None, *, limit: int | None = None) -> ClipFrames:
@@ -313,23 +316,44 @@ def main(argv: Sequence[str] | None = None) -> int:
 
     started = time.time()
     frames_total = 0
+    planned_total = 0
     with out.open("a") as handle:
         for i, clip in enumerate(todo, 1):
+            planned = expected[clip.clip_id]
             n_frames = 0
-            for t_s, frame in stream_clip(clip, token):
-                one = ClipFrames(clip=clip, times=[t_s], frames=[frame])
-                for row in detections_for_clip(one, detector):
-                    handle.write(json.dumps(row) + "\n")
-                n_frames += 1
+            try:
+                for t_s, frame in stream_clip(clip, token):
+                    one = ClipFrames(clip=clip, times=[t_s], frames=[frame])
+                    for row in detections_for_clip(one, detector):
+                        handle.write(json.dumps(row) + "\n")
+                    n_frames += 1
+            except (ValueError, RuntimeError, OSError) as error:
+                print(f"FAIL {clip.clip_id}: detection stream failed after {n_frames} of "
+                      f"{planned} planned frames ({type(error).__name__}: {error}); the "
+                      f"partial clip stays outside the resume boundary", file=sys.stderr,
+                      flush=True)
+                return 2
+            if n_frames != planned:
+                print(f"FAIL {clip.clip_id}: wrote {n_frames} of {planned} planned detection "
+                      f"rows; the partial clip stays outside the resume boundary",
+                      file=sys.stderr, flush=True)
+                return 2
             flush_and_fsync(handle)  # a preemption after this loses at most one clip
             frames_total += n_frames
+            planned_total += planned
             elapsed = time.time() - started
             print(f"  {i}/{len(todo)} clips, {frames_total} frames, "
                   f"{frames_total / elapsed:.1f} frames/s", flush=True)
 
+    # `frames_total` alone cannot represent completeness: one short clip beside a complete one
+    # still leaves it positive, and an empty manifest leaves a vacuous zero. The pass predicate
+    # is exact cardinality over the clips this invocation owed, or an artifact already complete
+    # at the same boundary.
+    wrote_plan = bool(clips) and (not todo or (planned_total > 0 and
+                                               frames_total == planned_total))
     print(f"\npilot gates (values stay in {out.parent}, D018):")
-    print(f"  {'PASS' if not todo or frames_total else 'FAIL'}  detections written")
-    return 0
+    print(f"  {'PASS' if wrote_plan else 'FAIL'}  detections written")
+    return 0 if wrote_plan else 2
 
 
 if __name__ == "__main__":
