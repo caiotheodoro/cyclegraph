@@ -16,7 +16,7 @@ def test_every_noqa_names_a_rule() -> None:
             if path.name == "test_lint_policy.py":
                 continue  # this policy test necessarily contains the lint marker in its patterns
             for lineno, line in enumerate(path.read_text().splitlines(), 1):
-                if "noqa" in line and not re.search(r"#\s*noqa:\s*[A-Z]\d+", line):
+                if "noqa" in line and not re.search(r"#\s*noqa:\s*[A-Z]+\d+", line):
                     offenders.append(f"{path.relative_to(ROOT)}:{lineno}")
     assert offenders == []
 
