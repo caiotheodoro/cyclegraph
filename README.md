@@ -257,6 +257,7 @@ boundary. `make validate` stays offline, torch-free and container-free.
 | Reproducing all of it | `docs/REPRODUCTION.md` |
 | What is inherited, and from where | `docs/LINEAGE.md` |
 | Decisions and what would reverse them | `docs/DECISIONS.md` |
+| The generated index into the decision log; never edited by hand | `docs/DECISIONS-INDEX.md` |
 | Where the work stands | `docs/HANDOFF.md` |
 | What is blocked, and on what | `docs/BLOCKED.md` |
 | The flow-gain benchmark, and what it cannot tell you | `docs/BENCHMARK_CARD.md` |
