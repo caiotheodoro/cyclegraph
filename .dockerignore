@@ -1,0 +1,7 @@
+# The reproduction dependency image needs only the packaging metadata and source tree.
+# Runtime evidence, git metadata, caches and virtual environments are mounted or generated,
+# never baked into the numerical boundary.
+**
+!pyproject.toml
+!constraints.txt
+!src/**

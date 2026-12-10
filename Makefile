@@ -86,8 +86,8 @@ paper-check:  ## The paper's numbers, citations and PDF text against the artifac
 	python3 scripts/export_zenodo_metadata.py --check
 	python3 -m pytest tests/test_paper.py tests/test_zenodo_metadata.py -q
 
-reproduce:  ## Re-measure the synthetic headline, RAFT included, and fail on any artifact diff. Pinned to Linux x86_64 with the artifact's declared torch (D115).
-	python3 scripts/reproduce.py
+reproduce:  ## Re-measure the synthetic headline inside the pinned canonical container and fail on any artifact diff (D115, D116).
+	sh scripts/reproduce_container.sh
 
 # --- stages, in the order docs/WAVES.md fixes ---------------------------------
 

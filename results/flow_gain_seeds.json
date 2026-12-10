@@ -1,6 +1,30 @@
 {
  "what_this_is": "The flow-gain sweep over texture seeds. The seed changes only the rendered texture; geometry, lens and depths are fixed, so the spread is the texture's and nothing else. Rendered synthetics under the corpus lens; no corpus access.",
  "published_seed": 11,
+ "numerical_runtime": {
+  "contract": "cyclegraph-canonical-cpu-v2",
+  "opencv_cpu_disable": "SSE4.1,SSE4.2,AVX,FP16,AVX2,AVX_VNNI,AVX512-SKX,AVX512-CLX",
+  "opencv_ipp": "disabled",
+  "dnnl_max_cpu_isa": "SSE41",
+  "aten_cpu_capability": "default",
+  "npy_disable_cpu_features": "X86_V3,X86_V4,AVX512_ICL,AVX512_SPR",
+  "omp_num_threads": "1",
+  "mkl_num_threads": "1",
+  "mkl_cbwr": "SSE4_2",
+  "mkl_enable_instructions": "SSE4_2",
+  "openblas_num_threads": "1",
+  "openblas_coretype": "NEHALEM",
+  "numexpr_num_threads": "1",
+  "opencv_num_threads": 1,
+  "pythonhashseed": "0",
+  "cpu_baseline": "x86-64-v2",
+  "container": {
+   "image": "python:3.11.18-slim-bookworm@sha256:0f6686ddd2ccdb042d2b5b15f1cc6f015b2fdf5dc159fcccd9d4ad9d70904898",
+   "platform": "linux/amd64",
+   "python": "3.11.18",
+   "glibc": "2.36"
+  }
+ },
  "pair_interval_s": 0.03333333333333333,
  "floor_ratio_expected": 0.18,
  "farneback_parameters": {
@@ -839,7 +863,7 @@
     {
      "seed": 13,
      "gains": [
-      0.9962,
+      0.9961,
       0.9948,
       0.948,
       0.1637,
@@ -2421,6 +2445,9 @@
   "weights": "Raft_Small_Weights.DEFAULT",
   "torch_version": "2.15.0+cpu",
   "weights_sha256": "01064c6dba73b0fc9fc8edf772248560a00a3acfd62ac6677e9eeebad9680e27",
+  "torch_num_threads": 1,
+  "torch_num_interop_threads": 1,
+  "torch_deterministic_algorithms": true,
   "device": "cpu",
   "seeds": [
    0,

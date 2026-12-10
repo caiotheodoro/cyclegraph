@@ -31,60 +31,73 @@ cannot audit the pilot (`docs/DECISIONS.md` D018, D085).
 
 ## Synthetic headline reproduction
 
-The primary command is `make reproduce` (D112). It installs nothing itself; the environment is
-created with the `flow` extra and the PyTorch CPU index:
+The primary command is `make reproduce` (D112). It requires Docker on Linux x86_64. No host
+torch, OpenCV, NumPy or flow-extra installation is required: the numerical runtime is built
+inside the pinned container. The first run needs network access for the immutable base image,
+the pinned Python wheels, and the RAFT weights; the weight hash is checked against the artifact.
 
 ```sh
-pip install -c constraints.txt -e ".[dev,corpus,signal,cycles,exposure,estimation,flow]" \
-  --extra-index-url https://download.pytorch.org/whl/cpu
 make reproduce
 ```
 
-**Platform scope (D115).** Exact reproduction is pinned to Linux x86_64 with the torch build
-the protected artifact itself declares. The reason is structural, not preferential: the
-artifact embeds the generating torch build's version string verbatim, PyTorch publishes no
-`+cpu` macOS wheel so macOS torch reports a different version string than the artifact embeds,
-and numerical-library byte equality across operating systems and architectures is unclaimed
-evidence. The driver reads `raft.torch_version` out of the protected artifact and refuses
-before any measurement starts when torch is absent, when the platform is outside the pin, or
-when the runtime torch version differs from the declared one — a macOS run cannot regenerate
-the artifact's own provenance line, so byte equality there is impossible before numerics are
-considered, and the driver says so instead of failing the comparison after the full sweep.
-The measurement scripts remain directly runnable on any platform as a development path; what
-they produce there is a measurement, never reproduction of the protected bytes.
+**Operating-system and numerical-kernel scope (D115, D116).** Exact reproduction is pinned to
+the immutable linux/amd64 image digest recorded in `Dockerfile.reproduce` and in the artifact's
+`numerical_runtime.container` object: Python 3.11.18 on glibc 2.36. The reason is structural,
+not preferential: the artifact embeds the generating torch build's version string verbatim,
+PyTorch publishes no `+cpu` macOS wheel, and the pinned wheels dynamically use the operating
+system's libm/libc implementation. CPU-feature controls alone cannot make those bytes portable.
+The container writes an exact marker, and the measurement refuses before sweeping when that
+marker is absent or wrong.
 
-The driver refuses if a protected headline artifact is dirty in the index or working tree
-before it starts, and refuses when torch is absent. It hashes every protected artifact, copies
-the tracked tree into an isolated temporary tree, verifies those copies byte-for-byte and then
-deletes the isolated protected copies so they must be regenerated. The full Farneback and
-RAFT-small seed sweeps run there with no carry-over arm, followed by the seed intervals, README
-figures, generated paper-table check and Zenodo-metadata check. The real protected artifacts
-are read before and after but are never rewrite targets. The gate exits nonzero unless every
-regenerated protected artifact is present as a regular file and matches the real artifact's
-sha256 and exact byte length; mutation, omission and appended bytes all fail. Validation
-remains deliberately torch-free; reproduction is the target that proves the flow runtime.
+Inside that operating-system boundary, D116 pins the floating-point execution boundary and
+refuses CPUs below the declared x86-64-v2 baseline. The artifact records `numerical_runtime`; the measurement refuses to write
+byte-reproduction evidence outside the environment and container; and `make reproduce` supplies the environment
+to the measurement and downstream generators. The pinned boundary disables OpenCV SIMD above
+its SSE3 baseline, disables OpenCV IPP rather than leaving it to host selection, disables NumPy
+SIMD above x86-64-v2, sets ATen to its default CPU capability with a runtime readback, caps
+oneDNN at SSE41, pins MKL conditional numerical reproducibility to SSE4.2, pins OpenBLAS to its
+Nehalem kernel architecture, fixes OpenMP/MKL/OpenBLAS/NumExpr, OpenCV and torch threading
+to one, and fixes Python hash randomization as a process-level input. This narrow claim is not
+that all CPUs are numerically identical; it is that the known
+operating-system, dynamic-dispatch and threading degrees of freedom inside the pinned software
+stack are fixed.
 
-**Execution status, 2026-12-09 correction:** `TZ=Asia/Tokyo make reproduce` has still not
-completed in any recorded environment, so this repository does **not** claim full exact
-reproduction. The outstanding workload is exact: 20 texture seeds times 47 Farneback sweep
-points (four widths times nine translations, plus the 11-point fine grid) is 940 Farneback
-measurements, and the RAFT arm is 11 seeds (0--9 plus published seed 11) times nine
-translations, or 99 RAFT-small CPU inferences, before the seed-interval, figure, paper and
-Zenodo checks. The prior partial evidence below is narrower: the Farneback-only path once took
-about three quarters of an hour on eight shared cores and differed in one stored digit, and
-RAFT-small seeds 0 and 11 once reproduced exactly under the pinned torch/torchvision versions.
-Neither partial run is evidence that all 99 RAFT inferences and all four protected artifacts
-reproduce byte-for-byte. The exact trigger that closes this gap is a completed
-`TZ=Asia/Tokyo make reproduce` whose isolated-output hash comparison passes while the real
-protected artifacts remain byte-for-byte unchanged.
+`make reproduce` builds the dependency image, mounts the repository read-only, disables git
+optional locks, gives torch an explicit cache mount, and handles a linked worktree by mounting
+its common git directory read-only at the same absolute path. The driver imports `src` from the
+isolated tracked copy and the image removes its build-time project snapshot, so untracked source
+cannot silently satisfy an import. The driver refuses if a protected headline artifact is dirty
+in the index or working tree before it starts. It hashes every
+protected artifact, copies the tracked tree into an isolated temporary tree, verifies those
+copies byte-for-byte and then deletes the isolated protected copies so they must be regenerated.
+The full Farneback and RAFT-small seed sweeps run there with no carry-over arm, followed by the
+seed intervals, README figures, generated paper-table check and Zenodo-metadata check. The real
+protected artifacts are read before and after but are never rewrite targets. The gate exits
+nonzero unless every regenerated protected artifact is present as a regular file and matches the
+real artifact's sha256 and exact byte length; mutation, omission and appended bytes all fail.
+Validation remains deliberately torch-free and container-free; reproduction is the target that
+proves the flow runtime.
+
+**Execution status, 2026-12-09 D116 correction:** generation under the final
+container-plus-kernel boundary completed at 23:35:39Z after roughly 37 minutes of measurement
+execution. The fixed workload was exact: 20 texture seeds times 47 Farneback sweep points (four
+widths times nine translations, plus the 11-point fine grid), or 940 Farneback measurements, and
+11 RAFT seeds (0--9 plus published seed 11) times nine translations, or 99 RAFT-small CPU
+inferences. Against the pre-correction artifact exactly one stored scalar changed: width-960 seed 13,
+first coarse-grid gain, 0.9962 to 0.9961. The seed-interval artifact, README figures and generated
+paper-table bytes were unchanged. `results/flow_gain_sparse.json` changes only comparison
+metadata (`values_differing` 1 to 0, `max_abs_difference` 0.0001 to 0.0); no sparse measurement
+row changes. A complete isolated `make reproduce` comparison is still pending, so this
+repository still does **not** claim exact reproduction. The exact trigger that closes this gap is a completed `TZ=Asia/Tokyo make
+reproduce` whose isolated-output hash comparison passes while the real protected artifacts
+remain byte-for-byte unchanged.
 
 `constraints.txt` was regenerated with the prior lock as an input constraint. The package pins
 outside the flow dependency closure are unchanged; the added lines are torch, torchvision and
 their transitive dependencies, and no `nvidia-*` package is locked. Linux uses `+cpu` wheels.
 PyTorch publishes no separate `+cpu` wheel for macOS, so the lock uses the ordinary macOS wheel
-there; that is not evidence of CUDA contamination because macOS wheels do not carry CUDA.
-
-The torch-free command below is a partial development path, not reproduction of the headline.
+there; that is not evidence of CUDA contamination because macOS wheels do not carry CUDA. These
+pins are inputs to the container build; they are not a substitute for the container boundary.
 
 ## The free path — $0, no token, no network after install
 
@@ -126,20 +139,24 @@ vacuous pass, and the refusing paths write no replacement artifact.
 ### The instrument check
 
 ```
-python3 scripts/measure_flow_gain_seeds.py --raft-seeds 0   # Farneback arms; CPU, see below
 python3 scripts/export_paper_tables.py --check              # the paper's macros still match
 python3 scripts/summarise_seed_intervals.py --check         # seed-bootstrap intervals, post hoc
 python3 scripts/refresh_card.py --check                     # the card is what the tree rebuilds
 ```
 
-- `--raft-seeds 0` re-measures the Farneback arms and **keeps** the RAFT arm already in
-  `results/flow_gain_seeds.json`, printing that it did. Before D086's pass the same command
-  dropped the `raft` key and the next command died on a `KeyError`.
-- Run on 2026-12-01 in a scratch copy of the tree: the first command took about three
-  quarters of an hour on eight cores shared with other jobs, the second exited 0, and the
-  rewritten `results/flow_gain_seeds.json` differed from the committed one in **one value by
-  one unit in the fourth decimal** (D086). Expect agreement to the last stored digit, not a
-  byte-identical file.
+- The Farneback-only `--raft-seeds 0` path remains only a development probe inside the
+  canonical container/runtime. Outside that boundary the measurement refuses before writing
+  rather than recording false container provenance. When it does run it re-measures the
+  Farneback arms and **keeps** the RAFT arm already in `results/flow_gain_seeds.json`,
+  printing that it did. Before D086's pass the same command dropped the `raft` key and the
+  next command died on a `KeyError`.
+- Historical partial evidence: run on 2026-12-01 in a scratch copy of the tree before the
+  D116 numerical-kernel correction, the first command took about three quarters of an hour on
+  eight cores shared with other jobs, the second exited 0, and the rewritten
+  `results/flow_gain_seeds.json` differed from the then-committed one in **one value by one
+  unit in the fourth decimal** (D086). That drift is why the development path is not the byte
+  gate. Under D116 the protected-artifact gate is exact on the pinned numerical runtime;
+  approximate agreement is useful for development but is never reproduction.
 - **The one-plane control and the EPIC check (D090, D091), post hoc.**
   `python3 scripts/measure_flow_gain_controls.py` rewrites `results/flow_gain_controls.json`
   in about a quarter of an hour of CPU. `python3 scripts/measure_epic_instrument.py draw`,

@@ -4793,3 +4793,79 @@ bytes are pinned across platforms, or a measured cross-platform evidence base is
 a further dated entry that widens the pinned tuple. A failure to reproduce on the pinned
 platform is a reproduction finding to be recorded and investigated, never a reason to weaken
 the byte comparison, exempt a platform, or mutate the embedded provenance.
+
+## D116 — Exact reproduction fixes the numerical kernel and operating-system boundary
+
+2026-12-09. **Post hoc numerical-reproduction correction before the D112 branch lands; no
+registered protocol, scene geometry, seed set, estimator, model weights, threshold or claim
+changes.** D115's Linux/x86_64 and exact torch-version pins were necessary but not sufficient:
+the first hosted exact-reproduction run reached the byte comparison and exposed a mismatch in
+`results/flow_gain_seeds.json`. The defect class is numerical implementation dispatch, not
+evidence mutation. OpenCV, NumPy, PyTorch/ATen, oneDNN, MKL and OpenBLAS all contain
+CPU-feature- or runtime-dependent floating-point code paths. Exact package versions do not
+select the same kernel on every x86_64 machine. The first correction pinned several of those
+inputs, but independent adversarial verification rejected it because OpenCV IPP dispatch still
+changed exact Farneback output bytes and OpenBLAS architecture dispatch remained dynamic. That
+rejection is the reason this entry does not claim the weaker environment-only boundary.
+
+The corrected reproduction boundary has two halves. First, `Dockerfile.reproduce` pins the
+operating-system implementation by immutable linux/amd64 image digest:
+`python:3.11.18-slim-bookworm@sha256:0f6686ddd2ccdb042d2b5b15f1cc6f015b2fdf5dc159fcccd9d4ad9d70904898`,
+Python 3.11.18 on glibc 2.36. This matters because the pinned numerical wheels dynamically use
+the operating system's libm/libc functions; CPU-kernel pinning alone does not make those bytes
+or implementations portable. The image writes an exact container marker, and the measurement
+refuses to write byte-reproduction evidence when that marker is absent or wrong. Docker is
+therefore part of the measurement boundary, not convenience packaging. The `git` package inside
+the image only enumerates tracked input files and is not a numerical input.
+
+Second, `scripts/canonical_numeric_runtime.py` pins the floating-point execution boundary inside
+that operating-system image and refuses CPUs below the declared x86-64-v2 baseline. The artifact
+records the boundary in `numerical_runtime`: OpenCV's own
+dispatched SIMD above its SSE3 baseline is disabled, OpenCV IPP is disabled rather than left to
+host selection, NumPy dispatched SIMD above the x86-64-v2 baseline is disabled, ATen is pinned
+to its default CPU capability with a runtime readback, oneDNN is capped at SSE41, MKL
+conditional numerical reproducibility is pinned to SSE4.2, OpenBLAS is pinned to its Nehalem
+kernel architecture, and OpenMP/MKL/OpenBLAS/NumExpr plus the OpenCV and torch intra-op/inter-op
+thread counts are pinned to one, and Python hash randomization is fixed as a process-level
+byte-reproduction input. `torch.use_deterministic_algorithms(True)` is enabled for the
+RAFT process, and torch thread/deterministic/capability values are read back before the model is
+built. OpenCV's thread setter is also read back. `scripts/reproduce.py` passes this environment
+to the full measurement and downstream regeneration commands. The measurement command refuses to
+write a byte-reproduction artifact outside that environment and container, so the provenance is
+executable rather than decorative.
+
+`make reproduce` now builds the pinned dependency image and runs the isolated byte reproduction
+inside it through `scripts/reproduce_container.sh`. The repository is mounted read-only, torch
+weights use an explicit cache mount, git optional locks are disabled, and a linked worktree's
+common git directory is mounted read-only at its unchanged path so input enumeration remains
+exact. The driver imports `src` from the isolated tracked copy through `PYTHONPATH`, and the
+image removes its build-time project snapshot so source input cannot silently fall back to
+whatever happened to be installed when the image was built. Validation remains offline,
+torch-free and container-free; only exact byte reproduction
+uses the container. The measurement command itself refuses outside the container rather than
+writing an artifact whose static provenance would falsely claim the canonical operating-system
+boundary.
+
+The claim remains narrow. This is not proof that every floating-point implementation on every
+computer is identical, and it does not widen the package-version, torch-version or checkpoint
+pins. It fixes the known operating-system math-library boundary and the known dynamic CPU kernel
+and threading degrees of freedom inside the pinned software stack. A reproduction mismatch under
+this boundary remains a finding to investigate exactly; it is never a reason to weaken the byte
+comparison or silently update the artifact.
+
+**Execution status, 2026-12-09:** the final generation under this exact boundary completed at
+23:35:39Z in the pinned container after roughly 37 minutes of measurement execution. It ran the
+fixed workload of 940 Farneback measurements and 99 RAFT-small CPU inferences. The regenerated
+`results/flow_gain_seeds.json` has sha256
+`0affb07e4ad7d06944cd8ea83ad9e2269307775fa9aa7a27c1b9d049542548aa`. Against the pre-correction
+artifact, exactly one stored scalar changed: width-960 seed 13, the first coarse-grid gain moved
+from 0.9962 to 0.9961. The downstream seed-interval artifact, README figures and generated
+paper-table bytes were unchanged. `results/flow_gain_sparse.json` changes only its comparison metadata: the canonical
+published rows now exactly match the stored sparse Farneback rows, so `values_differing` moves
+from 1 to 0 and `max_abs_difference` from 0.0001 to 0.0; no sparse measurement row changes. This
+is generation evidence only. A complete isolated `make reproduce` comparison under the final
+boundary is still pending, so this entry does not yet claim exact reproduction.
+
+**Reverses if:** reproduction moves to a stronger hermetic content-addressed CPU runtime, or the
+numerical measurement is redesigned around an exact arithmetic representation that does not
+depend on these floating-point kernels.

@@ -21,6 +21,7 @@ from __future__ import annotations
 import argparse
 import hashlib
 import json
+import os
 import statistics
 import sys
 from pathlib import Path
@@ -31,6 +32,16 @@ sys.path.insert(0, str(ROOT / "src"))
 sys.path.insert(0, str(ROOT / "scripts"))
 
 from artifact_io import atomic_write_text  # noqa: E402
+from canonical_numeric_runtime import (  # noqa: E402
+    CANONICAL_OPENCV_THREADS,
+    CANONICAL_TORCH_THREADS,
+    canonical_container_mismatches,
+    canonical_cpu_mismatches,
+    canonical_env_mismatches,
+    provenance as canonical_provenance,
+)
+
+import cv2  # noqa: E402
 
 from cyclegraph.signal.flow_farneback import FarnebackFlow  # noqa: E402
 from cyclegraph.signal.gain import (  # noqa: E402
@@ -118,7 +129,7 @@ def _sha256(path: Path) -> str:
     return digest.hexdigest()
 
 
-def _raft_provenance(torch_mod: Any, weights: Any) -> dict[str, str]:
+def _raft_provenance(torch_mod: Any, weights: Any) -> dict[str, object]:
     """The exact runtime and checkpoint bytes behind the measured RAFT arm.
 
     The model constructor may download the checkpoint, so the hash is taken only after
@@ -132,14 +143,30 @@ def _raft_provenance(torch_mod: Any, weights: Any) -> dict[str, str]:
     return {
         "torch_version": str(torch_mod.__version__),
         "weights_sha256": _sha256(checkpoint),
+        "torch_num_threads": torch_mod.get_num_threads(),
+        "torch_num_interop_threads": torch_mod.get_num_interop_threads(),
+        "torch_deterministic_algorithms": torch_mod.are_deterministic_algorithms_enabled(),
     }
 
 
-def _load_raft_cpu() -> tuple[Any, dict[str, str]]:
+def _load_raft_cpu() -> tuple[Any, dict[str, object]]:
     import torch
     from bench_flow import RaftFlow
     from torchvision.models.optical_flow import Raft_Small_Weights, raft_small
 
+    torch.set_num_threads(CANONICAL_TORCH_THREADS)
+    torch.set_num_interop_threads(CANONICAL_TORCH_THREADS)
+    torch.use_deterministic_algorithms(True)
+    capability = str(torch._C._get_cpu_capability())
+    if (torch.get_num_threads() != CANONICAL_TORCH_THREADS
+            or torch.get_num_interop_threads() != CANONICAL_TORCH_THREADS
+            or not torch.are_deterministic_algorithms_enabled()
+            or capability != "DEFAULT"):
+        raise RuntimeError(
+            "the byte-reproduced measurement requires the canonical torch CPU runtime; "
+            f"threads={torch.get_num_threads()}/{torch.get_num_interop_threads()}, "
+            f"deterministic={torch.are_deterministic_algorithms_enabled()}, "
+            f"capability={capability!r}")
     torch.manual_seed(0)
     weights = Raft_Small_Weights.DEFAULT
     model = raft_small(weights=weights).eval()
@@ -165,7 +192,23 @@ def _carry_over_raft(payload: dict[str, Any], out: Path) -> int:
     return len(previous.get("seeds", []))
 
 
+def _require_canonical_numeric_runtime() -> None:
+    mismatches = canonical_env_mismatches(os.environ)
+    mismatches.extend(canonical_container_mismatches())
+    mismatches.extend(canonical_cpu_mismatches())
+    if mismatches:
+        raise RuntimeError(
+            "the byte-reproduced measurement requires the canonical numeric runtime; "
+            + "; ".join(mismatches))
+    cv2.setNumThreads(CANONICAL_OPENCV_THREADS)
+    if cv2.getNumThreads() != CANONICAL_OPENCV_THREADS:
+        raise RuntimeError(
+            "the byte-reproduced measurement requires one OpenCV thread; "
+            f"readback is {cv2.getNumThreads()}")
+
+
 def main(argv: list[str] | None = None) -> int:
+    _require_canonical_numeric_runtime()
     p = argparse.ArgumentParser(description=__doc__)
     p.add_argument("--seeds", type=int, default=20, help="Farneback seeds, 0..n-1")
     p.add_argument("--raft-seeds", type=int, default=10, help="RAFT seeds, 0..n-1; 0 skips")
@@ -185,6 +228,7 @@ def main(argv: list[str] | None = None) -> int:
                 "texture; geometry, lens and depths are fixed, so the spread is the texture's "
                 "and nothing else. Rendered synthetics under the corpus lens; no corpus access."),
             "published_seed": SEED,
+            "numerical_runtime": canonical_provenance(os.environ),
             "pair_interval_s": PAIR_INTERVAL_S,
             "floor_ratio_expected": FLOOR_RATIO,
             "farneback_parameters": {"pyr_scale": farneback.pyr_scale, "levels": farneback.levels,

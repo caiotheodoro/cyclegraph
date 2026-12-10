@@ -12,14 +12,17 @@ masquerade as a regenerated one. Exactness is a byte comparison (sha256 plus siz
 clean-diff coincidence: a mutation, omission or one appended byte in the isolated output
 fails closed.
 
-Exact reproduction is platform-scoped (docs/DECISIONS.md D115). The protected artifact embeds
-the generating torch build's version string verbatim, PyTorch publishes no `+cpu` macOS wheel,
-and numerical-library bytes differ across operating systems and architectures, so byte-exact
-reproduction is pinned to Linux x86_64 with the torch build the artifact itself declares. A
-runtime outside that pin is refused before any measurement, loudly and early, rather than
-failing the byte comparison after the full sweep. The measurement scripts remain directly
-runnable anywhere as an ungated development path; what they produce there is a measurement,
-never reproduction of the protected bytes.
+Exact reproduction is platform- and numerical-kernel-scoped (docs/DECISIONS.md D115, D116).
+The protected artifact embeds the generating torch build's version string verbatim, PyTorch
+publishes no `+cpu` macOS wheel, and numerical-library bytes differ across operating systems
+and architectures, so byte-exact reproduction is pinned to Linux x86_64 with the torch build
+the artifact itself declares. OpenCV, NumPy, ATen, oneDNN and MKL also dispatch floating-point
+kernels by host CPU/runtime, so the measurement runs under the canonical environment in
+`canonical_numeric_runtime.py`; the artifact records that contract and the measurement refuses
+to write byte-reproduction evidence outside it. A runtime outside the platform/version pin is
+refused before any measurement, loudly and early, rather than failing the byte comparison
+after the full sweep. The measurement also requires the pinned container marker because its
+static provenance would otherwise falsely claim the canonical operating-system boundary.
 """
 
 from __future__ import annotations
@@ -33,6 +36,14 @@ import subprocess
 import sys
 import tempfile
 from pathlib import Path
+
+from canonical_numeric_runtime import (
+    CANONICAL_ENV,
+    canonical_container_mismatches,
+    canonical_cpu_mismatches,
+    canonical_subprocess_env,
+    provenance as canonical_provenance,
+)
 
 ROOT = Path(__file__).resolve().parent.parent
 PROTECTED = (
@@ -56,9 +67,9 @@ class ProtectedArtifactError(RuntimeError):
     """A protected artifact or the isolated tracked-tree copy is not exactly auditable."""
 
 
-def run(argv: list[str], cwd: Path) -> None:
+def run(argv: list[str], cwd: Path, env: dict[str, str] | None = None) -> None:
     print("+ " + " ".join(argv), flush=True)
-    subprocess.run(argv, cwd=cwd, check=True)
+    subprocess.run(argv, cwd=cwd, check=True, env=env)
 
 
 def _completed(argv: list[str]) -> subprocess.CompletedProcess[bytes]:
@@ -124,6 +135,42 @@ def declared_torch_version(root: Path) -> str | None:
         return None
     version = raft.get("torch_version")
     return version if isinstance(version, str) and version else None
+
+
+def declared_numeric_runtime_refusals(root: Path) -> list[str]:
+    """Reasons the protected artifact's numeric-runtime provenance is not the pinned contract.
+
+    Exact package versions do not imply exact floating-point kernels: OpenCV and oneDNN
+    dispatch by CPU feature, and reduction order can follow thread count. The artifact must
+    therefore declare the fixed low-common-denominator runtime it was generated under.
+    """
+    try:
+        payload = json.loads((root / FLOW_GAIN_SEEDS).read_text())
+    except (OSError, json.JSONDecodeError):
+        return [f"the protected artifact {FLOW_GAIN_SEEDS} cannot be parsed for numeric runtime"]
+    expected = canonical_provenance(CANONICAL_ENV)
+    actual = payload.get("numerical_runtime") if isinstance(payload, dict) else None
+    reasons = []
+    if actual != expected:
+        reasons.append(
+            f"the protected artifact {FLOW_GAIN_SEEDS} does not declare exact numerical_runtime "
+            "provenance for the canonical CPU ISA/thread contract; its measured bytes are not "
+            "a portable exact reproduction boundary.")
+    raft = payload.get("raft") if isinstance(payload, dict) else None
+    if not isinstance(raft, dict):
+        reasons.append(f"the protected artifact {FLOW_GAIN_SEEDS} has no raft arm")
+    else:
+        expected_raft = {
+            "torch_num_threads": 1,
+            "torch_num_interop_threads": 1,
+            "torch_deterministic_algorithms": True,
+        }
+        actual_raft = {key: raft.get(key) for key in expected_raft}
+        if actual_raft != expected_raft:
+            reasons.append(
+                f"the protected artifact {FLOW_GAIN_SEEDS} does not declare the pinned torch "
+                f"execution values {expected_raft!r}; got {actual_raft!r}.")
+    return reasons
 
 
 def runtime_refusals(system: str, machine: str, torch_version: str | None,
@@ -239,6 +286,9 @@ def main() -> int:
     system, machine = runtime_platform()
     refusals = runtime_refusals(system, machine, runtime_torch_version(),
                                 declared_torch_version(ROOT))
+    refusals.extend(declared_numeric_runtime_refusals(ROOT))
+    refusals.extend(canonical_container_mismatches())
+    refusals.extend(canonical_cpu_mismatches())
     if refusals:
         for reason in refusals:
             print(f"REFUSING: {reason}", file=sys.stderr)
@@ -257,12 +307,17 @@ def main() -> int:
             for relative in PROTECTED:
                 (workspace / relative).unlink()
 
+            canonical_env = canonical_subprocess_env()
+            # `src` is a layout, not a self-importing package path. Import exactly the
+            # isolated tracked copy rather than whichever source snapshot the dependency
+            # image happened to install.
+            canonical_env["PYTHONPATH"] = str(workspace / "src")
             run([py, "scripts/measure_flow_gain_seeds.py", "--seeds", "20", "--raft-seeds", "10"],
-                workspace)
-            run([py, "scripts/summarise_seed_intervals.py"], workspace)
-            run([py, "scripts/make_readme_figure.py"], workspace)
-            run([py, "scripts/export_paper_tables.py", "--check"], workspace)
-            run([py, "scripts/export_zenodo_metadata.py", "--check"], workspace)
+                workspace, env=canonical_env)
+            run([py, "scripts/summarise_seed_intervals.py"], workspace, env=canonical_env)
+            run([py, "scripts/make_readme_figure.py"], workspace, env=canonical_env)
+            run([py, "scripts/export_paper_tables.py", "--check"], workspace, env=canonical_env)
+            run([py, "scripts/export_zenodo_metadata.py", "--check"], workspace, env=canonical_env)
             reproduced = fingerprint_protected(workspace)
     except (OSError, ProtectedArtifactError, subprocess.CalledProcessError) as exc:
         print(f"REFUSING: isolated reproduction failed closed: {exc}", file=sys.stderr)

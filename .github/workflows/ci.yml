@@ -56,7 +56,7 @@ jobs:
           fi
         shell: bash
 
-  # Exact byte reproduction is pinned to Linux x86_64 (docs/DECISIONS.md D115). The protected
+  # Exact byte reproduction is pinned to the D116 linux/amd64 container. The protected
   # artifact embeds torch's version string verbatim, and PyTorch publishes no separate +cpu
   # macOS wheel, so a macOS run could never regenerate the protected bytes: a macOS lane here
   # was a job structurally unable to pass, not coverage. Validation still runs on macOS, and
@@ -70,23 +70,13 @@ jobs:
       - uses: actions/checkout@v4
         with:
           fetch-depth: 0
-      - uses: actions/setup-python@v5
-        with:
-          python-version: "3.11"
       - name: cache torch hub weights
         uses: actions/cache@v4
         with:
-          path: ~/.cache/torch/hub/checkpoints
-          key: ${{ runner.os }}-torch-hub-${{ hashFiles('pyproject.toml', 'constraints.txt') }}
+          path: ~/.cache/cyclegraph/torch
+          key: ${{ runner.os }}-torch-hub-${{ hashFiles('pyproject.toml', 'constraints.txt', 'Dockerfile.reproduce') }}
           restore-keys: ${{ runner.os }}-torch-hub-
-      - name: install poppler
-        run: sudo apt-get update && sudo apt-get install -y poppler-utils
-      - run: python -m pip install --upgrade pip
-      # The CPU index supplies the +cpu wheels the lock pins for Linux; the pinned runtime
-      # matches the torch build the protected artifact declares, which reproduce.py enforces.
-      - run: >-
-          pip install -c constraints.txt -e
-          ".[dev,corpus,signal,cycles,exposure,estimation,flow]"
-          --extra-index-url https://download.pytorch.org/whl/cpu
-      - run: python -c "import torch; print('torch', torch.__version__, 'cuda', torch.version.cuda)"
+      # The numerical operating system and Python dependency stack are inside
+      # Dockerfile.reproduce. Installing flow packages on the host would measure nothing and
+      # would make the job look more host-dependent than it is.
       - run: make reproduce

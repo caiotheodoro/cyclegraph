@@ -12,6 +12,8 @@ ROOT = Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(ROOT / "scripts"))
 
 import measure_flow_gain_seeds as seeds_script  # noqa: E402
+import canonical_numeric_runtime as canonical_runtime  # noqa: E402
+from canonical_numeric_runtime import CANONICAL_CONTAINER, CANONICAL_ENV  # noqa: E402
 import summarise_seed_intervals as si  # noqa: E402
 
 
@@ -38,7 +40,7 @@ def test_every_interval_contains_its_mean_and_sits_inside_the_seed_range() -> No
 
 
 def test_skipping_the_raft_arm_keeps_the_one_already_on_disk(tmp_path: Path) -> None:
-    """`--raft-seeds 0` is the README's torch-free command. It used to rewrite the file without
+    """`--raft-seeds 0` is a measurement-script development path. It used to rewrite the file without
     its `raft` key, after which `scripts/export_paper_tables.py --check` died on a KeyError."""
     out = tmp_path / "seeds.json"
     out.write_text(json.dumps({"raft": {"seeds": [0, 1, 11], "by_width": {}}}))
@@ -73,6 +75,12 @@ def test_the_seeds_script_itself_keeps_the_raft_arm_when_it_is_skipped(
     def no_torch() -> object:
         raise AssertionError("--raft-seeds 0 must not load a RAFT model")
 
+    for name, value in CANONICAL_ENV.items():
+        monkeypatch.setenv(name, value)
+    marker = tmp_path / "canonical-container.json"
+    marker.write_text(json.dumps(CANONICAL_CONTAINER))
+    monkeypatch.setattr(canonical_runtime, "CANONICAL_CONTAINER_FILE", marker)
+    monkeypatch.setattr(seeds_script, "canonical_cpu_mismatches", lambda: [])
     monkeypatch.setattr(seeds_script, "ROOT", tmp_path)
     monkeypatch.setattr(seeds_script, "_arm", stub_arm)
     monkeypatch.setattr(seeds_script, "_load_raft_cpu", no_torch)

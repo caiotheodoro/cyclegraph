@@ -52,17 +52,10 @@
  "farneback_reference": {
   "source": "results/flow_gain_seeds.json",
   "values_compared": 180,
-  "values_differing": 1,
-  "max_abs_difference": 0.0001,
+  "values_differing": 0,
+  "max_abs_difference": 0.0,
   "tolerance": 0.00015,
-  "differing": [
-   {
-    "seed": 13,
-    "index": 0,
-    "here": 0.9961,
-    "published": 0.9962
-   }
-  ],
+  "differing": [],
   "within_tolerance": true
  },
  "arms": {

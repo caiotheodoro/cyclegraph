@@ -184,25 +184,22 @@ not be opened and stay `[S]`; nothing rests on them.
 
 ## Reproduce
 
-The synthetic headline, Farneback and RAFT-small included, is one command on Python 3.11:
+The synthetic headline, Farneback and RAFT-small included, is one command on Linux x86_64
+with Docker:
 
 ```
-pip install -c constraints.txt -e ".[dev,corpus,signal,cycles,exposure,estimation,flow]" \
-  --extra-index-url https://download.pytorch.org/whl/cpu
 make reproduce
 ```
 
-`make reproduce` re-measures all seeds in an isolated copy of the tracked tree, never uses the
-carry-over RAFT path, checks the paper macros and fails unless every protected artifact matches
-the real evidence byte-for-byte by hash and length; the real artifacts are never rewrite targets.
-Exact reproduction is pinned to Linux x86_64 with the torch build the artifact itself declares
-(D115): PyTorch publishes no `+cpu` macOS wheel, so no macOS run can regenerate the embedded
-provenance line, and the driver refuses a non-pinned runtime before measuring rather than
-failing afterwards. `make validate` stays offline and torch-free.
-A torch-free partial development path is still available as
-`python3 scripts/measure_flow_gain_seeds.py --raft-seeds 0`; it keeps the prior RAFT arm and is
-not reproduction of the headline. `docs/REPRODUCTION.md` records what has and has not yet been
-re-executed.
+`make reproduce` builds the pinned numerical operating-system image, re-measures all seeds in
+an isolated copy of the tracked tree, never uses the carry-over RAFT path, checks the paper
+macros and fails unless every protected artifact matches the real evidence byte-for-byte by
+hash and length; the real artifacts are never rewrite targets. Exact reproduction is pinned to
+the container and canonical numerical-kernel runtime the artifact itself declares (D115,
+D116) on a CPU meeting the x86-64-v2 baseline: host libm/libc, CPU-dispatch and threading
+degrees of freedom are fixed rather than left to the host. The driver refuses a non-pinned runtime before measuring rather than
+failing afterwards. `make validate` stays offline, torch-free and container-free.
+`docs/REPRODUCTION.md` records what has and has not yet been re-executed.
 
 ## Map
 
@@ -260,14 +257,12 @@ permission and no prohibition is an open question, not a licence. `docs/DECISION
 - The paper (`paper/cyclegraph.tex`, v2.0, PDF and `.bbl` committed, built with `tectonic`) is
   `CC BY 4.0`, set in `.zenodo.json` and `CITATION.cff`, and v2 is deposited on
   [Zenodo](https://doi.org/10.5281/zenodo.24481779) (D082; v1 was D077, v2 revamp and experiments in D078--D081). It is not peer reviewed.
-- Reproduce the synthetic paper headline with no corpus, no token and no GPU. Install with
-  `pip install -c constraints.txt -e ".[dev,corpus,signal,cycles,exposure,estimation,flow]"`
-  and the PyTorch CPU index on Python 3.11, then run `make reproduce`. The RAFT runtime is the
-  `flow` extra at the pins the measurement used (D112). The older
-  `python3 scripts/measure_flow_gain_seeds.py --raft-seeds 0` command is a partial torch-free
-  development path: the RAFT arm already in the artifact is kept, not re-measured, and the
-  script says so. `make validate` and `make paper-check` check that the paper still says what
-  the artifacts say. `docs/REPRODUCTION.md` has the measured outcomes of each command.
+- Reproduce the synthetic paper headline with no corpus, no token and no GPU. On Linux x86_64
+  with Docker, run `make reproduce`; the command builds the pinned numerical container at the
+  dependency pins the measurement used (D112, D116) and re-measures the full RAFT arm. The
+  measurement refuses outside that container rather than writing evidence with false runtime
+  provenance. `make validate` and `make paper-check` check that the paper still says what the
+  artifacts say. `docs/REPRODUCTION.md` has the measured outcomes of each command.
 - Three artifacts were added after the paper and are **post hoc**; the paper does not cite
   them and was not rebuilt. `results/bootstrap_coverage.json` is a simulation of what the
   registered worker-level interval covers when factories differ (D083).
