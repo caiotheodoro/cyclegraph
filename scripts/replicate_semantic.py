@@ -332,6 +332,15 @@ def main(argv: list[str] | None = None) -> int:
                 [py, "scripts/make_readme_figure.py"],
                 [py, "scripts/export_paper_tables.py"],
                 [py, "scripts/export_zenodo_metadata.py"],
+                # Issue #17 end-state hook: the committed stakes artifact must be exactly
+                # what the reference measurement bytes recompute. It belongs to this
+                # reference-input consistency phase, never to the regeneration phase: the
+                # semantic lane tolerates governed measurement movement, and the committed
+                # stakes artifact is a pure downstream function of the immutable reference
+                # evidence. `--check` only reads; it never writes the artifact and never
+                # turns the blocked BLS partial into a complete outcome, and a failure here
+                # is a consistency finding, not a tolerated movement.
+                [py, "scripts/stakes.py", "--check"],
             ]
             consistency_failures: list[str] = []
             for step in consistency_steps:
