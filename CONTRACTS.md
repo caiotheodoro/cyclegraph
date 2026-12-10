@@ -1,11 +1,12 @@
 # Contracts
 
-`contracts/v1.5`. v1.0–v1.4 were frozen 2026-09-05, before any clip was decoded. **v1.5 was
+`contracts/v1.6`. v1.0–v1.4 were frozen 2026-09-05, before any clip was decoded. **v1.5 was
 not**: it was written 2026-09-06, after the pilot's labels and detections existed and while the
 signal stage ran, and it says so rather than inheriting the earlier sentence's claim
-(`docs/DECISIONS.md` D054, D064). Schemas are the seam between the
-modules described in `docs/ARCHITECTURE.md`; changing one is a decision and belongs in
-`docs/DECISIONS.md`. The changelog at the end records what v1.1 changed and why.
+(`docs/DECISIONS.md` D054, D064). v1.6 was written 2026-12-06, before factory corpus access, any
+registered draw or any corpus exposure value (`docs/DECISIONS.md` D098). Schemas are the seam
+between the modules described in `docs/ARCHITECTURE.md`; changing one is a decision and belongs in
+`docs/DECISIONS.md`. The changelog at the end records what each revision changed and why.
 
 Three rules apply to all of them.
 

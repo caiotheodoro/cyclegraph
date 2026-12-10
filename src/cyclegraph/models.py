@@ -1,4 +1,4 @@
-"""`CONTRACTS.md` (contracts/v1.2) as frozen pydantic models.
+"""`CONTRACTS.md` as versioned pydantic models.
 
 Every rule the contract states in prose is a validator here, so that a record which violates
 the contract cannot be constructed rather than merely being frowned upon. The three rules:
@@ -25,7 +25,7 @@ from pydantic import BaseModel, ConfigDict, Field, model_validator
 
 from cyclegraph.exposure.hal import SCALE_REV, hal_akkas_2015, hal_radwin_2015, in_fitted_range
 
-CONTRACTS_REV = "contracts/v1.5"
+CONTRACTS_REV = "contracts/v1.6"
 
 # The corpus's own naming for the two things that must never reach a published number.
 # Matches `factory_001`, `factory001` (shard file names), `Factory-07`; not `factory_id`.
