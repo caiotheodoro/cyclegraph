@@ -86,8 +86,11 @@ paper-check:  ## The paper's numbers, citations and PDF text against the artifac
 	python3 scripts/export_zenodo_metadata.py --check
 	python3 -m pytest tests/test_paper.py tests/test_zenodo_metadata.py -q
 
-reproduce:  ## Re-measure the synthetic headline inside the pinned canonical container and fail on any artifact diff (D115, D116).
+reproduce:  ## Machine-class-scoped byte reproduction inside the pinned container (D115-D119). No canonical runner is registered; this is provenance on the machine it runs on, not portable byte reproduction.
 	sh scripts/reproduce_container.sh
+
+replicate-semantic:  ## Independent semantic numerical replication inside the pinned container: the CI gate on heterogeneous hosts (D119). Never labelled byte reproduction.
+	sh scripts/replicate_semantic_container.sh
 
 # --- stages, in the order docs/WAVES.md fixes ---------------------------------
 

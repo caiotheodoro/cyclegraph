@@ -23,6 +23,7 @@ import hashlib
 import json
 import os
 import statistics
+import subprocess
 import sys
 from pathlib import Path
 from typing import Any
@@ -215,8 +216,23 @@ def _require_canonical_numeric_runtime() -> dict[str, object]:
     return verify_non_torch_probes(ROOT)
 
 
+def _torch_preflight() -> None:
+    """Verify the canonical torch probes in a separate process before any expensive work.
+
+    Torch verification must not wait for RAFT weight loading: the pre-D119 ordering spent the
+    whole Farneback sweep before the probe inside the loader refused. A separate process keeps
+    the torch import's MKL/oneDNN/OpenMP library state out of the measurement process until the
+    loader genuinely needs it. No RAFT weights are downloaded here.
+    """
+    preflight = ROOT / "scripts" / "preflight_torch_numeric_probe.py"
+    result = subprocess.run([sys.executable, str(preflight)], cwd=ROOT, check=False)
+    if result.returncode != 0:
+        raise RuntimeError(
+            "canonical torch numerical preflight failed before measurement; refusing to spend "
+            "the sweep on a host whose torch kernels do not match the committed probe contract")
+
+
 def main(argv: list[str] | None = None) -> int:
-    probe_pre_measurement = _require_canonical_numeric_runtime()
     p = argparse.ArgumentParser(description=__doc__)
     p.add_argument("--seeds", type=int, default=20, help="Farneback seeds, 0..n-1")
     p.add_argument("--raft-seeds", type=int, default=10, help="RAFT seeds, 0..n-1; 0 skips")
@@ -224,6 +240,10 @@ def main(argv: list[str] | None = None) -> int:
     p.add_argument("--only-raft", action="store_true",
                    help="keep the Farneback arms already in --out and redo the RAFT arm")
     args = p.parse_args(argv)
+
+    probe_pre_measurement = _require_canonical_numeric_runtime()
+    if args.raft_seeds > 0:
+        _torch_preflight()
 
     seeds = list(range(args.seeds))
     farneback = FarnebackFlow()
@@ -263,6 +283,15 @@ def main(argv: list[str] | None = None) -> int:
             "seeds": raft_seeds,
             "by_width": {"960": _arm(raft, 960, TRANSLATIONS_M, raft_seeds)},
         }
+        # Re-verify after the inference work but before writing: a numerical state change
+        # introduced during the sweep is a refusal, not evidence. The probe is deterministic
+        # under the canonical runtime, so a pass writes the same provenance bytes either way.
+        import torch as torch_post
+        post_manifest = verify_torch_probes(torch_post, ROOT)
+        if post_manifest != provenance["numeric_probe_torch"]:
+            raise RuntimeError(
+                "canonical torch numerical probes changed between RAFT loading and artifact "
+                "write; refusing to write byte-reproduction evidence")
     out = ROOT / args.out
     kept = _carry_over_raft(payload, out)
     if kept:

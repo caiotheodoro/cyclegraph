@@ -56,13 +56,18 @@ jobs:
           fi
         shell: bash
 
-  # Exact byte reproduction is pinned to the D116 linux/amd64 container. The protected
-  # artifact embeds torch's version string verbatim, and PyTorch publishes no separate +cpu
-  # macOS wheel, so a macOS run could never regenerate the protected bytes: a macOS lane here
-  # was a job structurally unable to pass, not coverage. Validation still runs on macOS, and
-  # the validate lane's test suite exercises the Darwin-shaped refusal itself, so the
-  # platform scope is tested on both operating systems rather than silently absent.
-  reproduce:
+  # Independent semantic numerical replication (D119). This is deliberately NOT a byte
+  # reproduction gate: arbitrary heterogeneous-host byte equality is falsified for this
+  # stack -- one completed hosted reproduction regenerated identical artifact length and
+  # provenance with exactly one measurement scalar moved at one displayed unit, and an
+  # earlier hosted run failed a small torch numerical probe before any inference. Hosted
+  # runners are heterogeneous x86_64 hardware that nobody controls, so a byte-equality gate
+  # here would be a claim the hardware cannot adjudicate. The gate is the predeclared
+  # semantic contract in scripts/semantic_reproduction_contract.json compared by
+  # scripts/compare_flow_gain_semantic.py; byte equality is recorded in the uploaded report
+  # as provenance only. Byte reproduction remains a machine-class-scoped provenance lane
+  # (`make reproduce` locally), and no fixed canonical runner currently exists.
+  replicate-semantic:
     runs-on: ubuntu-latest
     env:
       TZ: Asia/Tokyo
@@ -79,4 +84,15 @@ jobs:
       # The numerical operating system and Python dependency stack are inside
       # Dockerfile.reproduce. Installing flow packages on the host would measure nothing and
       # would make the job look more host-dependent than it is.
-      - run: make reproduce
+      - run: make replicate-semantic
+      # The machine-readable comparison report is the evidence: semantic verdict, every
+      # tolerated movement enumerated, byte-equality provenance flags, host fingerprint and
+      # the torch preflight diagnostics. It is uploaded pass or fail because a failure
+      # report is exactly what a reviewer needs.
+      - name: upload semantic replication report
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: semantic-replication-report
+          path: ~/.cache/cyclegraph/replication/semantic_replication_report.json
+          if-no-files-found: warn

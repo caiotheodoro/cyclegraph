@@ -406,11 +406,15 @@ def enforce_torch_probe_settings(torch: Any) -> None:
             f"capability={capability!r}")
 
 
-def torch_probe_entries(torch: Any) -> dict[str, dict[str, object]]:
-    """Small fixed ATen/oneDNN tripwires; this is not a full RAFT inference probe."""
-    import torch.nn.functional as functional
+def _torch_probe_components(torch: Any) -> dict[str, Any]:
+    """The fixed torch probe inputs and per-operation outputs, constructed once.
 
-    enforce_torch_probe_settings(torch)
+    The combined `torch_kernels` contract entry is unchanged; splitting the same fixed
+    operations into named components is what lets a failure be attributed to the
+    convolution, GEMM/reduction, interpolation or arithmetic class instead of one opaque
+    combined hash.
+    """
+    import torch.nn.functional as functional
 
     conv_input = torch.arange(1, 193, dtype=torch.float32).reshape(1, 3, 8, 8) / 193.0
     conv_weight = (torch.arange(1, 55, dtype=torch.float32).reshape(2, 3, 3, 3)
@@ -434,6 +438,48 @@ def torch_probe_entries(torch: Any) -> dict[str, dict[str, object]]:
         torch.tanh(arithmetic_input),
         arithmetic_input * arithmetic_input + arithmetic_input,
     ])
+    return {
+        "inputs": [conv_input, conv_weight, gemm_a, gemm_b, arithmetic_input],
+        "components": {
+            "convolution": convolution,
+            "gemm_reduction": reductions,
+            "interpolation": interpolated,
+            "arithmetic": arithmetic,
+        },
+        "outputs": [convolution, reductions, interpolated, arithmetic],
+    }
+
+
+def torch_component_diagnostics(torch: Any) -> dict[str, object]:
+    """Per-operation output hashes of the fixed torch probe, for failure attribution.
+
+    Diagnostic provenance only: these are the same fixed operations the combined contract
+    probe exercises, hashed per component so a cross-host mismatch names a failure class
+    (convolution/GEMM-reduction/interpolation/arithmetic). They are not a contract gate and
+    not a full RAFT inference probe.
+    """
+    probe = _torch_probe_components(torch)
+    components = {}
+    for name, tensor in sorted(probe["components"].items()):
+        raw = _tensor_bytes(tensor)
+        components[name] = {
+            "output_sha256": hashlib.sha256(raw).hexdigest(),
+            "output_bytes": len(raw),
+        }
+    return {
+        "purpose": "per-component attribution of the fixed torch probe; diagnostic only, "
+                   "not a full RAFT inference probe",
+        "components": components,
+    }
+
+
+def torch_probe_entries(torch: Any) -> dict[str, dict[str, object]]:
+    """Small fixed ATen/oneDNN tripwires; this is not a full RAFT inference probe."""
+    enforce_torch_probe_settings(torch)
+
+    probe = _torch_probe_components(torch)
+    conv_input, conv_weight, gemm_a, gemm_b, arithmetic_input = probe["inputs"]
+    convolution, reductions, interpolated, arithmetic = probe["outputs"]
     inputs = [conv_input, conv_weight, gemm_a, gemm_b, arithmetic_input]
     input_parts = [_tensor_bytes(tensor) for tensor in inputs]
     schema: dict[str, object] = {
@@ -446,7 +492,7 @@ def torch_probe_entries(torch: Any) -> dict[str, dict[str, object]]:
         ],
         "not_a_full_raft_inference_probe": True,
     }
-    outputs = [convolution, reductions, interpolated, arithmetic]
+    outputs = probe["outputs"]
     return {
         "torch_kernels": _entry(
             input_parts=input_parts,

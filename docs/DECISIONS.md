@@ -4979,3 +4979,101 @@ claimed controlled.
 **Reverses if:** a later dated entry supersedes the probe contract/schema or numerical runtime,
 or an independent exact reproduction at this boundary fails. Any such failure is evidence to
 investigate, not a reason to weaken comparisons or mutate protected bytes.
+
+## D119 — Arbitrary heterogeneous-host byte reproduction is falsified; scientific reproduction is predeclared semantic numerical replication
+
+2026-12-10. **Post hoc numerical-reproduction governance correction before the D112 branch
+lands; no registered protocol, scene geometry, seed set, estimator, model weights, threshold
+or scientific measurement semantic changes. No protected measurement artifact bytes are
+edited, regenerated or overwritten by this entry or its implementation.** This entry is the
+governance correction the two independent numerical-portability audits required before any
+code: it narrows the claim first.
+
+**What is falsified.** Arbitrary heterogeneous-host byte reproduction of the protected
+synthetic-headline artifacts is falsified as a claim and is no longer claimed. Two hosted CI
+observations decide it. First, an earlier hosted exact-reproduction run failed a small torch
+numerical probe before any RAFT inference, after spending the Farneback sweep: the probe
+verification was wrongly coupled to RAFT weight loading inside `_load_raft_cpu`, so a torch
+numerical incompatibility on the hosted machine was discovered only after the expensive
+non-torch work. Second, one completed hosted reproduction regenerated the protected artifact
+with identical byte length and identical provenance but exactly one measurement scalar moved
+at one least-significant displayed unit (0.9831 to 0.9832). A container pins userspace bytes;
+it does not pin CPUID, CPU vendor/model/stepping, microcode, cache topology or implementation
+errata, and GitHub-hosted `ubuntu-latest` is heterogeneous hardware nobody controls. No
+additional environment-variable pinning can honestly convert that into arbitrary-host byte
+equality, because the remaining dispatch layers (proprietary host-dispatching MKL/oneDNN
+inside the pinned wheel among them) are not controlled by the enumerated variables. The
+issue requirement of a green arbitrary-host byte-byte CI reproduce job is therefore honestly
+blocked and infeasible as stated; it is not silently satisfied, and no lane in CI is named or
+shaped as that gate any more.
+
+**What the existing artifact bytes are.** `results/flow_gain_seeds.json` and every protected
+artifact are immutable reference evidence. They must not be edited, regenerated in place or
+overwritten to force a gate green — not on this branch, not later. The D116/D117 in-branch
+regeneration was a disclosed numerical-boundary correction recorded in D116/D118 with an
+exact machine-readable delta (`results/flow_gain_glibc_correction_delta.json`) before this
+branch landed, not a forced-green mutation; the single disclosed scalar movement there
+(width-960 seed 13, first coarse-grid gain 0.9962 to 0.9961) is measurement-evidence history
+and stays exactly as disclosed. Those bytes are now frozen reference evidence: the semantic
+replication lane compares independent regenerations against them and never writes to them.
+
+**What byte equality can still mean.** Byte equality is at most machine-class-scoped
+provenance: exact environment plus exact measured machine fingerprint class. No fixed
+canonical runner currently exists — there is no registered machine class, no owned hardware
+and no CI runner whose vendor/family/model/stepping is stable enough to name — so byte
+reproduction is not a CI gate at all. `make reproduce` remains available locally as the
+machine-class provenance lane: a pass on one machine is repeatability evidence for that
+machine, never a portability theorem, and a hosted `ubuntu-latest` run is not that gate.
+
+**What scientific reproduction means.** Scientific reproduction is separately governed as
+independent numerical replication under predeclared semantic tolerances.
+`scripts/semantic_reproduction_contract.json` fixes the tolerances before replication
+outcomes are inspected, justified from the stored quantization and reporting precision of
+each field (`src/cyclegraph/signal/gain.py` rounds displacements and knee/crossing positions
+to 3 decimals and gains to 4; spread statistics propagate the underlying per-seed quanta),
+consistent with the strictest coherent rule the adversarial audit states: exact equality for
+structural, identity, count, seed, model, weights, geometry-specification and arm-presence
+fields; at most one least-significant displayed unit for quantized scalar fields, except
+spread statistics over coarser-quantized inputs whose tolerance is the underlying quantum;
+provenance exact unless explicitly classified otherwise. The comparator
+`scripts/compare_flow_gain_semantic.py` fails closed on missing or extra keys, absent
+tolerances, uncovered leaves, NaN or infinity, type changes and its own errors. Every
+tolerated movement is enumerated in the machine-readable replication report; nothing
+tolerated is invisible, and semantic agreement is never labelled byte reproduction. The
+hosted CI lane is converted to this semantic gate (`make replicate-semantic`) and uploads
+its report pass or fail; byte equality of every regenerated file is recorded in the report
+as provenance only. Downstream figures, tables and metadata are never demanded byte-identical
+across numerically distinct regenerations: the lane instead proves pipeline consistency by
+re-running the downstream generators over the immutable reference input bytes and requiring
+the pure downstream outputs to regenerate byte-identically, so a figure or table difference
+is exactly explained by an enumerated tolerated scalar movement rather than hidden.
+
+**What the probe corrections are.** The probe-ordering and diagnostic corrections are
+engineering corrections, not measurement-outcome changes: the torch numerical probe now runs
+as a separate-process preflight (`scripts/preflight_torch_numeric_probe.py`) before any
+Farneback sweep work, downloads no RAFT weights, is re-verified in-process after inference
+but before artifact write, and emits per-component diagnostic hashes (convolution,
+GEMM/reduction, interpolation, arithmetic) plus a sanitized host fingerprint
+(`scripts/host_fingerprint.py`: CPU vendor/family/model/stepping, microcode where visible,
+topology/cache summary, kernel, container marker — never hostname, address or tenant
+identity) so a failure is attributable. The committed probe contract and the artifact's
+embedded probe provenance are unchanged, and a probe pass remains a tripwire pass, never
+proof of full RAFT bitwise portability. Realistic mechanism probes whose ISA/MKL sensitivity
+is negative-controlled (wrong oneDNN ISA, wrong or removed MKL control, wrong ATen
+capability, wrong OpenCV state) are a diagnostic matrix, not a contract change: changing the
+contract hash would invalidate the immutable artifact's own embedded provenance, so any such
+contract regeneration is a future dated decision with exact delta disclosure, not this lane.
+
+**What is not claimed.** Not arbitrary-host byte equality; not portability of MKL/oneDNN
+dispatch; not that qemu or a container virtualizes hardware; not that one hosted pass on one
+random runner is cross-host evidence of anything beyond that one sample. The residual risks
+D116/D117 enumerate (raw CPUID in dependencies, unexercised dispatch paths, MXCSR/FTZ/DAZ
+transient mutation, CPU errata/emulation, dependency behavior outside probe coverage) remain
+in force.
+
+**Reverses if:** fixed canonical hardware is procured and fingerprinted tightly enough to
+refuse drift, at which point byte reproduction may be re-registered as a machine-class gate
+under a new dated entry; or the numerical measurement is redesigned around an exact
+arithmetic representation; or a future entry supersedes the semantic contract — but only by
+a new dated entry written before the outcomes it adjudicates are inspected, never by editing
+tolerances after the fact.

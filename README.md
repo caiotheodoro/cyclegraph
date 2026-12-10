@@ -184,29 +184,44 @@ not be opened and stay `[S]`; nothing rests on them.
 
 ## Reproduce
 
-The synthetic headline, Farneback and RAFT-small included, is one command on Linux x86_64
-with Docker:
+The synthetic headline, Farneback and RAFT-small included, independently re-measures on
+Linux x86_64 with Docker:
 
 ```
-make reproduce
+make replicate-semantic
 ```
 
-`make reproduce` builds the pinned numerical operating-system image, re-measures all seeds in
-an isolated copy of the tracked tree, never uses the carry-over RAFT path, checks the paper
-macros and fails unless every protected artifact matches the real evidence byte-for-byte by
-hash and length; the real artifacts are never rewrite targets. Inside the pinned linux/amd64
-userspace, the enumerated OpenCV, NumPy, ATen, oneDNN, OpenBLAS/MKL, threading,
-hash-randomization and glibc/libm IFUNC controls are pinned (D115, D116, D117) on a CPU
-meeting the x86-64-v2 baseline. There the glibc scalar transcendentals are constrained to
-their SSE2 implementations and low vector libm selection is constrained to the x86-64-v2
-low-ISA boundary; this is not a claim that every CPU or dependency dispatch mechanism is
-controlled. Fixed bitwise numerical probes must match `scripts/canonical_numeric_probe_contract.json`
-before evidence is written, and final protected artifacts must match byte-for-byte. A probe or
-byte mismatch is a reproduction failure/refusal, not a reproducible result. Raw CPUID in
-dependencies, unexercised dispatch paths, MXCSR/FTZ/DAZ transient mutation, CPU
+Arbitrary heterogeneous-host byte reproduction is falsified for this stack and is not
+claimed (D119): one completed hosted reproduction regenerated the protected artifact with
+identical length and provenance but exactly one measurement scalar moved at one displayed
+unit, and an earlier hosted run failed a small torch numerical probe before any inference.
+A container pins userspace bytes, not CPUID, CPU vendor/model/stepping, microcode or cache
+topology, and no fixed canonical runner exists. What independent replication establishes is
+the scientific question: `make replicate-semantic` re-measures all seeds in an isolated copy
+of the tracked tree under the pinned numerical runtime, never uses the carry-over RAFT path,
+never writes to the immutable reference artifacts, and gates on the predeclared contract in
+`scripts/semantic_reproduction_contract.json` — exact for structural, identity, count, seed,
+model, weights and geometry-specification fields, at most one least-significant displayed
+unit for quantized scalar fields, justified in the contract from the stored rounding before
+outcomes are inspected. Every tolerated movement is enumerated in the machine-readable
+report; semantic agreement is never labelled byte reproduction. Generated figures and tables
+are checked for pipeline consistency against the reference input bytes rather than demanded
+byte-identical across numerically distinct hosts. `make reproduce` survives as the
+machine-class-scoped byte-provenance lane: a pass is repeatability evidence for the machine
+it ran on, nothing more.
+
+Inside the pinned linux/amd64 userspace, the enumerated OpenCV, NumPy, ATen, oneDNN,
+OpenBLAS/MKL, threading, hash-randomization and glibc/libm IFUNC controls are pinned
+(D115, D116, D117) on a CPU meeting the x86-64-v2 baseline. There the glibc scalar
+transcendentals are constrained to their SSE2 implementations and low vector libm selection
+is constrained to the x86-64-v2 low-ISA boundary; this is not a claim that every CPU or
+dependency dispatch mechanism is controlled. Fixed bitwise numerical probes must match
+`scripts/canonical_numeric_probe_contract.json` before evidence is written, and the torch
+probe now runs as a separate preflight before any expensive sweep and is re-verified before
+artifact write (D119). A probe mismatch is a replication refusal, not a reproducible result.
+Raw CPUID in dependencies, unexercised dispatch paths, MXCSR/FTZ/DAZ transient mutation, CPU
 errata/emulation, and dependency behavior outside probe coverage remain outside the controlled
-boundary. The driver refuses a non-pinned runtime before measuring rather than failing
-afterwards. `make validate` stays offline, torch-free and container-free.
+boundary. `make validate` stays offline, torch-free and container-free.
 `docs/REPRODUCTION.md` records what has and has not yet been re-executed.
 
 ## Map
@@ -266,8 +281,9 @@ permission and no prohibition is an open question, not a licence. `docs/DECISION
   `CC BY 4.0`, set in `.zenodo.json` and `CITATION.cff`, and v2 is deposited on
   [Zenodo](https://doi.org/10.5281/zenodo.24481779) (D082; v1 was D077, v2 revamp and experiments in D078--D081). It is not peer reviewed.
 - Reproduce the synthetic paper headline with no corpus, no token and no GPU. On Linux x86_64
-  with Docker, run `make reproduce`; the command builds the pinned numerical container at the
-  dependency pins the measurement used (D112, D116) and re-measures the full RAFT arm. The
+  with Docker, run `make replicate-semantic`; the command builds the pinned numerical container at the
+  dependency pins the measurement used (D112, D116) and independently re-measures the full RAFT arm,
+  gating on the predeclared semantic contract rather than arbitrary-host byte equality (D119). The
   measurement refuses outside that container rather than writing evidence with false runtime
   provenance. `make validate` and `make paper-check` check that the paper still says what the
   artifacts say. `docs/REPRODUCTION.md` has the measured outcomes of each command.

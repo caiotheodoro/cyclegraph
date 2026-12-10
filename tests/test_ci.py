@@ -18,30 +18,36 @@ def test_validate_runs_on_both_operating_systems_and_both_timezones() -> None:
     assert "run: make validate" in CI
 
 
-def test_reproduce_is_pinned_to_linux_and_uses_the_container_dependency_image() -> None:
-    """Exact reproduction is a Linux x86_64 container job (D115, D116).
+def test_semantic_replication_lane_never_claims_arbitrary_host_byte_reproduction() -> None:
+    """The hosted replication lane is semantic numerical replication, not a byte gate (D119).
 
-    PyTorch publishes no +cpu macOS wheel, so macOS torch reports a version string the
-    protected artifact does not embed, and the byte comparison is impossible before
-    numerics. The honest shape is a pinned lane plus refusal tests that run on macOS in
-    the validate job, never a silently absent or green-by-luck lane. The host must not
-    install the numerical flow stack: those dependencies belong inside Dockerfile.reproduce.
+    Arbitrary heterogeneous-host byte equality is falsified for this stack: hosted runners
+    are uncontrolled heterogeneous x86_64 hardware. The honest shape is a semantic lane that
+    compares against the predeclared contract and uploads its machine-readable report, with
+    byte equality recorded as provenance only. The lane must not be named or shaped as a
+    byte-reproduction gate, and nothing may weaken it silently with continue-on-error.
     """
-    reproduce_section = CI.split("  reproduce:", 1)[1]
-    assert "runs-on: ubuntu-latest" in reproduce_section
-    assert "macos-latest" not in reproduce_section
-    assert "TZ: Asia/Tokyo" in reproduce_section
-    assert "Dockerfile.reproduce" in reproduce_section
-    assert "exposure,estimation,flow" not in reproduce_section
-    assert "download.pytorch.org/whl/cpu" not in reproduce_section
-    assert "run: make reproduce" in reproduce_section
+    assert "  reproduce:" not in CI
+    section = CI.split("  replicate-semantic:", 1)[1]
+    assert "runs-on: ubuntu-latest" in section
+    assert "macos-latest" not in section
+    assert "TZ: Asia/Tokyo" in section
+    assert "Dockerfile.reproduce" in section
+    assert "exposure,estimation,flow" not in section
+    assert "download.pytorch.org/whl/cpu" not in section
+    assert "run: make replicate-semantic" in section
+    assert "run: make reproduce" not in section
+    assert "actions/upload-artifact@v4" in section
+    assert "semantic_replication_report.json" in section
+    assert "if: always()" in section
+    assert "byte equality is recorded" in CI or "byte-equality" in CI
     assert "continue-on-error" not in CI
 
 
 def test_validate_macos_lane_exercises_the_reproduce_platform_refusal() -> None:
     """The macOS validate lane runs the suite that probes the Darwin-shaped refusal, so the
     platform scope of reproduction is tested on macOS rather than merely undocumented."""
-    validate_section = CI.split("  reproduce:", 1)[0]
+    validate_section = CI.split("  replicate-semantic:", 1)[0]
     assert "macos-latest" in validate_section
     assert "run: make validate" in validate_section
     reproduce_tests = (ROOT / "tests" / "test_reproduce.py").read_text()
@@ -49,8 +55,8 @@ def test_validate_macos_lane_exercises_the_reproduce_platform_refusal() -> None:
     assert "runtime_refusals" in reproduce_tests
 
 
-def test_reproduce_caches_torch_hub_weights() -> None:
-    reproduce_section = CI.split("  reproduce:", 1)[1]
-    assert "uses: actions/cache@v4" in reproduce_section
-    assert "path: ~/.cache/cyclegraph/torch" in reproduce_section
-    assert "torch-hub-" in reproduce_section
+def test_semantic_replication_lane_caches_torch_hub_weights() -> None:
+    section = CI.split("  replicate-semantic:", 1)[1]
+    assert "uses: actions/cache@v4" in section
+    assert "path: ~/.cache/cyclegraph/torch" in section
+    assert "torch-hub-" in section

@@ -30,14 +30,27 @@ card from the tree but cannot audit the pilot (`docs/DECISIONS.md` D018, D085).
 
 ## Synthetic headline reproduction
 
-The primary command is `make reproduce` (D112). It requires Docker on Linux x86_64. No host
+There are two lanes, and they are not the same claim (D119). The primary command is
+`make replicate-semantic`: independent numerical replication gated by the predeclared
+contract in `scripts/semantic_reproduction_contract.json`. The byte-exact command is
+`make reproduce`, and after D119 it is machine-class-scoped provenance only: arbitrary
+heterogeneous-host byte equality is falsified for this stack and is not claimed, byte
+equality is at most repeatability evidence for the machine class it is measured on, and no
+fixed canonical runner currently exists. Both require Docker on Linux x86_64. No host
 torch, OpenCV, NumPy or flow-extra installation is required: the numerical runtime is built
 inside the pinned container. The first run needs network access for the immutable base image,
 the pinned Python wheels, and the RAFT weights; the weight hash is checked against the artifact.
 
 ```sh
-make reproduce
+make replicate-semantic   # independent numerical replication under the predeclared contract
+make reproduce            # machine-class-scoped byte provenance; not a portability claim
 ```
+
+Neither lane ever writes to the real protected artifacts: the reference bytes are immutable
+evidence, regeneration happens in an isolated copy, and semantic agreement is never labelled
+byte reproduction. The semantic lane writes a machine-readable comparison report enumerating
+every tolerated movement, the byte-equality provenance flags, the sanitized host fingerprint
+and the torch preflight diagnostics; CI uploads that report pass or fail.
 
 **Operating-system and numerical-kernel scope (D115, D116).** Exact reproduction is pinned to
 the immutable linux/amd64 image digest recorded in `Dockerfile.reproduce` and in the artifact's
@@ -80,13 +93,21 @@ threading and deterministic readbacks and before RAFT inference. Input and outpu
 hashed bitwise, with dtype, shape, endianness, memory order, exact byte lengths and NaN-payload
 preservation declared in the contract. A missing contract, changed input or output hash, wrong
 shape/dtype/length, absent key or exception refuses the run before evidence is written. The
-torch probe is not a full RAFT inference probe. These probes are fail-closed tripwires over
-exercised paths, not proof that all dependency dispatch is controlled, and they cannot detect
-a transient numerical-state change introduced and undone between the two probe runs. Final
-protected-artifact byte equality remains the ultimate reproduction gate.
+torch probe is not a full RAFT inference probe. After D119 the torch probe also runs as a
+separate-process preflight before any Farneback sweep work — the pre-D119 ordering coupled
+torch verification to RAFT weight loading and so discovered hosted torch incompatibilities
+only after the expensive non-torch sweep — and it is re-verified in-process after inference
+but before artifact write, with per-component diagnostic hashes (convolution,
+GEMM/reduction, interpolation, arithmetic) and a sanitized host fingerprint recorded in the
+replication report. These probes are fail-closed tripwires over
+exercised paths, not proof that all dependency dispatch is controlled, they cannot detect
+a transient numerical-state change introduced and undone between the two probe runs, and a
+probe pass is never proof of full RAFT bitwise portability. Final protected-artifact byte
+equality remains the ultimate gate of the machine-class byte lane only; it is not the CI
+gate and not a portability claim (D119).
 
-`make reproduce` builds the dependency image, mounts the repository read-only, disables git
-optional locks, gives torch an explicit cache mount, and handles a linked worktree by mounting
+Both drivers build the dependency image, mount the repository read-only, disable git
+optional locks, give torch an explicit cache mount, and handle a linked worktree by mounting
 its common git directory read-only at the same absolute path. The driver imports `src` from the
 isolated tracked copy and the image removes its build-time project snapshot, so untracked source
 cannot silently satisfy an import. The driver refuses if a protected headline artifact is dirty
@@ -94,12 +115,22 @@ in the index or working tree before it starts. It hashes every
 protected artifact, copies the tracked tree into an isolated temporary tree, verifies those
 copies byte-for-byte and then deletes the isolated protected copies so they must be regenerated.
 The full Farneback and RAFT-small seed sweeps run there with no carry-over arm, followed by the
-seed intervals, README figures, generated paper-table check and Zenodo-metadata check. The real
-protected artifacts are read before and after but are never rewrite targets. The gate exits
-nonzero unless every regenerated protected artifact is present as a regular file and matches the
-real artifact's sha256 and exact byte length; mutation, omission and appended bytes all fail.
-Validation remains deliberately torch-free and container-free; reproduction is the target that
-proves the flow runtime.
+seed intervals, README figures, generated paper tables and Zenodo metadata. The real
+protected artifacts are read before and after but are never rewrite targets. The byte lane
+(`make reproduce`) exits nonzero unless every regenerated protected artifact matches the real
+artifact's sha256 and exact byte length; mutation, omission and appended bytes all fail, and a
+pass is repeatability evidence for the machine it ran on. The semantic lane
+(`make replicate-semantic`) instead gates on the predeclared numerical-agreement contract:
+structural, identity, count, seed, model, weights and geometry-specification fields compare
+exactly, quantized scalar fields tolerate at most one least-significant displayed unit with the
+tolerance justified per field in `scripts/semantic_reproduction_contract.json`, and missing or
+extra keys, absent tolerances, NaN, type changes and comparator errors all fail closed. Its
+downstream-consistency check re-runs the figure, table, interval and metadata generators over
+the immutable reference input bytes and requires the pure downstream outputs to regenerate
+byte-identically, so a figure difference on a numerically distinct host is exactly explained by
+an enumerated tolerated scalar movement rather than hidden or demanded away.
+Validation remains deliberately torch-free and container-free; the replication targets are what
+exercise the flow runtime.
 
 **Execution status, 2026-12-10 D117 correction:** the D116 execution record is
 historical evidence for the pre-glibc-probe boundary only; it does not adjudicate the corrected
@@ -126,6 +157,24 @@ therefore not claimed. The earlier D116 pass must not be read as current-boundar
 future result, pass or fail, is one machine's execution evidence rather than independent
 replication, and any numerical mismatch remains a finding to investigate rather than a reason to
 weaken the comparison.
+
+**Execution status, 2026-12-10 D119 correction:** arbitrary heterogeneous-host byte
+reproduction is falsified and withdrawn as a claim. The hosted evidence is twofold: an
+earlier hosted exact-reproduction run failed a small torch numerical probe before any RAFT
+inference, after the sweep, because torch verification was coupled to RAFT weight loading;
+and one completed hosted reproduction regenerated the protected artifact with identical byte
+length and identical provenance but exactly one measurement scalar moved at one displayed
+unit. Neither result is a measurement-outcome change, and no protected artifact bytes were
+or will be edited in response: the correction is governance (the claim narrows), engineering
+(probe ordering and diagnostics), and a separately governed scientific lane. Byte equality
+is at most machine-class-scoped provenance, no fixed canonical runner currently exists, the
+hosted CI lane is converted to independent semantic numerical replication under the
+predeclared contract in `scripts/semantic_reproduction_contract.json`, and its
+machine-readable report is uploaded pass or fail. The issue requirement of a green
+arbitrary-host byte-byte CI reproduce job is honestly blocked as infeasible rather than
+silently satisfied. A semantic replication pass on one hosted runner is one independent
+host sample of numerical agreement within the contract; it is not byte reproduction and is
+never a portability theorem.
 
 `constraints.txt` was regenerated with the prior lock as an input constraint. The package pins
 outside the flow dependency closure are unchanged; the added lines are torch, torchvision and
@@ -190,8 +239,10 @@ python3 scripts/refresh_card.py --check                     # the card is what t
   eight cores shared with other jobs, the second exited 0, and the rewritten
   `results/flow_gain_seeds.json` differed from the then-committed one in **one value by one
   unit in the fourth decimal** (D086). That drift is why the development path is not the byte
-  gate. Under D116 the protected-artifact gate is exact on the pinned numerical runtime;
-  approximate agreement is useful for development but is never reproduction.
+  gate. Under D116 the protected-artifact byte gate is exact on the pinned numerical runtime,
+  and after D119 it is machine-class-scoped provenance only; ad-hoc approximate agreement is
+  useful for development but is never reproduction, and the only numerical-agreement evidence
+  is the predeclared semantic contract of D119.
 - **The one-plane control and the EPIC check (D090, D091), post hoc.**
   `python3 scripts/measure_flow_gain_controls.py` rewrites `results/flow_gain_controls.json`
   in about a quarter of an hour of CPU. `python3 scripts/measure_epic_instrument.py draw`,
