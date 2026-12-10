@@ -2,9 +2,12 @@
 
 This is deliberately outside `make validate`: validation is container-free, while this check is
 meaningful only inside the pinned linux/amd64 container on a host that actually has AVX/AVX2/FMA.
-It demonstrates that the wrong tunable namespace (and an FMA-only mask) leaves numerical libm
-output at the high-ISA dispatch result, while the canonical mask matches the committed contract.
-A v2-only host cannot demonstrate that negative and exits 77.
+It demonstrates that the wrong tunable namespace leaves numerical libm output at the unmasked
+high-ISA dispatch result, while the canonical mask matches the committed contract. It also
+records an FMA-only mask as evidence that the FMA feature input is live; on this host the
+resulting AVX implementation can agree bitwise with SSE2 on the exercised inputs, so that
+equality is not treated as a false failure. A v2-only host cannot demonstrate the negative and
+exits 77.
 """
 
 from __future__ import annotations
