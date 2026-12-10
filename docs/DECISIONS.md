@@ -5189,3 +5189,43 @@ comparator, and internally inconsistent derived spreads fail exactly as under D1
 class semantic control under a new dated entry; or the probe schema changes so the narrow
 diagnostic patterns no longer denote only host-dependent output bytes; or a future pre-outcome
 entry supersedes the semantic contract with exact machine-readable delta disclosure.
+
+## D122 — Prefreeze Ego4D control harness: offline adapter, validation, and fail-closed gates only
+
+2026-12-10. **Pre-outcome engineering governance before any real Ego4D licence-acceptance
+attestation, registered control sample, licensed frame access, control-side measurement
+artifact, exposure outcome, or NC-dc verdict exists in this lane. No frozen pre-registration
+text, registered threshold, control-corpus choice, sample size, sample seed, sample member,
+label-source decision, factory-side admissibility rule, measurement artifact, or protected
+evidence is edited, created, regenerated, or overwritten by this entry or its implementation.**
+
+**What is fixed.** `scripts/ego4d_control.py` is preparation machinery only. Its adapter reads
+owner-prepared metadata rows and can write only an explicitly unregistered candidate manifest:
+it performs no filter, shuffle, cap, seed use, reordering, download, media read, or
+sample choice. Manifest validation checks schema, internal consistency, local-path shape,
+positive time/geometry fields, uniqueness, and exact agreement between the registered boolean
+and registration marker; a valid unregistered manifest is only a candidate, never a registered
+sample. Preflight requires all governance inputs as explicit arguments, requires the manifest
+to carry registered status plus a decision id and registration evidence hash, requires the owner's machine-
+readable licence attestation, and only then reads already-local media bytes to bind them to
+the registered hashes. It never downloads and stops before media verification when a
+governance gate fails. An optional factory-side input must be registered, on the primary
+mapping, and label-source compatible. A successful preflight writes only a local work order
+outside `results/`; it is not a control side, not exposure evidence, and not a verdict.
+
+**What is not claimed or authorized.** The licence attestation schema does not prove legal
+acceptance; it can only record that the owner says the external browser act happened. The
+manifest registration marker does not create registration; it can only repeat evidence of a
+decision made elsewhere. The harness does not implement or authorize frame decoding,
+detection, labelling, scoring, aggregation, publication, or a verdict. It does not measure
+Ego4D and does not make NC-dc tested. The future measurement runner must use the registered
+factory-side pipeline boundary, and `scripts/judge_negative_control.py` still requires both
+registered sides on one mapping and one label source. No sample-design default is introduced:
+sample membership, sample size, seed use, source revision, media location, licence input, and
+label source remain external explicit inputs subject to their own governance.
+
+**Reverses if:** a later dated entry written before the first real licensed media access or
+control-side output it governs changes these harness schemas or gates with exact disclosure;
+or the Ego4D control sample and measurement protocol are registered under a superseding dated
+entry. A weakening of these gates may not be applied retroactively to any output produced
+under them.
