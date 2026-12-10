@@ -76,6 +76,7 @@ def _array_descriptor(array: npt.NDArray[Any]) -> dict[str, object]:
         "shape": list(contiguous.shape),
         "endianness": endianness,
         "memory_order": "C",
+        "nan_rule": "exact output bytes; NaN payload bits are preserved and never float-compared",
     }
 
 
