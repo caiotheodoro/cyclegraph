@@ -27,6 +27,9 @@ from canonical_numeric_runtime import (
 )
 
 ROOT = Path(__file__).resolve().parent.parent
+# The reproduction image deliberately uninstalls its build-time project snapshot. Direct probe
+# verification therefore resolves the tracked source tree exactly as the measurement script does.
+sys.path.insert(0, str(ROOT / "src"))
 CONTRACT_RELATIVE_PATH = "scripts/canonical_numeric_probe_contract.json"
 CONTRACT_SCHEMA_VERSION = 1
 INPUT_GENERATION_SCHEMA_VERSION = 1
