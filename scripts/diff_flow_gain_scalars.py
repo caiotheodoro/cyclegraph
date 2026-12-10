@@ -99,7 +99,8 @@ def scalar_delta(before: dict[str, Any], after: dict[str, Any]) -> dict[str, lis
     return out
 
 
-def compare_files(before_path: Path, after_path: Path) -> dict[str, object]:
+def compare_files(before_path: Path, after_path: Path, *, before_label: str | None = None,
+                  after_label: str | None = None) -> dict[str, object]:
     before = json.loads(before_path.read_text())
     after = json.loads(after_path.read_text())
     if not isinstance(before, dict) or not isinstance(after, dict):
@@ -112,12 +113,12 @@ def compare_files(before_path: Path, after_path: Path) -> dict[str, object]:
         "schema_version": 1,
         "comparison": "exact JSON scalar-leaf delta; slash paths use JSON Pointer escaping",
         "before": {
-            "path": str(before_path),
+            "path": str(before_path) if before_label is None else before_label,
             "sha256": before_hash,
             "bytes": before_bytes,
         },
         "after": {
-            "path": str(after_path),
+            "path": str(after_path) if after_label is None else after_label,
             "sha256": after_hash,
             "bytes": after_bytes,
         },
@@ -131,8 +132,13 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument("before", type=Path)
     parser.add_argument("after", type=Path)
     parser.add_argument("--out", type=Path)
+    parser.add_argument("--before-label")
+    parser.add_argument("--after-label")
     args = parser.parse_args(argv)
-    payload = json.dumps(compare_files(args.before, args.after), indent=1) + "\n"
+    payload = json.dumps(
+        compare_files(args.before, args.after,
+                      before_label=args.before_label, after_label=args.after_label),
+        indent=1) + "\n"
     if args.out is None:
         sys.stdout.write(payload)
     else:
