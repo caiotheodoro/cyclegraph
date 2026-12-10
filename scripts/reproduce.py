@@ -12,17 +12,21 @@ masquerade as a regenerated one. Exactness is a byte comparison (sha256 plus siz
 clean-diff coincidence: a mutation, omission or one appended byte in the isolated output
 fails closed.
 
-Exact reproduction is platform- and numerical-kernel-scoped (docs/DECISIONS.md D115, D116).
-The protected artifact embeds the generating torch build's version string verbatim, PyTorch
-publishes no `+cpu` macOS wheel, and numerical-library bytes differ across operating systems
-and architectures, so byte-exact reproduction is pinned to Linux x86_64 with the torch build
-the artifact itself declares. OpenCV, NumPy, ATen, oneDNN and MKL also dispatch floating-point
-kernels by host CPU/runtime, so the measurement runs under the canonical environment in
-`canonical_numeric_runtime.py`; the artifact records that contract and the measurement refuses
-to write byte-reproduction evidence outside it. A runtime outside the platform/version pin is
-refused before any measurement, loudly and early, rather than failing the byte comparison
-after the full sweep. The measurement also requires the pinned container marker because its
-static provenance would otherwise falsely claim the canonical operating-system boundary.
+Exact reproduction is platform- and numerical-kernel-scoped (docs/DECISIONS.md D115, D116,
+and the narrowed glibc/libm correction in D117). The protected artifact embeds the generating
+torch build's version string verbatim, PyTorch publishes no `+cpu` macOS wheel, and
+numerical-library bytes differ across operating systems and architectures, so byte-exact
+reproduction is pinned to Linux x86_64 with the torch build the artifact itself declares.
+OpenCV, NumPy, ATen, oneDNN, MKL and glibc/libm also dispatch floating-point kernels by host
+CPU/runtime, so the measurement runs under the canonical environment in
+`canonical_numeric_runtime.py`. That environment narrows scalar libm transcendentals to SSE2
+and low vector-libm dispatch to the x86-64-v2 low-ISA boundary; it is not a claim to control
+raw CPUID in dependencies, unexercised dispatch paths, MXCSR state or CPU errata. The artifact
+records that contract plus exact bitwise probe readbacks, and the measurement refuses to write
+byte-reproduction evidence outside it. A runtime outside the platform/version pin is refused
+before any measurement, loudly and early, rather than failing the byte comparison after the
+full sweep. The measurement also requires the pinned container marker because its static
+provenance would otherwise falsely claim the canonical operating-system boundary.
 """
 
 from __future__ import annotations
@@ -144,9 +148,10 @@ def declared_torch_version(root: Path) -> str | None:
 def declared_numeric_runtime_refusals(root: Path) -> list[str]:
     """Reasons the protected artifact's numeric-runtime provenance is not the pinned contract.
 
-    Exact package versions do not imply exact floating-point kernels: OpenCV and oneDNN
-    dispatch by CPU feature, and reduction order can follow thread count. The artifact must
-    therefore declare the fixed low-common-denominator runtime it was generated under.
+    Exact package versions do not imply exact floating-point kernels: OpenCV, oneDNN and
+    glibc/libm dispatch by CPU feature, and reduction order can follow thread count. The
+    artifact must therefore declare the narrowed x86-64-v2 numerical runtime and exact probe
+    readbacks it was generated under.
     """
     try:
         payload = json.loads((root / FLOW_GAIN_SEEDS).read_text())
