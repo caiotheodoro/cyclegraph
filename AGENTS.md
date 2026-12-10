@@ -122,11 +122,17 @@ at v1.7.0. W2 and W3 landed. Next, when money allows (`docs/BLOCKED.md`): `make 
 make validate
 ```
 
-With Docker on Linux x86_64, `make reproduce` builds the pinned numerical container,
-re-runs the RAFT-inclusive synthetic headline and fails if any protected artifact differs.
-Exact reproduction is pinned to the artifact's declared container and canonical
-numerical-kernel runtime (D115, D116); other runtimes are refused loudly before measurement,
-and validation stays offline, torch-free and container-free.
+There are two reproduction lanes, and they are not interchangeable. `make replicate-semantic`
+is the independent semantic numerical-replication lane for the RAFT-inclusive synthetic
+headline inside the pinned container and canonical numerical-kernel runtime, gated by the
+governed contract in `scripts/semantic_reproduction_contract.json` (D119, D120, D121).
+`make reproduce` is the machine-class-scoped byte-provenance lane: it builds the pinned
+numerical container, re-runs the headline and fails if any protected artifact differs, and a
+pass is repeatability evidence for the machine it ran on, nothing more. Arbitrary
+heterogeneous-host byte equality is falsified and not claimed (D119). Exact reproduction is
+pinned to the artifact's declared container and canonical numerical-kernel runtime
+(D115, D116); other runtimes are refused loudly before measurement, and validation stays
+offline, torch-free and container-free.
 
 ## Map
 
@@ -144,6 +150,7 @@ and validation stays offline, torch-free and container-free.
 | Reproducing all of it | `docs/REPRODUCTION.md` |
 | What is inherited, and from where | `docs/LINEAGE.md` |
 | Decisions and what would reverse them | `docs/DECISIONS.md` |
+| The generated index into the decision log; never edited by hand | `docs/DECISIONS-INDEX.md` |
 | Where the work stands | `docs/HANDOFF.md` |
 
 Apache-2.0.
