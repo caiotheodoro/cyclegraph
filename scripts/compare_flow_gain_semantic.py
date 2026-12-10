@@ -5,8 +5,9 @@ heterogeneous hosts is falsified for this stack (docs/DECISIONS.md D119): a comp
 CI reproduction regenerated identical artifact length and provenance with exactly one
 measurement scalar moved at one displayed unit, and an earlier hosted run failed a torch
 probe before inference. The scientific reproduction question is separate: does an independent
-regeneration agree with the immutable reference evidence within tolerances fixed in advance
-from the stored quantization and reporting precision, before outcomes are inspected?
+regeneration agree with the immutable reference evidence within the governed semantic
+contract? The D119 leaf tolerances were fixed from stored quantization before the completed
+f9504ba outcome; the D120 consistency control is a later governed tightening.
 
 The rules live in `scripts/semantic_reproduction_contract.json`, not in this file, so the
 tolerance decision is a machine-readable frozen input rather than implementation detail.
@@ -17,10 +18,17 @@ The strictest coherent rule is applied:
 * quantized scalar fields tolerate at most one least-significant displayed unit, except
   where a spread statistic is computed over inputs whose underlying quantization is coarser
   than the displayed precision; there the tolerance is the underlying quantum, and the
-  contract states that justification per field;
+  contract states that justification per field. That exception is never an independent
+  leafwise pass: for the seeds artifact the comparator recomputes mean, standard deviation,
+  extrema and counts from the per-seed rows inside each document, so an aggregate movement
+  without the corresponding per-seed derivation fails;
 * anything not covered by a rule, a missing or extra key, a NaN or infinity on either side,
-  a type change, or a comparator error is a failure. There is no path by which a crash,
-  an absent tolerance or an unclassified leaf passes.
+  a type change, an internally inconsistent derived spread, or a comparator error is a
+  failure. There is no path by which a crash, an absent tolerance or an unclassified leaf passes.
+
+The D119 leaf tolerances were fixed before the completed f9504ba replication outcome; the
+D120 aggregate/per-seed consistency control is a governed post-outcome tightening recorded
+as such, not retroactive pre-outcome governance.
 """
 
 from __future__ import annotations
@@ -29,6 +37,7 @@ import argparse
 import hashlib
 import json
 import math
+import statistics
 import sys
 from decimal import Decimal, InvalidOperation
 from pathlib import Path
@@ -110,6 +119,146 @@ def _rule_for(spec: dict[str, Any], path: str) -> dict[str, Any] | None:
 
 def _is_number(value: Any) -> bool:
     return isinstance(value, (int, float)) and not isinstance(value, bool)
+
+
+def _is_finite_number(value: Any) -> bool:
+    return _is_number(value) and math.isfinite(float(value))
+
+
+def _spread(values: list[float]) -> dict[str, float]:
+    """The exact derived-spread calculation used by scripts/measure_flow_gain_seeds.py."""
+    return {
+        "mean": round(statistics.fmean(values), 4),
+        "sd": round(statistics.stdev(values), 4) if len(values) > 1 else 0.0,
+        "min": round(min(values), 4),
+        "max": round(max(values), 4),
+    }
+
+
+def _spread_leaf_mismatches(
+        actual: Any, values: list[float], path: str, side: str) -> list[str]:
+    if not isinstance(actual, dict):
+        return [f"{path}: {side} derived-spread consistency refusal: aggregate is not an object"]
+    failures = []
+    for key, expected in _spread(values).items():
+        if actual.get(key) != expected:
+            failures.append(
+                f"{path}/{key}: {side} derived-spread consistency failure: "
+                f"aggregate is {actual.get(key)!r}, recomputed from per-seed rows is {expected!r}")
+    return failures
+
+
+def _arm_spread_consistency_failures(node: Any, path: str, side: str) -> list[str]:
+    """Check that the spread leaves are the deterministic function of per-seed rows.
+
+    The tolerance contract may allow a 0.001 movement in a three-decimal per-seed position,
+    and that movement can honestly propagate into a four-decimal aggregate. What may not pass
+    is an aggregate moving as an independent leaf while the rows it is derived from do not
+    move. This check is internal to each artifact, exact, and fail-closed for malformed rows.
+    """
+    if not isinstance(node, dict):
+        return [f"{path}: {side} derived-spread consistency refusal: arm is not an object"]
+    failures: list[str] = []
+    per_seed = node.get("per_seed")
+    by_displacement = node.get("by_displacement")
+    if not isinstance(per_seed, list) or not isinstance(by_displacement, list):
+        return [f"{path}: {side} derived-spread consistency refusal: "
+                "per_seed or by_displacement is absent or not a list"]
+
+    gain_rows: list[list[float] | None] = []
+    rows: list[dict[str, Any] | None] = []
+    for index, row in enumerate(per_seed):
+        row_path = f"{path}/per_seed/{index}"
+        if not isinstance(row, dict):
+            failures.append(f"{row_path}: {side} derived-spread consistency refusal: row is not an object")
+            gain_rows.append(None)
+            rows.append(None)
+            continue
+        rows.append(row)
+        gains = row.get("gains")
+        if (not isinstance(gains, list) or len(gains) != len(by_displacement)
+                or any(not _is_finite_number(value) for value in gains)):
+            failures.append(f"{row_path}/gains: {side} derived-spread consistency refusal: "
+                            "gain row is absent, the wrong length, or contains a non-finite/non-numeric value")
+            gain_rows.append(None)
+        else:
+            gain_rows.append([float(value) for value in gains])
+
+    for column_index, column in enumerate(by_displacement):
+        column_path = f"{path}/by_displacement/{column_index}"
+        if not isinstance(column, dict):
+            failures.append(f"{column_path}: {side} derived-spread consistency refusal: "
+                            "displacement column is not an object")
+            continue
+        if any(row is None for row in gain_rows):
+            continue  # the malformed row already failed closed above
+        column_values = [row[column_index] for row in gain_rows if row is not None]
+        failures.extend(_spread_leaf_mismatches(column, column_values, column_path, side))
+
+    for aggregate_key, source_key, count_key in (
+            ("knee_px", "knee_px", "n_with_knee"),
+            ("half_crossing_px", "half_crossing_px", "n_with_crossing"),
+            ("floor_gain", "floor_gain", "n_with_floor")):
+        aggregate_path = f"{path}/{aggregate_key}"
+        aggregate_values: list[float] = []
+        malformed = False
+        for index, row in enumerate(rows):
+            if row is None:
+                malformed = True
+                continue
+            if source_key not in row:
+                malformed = True
+                failures.append(f"{path}/per_seed/{index}/{source_key}: {side} derived-spread "
+                                "consistency refusal: source key is absent")
+                continue
+            value = row[source_key]
+            if value is None:
+                continue
+            if not _is_finite_number(value):
+                malformed = True
+                failures.append(f"{path}/per_seed/{index}/{source_key}: {side} derived-spread "
+                                "consistency refusal: source value is non-finite or non-numeric")
+                continue
+            aggregate_values.append(float(value))
+        aggregate = node.get(aggregate_key)
+        if not isinstance(aggregate, dict):
+            failures.append(f"{aggregate_path}: {side} derived-spread consistency refusal: "
+                            "aggregate is absent or not an object")
+            continue
+        if aggregate.get(count_key) != len(aggregate_values):
+            failures.append(f"{aggregate_path}/{count_key}: {side} derived-spread consistency "
+                            f"failure: count is {aggregate.get(count_key)!r}, per-seed rows yield "
+                            f"{len(aggregate_values)!r}")
+        if malformed:
+            continue
+        if aggregate_values:
+            failures.extend(_spread_leaf_mismatches(aggregate, aggregate_values, aggregate_path, side))
+    return failures
+
+
+def derived_spread_consistency_failures(document: Any, side: str) -> list[str]:
+    """Validate the seeds artifact's aggregate/per-seed derivation inside one document."""
+    if not isinstance(document, dict):
+        return [f"/: {side} derived-spread consistency refusal: document is not an object"]
+    failures: list[str] = []
+    farneback = document.get("farneback_by_width")
+    if not isinstance(farneback, dict):
+        failures.append(f"/farneback_by_width: {side} derived-spread consistency refusal: "
+                        "width table is absent or not an object")
+    else:
+        for width, arm in farneback.items():
+            failures.extend(_arm_spread_consistency_failures(
+                arm, f"/farneback_by_width/{width}", side))
+    failures.extend(_arm_spread_consistency_failures(
+        document.get("farneback_fine_960"), "/farneback_fine_960", side))
+    raft = document.get("raft")
+    if not isinstance(raft, dict) or not isinstance(raft.get("by_width"), dict):
+        failures.append(f"/raft/by_width: {side} derived-spread consistency refusal: "
+                        "width table is absent or not an object")
+    else:
+        for width, arm in raft["by_width"].items():
+            failures.extend(_arm_spread_consistency_failures(arm, f"/raft/by_width/{width}", side))
+    return failures
 
 
 def compare_values(rule: dict[str, Any], path: str, reference: Any, regenerated: Any) -> str | None:
@@ -227,7 +376,13 @@ def compare_artifact_files(
                        "movements": []})
         return report
     try:
-        failures, movements = compare_documents(reference, regenerated, spec)
+        failures = []
+        if spec.get("derived_spread_consistency") is True:
+            failures.extend(derived_spread_consistency_failures(reference, "reference"))
+            failures.extend(derived_spread_consistency_failures(regenerated, "regenerated"))
+            report["derived_spread_consistency"] = "checked"
+        document_failures, movements = compare_documents(reference, regenerated, spec)
+        failures.extend(document_failures)
     except Exception as exc:  # a comparator crash is failure, never a pass
         report.update({"verdict": "fail",
                        "failures": [f"comparator error (fail-closed): {exc!r}"], "movements": []})

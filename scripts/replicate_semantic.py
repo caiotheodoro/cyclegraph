@@ -7,7 +7,7 @@ moved at one displayed unit, and an earlier hosted run failed a small torch prob
 inference. Byte equality is therefore at most machine-class-scoped provenance, and no fixed
 canonical runner currently exists. What CI can honestly establish on hosted heterogeneous
 hardware is the separate scientific question: does an independent regeneration agree with the
-immutable reference evidence within the predeclared semantic contract
+immutable reference evidence within the governed semantic contract
 (`scripts/semantic_reproduction_contract.json`)?
 
 The gate, exactly:
@@ -18,7 +18,9 @@ The gate, exactly:
    canonical numerical runtime, with the torch probe preflight before any expensive work.
 3. `results/flow_gain_seeds.json` and `results/flow_gain_seed_intervals.json` must agree with
    the reference under `scripts/compare_flow_gain_semantic.py`. Every tolerated movement is
-   enumerated in the machine-readable report; nothing tolerated is invisible.
+   enumerated in the machine-readable report; nothing tolerated is invisible. Derived spread
+   statistics are additionally recomputed from per-seed rows inside each artifact, so an
+   aggregate cannot pass as an unexplained independent leaf movement.
 4. Downstream consistency: the figures, paper tables and metadata are pure downstream
    functions of the measurement artifacts. Re-running them over the *reference* measurement
    bytes must regenerate the reference downstream bytes exactly (the figure generator is
@@ -36,6 +38,7 @@ from __future__ import annotations
 
 import argparse
 import json
+import os
 import shutil
 import subprocess
 import sys
@@ -81,24 +84,53 @@ def _sha256_or_absent(path: Path) -> str:
     return hashlib.sha256(path.read_bytes()).hexdigest()
 
 
+def protected_report_path(path: Path) -> str | None:
+    """Return the protected artifact `path` aliases, or None when it is safe as a report target.
+
+    Exact path equality is not enough: `results/../results/flow_gain_seeds.json`, a symlinked
+    parent, or an existing hard link must not become a write target for immutable evidence.
+    """
+    expanded = path.expanduser()
+    resolved = expanded.resolve(strict=False)
+    for relative in reproduce.PROTECTED:
+        protected = (ROOT / relative).resolve(strict=False)
+        if resolved == protected:
+            return relative
+        try:
+            if expanded.exists() and protected.exists() and os.path.samefile(expanded, protected):
+                return relative
+        except OSError:
+            # An unreadable candidate is not proof of safety here, but the subsequent atomic
+            # write will fail closed rather than silently replacing protected bytes.
+            pass
+    return None
+
+
 def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--report-out", default="semantic_replication_report.json",
                         help="where the machine-readable comparison report is written")
     args = parser.parse_args(argv)
 
+    report_path = Path(args.report_out)
+    protected_target = protected_report_path(report_path)
+    if protected_target is not None:
+        print(f"REFUSING: --report-out aliases protected artifact {protected_target}; "
+              "reference bytes are never report rewrite targets", file=sys.stderr)
+        return 2
+
     report: dict[str, object] = {
         "schema_version": 1,
         "what_this_is": (
             "Independent semantic numerical replication report for the synthetic flow-gain "
-            "headline. The comparison contract is scripts/semantic_reproduction_contract.json; "
-            "tolerances were fixed from stored quantization before outcomes. This is not byte "
-            "reproduction and never claims it; byte equality flags are provenance only."),
-        "decision": "docs/DECISIONS.md D119",
+            "headline. The comparison contract is scripts/semantic_reproduction_contract.json. "
+            "The D119 leaf tolerances were fixed from stored quantization before the completed "
+            "f9504ba replication outcome; the D120 aggregate/per-seed consistency control is a "
+            "governed post-outcome tightening recorded as such. This is not byte reproduction "
+            "and never claims it; byte equality flags are provenance only."),
+        "decision": "docs/DECISIONS.md D119 and D120",
         "host_fingerprint": host_fingerprint(),
     }
-    report_path = Path(args.report_out)
-
     def finish(verdict: str, failures: list[str], code: int) -> int:
         report["verdict"] = verdict
         report["failures"] = failures
@@ -257,7 +289,7 @@ def main(argv: list[str] | None = None) -> int:
         relative: comparisons.get(relative, {}).get("byte_equal")
         for relative in (SEEDS, INTERVALS)
     }
-    print("semantic replication pass: measurement artifacts agree within the predeclared "
+    print("semantic replication pass: measurement artifacts agree within the governed "
           f"contract; byte equality provenance: {byte_flags}")
     return finish("pass", [], 0)
 

@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import copy
 import json
+import statistics
 import sys
 from collections.abc import Callable
 from pathlib import Path
@@ -42,6 +43,16 @@ def _write_pair(tmp_path: Path, reference: dict[str, Any], regenerated: dict[str
     before.write_text(json.dumps(reference, indent=1) + "\n")
     after.write_text(json.dumps(regenerated, indent=1) + "\n")
     return before, after
+
+
+def _recompute_spread(
+        arm: dict[str, Any], aggregate_key: str, source_key: str, count_key: str) -> None:
+    values = [row[source_key] for row in arm["per_seed"] if row[source_key] is not None]
+    arm[aggregate_key][count_key] = len(values)
+    arm[aggregate_key]["mean"] = round(statistics.fmean(values), 4)
+    arm[aggregate_key]["sd"] = round(statistics.stdev(values), 4) if len(values) > 1 else 0.0
+    arm[aggregate_key]["min"] = round(min(values), 4)
+    arm[aggregate_key]["max"] = round(max(values), 4)
 
 
 def test_reference_compares_equal_to_itself(contract: tuple[dict[str, Any], str]) -> None:
@@ -222,6 +233,9 @@ def test_knee_spread_uses_the_underlying_quantum(
         if knee is None:
             continue
         regenerated["farneback_by_width"]["960"]["per_seed"][1]["knee_px"] = round(knee + delta, 4)
+        # The comparator now also requires internal derived consistency: a tolerated per-seed
+        # movement may propagate, but the aggregate cannot remain stale or move independently.
+        _recompute_spread(regenerated["farneback_by_width"]["960"], "knee_px", "knee_px", "n_with_knee")
         before, after = _write_pair(tmp_path, seeds_payload, regenerated)
         report = compare.compare_artifact_files(before, after, spec)
         assert report["verdict"] == verdict, delta
@@ -232,3 +246,46 @@ def test_comparator_never_uses_byte_language_for_semantic_pass(capsys: pytest.Ca
     source = (ROOT / "scripts" / "compare_flow_gain_semantic.py").read_text()
     assert "semantic replication pass" in source
     assert "byte reproduction pass" not in source
+
+
+def test_unexplained_aggregate_spread_movement_fails_the_verifier_exploit(
+        contract: tuple[dict[str, Any], str], seeds_payload: dict[str, Any], tmp_path: Path) -> None:
+    """The exact verifier exploit: 25.8995 -> 25.9005 in one aggregate, with no per-seed movement.
+
+    The underlying-input-quantum exception is scientifically real only when the aggregate is
+    the deterministic derived value of moved per-seed rows. An independently edited aggregate
+    is internally inconsistent and must fail even though 0.001 is inside that aggregate leaf's
+    contract tolerance.
+    """
+    regenerated = copy.deepcopy(seeds_payload)
+    aggregate = regenerated["raft"]["by_width"]["960"]["knee_px"]
+    assert aggregate["mean"] == 25.8995
+    aggregate["mean"] = 25.9005
+    before, after = _write_pair(tmp_path, seeds_payload, regenerated)
+    report = compare.compare_artifact_files(before, after, _spec(contract, "results/flow_gain_seeds.json"))
+    assert report["verdict"] == "fail"
+    assert report["derived_spread_consistency"] == "checked"
+    assert any("derived-spread consistency failure" in failure for failure in report["failures"])
+    assert any("/raft/by_width/960/knee_px/mean" in failure for failure in report["failures"])
+
+
+def test_consistent_per_seed_spread_movement_remains_the_only_quantum_exception(
+        contract: tuple[dict[str, Any], str], seeds_payload: dict[str, Any], tmp_path: Path) -> None:
+    """A positive control: recompute the aggregate after a one-quantum per-seed movement.
+
+    This does not weaken the leaf rule; it proves the exception is attached to its scientific
+    derivation. If the per-seed movement and the exactly recomputed aggregate both stay inside
+    their own contracted quanta, the comparator reports them as enumerated tolerated movements.
+    """
+    regenerated = copy.deepcopy(seeds_payload)
+    arm = regenerated["raft"]["by_width"]["960"]
+    row = arm["per_seed"][0]
+    assert row["knee_px"] == 22.794
+    row["knee_px"] = round(row["knee_px"] + 0.001, 3)
+    _recompute_spread(arm, "knee_px", "knee_px", "n_with_knee")
+    before, after = _write_pair(tmp_path, seeds_payload, regenerated)
+    report = compare.compare_artifact_files(before, after, _spec(contract, "results/flow_gain_seeds.json"))
+    assert report["verdict"] == "pass"
+    assert len(report["movements"]) >= 2
+    assert any(movement["json_path"] == "/raft/by_width/960/per_seed/0/knee_px"
+               for movement in report["movements"])

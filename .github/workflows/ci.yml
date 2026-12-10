@@ -62,7 +62,7 @@ jobs:
   # provenance with exactly one measurement scalar moved at one displayed unit, and an
   # earlier hosted run failed a small torch numerical probe before any inference. Hosted
   # runners are heterogeneous x86_64 hardware that nobody controls, so a byte-equality gate
-  # here would be a claim the hardware cannot adjudicate. The gate is the predeclared
+  # here would be a claim the hardware cannot adjudicate. The gate is the governed
   # semantic contract in scripts/semantic_reproduction_contract.json compared by
   # scripts/compare_flow_gain_semantic.py; byte equality is recorded in the uploaded report
   # as provenance only. Byte reproduction remains a machine-class-scoped provenance lane

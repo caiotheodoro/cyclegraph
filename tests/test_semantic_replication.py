@@ -116,3 +116,28 @@ def test_preflight_reports_component_diagnostics_and_fingerprint() -> None:
     for component in ("convolution", "gemm_reduction", "interpolation", "arithmetic"):
         assert f'"{component}"' in probes
     assert "not a full RAFT inference probe" in probes
+
+
+def test_report_out_refuses_protected_artifact_aliases(tmp_path: Path) -> None:
+    """A report path must never be a rewrite target for immutable reference bytes."""
+    import hashlib
+
+    import replicate_semantic
+
+    protected = ROOT / "results" / "flow_gain_seeds.json"
+    before = hashlib.sha256(protected.read_bytes()).hexdigest()
+    for alias in (
+            "results/flow_gain_seeds.json",
+            "results/../results/flow_gain_seeds.json"):
+        assert replicate_semantic.protected_report_path(Path(alias)) == "results/flow_gain_seeds.json"
+        assert replicate_semantic.main(["--report-out", alias]) == 2
+        assert hashlib.sha256(protected.read_bytes()).hexdigest() == before
+    assert replicate_semantic.protected_report_path(tmp_path / "report.json") is None
+
+
+def test_report_out_refuses_existing_hard_link_to_protected_artifact(tmp_path: Path) -> None:
+    import replicate_semantic
+
+    hard_link = tmp_path / "hard-report.json"
+    hard_link.hardlink_to(ROOT / "results" / "flow_gain_seed_intervals.json")
+    assert replicate_semantic.protected_report_path(hard_link) == "results/flow_gain_seed_intervals.json"

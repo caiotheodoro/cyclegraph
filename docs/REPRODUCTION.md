@@ -31,8 +31,9 @@ card from the tree but cannot audit the pilot (`docs/DECISIONS.md` D018, D085).
 ## Synthetic headline reproduction
 
 There are two lanes, and they are not the same claim (D119). The primary command is
-`make replicate-semantic`: independent numerical replication gated by the predeclared
-contract in `scripts/semantic_reproduction_contract.json`. The byte-exact command is
+`make replicate-semantic`: independent numerical replication gated by the governed
+contract in `scripts/semantic_reproduction_contract.json` (D119 leaf tolerances, with the
+D120 post-outcome aggregate/per-seed consistency tightening). The byte-exact command is
 `make reproduce`, and after D119 it is machine-class-scoped provenance only: arbitrary
 heterogeneous-host byte equality is falsified for this stack and is not claimed, byte
 equality is at most repeatability evidence for the machine class it is measured on, and no
@@ -42,7 +43,7 @@ inside the pinned container. The first run needs network access for the immutabl
 the pinned Python wheels, and the RAFT weights; the weight hash is checked against the artifact.
 
 ```sh
-make replicate-semantic   # independent numerical replication under the predeclared contract
+make replicate-semantic   # independent numerical replication under the governed contract
 make reproduce            # machine-class-scoped byte provenance; not a portability claim
 ```
 
@@ -120,11 +121,17 @@ protected artifacts are read before and after but are never rewrite targets. The
 (`make reproduce`) exits nonzero unless every regenerated protected artifact matches the real
 artifact's sha256 and exact byte length; mutation, omission and appended bytes all fail, and a
 pass is repeatability evidence for the machine it ran on. The semantic lane
-(`make replicate-semantic`) instead gates on the predeclared numerical-agreement contract:
+(`make replicate-semantic`) instead gates on the governed numerical-agreement contract:
 structural, identity, count, seed, model, weights and geometry-specification fields compare
-exactly, quantized scalar fields tolerate at most one least-significant displayed unit with the
-tolerance justified per field in `scripts/semantic_reproduction_contract.json`, and missing or
-extra keys, absent tolerances, NaN, type changes and comparator errors all fail closed. Its
+exactly, and quantized scalar fields tolerate at most one least-significant displayed unit
+with the tolerance justified per field in `scripts/semantic_reproduction_contract.json`. The
+single governed exception is a spread statistic over coarser three-decimal per-seed inputs,
+whose tolerance is the underlying input quantum because that movement can mathematically
+propagate into the aggregate. That exception is structurally controlled rather than leafwise:
+the comparator recomputes mean, standard deviation, extrema and counts exactly from per-seed
+rows inside each artifact, so an aggregate movement without the corresponding per-seed
+derivation fails. Missing or extra keys, absent tolerances, NaN, type changes, inconsistent
+derived spreads and comparator errors all fail closed. Its
 downstream-consistency check re-runs the figure, table, interval and metadata generators over
 the immutable reference input bytes and requires the pure downstream outputs to regenerate
 byte-identically, so a figure difference on a numerically distinct host is exactly explained by
@@ -169,12 +176,21 @@ or will be edited in response: the correction is governance (the claim narrows),
 (probe ordering and diagnostics), and a separately governed scientific lane. Byte equality
 is at most machine-class-scoped provenance, no fixed canonical runner currently exists, the
 hosted CI lane is converted to independent semantic numerical replication under the
-predeclared contract in `scripts/semantic_reproduction_contract.json`, and its
-machine-readable report is uploaded pass or fail. The issue requirement of a green
+contract in `scripts/semantic_reproduction_contract.json`, subsequently tightened by D120,
+and its machine-readable report is uploaded pass or fail. The issue requirement of a green
 arbitrary-host byte-byte CI reproduce job is honestly blocked as infeasible rather than
 silently satisfied. A semantic replication pass on one hosted runner is one independent
 host sample of numerical agreement within the contract; it is not byte reproduction and is
 never a portability theorem.
+
+**Execution status, 2026-12-10 D120 correction:** D120 is a post-outcome correction written
+after adversarial verification of `f9504ba` and after that lane's completed local replication
+evidence was inspected. It does not rewrite D119 or claim retroactive pre-outcome governance:
+the D119 leaf tolerances were authored before that outcome, while the D120 aggregate/per-seed
+consistency control is a governed tightening written afterward. The completed `f9504ba`
+report is execution evidence for that head's measurement numerics under the contract then in
+force, not validation of the corrected probe or comparator code. Measurement-generation code
+is unchanged by D120, so no new full measurement sample is claimed from the correction.
 
 `constraints.txt` was regenerated with the prior lock as an input constraint. The package pins
 outside the flow dependency closure are unchanged; the added lines are torch, torchvision and
@@ -242,7 +258,7 @@ python3 scripts/refresh_card.py --check                     # the card is what t
   gate. Under D116 the protected-artifact byte gate is exact on the pinned numerical runtime,
   and after D119 it is machine-class-scoped provenance only; ad-hoc approximate agreement is
   useful for development but is never reproduction, and the only numerical-agreement evidence
-  is the predeclared semantic contract of D119.
+  is the governed semantic contract of D119 as tightened by D120.
 - **The one-plane control and the EPIC check (D090, D091), post hoc.**
   `python3 scripts/measure_flow_gain_controls.py` rewrites `results/flow_gain_controls.json`
   in about a quarter of an hour of CPU. `python3 scripts/measure_epic_instrument.py draw`,

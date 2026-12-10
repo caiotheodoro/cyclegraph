@@ -47,7 +47,9 @@ VARIANTS: dict[str, dict[str, str | None]] = {
 }
 
 WORKER = r'''
+import hashlib
 import json
+import os
 import sys
 
 import numpy as np
@@ -58,6 +60,15 @@ out = {}
 def digest(array):
     raw = np.ascontiguousarray(array.detach().cpu().numpy() if hasattr(array, "detach") else array).tobytes(order="C")
     return hashlib.sha256(raw).hexdigest()
+
+
+# Cheap worker smoke path for dependency-light validation lanes: Python has already compiled
+# the whole worker before execution, and this exercises the worker namespace and digest path
+# without importing torch. The full matrix remains the numerical evidence.
+if os.environ.get("CYCLEGRAPH_MECHANISM_SMOKE") == "1":
+    out["digest_smoke"] = digest(np.arange(8, dtype=np.float32))
+    print(json.dumps(out))
+    sys.exit(0)
 
 
 import torch
@@ -165,7 +176,7 @@ def run_matrix() -> dict[str, Any]:
         "host-conditional negative-control evidence from the machine it ran on; a control that "
         "flips nothing here is not proof the control is dead everywhere, and a flip is evidence "
         "the control is live here, not a cross-host root-cause proof")
-    results["verdict"] = "pass"
+    results["verdict"] = "fail" if any("error" in row for row in rows.values()) else "pass"
     return results
 
 

@@ -23,7 +23,7 @@ def test_semantic_replication_lane_never_claims_arbitrary_host_byte_reproduction
 
     Arbitrary heterogeneous-host byte equality is falsified for this stack: hosted runners
     are uncontrolled heterogeneous x86_64 hardware. The honest shape is a semantic lane that
-    compares against the predeclared contract and uploads its machine-readable report, with
+    compares against the governed contract and uploads its machine-readable report, with
     byte equality recorded as provenance only. The lane must not be named or shaped as a
     byte-reproduction gate, and nothing may weaken it silently with continue-on-error.
     """

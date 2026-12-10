@@ -5077,3 +5077,63 @@ under a new dated entry; or the numerical measurement is redesigned around an ex
 arithmetic representation; or a future entry supersedes the semantic contract — but only by
 a new dated entry written before the outcomes it adjudicates are inspected, never by editing
 tolerances after the fact.
+
+## D120 — Post-outcome correction: mechanism-negative-control repair, derived-spread consistency, and protected report outputs
+
+2026-12-10. **Post hoc engineering and governance correction after adversarial verification
+of `f9504ba1fa9d3c53a876e55ef32a48edb852e310` and after completion of that lane's local
+semantic replication evidence; no registered protocol, scene geometry, seed set, estimator,
+model weights, threshold, scientific measurement semantic, or protected measurement artifact
+bytes are edited, regenerated or overwritten by this entry or its implementation.**
+
+**Ordering exactly.** D119 and the leaf tolerances in
+`scripts/semantic_reproduction_contract.json` were authored in the `f9504ba` correction
+before that lane's completed local replication outcome existed, but the decision and the
+implementation landed in one commit, so the commit itself cannot independently prove
+authorship-before-output ordering. That weakness remains disclosed rather than rewritten.
+The completed replication report for `f9504ba` (sha256
+`5da6a26f48478c5ed288ccb23a6723bc3261616cbfe1b6a79631090317221850`) has verdict pass, zero
+failures, zero tolerated movements, and byte equality for both measurement artifacts. It is
+execution evidence for the measurement numerics of `f9504ba` under the contract then in
+force; it is not evidence for the corrected mechanism probe or comparator code governed
+here. This D120 is written after the adversarial rejection and after that completed outcome
+was inspected. Its aggregate/per-seed consistency control is therefore a **post-outcome
+tightening**, not retroactive pre-outcome governance, and future replication outcomes are
+adjudicated under it only from this entry forward.
+
+**What is corrected.** First, the realistic mechanism-probe worker omitted its own hash
+import, so the ISA/MKL/ATen/OpenCV matrix could not run at `f9504ba` even though the
+implementation report described results from it. The worker is repaired, dependency-light
+smoke and static undefined-name regression gates now exercise the worker in `make validate`,
+and a worker error makes the matrix fail closed rather than masquerading as diagnostic
+evidence. The matrix remains host-conditional diagnostic evidence only.
+
+Second, the spread-statistic tolerance exception is retained because it is the scientifically
+correct propagation rule: knee, collapse and crossing inputs are stored at a 0.001 px quantum,
+while their mean, standard deviation and extrema are displayed at four decimals, so one
+underlying per-seed quantum movement can propagate into those aggregates. What was wrong was
+leafwise acceptance. The comparator now recomputes the mean, standard deviation, extrema and
+counts exactly from the per-seed rows inside each artifact. An aggregate movement without the
+corresponding per-seed derivation — including the verifier's independent
+`/raft/by_width/960/knee_px/mean` movement — is internally inconsistent and fails even when
+its size is inside the aggregate leaf tolerance. This tightens acceptance; it does not widen
+any tolerance and does not change measurement generation.
+
+Third, `scripts/replicate_semantic.py --report-out` explicitly refuses exact, aliased,
+symlink-resolved or existing-hard-link paths to protected reference artifacts. Reference
+bytes are never report rewrite targets.
+
+**What is not claimed.** No new end-to-end replication sample is claimed by this governance
+entry itself, and the completed `f9504ba` report is not relabelled as validation of the newly
+edited probe or comparator. Measurement-generation code is unchanged, so the full costly
+measurement is not rerun merely to validate a comparator tightening; focused comparator
+negative controls are the required evidence for that tightening. Any future replication that
+is not byte-identical must be adjudicated by the corrected comparator. Nothing here
+establishes arbitrary-host byte reproduction, a canonical runner, dependency portability, or
+a cross-host root-cause proof.
+
+**Reverses if:** a later dated entry written before the outcomes it adjudicates changes the
+semantic contract or derived-artifact schema, with exact machine-readable delta disclosure;
+or the measurement is redesigned so spread statistics are no longer deterministic functions
+of per-seed rows. A weakening of this post-outcome tightening may not be applied to evidence
+already generated under it.

@@ -199,12 +199,18 @@ A container pins userspace bytes, not CPUID, CPU vendor/model/stepping, microcod
 topology, and no fixed canonical runner exists. What independent replication establishes is
 the scientific question: `make replicate-semantic` re-measures all seeds in an isolated copy
 of the tracked tree under the pinned numerical runtime, never uses the carry-over RAFT path,
-never writes to the immutable reference artifacts, and gates on the predeclared contract in
+never writes to the immutable reference artifacts, and gates on the governed contract in
 `scripts/semantic_reproduction_contract.json` — exact for structural, identity, count, seed,
-model, weights and geometry-specification fields, at most one least-significant displayed
-unit for quantized scalar fields, justified in the contract from the stored rounding before
-outcomes are inspected. Every tolerated movement is enumerated in the machine-readable
-report; semantic agreement is never labelled byte reproduction. Generated figures and tables
+model, weights and geometry-specification fields, and at most one least-significant displayed
+unit for quantized scalar fields. The one governed exception is a spread statistic over
+coarser three-decimal per-seed inputs, whose tolerance is the underlying input quantum because
+that movement can mathematically propagate into the aggregate. The exception is never an
+independent leafwise pass: the comparator recomputes mean, standard deviation, extrema and
+counts exactly from per-seed rows inside each artifact, so an unexplained aggregate movement
+fails. The D119 leaf tolerances predate the completed `f9504ba` replication outcome; D120's
+consistency control is a governed post-outcome tightening and is recorded as such. Every
+tolerated movement is enumerated in the machine-readable report; semantic agreement is never
+labelled byte reproduction. Generated figures and tables
 are checked for pipeline consistency against the reference input bytes rather than demanded
 byte-identical across numerically distinct hosts. `make reproduce` survives as the
 machine-class-scoped byte-provenance lane: a pass is repeatability evidence for the machine
@@ -283,7 +289,7 @@ permission and no prohibition is an open question, not a licence. `docs/DECISION
 - Reproduce the synthetic paper headline with no corpus, no token and no GPU. On Linux x86_64
   with Docker, run `make replicate-semantic`; the command builds the pinned numerical container at the
   dependency pins the measurement used (D112, D116) and independently re-measures the full RAFT arm,
-  gating on the predeclared semantic contract rather than arbitrary-host byte equality (D119). The
+  gating on the governed semantic contract rather than arbitrary-host byte equality (D119, tightened by D120). The
   measurement refuses outside that container rather than writing evidence with false runtime
   provenance. `make validate` and `make paper-check` check that the paper still says what the
   artifacts say. `docs/REPRODUCTION.md` has the measured outcomes of each command.

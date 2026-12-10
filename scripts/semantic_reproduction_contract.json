@@ -83,6 +83,7 @@
    "default_rule": {
     "rule": "exact"
    },
+   "derived_spread_consistency": true,
    "rules": [
     {
      "justification": "geometry-projected displacement stored at 3 decimals (src/cyclegraph/signal/gain.py rounds hand_displacement_px to 3); tolerance is one least-significant displayed unit",
@@ -514,9 +515,9 @@
   }
  },
  "contract_name": "cyclegraph-semantic-reproduction-v1",
- "decision": "docs/DECISIONS.md D119",
- "quantization_basis": "src/cyclegraph/signal/gain.py rounds hand_displacement_px to 3 decimals, gain to 4 decimals, knee/collapse/half-crossing positions derive from the 3-decimal displacement grid, floor_gain is rounded to 4 decimals, and spread statistics are rounded to 4 decimals over those quantized per-seed inputs. results/flow_gain_seed_intervals.json displays at 3 decimals. The pre-outcome range the adversarial audit states for discussion is one least-significant displayed unit near a rounding boundary; this contract adopts that strictest coherent bound and never two units.",
+ "decision": "docs/DECISIONS.md D119 and D120",
+ "quantization_basis": "src/cyclegraph/signal/gain.py rounds hand_displacement_px to 3 decimals, gain to 4 decimals, knee/collapse/half-crossing positions derive from the 3-decimal displacement grid, floor_gain is rounded to 4 decimals, and spread statistics are rounded to 4 decimals over those quantized per-seed inputs. results/flow_gain_seed_intervals.json displays at 3 decimals. The pre-outcome range the adversarial audit states for discussion is one least-significant displayed unit near a rounding boundary; this contract adopts that strictest coherent bound for quantized scalar fields and never two units. The single governed exception is a spread statistic over coarser three-decimal per-seed inputs, whose tolerance is the underlying input quantum because that movement can mathematically propagate into the aggregate. That exception is never an independent leafwise pass: mean, sd, min, max and counts are recomputed exactly from the per-seed rows inside each artifact, and an unexplained aggregate movement fails.",
  "schema_version": 1,
- "what_this_is": "The predeclared numerical-agreement contract for independent semantic replication of the synthetic flow-gain headline. It is not byte equality and is never evidence of byte equality. Tolerances are fixed from the stored quantization and reporting precision of each field before any replication outcome is inspected; they are not reverse-engineered from any observed cross-host difference. A leaf not covered here falls under default_rule exact; a missing or extra key, absent tolerance, NaN, infinity, type change or comparator error fails closed.",
+ "what_this_is": "The numerical-agreement contract for independent semantic replication of the synthetic flow-gain headline. It is not byte equality and is never evidence of byte equality. The D119 leaf tolerances were fixed from the stored quantization and reporting precision of each field before the completed f9504ba replication outcome; the D120 derived-spread consistency control is a governed post-outcome tightening recorded as such. Tolerances are not reverse-engineered from any observed cross-host difference. A leaf not covered here falls under default_rule exact; a missing or extra key, absent tolerance, NaN, infinity, type change, comparator error, or internally inconsistent derived spread fails closed.",
  "what_this_is_not": "Not a weakening of the immutable reference evidence, not a statement that the tolerated movements occurred, and not portability proof for any dependency. Byte equality is at most machine-class-scoped provenance; this contract governs the separate scientific question of independent numerical agreement."
 }

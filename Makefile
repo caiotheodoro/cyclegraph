@@ -89,7 +89,7 @@ paper-check:  ## The paper's numbers, citations and PDF text against the artifac
 reproduce:  ## Machine-class-scoped byte reproduction inside the pinned container (D115-D119). No canonical runner is registered; this is provenance on the machine it runs on, not portable byte reproduction.
 	sh scripts/reproduce_container.sh
 
-replicate-semantic:  ## Independent semantic numerical replication inside the pinned container: the CI gate on heterogeneous hosts (D119). Never labelled byte reproduction.
+replicate-semantic:  ## Independent semantic numerical replication inside the pinned container: the CI gate on heterogeneous hosts (D119/D120). Never labelled byte reproduction.
 	sh scripts/replicate_semantic_container.sh
 
 # --- stages, in the order docs/WAVES.md fixes ---------------------------------
