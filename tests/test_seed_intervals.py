@@ -84,6 +84,14 @@ def test_the_seeds_script_itself_keeps_the_raft_arm_when_it_is_skipped(
     monkeypatch.setattr(seeds_script, "ROOT", tmp_path)
     monkeypatch.setattr(seeds_script, "_arm", stub_arm)
     monkeypatch.setattr(seeds_script, "_load_raft_cpu", no_torch)
+    # This test isolates the carry-over wiring. The real probe gate is covered in
+    # test_numeric_probes.py and cannot run inside this already-started host Python process:
+    # glibc IFUNC selection is a process-start input, so monkeypatching GLIBC_TUNABLES now
+    # cannot turn this process into the canonical numerical runtime.
+    probe_manifest = {"contract_path": "stub", "contract_sha256": "0" * 64,
+                      "schema_version": 1, "probes": {}}
+    monkeypatch.setattr(
+        seeds_script, "verify_non_torch_probes", lambda root=None: probe_manifest)
 
     assert seeds_script.main(["--seeds", "2", "--raft-seeds", "0", "--out", "seeds.json"]) == 0
     written = json.loads(out.read_text())

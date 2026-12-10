@@ -20,6 +20,7 @@ from typing import Any
 import numpy as np
 import numpy.typing as npt
 
+from artifact_io import atomic_write_text
 from canonical_numeric_runtime import (
     CANONICAL_CONTAINER,
     CANONICAL_ENV,
@@ -601,7 +602,7 @@ def generate_contract() -> dict[str, object]:
 def write_contract(path: Path) -> None:
     payload = json.dumps(generate_contract(), indent=1, sort_keys=True) + "\n"
     path.parent.mkdir(parents=True, exist_ok=True)
-    path.write_text(payload)
+    atomic_write_text(path, payload)
 
 
 def main(argv: list[str] | None = None) -> int:

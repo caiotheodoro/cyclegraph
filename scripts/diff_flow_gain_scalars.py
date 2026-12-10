@@ -14,6 +14,8 @@ import sys
 from pathlib import Path
 from typing import Any
 
+from artifact_io import atomic_write_text
+
 JsonScalar = str | int | float | bool | None
 
 PROVENANCE_PREFIXES = (
@@ -143,7 +145,7 @@ def main(argv: list[str] | None = None) -> int:
         sys.stdout.write(payload)
     else:
         args.out.parent.mkdir(parents=True, exist_ok=True)
-        args.out.write_text(payload)
+        atomic_write_text(args.out, payload)
     return 0
 
 
