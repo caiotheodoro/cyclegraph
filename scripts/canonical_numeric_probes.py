@@ -375,12 +375,20 @@ def _tensor_descriptor(tensor: Any) -> dict[str, object]:
     return _array_descriptor(array)
 
 
-def torch_probe_entries(torch: Any) -> dict[str, dict[str, object]]:
-    """Small fixed ATen/oneDNN tripwires; this is not a full RAFT inference probe."""
-    import torch.nn.functional as functional
+def enforce_torch_probe_settings(torch: Any) -> None:
+    """Enforce/read back torch's canonical execution settings exactly once as needed.
 
+    PyTorch forbids a second `set_num_interop_threads` call even when the repeated value is
+    identical. The RAFT loader therefore sets the value before calling the probe; the probe must
+    treat an already-correct readback as enforced rather than re-calling the one-shot setter.
+    """
     torch.set_num_threads(CANONICAL_TORCH_THREADS)
-    torch.set_num_interop_threads(CANONICAL_TORCH_THREADS)
+    if torch.get_num_interop_threads() != CANONICAL_TORCH_THREADS:
+        try:
+            torch.set_num_interop_threads(CANONICAL_TORCH_THREADS)
+        except RuntimeError as exc:
+            raise ProbeContractError(
+                "torch interop threads cannot be set to the canonical value") from exc
     torch.use_deterministic_algorithms(True)
     capability = str(torch._C._get_cpu_capability())
     if (torch.get_num_threads() != CANONICAL_TORCH_THREADS
@@ -392,6 +400,13 @@ def torch_probe_entries(torch: Any) -> dict[str, dict[str, object]]:
             f"threads={torch.get_num_threads()}/{torch.get_num_interop_threads()}, "
             f"deterministic={torch.are_deterministic_algorithms_enabled()}, "
             f"capability={capability!r}")
+
+
+def torch_probe_entries(torch: Any) -> dict[str, dict[str, object]]:
+    """Small fixed ATen/oneDNN tripwires; this is not a full RAFT inference probe."""
+    import torch.nn.functional as functional
+
+    enforce_torch_probe_settings(torch)
 
     conv_input = torch.arange(1, 193, dtype=torch.float32).reshape(1, 3, 8, 8) / 193.0
     conv_weight = (torch.arange(1, 55, dtype=torch.float32).reshape(2, 3, 3, 3)

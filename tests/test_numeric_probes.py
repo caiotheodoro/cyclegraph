@@ -52,6 +52,57 @@ def test_canonical_subprocess_env_reaches_process_initial_environment() -> None:
     assert child.stdout.strip() == EXACT_GLIBC_TUNABLES
 
 
+class _FakeTorchCapability:
+    @staticmethod
+    def _get_cpu_capability() -> str:
+        return "DEFAULT"
+
+
+class _FakeTorch:
+    def __init__(self, interop_threads: int, *, fail_interop_set: bool = False) -> None:
+        self.threads = 8
+        self.interop_threads = interop_threads
+        self.fail_interop_set = fail_interop_set
+        self.interop_set_calls = 0
+        self.deterministic = False
+        self._C = _FakeTorchCapability()
+
+    def set_num_threads(self, value: int) -> None:
+        self.threads = value
+
+    def get_num_threads(self) -> int:
+        return self.threads
+
+    def set_num_interop_threads(self, value: int) -> None:
+        self.interop_set_calls += 1
+        if self.fail_interop_set:
+            raise RuntimeError("already set")
+        self.interop_threads = value
+
+    def get_num_interop_threads(self) -> int:
+        return self.interop_threads
+
+    def use_deterministic_algorithms(self, value: bool) -> None:
+        self.deterministic = value
+
+    def are_deterministic_algorithms_enabled(self) -> bool:
+        return self.deterministic
+
+
+def test_torch_probe_settings_do_not_recall_one_shot_interop_setter() -> None:
+    fake = _FakeTorch(interop_threads=1, fail_interop_set=True)
+    probes.enforce_torch_probe_settings(fake)
+    assert fake.interop_set_calls == 0
+    assert fake.threads == 1
+    assert fake.deterministic
+
+
+def test_torch_probe_settings_fail_closed_when_interop_cannot_be_corrected() -> None:
+    fake = _FakeTorch(interop_threads=2, fail_interop_set=True)
+    with pytest.raises(probes.ProbeContractError, match="interop threads"):
+        probes.enforce_torch_probe_settings(fake)
+
+
 def test_canonical_env_glibc_negative_controls() -> None:
     missing = dict(CANONICAL_ENV)
     del missing["GLIBC_TUNABLES"]
