@@ -7,9 +7,9 @@ fixed package versions. These values are process inputs because OpenCV, oneDNN, 
 OpenBLAS, and glibc read their dispatch controls at library load or process startup. The
 container marker is part of the contract: it pins the Python/glibc/libm implementation whose
 transcendental and hypotenuse functions the pinned wheels dynamically use. The glibc mask
-constrains scalar transcendentals to SSE2 while low vector libm remains the x86-64-v2
-low-ISA boundary; neither this module nor the probe gate claims to control raw CPUID use in
-every dependency, unexercised dispatch paths, MXCSR state, or CPU errata.
+constrains scalar double-precision transcendentals to SSE2 while low vector libm remains the
+x86-64-v2 low-ISA boundary; neither this module nor the probe gate claims to control raw CPUID
+use in every dependency, unexercised dispatch paths, MXCSR state, or CPU errata.
 """
 
 from __future__ import annotations
@@ -22,10 +22,10 @@ from pathlib import Path
 
 CANONICAL_ENV = {
     # glibc 2.36 reads this exact negative-mask namespace before libm/libmvec IFUNC
-    # resolution. It constrains scalar transcendentals to their SSE2 implementations on
-    # x86-64-v2 hosts; low vector libm selection remains the x86-64-v2 low-ISA boundary
-    # (SSE4.1 for the `_ZGVb` symbols). SSE4.1 is deliberately not masked because it is part
-    # of that accepted floor. `MathVec_Prefer_No_AVX512` is a real libmvec preference input,
+    # resolution. It constrains scalar double-precision transcendentals to their SSE2
+    # implementations on x86-64-v2 hosts; low vector libm selection remains the x86-64-v2
+    # low-ISA boundary (SSE4.1 for the `_ZGVb` symbols). SSE4.1 is deliberately not masked
+    # because it is part of that accepted floor. `MathVec_Prefer_No_AVX512` is a real libmvec preference input,
     # but it is dominated here because both AVX512F and AVX512DQ are masked. This tunable does
     # not hide raw CPUID from dependencies or control MXCSR state, CPU errata, or unexercised
     # dependency dispatch paths.
