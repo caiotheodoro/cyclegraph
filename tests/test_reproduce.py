@@ -15,6 +15,7 @@ ROOT = Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(ROOT / "scripts"))
 
 import reproduce  # noqa: E402
+import canonical_numeric_probes as numeric_probes  # noqa: E402
 import canonical_numeric_runtime as canonical_runtime  # noqa: E402
 from canonical_numeric_runtime import (  # noqa: E402
     CANONICAL_CONTAINER,
@@ -72,10 +73,16 @@ def test_raft_provenance_and_numeric_runtime_are_the_enforced_contract() -> None
     assert isinstance(raft, dict)
     for key in PROVENANCE_KEYS:
         assert isinstance(raft.get(key), str) and raft[key]
-    assert current["numerical_runtime"] == canonical_provenance(CANONICAL_ENV)
+    expected_runtime = canonical_provenance(CANONICAL_ENV)
+    expected_probes = numeric_probes.expected_probe_manifest(ROOT)
+    expected_runtime["numeric_probe_pre_measurement"] = expected_probes
+    expected_runtime["numeric_probe_pre_artifact_write"] = expected_probes
+    assert current["numerical_runtime"] == expected_runtime
     assert raft["torch_num_threads"] == 1
     assert raft["torch_num_interop_threads"] == 1
     assert raft["torch_deterministic_algorithms"] is True
+    assert raft["numeric_probe_torch"] == numeric_probes.expected_probe_manifest(
+        ROOT, torch_only=True)
 
 
 def test_numeric_runtime_comparison_negative_control_detects_contract_drift(tmp_path: Path) -> None:
