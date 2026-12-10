@@ -4862,9 +4862,14 @@ artifact, exactly one stored scalar changed: width-960 seed 13, the first coarse
 from 0.9962 to 0.9961. The downstream seed-interval artifact, README figures and generated
 paper-table bytes were unchanged. `results/flow_gain_sparse.json` changes only its comparison metadata: the canonical
 published rows now exactly match the stored sparse Farneback rows, so `values_differing` moves
-from 1 to 0 and `max_abs_difference` from 0.0001 to 0.0; no sparse measurement row changes. This
-is generation evidence only. A complete isolated `make reproduce` comparison under the final
-boundary is still pending, so this entry does not yet claim exact reproduction.
+from 1 to 0 and `max_abs_difference` from 0.0001 to 0.0; no sparse measurement row changes.
+
+The pending execution gap closed on this machine at 2026-12-10T00:55:41Z: a complete isolated
+`TZ=Asia/Tokyo make reproduce` exited 0 under the final boundary. It re-ran the full workload,
+regenerated the protected headline artifacts in the isolated copy, and passed the exact
+sha256-and-length comparison for every protected artifact while the real evidence bytes were
+not rewrite targets. This is one completed reproduction execution on the original development
+host, not independent or hosted-runner evidence.
 
 **Reverses if:** reproduction moves to a stronger hermetic content-addressed CPU runtime, or the
 numerical measurement is redesigned around an exact arithmetic representation that does not

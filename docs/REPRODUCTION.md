@@ -87,10 +87,14 @@ inferences. Against the pre-correction artifact exactly one stored scalar change
 first coarse-grid gain, 0.9962 to 0.9961. The seed-interval artifact, README figures and generated
 paper-table bytes were unchanged. `results/flow_gain_sparse.json` changes only comparison
 metadata (`values_differing` 1 to 0, `max_abs_difference` 0.0001 to 0.0); no sparse measurement
-row changes. A complete isolated `make reproduce` comparison is still pending, so this
-repository still does **not** claim exact reproduction. The exact trigger that closes this gap is a completed `TZ=Asia/Tokyo make
-reproduce` whose isolated-output hash comparison passes while the real protected artifacts
-remain byte-for-byte unchanged.
+row changes. The previously open execution gap closed on this machine at
+2026-12-10T00:55:41Z: a complete isolated `TZ=Asia/Tokyo make reproduce` exited 0, regenerated
+the protected headline artifacts in its isolated copy, and passed every sha256-and-length
+comparison while the real protected artifacts remained byte-for-byte unchanged. That is one
+completed reproduction execution on the original development host. It is not independent
+replication or evidence that every hosted runner reproduces the bytes; those remain separate
+verification questions, and any mismatch remains a finding to investigate rather than a reason
+to weaken the comparison.
 
 `constraints.txt` was regenerated with the prior lock as an input constraint. The package pins
 outside the flow dependency closure are unchanged; the added lines are torch, torchvision and
