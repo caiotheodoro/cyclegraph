@@ -6,6 +6,7 @@ import json
 import sys
 from pathlib import Path
 
+import cv2
 import pytest
 
 ROOT = Path(__file__).resolve().parent.parent
@@ -91,8 +92,8 @@ def test_the_seeds_script_itself_keeps_the_raft_arm_when_it_is_skipped(
     # may likewise refuse the canonical one-thread readback (observed on macOS); the
     # production readback stays in `measure_flow_gain_seeds` and is asserted textually by
     # the reproduction contract tests.
-    monkeypatch.setattr(seeds_script.cv2, "setNumThreads", lambda threads: None)
-    monkeypatch.setattr(seeds_script.cv2, "getNumThreads", lambda: 1)
+    monkeypatch.setattr(cv2, "setNumThreads", lambda threads: None)
+    monkeypatch.setattr(cv2, "getNumThreads", lambda: 1)
     probe_manifest = {"contract_path": "stub", "contract_sha256": "0" * 64,
                       "schema_version": 1, "probes": {}}
     monkeypatch.setattr(
