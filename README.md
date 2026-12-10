@@ -305,8 +305,10 @@ permission and no prohibition is an open question, not a licence. `docs/DECISION
   measurement refuses outside that container rather than writing evidence with false runtime
   provenance. `make validate` and `make paper-check` check that the paper still says what the
   artifacts say. `docs/REPRODUCTION.md` has the measured outcomes of each command.
-- Three artifacts were added after the paper and are **post hoc**; the paper does not cite
-  them and was not rebuilt. `results/bootstrap_coverage.json` is a simulation of what the
+- Three artifacts were added after the deposited v2.0 paper and are **post hoc**. The deposited
+  PDF was not rebuilt and does not cite them. The in-tree working revision was revised after R4/R5
+  and cites `results/flow_gain_sparse.json` in its correction appendix; the other two remain outside
+  the paper. `results/bootstrap_coverage.json` is a simulation of what the
   registered worker-level interval covers when factories differ (D083).
   `results/flow_gain_seed_intervals.json` puts seed-bootstrap intervals on the half-crossing,
   knee and floor, and `results/flow_gain_sparse.json` measures the sparse-tracking

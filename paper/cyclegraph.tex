@@ -564,10 +564,13 @@ egocentric corpora is deferred (\texttt{docs/DESIGN-V2.md}).
 HAL study has not run due to compute cost and dataset-licence gates, peak force is unobservable
 from video, and no certified ergonomist has scored any clip. Table~\ref{tab:hal} is a parametric
 sensitivity illustration, not an empirical exposure estimate.
-\item \textbf{Four dense estimators at defaults; sparse and global-matching methods untested.}
-Farneback, DIS, RAFT-small, and RAFT-large span classical and recurrent correlation methods, but
-sparse point trackers, global-matching transformers \citep{xu2022gmflow}, and depth-aware or
-motion-segmented estimators remain untested on this harness.
+\item \textbf{Four dense estimators at defaults; global-matching and depth-aware methods untested.}
+Farneback, DIS, RAFT-small, and RAFT-large span classical and recurrent correlation methods.
+Global-matching transformers \citep{xu2022gmflow}, depth-aware estimators, and motion-segmented
+estimators remain untested on this harness. A post hoc pyramidal Lucas--Kanade sparse arm has been
+run here and lands on the same synthetic background shelf; because the renderer's fixed-window hand
+handicaps a feature tracker, that is not evidence that sparse tracking fails on real video
+(Appendix~\ref{app:corrections}).
 \item \textbf{Nominal fleet lens calibration.} Sixteen evenly strided worker calibration files out
 of \cgLensShipped{} shipped in Egocentric-10K were byte-identical; the remaining files are assumed
 identical, so per-camera manufacturing variation across the fleet is unmodelled.
