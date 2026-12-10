@@ -4930,3 +4930,52 @@ runtime, or a later dated entry replaces this probe contract under a new schema 
 marks every affected artifact post hoc. A probe or final byte mismatch is a reproduction finding
 to investigate, never a reason to weaken the comparison, mutate evidence bytes, or broaden the
 claim beyond the enumerated boundary.
+
+## D118 — D117 regeneration delta and artifact disclosure
+
+2026-12-10. **Post hoc numerical-reproduction evidence regeneration; no registered protocol,
+scene geometry, seed set, estimator, model weights, threshold or scientific measurement semantic
+changes.** D117's corrected boundary was implemented before this regeneration. The first corrected
+container measurement execution failed closed before RAFT inference or artifact write because the
+probe repeated PyTorch's one-shot interop-thread setter after the RAFT loader had already set the
+same canonical value. No protected artifact bytes were mutated. The harness-ordering defect was
+corrected with regression tests, and the second execution completed with `rc=0 elapsed=2599s` from
+`2026-12-10T03:47:25.839461884Z` to `2026-12-10T04:30:44.262198995Z`.
+
+The pre-correction evidence bytes remain in git history at
+`5a6edec28a6b2b815061d78e48a6ddfb32cc916e:results/flow_gain_seeds.json`. The machine-readable
+exact scalar-leaf delta is `results/flow_gain_glibc_correction_delta.json` (sha256
+`12445a43420a4a42d031d88f3007f04e6544a9d98e4c4717677b8aaa78bad0f5`,
+118869 bytes). Zero measurement scalar leaves differ. The artifact change is provenance/probe disclosure, not a measured gain, knee, crossing or floor-value change.
+The delta counts are: measurement scalar differences
+0, provenance scalar differences
+0, other scalar differences
+0, measurement key additions
+0, provenance key additions
+706, other key additions
+0, measurement key removals
+0, provenance key removals
+0, other key removals
+0. Provenance additions are the glibc tunable and exact pre/post
+non-torch plus torch probe readbacks; they are not measurement movement.
+
+| artifact | before sha256 / bytes | after sha256 / bytes | relation |
+|---|---|---|---|
+| `results/flow_gain_seeds.json` | `0affb07e4ad7d06944cd8ea83ad9e2269307775fa9aa7a27c1b9d049542548aa` / 46227 | `220b623dc925c77d5740e5c4e44df0ecffc695d19f0ea8d4dc10b37ec90d6ae1` / 84502 | changed |
+| `results/flow_gain_seed_intervals.json` | `6546fd0f9a27277b73c5ac458306202235216f3e73ffd1b791c0d7260bd8b4bd` / 3901 | `6546fd0f9a27277b73c5ac458306202235216f3e73ffd1b791c0d7260bd8b4bd` / 3901 | byte-identical |
+| `docs/assets/fig-flow-gain-light.svg` | `1055dfbc0e26f97ff597cf9bfac85bba2299147070e41f56a9aea0693e374370` / 3341 | `1055dfbc0e26f97ff597cf9bfac85bba2299147070e41f56a9aea0693e374370` / 3341 | byte-identical |
+| `docs/assets/fig-flow-gain-dark.svg` | `315d33dabede7d2ff8df5f4bf4ddee0f7db17c6f7481cddb7f33d4d3250ec0b0` / 3341 | `315d33dabede7d2ff8df5f4bf4ddee0f7db17c6f7481cddb7f33d4d3250ec0b0` / 3341 | byte-identical |
+
+Downstream protected artifacts were regenerated inside the same corrected container boundary.
+Byte identity or change is exact in the table. `results/flow_gain_sparse.json` was not rewritten
+as part of this disclosure; its reference-arm consistency remains a validation gate rather than
+a license to mutate it without need. The probe contract remains
+`scripts/canonical_numeric_probe_contract.json` sha256
+`95171900fca2f31c15b8bd41585a58a3003ad3c32e47caec7f62c8c305ef1044`. The narrowed limitations in
+D117 remain in force: raw CPUID in dependencies, unexercised dispatch paths, MXCSR/FTZ/DAZ
+transient mutation, CPU errata/emulation and dependency behavior outside probe coverage are not
+claimed controlled.
+
+**Reverses if:** a later dated entry supersedes the probe contract/schema or numerical runtime,
+or an independent exact reproduction at this boundary fails. Any such failure is evidence to
+investigate, not a reason to weaken comparisons or mutate protected bytes.
