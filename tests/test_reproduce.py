@@ -365,6 +365,33 @@ def test_reproduce_fails_closed_on_isolated_omission(
     assert "isolated reproduction failed closed" in capsys.readouterr().err
 
 
+def test_flow_gain_scalar_diagnostic_classifies_counts_and_examples(tmp_path: Path) -> None:
+    before = {
+        "farneback_by_width": {"480": {"floor_gain": {"mean": 0.2}}},
+        "numerical_runtime": {"glibc_tunables": "old"},
+        "published_seed": 7,
+    }
+    after = {
+        "farneback_by_width": {"480": {"floor_gain": {"mean": 0.2000000001}}},
+        "numerical_runtime": {"glibc_tunables": "new"},
+        "published_seed": 7,
+        "other_added": True,
+    }
+    before_path = tmp_path / "before.json"
+    after_path = tmp_path / "after.json"
+    before_path.write_text(json.dumps(before))
+    after_path.write_text(json.dumps(after))
+
+    diagnostic = reproduce.flow_gain_scalar_diagnostic(before_path, after_path)
+
+    assert "measurement: differences=1 additions=0 removals=0" in diagnostic
+    assert "provenance: differences=1 additions=0 removals=0" in diagnostic
+    assert "other: differences=0 additions=1 removals=0" in diagnostic
+    assert "/farneback_by_width/480/floor_gain/mean" in diagnostic
+    assert "/numerical_runtime/glibc_tunables" in diagnostic
+    assert "/other_added=True" in diagnostic
+
+
 def test_canonical_numeric_runtime_covers_each_dynamic_dispatch_family() -> None:
     """The reproduction contract names the kernel/thread controls it depends on."""
     for key in (

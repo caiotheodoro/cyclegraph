@@ -41,6 +41,7 @@ import sys
 import tempfile
 from pathlib import Path
 
+from diff_flow_gain_scalars import scalar_delta
 from canonical_numeric_probes import (
     ProbeContractError,
     expected_probe_manifest,
@@ -299,6 +300,45 @@ def fingerprint_mismatches(expected: dict[str, Fingerprint],
     return mismatches
 
 
+def _compact_scalar(value: object) -> str:
+    text = repr(value)
+    return text if len(text) <= 96 else text[:93] + "..."
+
+
+def flow_gain_scalar_diagnostic(expected_path: Path, actual_path: Path, *, limit: int = 4) -> str:
+    """Bounded machine-readable scalar diff summary for CI failure diagnosis.
+
+    This is diagnostic output only; byte equality remains the gate. It cannot prove which
+    dependency caused a mismatch, but it prevents every cross-host failure from being reduced
+    to two opaque SHA256 strings while the temporary isolated tree is still available.
+    """
+    try:
+        before = json.loads(expected_path.read_text())
+        after = json.loads(actual_path.read_text())
+        delta = scalar_delta(before, after)
+    except (OSError, TypeError, json.JSONDecodeError) as exc:
+        return f"scalar diagnostic unavailable: {exc}"
+    parts = []
+    for kind in ("measurement", "provenance", "other"):
+        differences = delta[f"{kind}_scalar_differences"]
+        additions = delta[f"{kind}_key_additions"]
+        removals = delta[f"{kind}_key_removals"]
+        parts.append(
+            f"{kind}: differences={len(differences)} additions={len(additions)} removals={len(removals)}")
+        examples = []
+        for row in differences[:limit]:
+            examples.append(
+                f"diff {row['json_path']} {_compact_scalar(row.get('before'))} -> "
+                f"{_compact_scalar(row.get('after'))}")
+        for row in additions[:limit]:
+            examples.append(f"add {row['json_path']}={_compact_scalar(row.get('after'))}")
+        for row in removals[:limit]:
+            examples.append(f"remove {row['json_path']}={_compact_scalar(row.get('before'))}")
+        if examples:
+            parts.append(f"{kind} examples: " + " | ".join(examples))
+    return "; ".join(parts)
+
+
 def main() -> int:
     if not git_diff_quiet(*PROTECTED):
         print("REFUSING: a protected headline artifact is dirty in the index or working tree "
@@ -345,6 +385,10 @@ def main() -> int:
             run([py, "scripts/export_paper_tables.py", "--check"], workspace, env=canonical_env)
             run([py, "scripts/export_zenodo_metadata.py", "--check"], workspace, env=canonical_env)
             reproduced = fingerprint_protected(workspace)
+            flow_diagnostic = None
+            if baseline.get(FLOW_GAIN_SEEDS) != reproduced.get(FLOW_GAIN_SEEDS):
+                flow_diagnostic = flow_gain_scalar_diagnostic(
+                    ROOT / FLOW_GAIN_SEEDS, workspace / FLOW_GAIN_SEEDS)
     except (OSError, ProtectedArtifactError, subprocess.CalledProcessError) as exc:
         print(f"REFUSING: isolated reproduction failed closed: {exc}", file=sys.stderr)
         return 1
@@ -362,8 +406,11 @@ def main() -> int:
 
     mismatches = fingerprint_mismatches(baseline, reproduced)
     if mismatches:
-        print("REFUSING: isolated reproduction did not reproduce every protected headline "
-              "artifact byte-for-byte: " + "; ".join(mismatches), file=sys.stderr)
+        message = ("REFUSING: isolated reproduction did not reproduce every protected headline "
+                   "artifact byte-for-byte: " + "; ".join(mismatches))
+        if flow_diagnostic is not None:
+            message += "\nscalar diagnostic: " + flow_diagnostic
+        print(message, file=sys.stderr)
         return 1
     print("reproduce: protected headline artifacts reproduced exactly in an isolated copy.")
     return 0
