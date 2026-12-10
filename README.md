@@ -202,13 +202,17 @@ of the tracked tree under the pinned numerical runtime, never uses the carry-ove
 never writes to the immutable reference artifacts, and gates on the governed contract in
 `scripts/semantic_reproduction_contract.json` — exact for structural, identity, count, seed,
 model, weights and geometry-specification fields, and at most one least-significant displayed
-unit for quantized scalar fields. The one governed exception is a spread statistic over
-coarser three-decimal per-seed inputs, whose tolerance is the underlying input quantum because
+unit for quantized scalar fields. Exact numerical-probe output hashes are not measurement
+values: in this lane they are recorded as provenance, while their fixed inputs, shapes, byte
+lengths, probe membership and every runtime control remain exact fail-closed controls. The one
+governed exception is a spread statistic over coarser three-decimal per-seed inputs, whose
+tolerance is the underlying input quantum because
 that movement can mathematically propagate into the aggregate. The exception is never an
 independent leafwise pass: the comparator recomputes mean, standard deviation, extrema and
 counts exactly from per-seed rows inside each artifact, so an unexplained aggregate movement
 fails. The D119 leaf tolerances predate the completed `f9504ba` replication outcome; D120's
-consistency control is a governed post-outcome tightening and is recorded as such. Every
+consistency control and D121's diagnostic-probe lane correction are governed post-outcome
+changes and are recorded as such. Every
 tolerated movement is enumerated in the machine-readable report; semantic agreement is never
 labelled byte reproduction. Generated figures and tables
 are checked for pipeline consistency against the reference input bytes rather than demanded
@@ -221,10 +225,17 @@ OpenBLAS/MKL, threading, hash-randomization and glibc/libm IFUNC controls are pi
 (D115, D116, D117) on a CPU meeting the x86-64-v2 baseline. There the glibc scalar
 transcendentals are constrained to their SSE2 implementations and low vector libm selection
 is constrained to the x86-64-v2 low-ISA boundary; this is not a claim that every CPU or
-dependency dispatch mechanism is controlled. Fixed bitwise numerical probes must match
-`scripts/canonical_numeric_probe_contract.json` before evidence is written, and the torch
-probe now runs as a separate preflight before any expensive sweep and is re-verified before
-artifact write (D119). A probe mismatch is a replication refusal, not a reproducible result.
+dependency dispatch mechanism is controlled. In the machine-class byte-provenance lane, fixed
+bitwise numerical probes must match `scripts/canonical_numeric_probe_contract.json` before
+evidence is written, and the torch probe runs as a separate preflight before any expensive sweep
+and is re-verified before artifact write (D119); there any probe mismatch is a replication
+refusal, not a reproducible result. The semantic lane is different by design (D121): it runs the
+same controls first and still fails before measurement on import, crash, malformed output,
+missing container or runtime controls, wrong torch version, failed thread/env/oneDNN/MKL/ATen/
+OpenCV readbacks, changed fixed input bytes, probe membership, shape, dtype or byte length. If
+the only exact-contract difference is a well-formed numerical output-hash mismatch, that mismatch
+is written to the report as `proceed-with-exact-mismatch` provenance — never as an exact pass —
+and measurement proceeds so the semantic comparator can adjudicate the scientific values.
 Raw CPUID in dependencies, unexercised dispatch paths, MXCSR/FTZ/DAZ transient mutation, CPU
 errata/emulation, and dependency behavior outside probe coverage remain outside the controlled
 boundary. `make validate` stays offline, torch-free and container-free.
@@ -289,7 +300,7 @@ permission and no prohibition is an open question, not a licence. `docs/DECISION
 - Reproduce the synthetic paper headline with no corpus, no token and no GPU. On Linux x86_64
   with Docker, run `make replicate-semantic`; the command builds the pinned numerical container at the
   dependency pins the measurement used (D112, D116) and independently re-measures the full RAFT arm,
-  gating on the governed semantic contract rather than arbitrary-host byte equality (D119, tightened by D120). The
+  gating on the governed semantic contract rather than arbitrary-host byte equality (D119, tightened by D120, probe-diagnostics corrected by D121). The
   measurement refuses outside that container rather than writing evidence with false runtime
   provenance. `make validate` and `make paper-check` check that the paper still says what the
   artifacts say. `docs/REPRODUCTION.md` has the measured outcomes of each command.

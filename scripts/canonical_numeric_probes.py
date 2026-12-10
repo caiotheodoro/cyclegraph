@@ -2,8 +2,11 @@
 
 The probes are fail-closed tripwires, not a proof that every dependency dispatch mechanism is
 controlled. They hash exact input and output bytes for fixed scalar libm, NumPy, projection,
-rendering, OpenCV, torch and control-state cases. A mismatch refuses measurement before
-evidence is written; it does not establish anything about unexercised dispatch paths.
+rendering, OpenCV, torch and control-state cases. In the byte-reproduction/provenance lane any
+mismatch refuses measurement before evidence is written. The separate semantic diagnostic lane
+classifies only a well-formed output-hash mismatch as exact-bit provenance; fixed inputs, probe
+membership, schemas, shapes, dtypes, byte lengths, runtime controls and probe crashes still fail
+closed. Neither lane establishes anything about unexercised dispatch paths.
 """
 
 from __future__ import annotations
@@ -15,7 +18,7 @@ import math
 import struct
 import sys
 from pathlib import Path
-from typing import Any
+from typing import Any, cast
 
 import numpy as np
 import numpy.typing as npt
@@ -503,15 +506,20 @@ def torch_probe_entries(torch: Any) -> dict[str, dict[str, object]]:
     }
 
 
-def compare_probe_entries(
+def compare_probe_entry_differences(
         expected: dict[str, dict[str, object]],
-        actual: dict[str, dict[str, object]]) -> list[str]:
-    """Exact entry comparison; absence, mutation and truncation are all failures."""
-    failures: list[str] = []
+        actual: dict[str, dict[str, object]]) -> list[dict[str, object]]:
+    """Structured exact-entry differences; absence, mutation and truncation are all present.
+
+    The byte-reproduction lane treats every difference as fatal. The semantic diagnostic lane
+    may proceed only when every difference is a well-formed `output_sha256` mismatch: shape,
+    dtype, byte length, fixed input bytes and probe-set membership are still exact controls.
+    """
+    differences: list[dict[str, object]] = []
     for name in sorted(set(expected) - set(actual)):
-        failures.append(f"probe {name}: absent actual entry")
+        differences.append({"probe": name, "key": "entry", "expected": "present", "actual": "absent"})
     for name in sorted(set(actual) - set(expected)):
-        failures.append(f"probe {name}: unexpected actual entry")
+        differences.append({"probe": name, "key": "entry", "expected": "absent", "actual": "unexpected"})
     keys = (
         "input_sha256",
         "input_bytes",
@@ -523,10 +531,57 @@ def compare_probe_entries(
     for name in sorted(set(expected) & set(actual)):
         for key in keys:
             if actual[name].get(key) != expected[name].get(key):
-                failures.append(
-                    f"probe {name}: {key} expected {expected[name].get(key)!r}, "
-                    f"got {actual[name].get(key)!r}")
-    return failures
+                differences.append({
+                    "probe": name,
+                    "key": key,
+                    "expected": expected[name].get(key),
+                    "actual": actual[name].get(key),
+                })
+    return differences
+
+
+def _probe_difference_message(difference: dict[str, object]) -> str:
+    name = difference["probe"]
+    key = difference["key"]
+    if key == "entry" and difference["actual"] == "absent":
+        return f"probe {name}: absent actual entry"
+    if key == "entry" and difference["actual"] == "unexpected":
+        return f"probe {name}: unexpected actual entry"
+    return (f"probe {name}: {key} expected {difference['expected']!r}, "
+            f"got {difference['actual']!r}")
+
+
+def compare_probe_entries(
+        expected: dict[str, dict[str, object]],
+        actual: dict[str, dict[str, object]]) -> list[str]:
+    """Exact entry comparison; absence, mutation and truncation are all failures."""
+    return [_probe_difference_message(difference)
+            for difference in compare_probe_entry_differences(expected, actual)]
+
+
+def _sha256_hex(value: object) -> bool:
+    return (isinstance(value, str) and len(value) == 64
+            and all(character in "0123456789abcdef" for character in value))
+
+
+def split_probe_differences(
+        differences: list[dict[str, object]]) -> tuple[list[dict[str, object]], list[dict[str, object]]]:
+    """Split exact probe differences into (numerical-output-hash diagnostics, fatal controls).
+
+    Only a well-formed `output_sha256` mismatch is diagnostic. A changed input hash, input
+    length/schema, output byte length, dtype/shape descriptor, probe membership, malformed hash,
+    or absent entry means this is not the fixed probe execution and fails before measurement.
+    """
+    diagnostic: list[dict[str, object]] = []
+    fatal: list[dict[str, object]] = []
+    for difference in differences:
+        if (difference["key"] == "output_sha256"
+                and _sha256_hex(difference["expected"])
+                and _sha256_hex(difference["actual"])):
+            diagnostic.append(difference)
+        else:
+            fatal.append(difference)
+    return diagnostic, fatal
 
 
 def contract_path(root: Path | None = None) -> Path:
@@ -588,13 +643,50 @@ def expected_probe_manifest(root: Path | None = None, *, torch_only: bool = Fals
     return manifest_from_entries(entries, contract_sha256)
 
 
+def _expected_entries(contract: dict[str, Any], *, torch_only: bool) -> dict[str, dict[str, object]]:
+    probes = contract["probes"]
+    entries = {name: value for name, value in probes.items()
+               if name.startswith(TORCH_PROBE_PREFIX) == torch_only}
+    if not entries:
+        raise ProbeContractError("probe contract has no entries for the requested probe family")
+    return entries
+
+
+def run_non_torch_probes(root: Path | None = None) -> dict[str, object]:
+    """Run every non-torch probe and return the actual declared-shape readbacks."""
+    contract, contract_sha256 = load_contract(root)
+    _check_contract_static(contract)
+    return manifest_from_entries(non_torch_probe_entries(), contract_sha256)
+
+
+def _probe_entries_from_manifest(manifest: dict[str, object]) -> dict[str, dict[str, object]]:
+    probes = manifest.get("probes")
+    if not isinstance(probes, dict):
+        raise ProbeContractError("actual probe manifest has no probes object")
+    return cast(dict[str, dict[str, object]], probes)
+
+
+def diagnostic_non_torch_probes(
+        root: Path | None = None) -> tuple[dict[str, object], list[dict[str, object]]]:
+    """Run probes for semantic replication: output-hash mismatch is diagnostic, controls fatal."""
+    contract, _ = load_contract(root)
+    _check_contract_static(contract)
+    expected = _expected_entries(contract, torch_only=False)
+    manifest = run_non_torch_probes(root)
+    differences = compare_probe_entry_differences(expected, _probe_entries_from_manifest(manifest))
+    diagnostic, fatal = split_probe_differences(differences)
+    if fatal:
+        raise ProbeContractError(
+            "canonical numerical probe control mismatch: "
+            + "; ".join(_probe_difference_message(difference) for difference in fatal))
+    return manifest, diagnostic
+
+
 def verify_non_torch_probes(root: Path | None = None) -> dict[str, object]:
     """Run and verify every non-torch probe, returning the exact declared readbacks."""
     contract, contract_sha256 = load_contract(root)
     _check_contract_static(contract)
-    probes = contract["probes"]
-    expected = {name: value for name, value in probes.items()
-                if not name.startswith(TORCH_PROBE_PREFIX)}
+    expected = _expected_entries(contract, torch_only=False)
     actual = non_torch_probe_entries()
     failures = compare_probe_entries(expected, actual)
     if failures:
@@ -602,13 +694,38 @@ def verify_non_torch_probes(root: Path | None = None) -> dict[str, object]:
     return manifest_from_entries(actual, contract_sha256)
 
 
+def run_torch_probes(torch: Any, root: Path | None = None) -> dict[str, object]:
+    """Run the torch kernel probe after canonical settings and return actual readbacks."""
+    contract, contract_sha256 = load_contract(root)
+    _check_contract_static(contract)
+    return manifest_from_entries(torch_probe_entries(torch), contract_sha256)
+
+
+def diagnostic_torch_probes(
+        torch: Any, root: Path | None = None) -> tuple[dict[str, object], list[dict[str, object]]]:
+    """Run torch probes for semantic replication under fail-closed control classification.
+
+    A well-formed numerical output-hash mismatch is returned as exact-contract provenance. Every
+    other difference is a control failure and raises before measurement.
+    """
+    contract, _ = load_contract(root)
+    _check_contract_static(contract)
+    expected = _expected_entries(contract, torch_only=True)
+    manifest = run_torch_probes(torch, root)
+    differences = compare_probe_entry_differences(expected, _probe_entries_from_manifest(manifest))
+    diagnostic, fatal = split_probe_differences(differences)
+    if fatal:
+        raise ProbeContractError(
+            "canonical torch numerical probe control mismatch: "
+            + "; ".join(_probe_difference_message(difference) for difference in fatal))
+    return manifest, diagnostic
+
+
 def verify_torch_probes(torch: Any, root: Path | None = None) -> dict[str, object]:
     """Run and verify the torch kernel probe after torch's canonical settings are read back."""
     contract, contract_sha256 = load_contract(root)
     _check_contract_static(contract)
-    probes = contract["probes"]
-    expected = {name: value for name, value in probes.items()
-                if name.startswith(TORCH_PROBE_PREFIX)}
+    expected = _expected_entries(contract, torch_only=True)
     actual = torch_probe_entries(torch)
     failures = compare_probe_entries(expected, actual)
     if failures:

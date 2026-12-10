@@ -13,7 +13,11 @@ leaves displacement and gain untouched):
   fine     a fine grid across the Farneback knee at 960x540, to place the knee
   raft     RAFT-small at 960x540 on the published nine translations (needs torch; CPU)
 
-Writes `results/flow_gain_seeds.json`. No corpus, no token, no GPU.
+Writes `results/flow_gain_seeds.json`. No corpus, no token, no GPU. The default exact-probe
+path is the byte-reproduction/provenance path. `--semantic-probe-diagnostics` is only for the
+independent semantic replication driver: numerical probe output-hash mismatches become visible
+provenance while every runtime, fixed-input, shape, byte-length and pre/post stability control
+remains fail-closed; output from that mode is never byte-reproduction evidence.
 """
 
 from __future__ import annotations
@@ -34,6 +38,8 @@ sys.path.insert(0, str(ROOT / "scripts"))
 
 from artifact_io import atomic_write_text  # noqa: E402
 from canonical_numeric_probes import (  # noqa: E402
+    diagnostic_non_torch_probes,
+    diagnostic_torch_probes,
     verify_non_torch_probes,
     verify_torch_probes,
 )
@@ -154,7 +160,7 @@ def _raft_provenance(torch_mod: Any, weights: Any) -> dict[str, object]:
     }
 
 
-def _load_raft_cpu() -> tuple[Any, dict[str, object]]:
+def _load_raft_cpu(*, semantic_probe_diagnostics: bool = False) -> tuple[Any, dict[str, object]]:
     import torch
     from bench_flow import RaftFlow
     from torchvision.models.optical_flow import Raft_Small_Weights, raft_small
@@ -168,11 +174,14 @@ def _load_raft_cpu() -> tuple[Any, dict[str, object]]:
             or not torch.are_deterministic_algorithms_enabled()
             or capability != "DEFAULT"):
         raise RuntimeError(
-            "the byte-reproduced measurement requires the canonical torch CPU runtime; "
+            "the measurement requires the canonical torch CPU runtime; "
             f"threads={torch.get_num_threads()}/{torch.get_num_interop_threads()}, "
             f"deterministic={torch.are_deterministic_algorithms_enabled()}, "
             f"capability={capability!r}")
-    torch_probe_manifest = verify_torch_probes(torch, ROOT)
+    if semantic_probe_diagnostics:
+        torch_probe_manifest, _ = diagnostic_torch_probes(torch, ROOT)
+    else:
+        torch_probe_manifest = verify_torch_probes(torch, ROOT)
     torch.manual_seed(0)
     weights = Raft_Small_Weights.DEFAULT
     model = raft_small(weights=weights).eval()
@@ -200,23 +209,26 @@ def _carry_over_raft(payload: dict[str, Any], out: Path) -> int:
     return len(previous.get("seeds", []))
 
 
-def _require_canonical_numeric_runtime() -> dict[str, object]:
+def _require_canonical_numeric_runtime(*, semantic_probe_diagnostics: bool = False) -> dict[str, object]:
     mismatches = canonical_env_mismatches(os.environ)
     mismatches.extend(canonical_container_mismatches())
     mismatches.extend(canonical_cpu_mismatches())
     if mismatches:
         raise RuntimeError(
-            "the byte-reproduced measurement requires the canonical numeric runtime; "
+            "the measurement requires the canonical numeric runtime; "
             + "; ".join(mismatches))
     cv2.setNumThreads(CANONICAL_OPENCV_THREADS)
     if cv2.getNumThreads() != CANONICAL_OPENCV_THREADS:
         raise RuntimeError(
-            "the byte-reproduced measurement requires one OpenCV thread; "
+            "the measurement requires one OpenCV thread; "
             f"readback is {cv2.getNumThreads()}")
+    if semantic_probe_diagnostics:
+        manifest, _ = diagnostic_non_torch_probes(ROOT)
+        return manifest
     return verify_non_torch_probes(ROOT)
 
 
-def _torch_preflight() -> None:
+def _torch_preflight(*, semantic_probe_diagnostics: bool = False) -> None:
     """Verify the canonical torch probes in a separate process before any expensive work.
 
     Torch verification must not wait for RAFT weight loading: the pre-D119 ordering spent the
@@ -225,11 +237,14 @@ def _torch_preflight() -> None:
     loader genuinely needs it. No RAFT weights are downloaded here.
     """
     preflight = ROOT / "scripts" / "preflight_torch_numeric_probe.py"
-    result = subprocess.run([sys.executable, str(preflight)], cwd=ROOT, check=False)
+    command = [sys.executable, str(preflight)]
+    if semantic_probe_diagnostics:
+        command.append("--semantic-diagnostic")
+    result = subprocess.run(command, cwd=ROOT, check=False)
     if result.returncode != 0:
         raise RuntimeError(
             "canonical torch numerical preflight failed before measurement; refusing to spend "
-            "the sweep on a host whose torch kernels do not match the committed probe contract")
+            "the sweep on a host whose torch preflight fails its committed control contract")
 
 
 def main(argv: list[str] | None = None) -> int:
@@ -239,11 +254,17 @@ def main(argv: list[str] | None = None) -> int:
     p.add_argument("--out", default="results/flow_gain_seeds.json")
     p.add_argument("--only-raft", action="store_true",
                    help="keep the Farneback arms already in --out and redo the RAFT arm")
+    p.add_argument("--semantic-probe-diagnostics", action="store_true",
+                   help="independent semantic-replication mode: exact numerical probe output-hash "
+                        "mismatches are recorded as provenance rather than aborting; runtime, "
+                        "fixed-input, shape, byte-length and thread/capability controls still "
+                        "fail closed. Never use this as byte-reproduction evidence.")
     args = p.parse_args(argv)
 
-    probe_pre_measurement = _require_canonical_numeric_runtime()
+    probe_pre_measurement = _require_canonical_numeric_runtime(
+        semantic_probe_diagnostics=args.semantic_probe_diagnostics)
     if args.raft_seeds > 0:
-        _torch_preflight()
+        _torch_preflight(semantic_probe_diagnostics=args.semantic_probe_diagnostics)
 
     seeds = list(range(args.seeds))
     farneback = FarnebackFlow()
@@ -271,7 +292,8 @@ def main(argv: list[str] | None = None) -> int:
             "farneback_fine_960": _arm(farneback, 960, FINE_M, seeds),
         }
     if args.raft_seeds > 0:
-        raft, provenance = _load_raft_cpu()
+        raft, provenance = _load_raft_cpu(
+            semantic_probe_diagnostics=args.semantic_probe_diagnostics)
         # The published seed is always included, so the CPU arm can be checked against the
         # published curve, which was measured on a CUDA device.
         raft_seeds = sorted(set(range(args.raft_seeds)) | {SEED})
@@ -285,25 +307,31 @@ def main(argv: list[str] | None = None) -> int:
         }
         # Re-verify after the inference work but before writing: a numerical state change
         # introduced during the sweep is a refusal, not evidence. The probe is deterministic
-        # under the canonical runtime, so a pass writes the same provenance bytes either way.
+        # under the canonical runtime, so stable execution writes the same actual readbacks either way.
         import torch as torch_post
-        post_manifest = verify_torch_probes(torch_post, ROOT)
+        if args.semantic_probe_diagnostics:
+            post_manifest, _ = diagnostic_torch_probes(torch_post, ROOT)
+        else:
+            post_manifest = verify_torch_probes(torch_post, ROOT)
         if post_manifest != provenance["numeric_probe_torch"]:
             raise RuntimeError(
                 "canonical torch numerical probes changed between RAFT loading and artifact "
-                "write; refusing to write byte-reproduction evidence")
+                "write; refusing to write measurement evidence")
     out = ROOT / args.out
     kept = _carry_over_raft(payload, out)
     if kept:
         print(f"kept the existing raft arm in {args.out} ({kept} seeds); it was not re-measured")
-    probe_pre_write = verify_non_torch_probes(ROOT)
+    if args.semantic_probe_diagnostics:
+        probe_pre_write, _ = diagnostic_non_torch_probes(ROOT)
+    else:
+        probe_pre_write = verify_non_torch_probes(ROOT)
     if probe_pre_write != probe_pre_measurement:
         raise RuntimeError(
             "canonical numerical probes changed between measurement start and artifact write; "
-            "refusing to write byte-reproduction evidence")
+            "refusing to write measurement evidence")
     numerical_runtime = payload.get("numerical_runtime")
     if not isinstance(numerical_runtime, dict):
-        raise RuntimeError("byte-reproduction payload lacks numerical_runtime")
+        raise RuntimeError("measurement payload lacks numerical_runtime")
     numerical_runtime["numeric_probe_pre_artifact_write"] = probe_pre_write
     out.parent.mkdir(parents=True, exist_ok=True)
     atomic_write_text(out, json.dumps(payload, indent=1) + "\n")

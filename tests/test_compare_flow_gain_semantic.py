@@ -289,3 +289,76 @@ def test_consistent_per_seed_spread_movement_remains_the_only_quantum_exception(
     assert len(report["movements"]) >= 2
     assert any(movement["json_path"] == "/raft/by_width/960/per_seed/0/knee_px"
                for movement in report["movements"])
+
+
+def test_exact_probe_output_hash_mismatch_is_visible_diagnostic_not_failure(
+        contract: tuple[dict[str, Any], str], seeds_payload: dict[str, Any], tmp_path: Path) -> None:
+    """The structural correction: exact numerical probe bytes are provenance, not the science gate."""
+    regenerated = copy.deepcopy(seeds_payload)
+    probe = regenerated["raft"]["numeric_probe_torch"]["probes"]["torch_kernels"]
+    reference_hash = probe["output_sha256"]
+    probe["output_sha256"] = "0" * 64 if reference_hash != "0" * 64 else "1" * 64
+    before, after = _write_pair(tmp_path, seeds_payload, regenerated)
+    report = compare.compare_artifact_files(before, after, _spec(contract, "results/flow_gain_seeds.json"))
+    assert report["verdict"] == "pass"
+    assert report["movements"] == []
+    assert len(report["diagnostics"]) == 1
+    diagnostic = report["diagnostics"][0]
+    assert diagnostic["json_path"] == "/raft/numeric_probe_torch/probes/torch_kernels/output_sha256"
+    assert diagnostic["reference"] == reference_hash
+    assert "not a measurement value" in diagnostic["classification"]
+
+
+def test_probe_diagnostics_never_hide_measurement_movement_beyond_tolerance(
+        contract: tuple[dict[str, Any], str], seeds_payload: dict[str, Any], tmp_path: Path) -> None:
+    """Exact-probe provenance may differ while the scientific comparator remains the hard gate."""
+    regenerated = copy.deepcopy(seeds_payload)
+    probe = regenerated["raft"]["numeric_probe_torch"]["probes"]["torch_kernels"]
+    probe["output_sha256"] = "0" * 64 if probe["output_sha256"] != "0" * 64 else "1" * 64
+    gains = regenerated["farneback_by_width"]["960"]["per_seed"][3]["gains"]
+    gains[0] = round(gains[0] + 0.0002, 4)
+    before, after = _write_pair(tmp_path, seeds_payload, regenerated)
+    report = compare.compare_artifact_files(before, after, _spec(contract, "results/flow_gain_seeds.json"))
+    assert report["verdict"] == "fail"
+    assert report["diagnostics"]
+    assert any("exceeds tolerance" in failure for failure in report["failures"])
+
+
+def test_probe_fixed_inputs_shapes_lengths_and_runtime_settings_still_fail_exactly(
+        contract: tuple[dict[str, Any], str], seeds_payload: dict[str, Any], tmp_path: Path) -> None:
+    """Only the output hash is diagnostic; malformed probes or control-state changes fail closed."""
+    spec = _spec(contract, "results/flow_gain_seeds.json")
+
+    def assert_fails(mutate: Callable[[dict[str, Any]], object]) -> None:
+        regenerated = copy.deepcopy(seeds_payload)
+        mutate(regenerated)
+        before, after = _write_pair(tmp_path, seeds_payload, regenerated)
+        report = compare.compare_artifact_files(before, after, spec)
+        assert report["verdict"] == "fail"
+        assert report["diagnostics"] == []
+
+    assert_fails(lambda doc: doc["raft"]["numeric_probe_torch"]["probes"]["torch_kernels"].update(
+        input_sha256="0" * 64))
+    assert_fails(lambda doc: doc["raft"]["numeric_probe_torch"]["probes"]["torch_kernels"].update(
+        output_sha256="not-a-sha256"))
+    assert_fails(lambda doc: doc["raft"]["numeric_probe_torch"]["probes"]["torch_kernels"].update(
+        output_bytes=1))
+    assert_fails(lambda doc: doc["raft"]["numeric_probe_torch"]["probes"]["torch_kernels"][
+        "output_descriptors"][0].update(shape=[1, 1]))
+    assert_fails(lambda doc: doc["raft"].update(torch_num_threads=2))
+    assert_fails(lambda doc: doc["raft"].update(torch_deterministic_algorithms=False))
+
+
+def test_diagnostic_rule_kind_is_confined_to_fixed_probe_output_hashes(
+        contract: tuple[dict[str, Any], str], tmp_path: Path) -> None:
+    """A future attempt to mark measurement numerics diagnostic fails before comparison."""
+    weakened = copy.deepcopy(contract[0])
+    rules = weakened["artifacts"]["results/flow_gain_seeds.json"]["rules"]
+    measurement_rule = copy.deepcopy(rules[0])
+    measurement_rule["pattern"] = "/farneback_by_width/*/by_displacement/*/hand_displacement_px"
+    measurement_rule["rule"] = "diagnostic"
+    rules.append(measurement_rule)
+    path = tmp_path / "weakened-contract.json"
+    path.write_text(json.dumps(weakened))
+    with pytest.raises(compare.SemanticContractError, match="not a fixed numerical-probe"):
+        compare.load_semantic_contract(path)

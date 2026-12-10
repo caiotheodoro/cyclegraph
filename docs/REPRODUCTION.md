@@ -50,8 +50,12 @@ make reproduce            # machine-class-scoped byte provenance; not a portabil
 Neither lane ever writes to the real protected artifacts: the reference bytes are immutable
 evidence, regeneration happens in an isolated copy, and semantic agreement is never labelled
 byte reproduction. The semantic lane writes a machine-readable comparison report enumerating
-every tolerated movement, the byte-equality provenance flags, the sanitized host fingerprint
-and the torch preflight diagnostics; CI uploads that report pass or fail.
+every tolerated movement, the byte-equality provenance flags, the sanitized host fingerprint,
+the torch preflight diagnostics and exact-probe-contract provenance; CI uploads that report pass
+or fail. In this lane exact numerical-probe output hashes are diagnostics, not measurement
+values: a well-formed output-hash mismatch is reported as `proceed-with-exact-mismatch`, never
+as an exact pass, while fixed-input, shape, byte-length, probe-membership and runtime-control
+failures still stop before measurement.
 
 **Operating-system and numerical-kernel scope (D115, D116).** Exact reproduction is pinned to
 the immutable linux/amd64 image digest recorded in `Dockerfile.reproduce` and in the artifact's
@@ -92,20 +96,26 @@ arithmetic kernels, and behavioral subnormal/rounding cases. They are run before
 and again immediately before artifact serialization; torch probes run after torch capability,
 threading and deterministic readbacks and before RAFT inference. Input and output bytes are
 hashed bitwise, with dtype, shape, endianness, memory order, exact byte lengths and NaN-payload
-preservation declared in the contract. A missing contract, changed input or output hash, wrong
-shape/dtype/length, absent key or exception refuses the run before evidence is written. The
-torch probe is not a full RAFT inference probe. After D119 the torch probe also runs as a
-separate-process preflight before any Farneback sweep work — the pre-D119 ordering coupled
-torch verification to RAFT weight loading and so discovered hosted torch incompatibilities
-only after the expensive non-torch sweep — and it is re-verified in-process after inference
-but before artifact write, with per-component diagnostic hashes (convolution,
+preservation declared in the contract. In the byte lane a missing contract, changed input or
+output hash, wrong shape/dtype/length, absent key or exception refuses the run before evidence
+is written. The torch probe is not a full RAFT inference probe. After D119 the torch probe also
+runs as a separate-process preflight before any Farneback sweep work — the pre-D119 ordering
+coupled torch verification to RAFT weight loading and so discovered hosted torch
+incompatibilities only after the expensive non-torch sweep — and it is re-verified in-process
+after inference but before artifact write, with per-component diagnostic hashes (convolution,
 GEMM/reduction, interpolation, arithmetic) and a sanitized host fingerprint recorded in the
-replication report. These probes are fail-closed tripwires over
-exercised paths, not proof that all dependency dispatch is controlled, they cannot detect
-a transient numerical-state change introduced and undone between the two probe runs, and a
-probe pass is never proof of full RAFT bitwise portability. Final protected-artifact byte
-equality remains the ultimate gate of the machine-class byte lane only; it is not the CI
-gate and not a portability claim (D119).
+replication report. After D121 the semantic preflight is explicitly diagnostic rather than a
+silent byte gate: import failure, crash, malformed or absent output, wrong torch version, missing
+canonical container/runtime controls, failed thread/env/oneDNN/MKL/ATen/OpenCV readbacks, changed
+fixed input bytes, probe membership, output byte length, dtype, shape, endianness, memory-order
+metadata or probe schema still fail before measurement. A well-formed numerical output-hash
+mismatch alone is recorded as exact-contract provenance (`proceed-with-exact-mismatch`, never an
+exact pass) and measurement proceeds to the semantic comparator. These probes are fail-closed
+tripwires over exercised paths, not proof that all dependency dispatch is controlled, they cannot
+detect a transient numerical-state change introduced and undone between the two probe runs, and a
+probe pass is never proof of full RAFT bitwise portability. Final protected-artifact byte equality
+remains the ultimate gate of the machine-class byte lane only; it is not the CI gate and not a
+portability claim (D119).
 
 Both drivers build the dependency image, mount the repository read-only, disable git
 optional locks, give torch an explicit cache mount, and handle a linked worktree by mounting
@@ -192,6 +202,18 @@ report is execution evidence for that head's measurement numerics under the cont
 force, not validation of the corrected probe or comparator code. Measurement-generation code
 is unchanged by D120, so no new full measurement sample is claimed from the correction.
 
+**Execution status, 2026-12-10 D121 correction:** a hosted semantic run inside the pinned
+container failed before measurement on an AMD EPYC host because the fixed torch probe's exact
+output hash differed from the Intel reference. That failure exposed an implementation
+contradiction, not a scientific measurement failure: D119/D120 made the semantic comparator
+the scientific gate, while exact probe bytes are host-dependent provenance. D121 separates the
+lanes explicitly. The byte lane remains exact and fail-closed. The semantic lane records such
+an output-hash mismatch as `proceed-with-exact-mismatch` provenance, still fails before
+measurement on control, fixed-input, structural, malformed-output, crash or wrong-version
+failures, and then lets the semantic comparator adjudicate measurement numerics. No corrected-
+driver end-to-end replication is claimed here; this status is a governance and engineering
+correction validated by focused negative controls, not a new full measurement sample.
+
 `constraints.txt` was regenerated with the prior lock as an input constraint. The package pins
 outside the flow dependency closure are unchanged; the added lines are torch, torchvision and
 their transitive dependencies, and no `nvidia-*` package is locked. Linux uses `+cpu` wheels.
@@ -258,7 +280,7 @@ python3 scripts/refresh_card.py --check                     # the card is what t
   gate. Under D116 the protected-artifact byte gate is exact on the pinned numerical runtime,
   and after D119 it is machine-class-scoped provenance only; ad-hoc approximate agreement is
   useful for development but is never reproduction, and the only numerical-agreement evidence
-  is the governed semantic contract of D119 as tightened by D120.
+  is the governed semantic contract of D119 as tightened by D120 and lane-corrected by D121.
 - **The one-plane control and the EPIC check (D090, D091), post hoc.**
   `python3 scripts/measure_flow_gain_controls.py` rewrites `results/flow_gain_controls.json`
   in about a quarter of an hour of CPU. `python3 scripts/measure_epic_instrument.py draw`,

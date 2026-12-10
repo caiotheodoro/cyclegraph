@@ -5137,3 +5137,55 @@ semantic contract or derived-artifact schema, with exact machine-readable delta 
 or the measurement is redesigned so spread statistics are no longer deterministic functions
 of per-seed rows. A weakening of this post-outcome tightening may not be applied to evidence
 already generated under it.
+
+## D121 — Post-outcome correction: exact probe bytes are semantic-lane diagnostics, controls remain the gate
+
+2026-12-10. **Post hoc engineering and governance correction after the hosted semantic lane
+failed before measurement on an AMD EPYC runner inside the pinned container; no registered
+protocol, scene geometry, seed set, estimator, model weights, scientific tolerance, derived-
+spread consistency control, or protected measurement artifact bytes are edited, regenerated or
+overwritten by this entry or its implementation.**
+
+**Ordering exactly.** This entry is written after the hosted failure report showed that the
+fixed `torch_kernels` numerical output hash differed between the reference Intel host and the
+AMD host, and before any corrected-driver end-to-end semantic replication outcome exists.
+It therefore governs future replication adjudication only. It is not evidence that the
+corrected driver has completed end to end, and no such completion is claimed here.
+
+**What is corrected.** D119/D120 made the scientific gate the frozen semantic comparator, but
+the implementation still coupled that lane to exact bitwise torch probe enforcement. That was
+structurally inconsistent: exact probe output bytes are already known to be host-dependent
+provenance on heterogeneous hardware, while the scientific question is whether regenerated
+measurement values agree within the governed contract. The byte lane keeps exact fail-closed
+probe enforcement. The semantic lane now uses an explicit diagnostic preflight and measurement
+mode in which a well-formed numerical probe `output_sha256` mismatch is recorded as exact-
+contract provenance and never called an exact pass, while measurement proceeds to the semantic
+comparator.
+
+The exception is deliberately narrow. Probe import failure, a crash, malformed or absent
+machine-readable output, missing or wrong canonical container/runtime controls, wrong torch
+version, failed thread/env/oneDNN/MKL/ATen/OpenCV readbacks, changed fixed input bytes or
+hashes, changed probe membership, output byte length, dtype, shape, endianness, memory-order
+metadata, or probe schema still fail before measurement. Within one measurement run, pre/post
+probe instability still fails before artifact write. The comparator contract declares only the
+fixed probe `output_sha256` leaves as diagnostic provenance; every scientific measurement leaf
+remains under its frozen exact/quantized rule, and the D120 aggregate/per-seed consistency
+control is unchanged. The machine-readable delta is exactly three added `diagnostic` rules —
+`/numerical_runtime/numeric_probe_pre_measurement/probes/*/output_sha256`,
+`/numerical_runtime/numeric_probe_pre_artifact_write/probes/*/output_sha256`, and
+`/raft/numeric_probe_torch/probes/*/output_sha256` — plus decision/explanation metadata and a
+semantic-contract `schema_version` change from 1 to 2 and contract-name change to
+`cyclegraph-semantic-reproduction-v2` because the rule-kind vocabulary changed.
+No existing exact rule, quantized tolerance, quantization justification, or derived-spread flag
+is edited.
+
+**What is not claimed.** Not arbitrary-host byte equality, not a corrected-driver end-to-end
+replication, not portability of MKL/oneDNN/ATen dispatch, and not a root-cause attribution to
+CPU vendor. Exact-output mismatch provenance never hides a measurement movement: tolerated
+movements remain enumerated, movements beyond the frozen tolerances fail in the semantic
+comparator, and internally inconsistent derived spreads fail exactly as under D120.
+
+**Reverses if:** fixed canonical hardware makes exact probe output bytes a meaningful machine-
+class semantic control under a new dated entry; or the probe schema changes so the narrow
+diagnostic patterns no longer denote only host-dependent output bytes; or a future pre-outcome
+entry supersedes the semantic contract with exact machine-readable delta disclosure.

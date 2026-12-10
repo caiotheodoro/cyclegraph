@@ -15,7 +15,11 @@ The gate, exactly:
 1. The reference protected artifacts are never rewrite targets and never mutated; they are
    the immutable evidence the regeneration is compared against.
 2. The full measurement regenerates in an isolated copy of the tracked tree under the
-   canonical numerical runtime, with the torch probe preflight before any expensive work.
+   canonical numerical runtime, with the torch diagnostic preflight before any expensive work.
+   Import, crash, malformed output, wrong-version/runtime-control failures, fixed-input drift
+   and probe-shape/membership failures stop there. A well-formed numerical probe output-hash
+   mismatch alone is exact-bit provenance (`proceed-with-exact-mismatch`), not an exact pass
+   and not the scientific gate.
 3. `results/flow_gain_seeds.json` and `results/flow_gain_seed_intervals.json` must agree with
    the reference under `scripts/compare_flow_gain_semantic.py`. Every tolerated movement is
    enumerated in the machine-readable report; nothing tolerated is invisible. Derived spread
@@ -126,9 +130,11 @@ def main(argv: list[str] | None = None) -> int:
             "headline. The comparison contract is scripts/semantic_reproduction_contract.json. "
             "The D119 leaf tolerances were fixed from stored quantization before the completed "
             "f9504ba replication outcome; the D120 aggregate/per-seed consistency control is a "
-            "governed post-outcome tightening recorded as such. This is not byte reproduction "
-            "and never claims it; byte equality flags are provenance only."),
-        "decision": "docs/DECISIONS.md D119 and D120",
+            "governed post-outcome tightening recorded as such; the D121 diagnostic-probe "
+            "correction is post-outcome lane-structure governance recorded as such. This is not "
+            "byte reproduction and never claims it; byte equality flags and exact probe output "
+            "hashes are provenance only."),
+        "decision": "docs/DECISIONS.md D119, D120 and D121",
         "host_fingerprint": host_fingerprint(),
     }
     def finish(verdict: str, failures: list[str], code: int) -> int:
@@ -173,23 +179,101 @@ def main(argv: list[str] | None = None) -> int:
             for relative in reproduce.PROTECTED:
                 (workspace / relative).unlink()
 
-            # Torch preflight before any expensive work, with the diagnostic record captured.
+            # Torch diagnostic preflight before any expensive work. Exact output-hash equality
+            # is provenance here, not the scientific gate; controls and malformed output fail closed.
             preflight_out = workspace / "preflight_torch_probe.json"
             rc, tail = _run([py, "scripts/preflight_torch_numeric_probe.py",
-                             "--out", str(preflight_out)], workspace,
+                             "--semantic-diagnostic", "--out", str(preflight_out)], workspace,
                             canonical_subprocess_env())
-            if preflight_out.is_file():
+            preflight_record: dict[str, object] | None = None
+            preflight_malformed: str | None = None
+            if not preflight_out.is_file():
+                preflight_malformed = "preflight wrote no machine-readable record"
+            else:
                 try:
-                    report["torch_preflight"] = json.loads(preflight_out.read_text())
-                except json.JSONDecodeError:
-                    report["torch_preflight"] = "unparseable"
-            if rc != 0:
-                return finish("fail", [f"torch numerical preflight failed before measurement: {tail}"], 1)
+                    parsed_preflight = json.loads(preflight_out.read_text())
+                except json.JSONDecodeError as exc:
+                    preflight_malformed = f"preflight record is unparseable: {exc}"
+                else:
+                    if isinstance(parsed_preflight, dict):
+                        preflight_record = parsed_preflight
+                        report["torch_preflight"] = preflight_record
+                    else:
+                        preflight_malformed = "preflight record is not a JSON object"
+            if preflight_malformed is not None:
+                report["torch_preflight"] = "malformed"
+                return finish("fail", [f"torch numerical preflight malformed before measurement: "
+                                       f"{preflight_malformed}"], 1)
+            assert preflight_record is not None
+            exact_contract = preflight_record.get("exact_contract")
+            exact_match = exact_contract.get("match") if isinstance(exact_contract, dict) else None
+            exact_mismatches = (exact_contract.get("numerical_output_hash_mismatches")
+                                if isinstance(exact_contract, dict) else None)
+            preflight_verdict = preflight_record.get("verdict")
+            if preflight_verdict not in ("pass", "proceed-with-exact-mismatch", "fail"):
+                return finish("fail", ["torch numerical preflight malformed before measurement: "
+                                       "missing or unknown verdict"], 1)
+            if rc != 0 or preflight_verdict == "fail":
+                detail = preflight_record.get("failure") or tail
+                return finish("fail", [f"torch numerical preflight failed before measurement: {detail}"], 1)
+            if (not isinstance(exact_contract, dict)
+                    or exact_contract.get("mode") != "semantic-diagnostic"
+                    or not isinstance(exact_match, bool)
+                    or not isinstance(exact_mismatches, list)):
+                return finish("fail", ["torch numerical preflight malformed before measurement: "
+                                       "missing semantic-diagnostic exact-contract provenance"], 1)
+            def valid_hash(value: object) -> bool:
+                return (isinstance(value, str) and len(value) == 64
+                        and all(character in "0123456789abcdef" for character in value))
+            mismatch_entries_valid = all(
+                isinstance(entry, dict)
+                and entry.get("key") == "output_sha256"
+                and isinstance(entry.get("probe"), str)
+                and valid_hash(entry.get("expected"))
+                and valid_hash(entry.get("actual"))
+                and entry.get("expected") != entry.get("actual")
+                for entry in exact_mismatches)
+            if not mismatch_entries_valid:
+                return finish("fail", ["torch numerical preflight malformed before measurement: "
+                                       "exact-contract mismatch entries are malformed"], 1)
+            components = preflight_record.get("torch_component_diagnostics")
+            component_entries = components.get("components") if isinstance(components, dict) else None
+            expected_components = {"convolution", "gemm_reduction", "interpolation", "arithmetic"}
+            component_entries_valid = (
+                isinstance(component_entries, dict)
+                and set(component_entries) == expected_components
+                and all(isinstance(entry, dict)
+                        and valid_hash(entry.get("output_sha256"))
+                        and isinstance(entry.get("output_bytes"), int)
+                        and not isinstance(entry.get("output_bytes"), bool)
+                        and entry.get("output_bytes", 0) > 0
+                        for entry in component_entries.values()))
+            if not component_entries_valid:
+                return finish("fail", ["torch numerical preflight malformed before measurement: "
+                                       "missing or malformed per-component probe hashes"], 1)
+            if ((preflight_verdict == "proceed-with-exact-mismatch")
+                    and (exact_match or not exact_mismatches)):
+                return finish("fail", ["torch numerical preflight malformed before measurement: "
+                                       "contradictory exact-match provenance"], 1)
+            if preflight_verdict == "pass" and (not exact_match or exact_mismatches):
+                return finish("fail", ["torch numerical preflight malformed before measurement: "
+                                       "pass verdict contradicts exact-match provenance"], 1)
+            report["probe_exact_contract_provenance"] = {
+                "torch_preflight_verdict": preflight_verdict,
+                "torch_preflight_exact_contract_match": exact_match,
+                "torch_preflight_numerical_output_hash_mismatches": exact_mismatches,
+                "what_this_is": (
+                    "Exact fixed-probe output-byte equality is host-dependent provenance in the "
+                    "semantic lane. A mismatch is recorded, never called an exact pass and never "
+                    "hides measurement movement; runtime and fixed-probe structural controls still "
+                    "fail before measurement."),
+            }
 
             env = canonical_subprocess_env()
             env["PYTHONPATH"] = str(workspace / "src")
             steps = [
-                [py, "scripts/measure_flow_gain_seeds.py", "--seeds", "20", "--raft-seeds", "10"],
+                [py, "scripts/measure_flow_gain_seeds.py", "--seeds", "20", "--raft-seeds", "10",
+                 "--semantic-probe-diagnostics"],
                 [py, "scripts/summarise_seed_intervals.py"],
                 [py, "scripts/make_readme_figure.py"],
                 [py, "scripts/export_paper_tables.py"],
@@ -207,6 +291,16 @@ def main(argv: list[str] | None = None) -> int:
                 comparisons[artifact] = comparison
                 failures.extend(f"{artifact}: {failure}" for failure in comparison["failures"])
             report["semantic_comparisons"] = comparisons
+            probe_diagnostics: list[dict[str, object]] = []
+            for artifact, comparison in comparisons.items():
+                raw_diagnostics = comparison.get("diagnostics", [])
+                if isinstance(raw_diagnostics, list):
+                    for diagnostic in raw_diagnostics:
+                        if isinstance(diagnostic, dict):
+                            probe_diagnostics.append({"artifact": artifact, **diagnostic})
+            provenance = report.get("probe_exact_contract_provenance")
+            if isinstance(provenance, dict):
+                provenance["artifact_probe_hash_diagnostics"] = probe_diagnostics
 
             # Downstream byte equality over the regenerated inputs: provenance, not the gate.
             downstream: dict[str, object] = {}
@@ -289,8 +383,12 @@ def main(argv: list[str] | None = None) -> int:
         relative: comparisons.get(relative, {}).get("byte_equal")
         for relative in (SEEDS, INTERVALS)
     }
+    probe_provenance = report.get("probe_exact_contract_provenance", {})
+    exact_probe_match = (probe_provenance.get("torch_preflight_exact_contract_match")
+                         if isinstance(probe_provenance, dict) else "unrecorded")
     print("semantic replication pass: measurement artifacts agree within the governed "
-          f"contract; byte equality provenance: {byte_flags}")
+          f"contract; byte equality provenance: {byte_flags}; "
+          f"exact torch probe contract match provenance: {exact_probe_match}")
     return finish("pass", [], 0)
 
 

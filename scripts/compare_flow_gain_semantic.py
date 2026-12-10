@@ -14,7 +14,9 @@ tolerance decision is a machine-readable frozen input rather than implementation
 The strictest coherent rule is applied:
 
 * structural, identity, count, seed, model, weights, geometry-specification and arm-presence
-  fields compare exactly;
+  fields compare exactly; fixed numerical-probe output hashes declared `diagnostic` by the
+  contract are exact-bit provenance rather than measurement values and are enumerated separately
+  when different;
 * quantized scalar fields tolerate at most one least-significant displayed unit, except
   where a spread statistic is computed over inputs whose underlying quantization is coarser
   than the displayed precision; there the tolerance is the underlying quantum, and the
@@ -28,7 +30,9 @@ The strictest coherent rule is applied:
 
 The D119 leaf tolerances were fixed before the completed f9504ba replication outcome; the
 D120 aggregate/per-seed consistency control is a governed post-outcome tightening recorded
-as such, not retroactive pre-outcome governance.
+as such, not retroactive pre-outcome governance. D121 is a post-outcome lane-structure
+correction: exact probe output hashes are diagnostic provenance only, while every scientific
+measurement rule and the D120 consistency control remain in force.
 """
 
 from __future__ import annotations
@@ -65,8 +69,8 @@ def load_semantic_contract(path: Path) -> tuple[dict[str, Any], str]:
         raise SemanticContractError(f"semantic reproduction contract cannot be parsed: {exc}") from exc
     if not isinstance(contract, dict):
         raise SemanticContractError("semantic reproduction contract is not a JSON object")
-    if contract.get("schema_version") != 1:
-        raise SemanticContractError("semantic reproduction contract schema_version is not 1")
+    if contract.get("schema_version") != 2:
+        raise SemanticContractError("semantic reproduction contract schema_version is not 2")
     artifacts = contract.get("artifacts")
     if not isinstance(artifacts, dict) or not artifacts:
         raise SemanticContractError("semantic reproduction contract has no artifacts object")
@@ -83,8 +87,17 @@ def load_semantic_contract(path: Path) -> tuple[dict[str, Any], str]:
             if not isinstance(rule, dict) or not isinstance(rule.get("pattern"), str):
                 raise SemanticContractError(f"artifact {name}: rule without a pattern")
             kind = rule.get("rule")
-            if kind not in ("exact", "quantized"):
+            if kind not in ("exact", "quantized", "diagnostic"):
                 raise SemanticContractError(f"artifact {name}: unknown rule kind {kind!r}")
+            if kind == "diagnostic":
+                if not isinstance(rule.get("justification"), str) or not rule["justification"]:
+                    raise SemanticContractError(
+                        f"artifact {name}: diagnostic rule {rule['pattern']!r} carries no justification")
+                pattern = rule["pattern"]
+                if not pattern.endswith("/output_sha256") or "numeric_probe" not in pattern:
+                    raise SemanticContractError(
+                        f"artifact {name}: diagnostic rule {pattern!r} is not a fixed numerical-probe "
+                        "output-hash leaf")
             if kind == "quantized":
                 tolerance = rule.get("tolerance")
                 if not isinstance(tolerance, (int, float)) or isinstance(tolerance, bool):
@@ -123,6 +136,11 @@ def _is_number(value: Any) -> bool:
 
 def _is_finite_number(value: Any) -> bool:
     return _is_number(value) and math.isfinite(float(value))
+
+
+def _is_sha256_hex(value: Any) -> bool:
+    return (isinstance(value, str) and len(value) == 64
+            and all(character in "0123456789abcdef" for character in value))
 
 
 def _spread(values: list[float]) -> dict[str, float]:
@@ -299,14 +317,19 @@ def compare_values(rule: dict[str, Any], path: str, reference: Any, regenerated:
 
 def compare_documents(
         reference: Any, regenerated: Any,
-        spec: dict[str, Any], path: str = "") -> tuple[list[str], list[dict[str, Any]]]:
-    """Walk both documents in lockstep. Returns (failures, tolerated movements).
+        spec: dict[str, Any], path: str = "") -> tuple[
+            list[str], list[dict[str, Any]], list[dict[str, Any]]]:
+    """Walk both documents in lockstep. Returns (failures, tolerated movements, diagnostics).
 
     Missing keys, extra keys and unclassified leaves are all failures; a tolerated movement
     is never silent because every one is returned in the movements list for the report.
+    `diagnostic` leaves are exactly the contract-declared numerical-probe hash provenance:
+    they are enumerated when different, but are never measurement numerics and never satisfy
+    or excuse a scientific comparison.
     """
     failures: list[str] = []
     movements: list[dict[str, Any]] = []
+    diagnostics: list[dict[str, Any]] = []
     if isinstance(reference, dict) and isinstance(regenerated, dict):
         missing = sorted(set(reference) - set(regenerated))
         extra = sorted(set(regenerated) - set(reference))
@@ -315,29 +338,43 @@ def compare_documents(
         for key in extra:
             failures.append(f"{path}/{key}: unexpected extra key in regenerated artifact")
         for key in sorted(set(reference) & set(regenerated)):
-            sub_failures, sub_movements = compare_documents(
+            sub_failures, sub_movements, sub_diagnostics = compare_documents(
                 reference[key], regenerated[key], spec, f"{path}/{key}")
             failures.extend(sub_failures)
             movements.extend(sub_movements)
-        return failures, movements
+            diagnostics.extend(sub_diagnostics)
+        return failures, movements, diagnostics
     if isinstance(reference, list) and isinstance(regenerated, list):
         if len(reference) != len(regenerated):
             failures.append(
                 f"{path}: list length differs ({len(reference)} vs {len(regenerated)})")
-            return failures, movements
+            return failures, movements, diagnostics
         for index, (before, after) in enumerate(zip(reference, regenerated, strict=True)):
-            sub_failures, sub_movements = compare_documents(
+            sub_failures, sub_movements, sub_diagnostics = compare_documents(
                 before, after, spec, f"{path}/{index}")
             failures.extend(sub_failures)
             movements.extend(sub_movements)
-        return failures, movements
+            diagnostics.extend(sub_diagnostics)
+        return failures, movements, diagnostics
     if isinstance(reference, (dict, list)) or isinstance(regenerated, (dict, list)):
         failures.append(f"{path}: container shape changed")
-        return failures, movements
+        return failures, movements, diagnostics
     rule = _rule_for(spec, path)
     if rule is None:
         failures.append(f"{path}: no semantic reproduction rule covers this leaf; refusing")
-        return failures, movements
+        return failures, movements, diagnostics
+    if rule["rule"] == "diagnostic":
+        if not _is_sha256_hex(reference) or not _is_sha256_hex(regenerated):
+            failures.append(f"{path}: diagnostic provenance hash is absent, malformed, or changed type")
+        elif reference != regenerated:
+            diagnostics.append({
+                "json_path": path,
+                "reference": reference,
+                "regenerated": regenerated,
+                "classification": "exact numerical probe output-byte provenance; not a measurement value",
+                "justification": rule["justification"],
+            })
+        return failures, movements, diagnostics
     failure = compare_values(rule, path, reference, regenerated)
     if failure is not None:
         failures.append(failure)
@@ -350,7 +387,7 @@ def compare_documents(
             "abs_difference": float(abs(Decimal(str(reference)) - Decimal(str(regenerated)))),
             "tolerance": rule["tolerance"],
         })
-    return failures, movements
+    return failures, movements, diagnostics
 
 
 def compare_artifact_files(
@@ -363,7 +400,7 @@ def compare_artifact_files(
         regenerated_raw = regenerated_path.read_bytes()
     except OSError as exc:
         report.update({"verdict": "fail", "failures": [f"artifact cannot be read: {exc}"],
-                       "movements": []})
+                       "movements": [], "diagnostics": []})
         return report
     report["byte_equal"] = reference_raw == regenerated_raw
     report["reference_sha256"] = _sha256_bytes(reference_raw)
@@ -373,7 +410,7 @@ def compare_artifact_files(
         regenerated = json.loads(regenerated_raw)
     except json.JSONDecodeError as exc:
         report.update({"verdict": "fail", "failures": [f"artifact cannot be parsed: {exc}"],
-                       "movements": []})
+                       "movements": [], "diagnostics": []})
         return report
     try:
         failures = []
@@ -381,13 +418,15 @@ def compare_artifact_files(
             failures.extend(derived_spread_consistency_failures(reference, "reference"))
             failures.extend(derived_spread_consistency_failures(regenerated, "regenerated"))
             report["derived_spread_consistency"] = "checked"
-        document_failures, movements = compare_documents(reference, regenerated, spec)
+        document_failures, movements, diagnostics = compare_documents(reference, regenerated, spec)
         failures.extend(document_failures)
     except Exception as exc:  # a comparator crash is failure, never a pass
         report.update({"verdict": "fail",
-                       "failures": [f"comparator error (fail-closed): {exc!r}"], "movements": []})
+                       "failures": [f"comparator error (fail-closed): {exc!r}"],
+                       "movements": [], "diagnostics": []})
         return report
     report["movements"] = movements
+    report["diagnostics"] = diagnostics
     report["failures"] = failures
     report["verdict"] = "fail" if failures else "pass"
     return report
@@ -429,6 +468,7 @@ def main(argv: list[str] | None = None) -> int:
         return 1
     print(f"semantic replication pass for {args.artifact}: "
           f"{len(report['movements'])} tolerated movement(s), "
+          f"{len(report['diagnostics'])} exact-probe diagnostic difference(s), "
           f"byte_equal={report['byte_equal']}")
     return 0
 

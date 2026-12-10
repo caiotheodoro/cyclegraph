@@ -9,8 +9,11 @@ probe contract early, downloads no RAFT weights, and prints a machine-readable d
 record with per-component probe hashes and the sanitized host fingerprint so a failure is
 attributable to a numerical failure class and a host, not two opaque digests.
 
-Exit 0 means the canonical torch probes match the committed contract on this host. It is a
-tripwire pass, never proof of full RAFT bitwise portability.
+Default exit 0 means the canonical torch probes match the committed contract on this host; that
+is the byte-reproduction/provenance mode. `--semantic-diagnostic` is the separate scientific
+replication preflight: exit 0 means every runtime control and fixed-probe structural control
+passed, while a well-formed numerical output-hash mismatch may be recorded as
+`proceed-with-exact-mismatch` provenance. Neither mode is proof of full RAFT bitwise portability.
 """
 
 from __future__ import annotations
@@ -25,6 +28,7 @@ sys.path.insert(0, str(ROOT / "scripts"))
 
 from canonical_numeric_probes import (  # noqa: E402
     ProbeContractError,
+    diagnostic_torch_probes,
     enforce_torch_probe_settings,
     torch_component_diagnostics,
     verify_torch_probes,
@@ -39,13 +43,18 @@ def main(argv: list[str] | None = None) -> int:
                         help="write the diagnostic record here as well as stdout")
     parser.add_argument("--fingerprint-out", default=None,
                         help="write only the sanitized host fingerprint here")
+    parser.add_argument("--semantic-diagnostic", action="store_true",
+                        help="semantic-replication mode: exact numerical output-hash mismatch is "
+                             "recorded as provenance and does not abort, while import, crash, "
+                             "runtime-control, probe-shape and fixed-input failures still fail closed")
     args = parser.parse_args(argv)
     record: dict[str, object] = {
         "schema_version": 1,
         "what_this_is": (
             "Torch numerical preflight before measurement work: canonical probe verdict, "
             "per-component diagnostic hashes and the sanitized host fingerprint. A pass is a "
-            "tripwire pass, not proof of full RAFT bitwise portability."),
+            "tripwire pass, not proof of full RAFT bitwise portability; "
+            "proceed-with-exact-mismatch is semantic diagnostic provenance, never an exact pass."),
         "host_fingerprint": host_fingerprint(),
     }
     try:
@@ -53,7 +62,14 @@ def main(argv: list[str] | None = None) -> int:
     except ImportError:
         record["verdict"] = "fail"
         record["failure"] = "torch is not importable in the preflight process"
-        print(json.dumps(record, indent=1, sort_keys=True))
+        payload = json.dumps(record, indent=1, sort_keys=True) + "\n"
+        if args.out:
+            out_path = Path(args.out)
+            out_path.parent.mkdir(parents=True, exist_ok=True)
+            atomic_write_text(out_path, payload)
+        print(json.dumps({"verdict": record["verdict"],
+                          "failure": record.get("failure"),
+                          "torch_version": None}, sort_keys=True))
         return 1
     record["torch_version"] = str(torch.__version__)
     try:
@@ -61,7 +77,13 @@ def main(argv: list[str] | None = None) -> int:
         # component hashes are only meaningful under the canonical torch runtime.
         enforce_torch_probe_settings(torch)
         record["torch_component_diagnostics"] = torch_component_diagnostics(torch)
-        manifest = verify_torch_probes(torch, ROOT)
+        output_hash_mismatches: list[dict[str, object]] = []
+        if args.semantic_diagnostic:
+            manifest, output_hash_mismatches = diagnostic_torch_probes(torch, ROOT)
+        else:
+            # Default remains the byte-reproduction/provenance lane: any exact-contract
+            # difference, including one numerical output hash, is fail-closed.
+            manifest = verify_torch_probes(torch, ROOT)
     except ProbeContractError as exc:
         record["verdict"] = "fail"
         record["failure"] = str(exc)
@@ -69,8 +91,23 @@ def main(argv: list[str] | None = None) -> int:
         record["verdict"] = "fail"
         record["failure"] = f"preflight error (fail-closed): {exc!r}"
     else:
-        record["verdict"] = "pass"
+        exact_match = not output_hash_mismatches
         record["contract_sha256"] = manifest.get("contract_sha256")
+        record["torch_probe_manifest"] = manifest
+        record["exact_contract"] = {
+            "match": exact_match,
+            "mode": "semantic-diagnostic" if args.semantic_diagnostic else "exact-byte-provenance",
+            "numerical_output_hash_mismatches": output_hash_mismatches,
+            "what_this_is": (
+                "Exact fixed-probe contract provenance. In semantic-diagnostic mode only a "
+                "well-formed numerical output_sha256 mismatch may be diagnostic; fixed input "
+                "bytes, probe membership, shape, dtype, byte length, settings and schemas are "
+                "still fail-closed controls. A mismatch is never called an exact pass."),
+        }
+        if args.semantic_diagnostic and not exact_match:
+            record["verdict"] = "proceed-with-exact-mismatch"
+        else:
+            record["verdict"] = "pass"
     payload = json.dumps(record, indent=1, sort_keys=True) + "\n"
     if args.out:
         out_path = Path(args.out)
@@ -85,7 +122,7 @@ def main(argv: list[str] | None = None) -> int:
     print(json.dumps({"verdict": record["verdict"],
                       "failure": record.get("failure"),
                       "torch_version": record["torch_version"]}, sort_keys=True))
-    return 0 if record["verdict"] == "pass" else 1
+    return 0 if record["verdict"] in ("pass", "proceed-with-exact-mismatch") else 1
 
 
 if __name__ == "__main__":

@@ -64,9 +64,11 @@ jobs:
   # runners are heterogeneous x86_64 hardware that nobody controls, so a byte-equality gate
   # here would be a claim the hardware cannot adjudicate. The gate is the governed
   # semantic contract in scripts/semantic_reproduction_contract.json compared by
-  # scripts/compare_flow_gain_semantic.py; byte equality is recorded in the uploaded report
-  # as provenance only. Byte reproduction remains a machine-class-scoped provenance lane
-  # (`make reproduce` locally), and no fixed canonical runner currently exists.
+  # scripts/compare_flow_gain_semantic.py. Exact probe output-hash equality is diagnostic
+  # provenance in this lane (D121), while runtime/fixed-input/structural controls still fail
+  # before measurement; byte equality is recorded in the uploaded report as provenance only.
+  # Byte reproduction remains a machine-class-scoped provenance lane (`make reproduce` locally),
+  # and no fixed canonical runner currently exists.
   replicate-semantic:
     runs-on: ubuntu-latest
     env:
