@@ -9,7 +9,10 @@ CI = (ROOT / ".github" / "workflows" / "ci.yml").read_text()
 
 
 def test_validate_runs_on_both_operating_systems_and_both_timezones() -> None:
-    assert "os: [ubuntu-latest, macos-14]" in CI
+    assert "os: [ubuntu-latest, macos-latest]" in CI
+    # GitHub retired the macos-14 runner image on 2026-11-02; a retired label cancels
+    # before runner assignment and therefore is not validation evidence.
+    assert "macos-14" not in CI
     assert "tz: [UTC, Asia/Tokyo]" in CI
     assert "TZ: ${{ matrix.tz }}" in CI
     assert "run: make validate" in CI
@@ -26,7 +29,7 @@ def test_reproduce_is_pinned_to_linux_and_uses_the_container_dependency_image() 
     """
     reproduce_section = CI.split("  reproduce:", 1)[1]
     assert "runs-on: ubuntu-latest" in reproduce_section
-    assert "macos-14" not in reproduce_section
+    assert "macos-latest" not in reproduce_section
     assert "TZ: Asia/Tokyo" in reproduce_section
     assert "Dockerfile.reproduce" in reproduce_section
     assert "exposure,estimation,flow" not in reproduce_section
@@ -39,7 +42,7 @@ def test_validate_macos_lane_exercises_the_reproduce_platform_refusal() -> None:
     """The macOS validate lane runs the suite that probes the Darwin-shaped refusal, so the
     platform scope of reproduction is tested on macOS rather than merely undocumented."""
     validate_section = CI.split("  reproduce:", 1)[0]
-    assert "macos-14" in validate_section
+    assert "macos-latest" in validate_section
     assert "run: make validate" in validate_section
     reproduce_tests = (ROOT / "tests" / "test_reproduce.py").read_text()
     assert "Darwin" in reproduce_tests
