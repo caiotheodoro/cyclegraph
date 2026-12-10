@@ -311,6 +311,7 @@ def test_reproduce_command_order_isolated_copy_and_real_bytes_unchanged(
         assert env["PYTHONPATH"] == str(workspaces[0] / "src")
         for name, required in CANONICAL_ENV.items():
             assert env[name] == required
+        assert env["GLIBC_TUNABLES"] == CANONICAL_ENV["GLIBC_TUNABLES"]
     assert rendered[1].endswith("scripts/summarise_seed_intervals.py")
     assert rendered[2].endswith("scripts/make_readme_figure.py")
     assert any(command.endswith("scripts/export_paper_tables.py --check")
@@ -360,6 +361,7 @@ def test_reproduce_fails_closed_on_isolated_omission(
 def test_canonical_numeric_runtime_covers_each_dynamic_dispatch_family() -> None:
     """The reproduction contract names the kernel/thread controls it depends on."""
     for key in (
+            "GLIBC_TUNABLES",
             "OPENCV_CPU_DISABLE",
             "OPENCV_IPP",
             "DNNL_MAX_CPU_ISA",

@@ -4,13 +4,12 @@ How a third party re-runs this end to end. The standard cyclegraph applies to a 
 measurement applies here first: if this document does not let a stranger obtain commensurable
 numbers, the project has failed on its own terms.
 
-**Current state: parts of the synthetic instrument check regenerate; the RAFT-inclusive
-exact headline reproduction is still awaiting a complete execution, and the corpus measurement
-does not exist.** The flow-gain artifacts under `results/` and the paper's tables have the
-partial regeneration evidence recorded below. No exposure value has been computed, so there is
-no corpus number to reproduce (`docs/BLOCKED.md`). The pilot's verdicts are published as pass
-or fail and its values are withheld, so a third party can rebuild the card from the tree but
-cannot audit the pilot (`docs/DECISIONS.md` D018, D085).
+**Current state: parts of the synthetic instrument check regenerate, and the corpus
+measurement does not exist.** The dated execution status of the RAFT-inclusive exact headline
+reproduction is recorded in this file rather than duplicated here. No exposure value has been
+computed, so there is no corpus number to reproduce (`docs/BLOCKED.md`). The pilot's verdicts
+are published as pass or fail and its values are withheld, so a third party can rebuild the
+card from the tree but cannot audit the pilot (`docs/DECISIONS.md` D018, D085).
 
 ## Prerequisites
 
@@ -49,18 +48,42 @@ system's libm/libc implementation. CPU-feature controls alone cannot make those 
 The container writes an exact marker, and the measurement refuses before sweeping when that
 marker is absent or wrong.
 
-Inside that operating-system boundary, D116 pins the floating-point execution boundary and
-refuses CPUs below the declared x86-64-v2 baseline. The artifact records `numerical_runtime`; the measurement refuses to write
-byte-reproduction evidence outside the environment and container; and `make reproduce` supplies the environment
-to the measurement and downstream generators. The pinned boundary disables OpenCV SIMD above
-its SSE3 baseline, disables OpenCV IPP rather than leaving it to host selection, disables NumPy
-SIMD above x86-64-v2, sets ATen to its default CPU capability with a runtime readback, caps
-oneDNN at SSE41, pins MKL conditional numerical reproducibility to SSE4.2, pins OpenBLAS to its
-Nehalem kernel architecture, fixes OpenMP/MKL/OpenBLAS/NumExpr, OpenCV and torch threading
-to one, and fixes Python hash randomization as a process-level input. This narrow claim is not
-that all CPUs are numerically identical; it is that the known
-operating-system, dynamic-dispatch and threading degrees of freedom inside the pinned software
-stack are fixed.
+Inside that operating-system boundary, D116 and D117 pin the enumerated floating-point
+execution controls and refuse CPUs below the declared x86-64-v2 baseline. The artifact records
+`numerical_runtime`; the measurement refuses to write byte-reproduction evidence outside the
+environment and container; and `make reproduce` supplies the environment to the measurement
+and downstream generators. The pinned boundary disables OpenCV SIMD above its SSE3 baseline,
+disables OpenCV IPP rather than leaving it to host selection, disables NumPy SIMD above
+x86-64-v2, sets ATen to its default CPU capability with a runtime readback, caps oneDNN at
+SSE41, pins MKL conditional numerical reproducibility to SSE4.2, pins OpenBLAS to its Nehalem
+kernel architecture, fixes OpenMP/MKL/OpenBLAS/NumExpr, OpenCV and torch threading to one,
+fixes Python hash randomization as a process-level input, and applies the exact glibc
+`glibc.cpu.hwcaps` negative mask recorded in `scripts/canonical_numeric_runtime.py` and the
+image boundary.
+
+The glibc claim is exact but narrow. On accepted x86-64-v2 hosts the mask constrains glibc's
+scalar double-precision transcendentals to their SSE2 implementations. SSE4.1 is deliberately
+not masked: it is part of the x86-64-v2 floor, so the low `_ZGVb` vector-libm selection is the
+x86-64-v2 low-ISA boundary rather than a universal SSE2 vector baseline.
+`MathVec_Prefer_No_AVX512` is a real libmvec preference input, but it is dominated because
+both AVX512F and AVX512DQ are masked. This is not a claim that every CPU or dependency
+dispatch mechanism is controlled. Raw CPUID in dependencies, unexercised dispatch paths,
+MXCSR/FTZ/DAZ transient mutation, CPU errata/emulation, and dependency behavior outside probe
+coverage remain residual boundary risks.
+
+`scripts/canonical_numeric_probe_contract.json` is therefore part of the reproduction
+boundary. Fixed bitwise probes cover scalar libm, NumPy ufuncs, projection geometry,
+rendering, OpenCV Farneback flow, small torch convolution/GEMM/reduction/interpolation and
+arithmetic kernels, and behavioral subnormal/rounding cases. They are run before measurement
+and again immediately before artifact serialization; torch probes run after torch capability,
+threading and deterministic readbacks and before RAFT inference. Input and output bytes are
+hashed bitwise, with dtype, shape, endianness, memory order, exact byte lengths and NaN-payload
+preservation declared in the contract. A missing contract, changed input or output hash, wrong
+shape/dtype/length, absent key or exception refuses the run before evidence is written. The
+torch probe is not a full RAFT inference probe. These probes are fail-closed tripwires over
+exercised paths, not proof that all dependency dispatch is controlled, and they cannot detect
+a transient numerical-state change introduced and undone between the two probe runs. Final
+protected-artifact byte equality remains the ultimate reproduction gate.
 
 `make reproduce` builds the dependency image, mounts the repository read-only, disables git
 optional locks, gives torch an explicit cache mount, and handles a linked worktree by mounting
@@ -199,10 +222,10 @@ python3 scripts/refresh_card.py --check                     # the card is what t
   `results/pilot/h1a.json` from two label files over the pilot manifest.
 - The RAFT arms need the locked `flow` extra (torch and torchvision; CPU wheels are enough),
   installed as shown above. D112 corrects the old reading of D022 that kept this runtime outside
-  packaging. `results/flow_gain_seeds.json` now records the RAFT torch version and checkpoint
-  sha256; because the full exact reproduction has not completed, those fields are provenance
-  metadata for the pinned generator path, not evidence that the complete protected-artifact
-  gate has passed.
+  packaging. `results/flow_gain_seeds.json` records the RAFT torch version, checkpoint sha256,
+  torch execution readbacks and torch numerical-probe readbacks. The dated execution-status
+  paragraph above says when the complete protected-artifact gate last passed; these provenance
+  fields are necessary inputs to that gate and are not independently a reproduction execution.
 - `python3 scripts/measure_bootstrap_coverage.py` and
   `python3 scripts/measure_flow_gain_sparse.py` regenerate the two post hoc artifacts
   (D083, D086); a few minutes and about a quarter of an hour on eight cores.

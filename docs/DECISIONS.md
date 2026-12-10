@@ -4874,3 +4874,59 @@ host, not independent or hosted-runner evidence.
 **Reverses if:** reproduction moves to a stronger hermetic content-addressed CPU runtime, or the
 numerical measurement is redesigned around an exact arithmetic representation that does not
 depend on these floating-point kernels.
+
+## D117 — glibc/libm IFUNC masking and bitwise probe gates narrow the exact-reproduction boundary
+
+2026-12-10. **Post hoc numerical-reproduction correction; no registered protocol, scene geometry,
+seed set, estimator, model weights, threshold or scientific measurement semantic changes. This
+entry records the corrected execution boundary before the affected headline artifact is
+regenerated; it does not by itself claim a completed regeneration or reproduction.** Independent
+verification of D116 demonstrated that the pinned container still left glibc/libm IFUNC selection
+host-feature-dependent inside the accepted x86-64-v2 envelope, and that this dispatch reached
+`np.arctan` in the measured projection path. The correction is therefore structural for the
+glibc/libm dimension but deliberately narrower than "all CPU dispatch is fixed."
+
+`scripts/canonical_numeric_runtime.py` and `Dockerfile.reproduce` now carry the exact process-start
+control `GLIBC_TUNABLES=glibc.cpu.hwcaps=-AVX,-AVX2,-FMA,-FMA4,-AVX512F,-AVX512CD,-AVX512BW,-AVX512DQ,-AVX512ER,-AVX512PF,-AVX512VL`.
+The namespace is `glibc.cpu.hwcaps`; the visually similar `glibc.tune.hwcaps` is not a control.
+In glibc 2.36 the scalar double-precision transcendental selector falls back to SSE2 when these
+AVX/FMA/AVX512 feature inputs are masked. SSE4.1 is deliberately not masked because it is part of
+the accepted x86-64-v2 floor. Accordingly the honest claim is mixed: scalar libm is constrained
+to SSE2, while low `_ZGVb` vector-libm selection is constrained to the x86-64-v2 low-ISA boundary,
+not to universal SSE2. `MathVec_Prefer_No_AVX512` is a real libmvec preference input, but it is
+dominated because both AVX512F and AVX512DQ are masked.
+
+`scripts/canonical_numeric_probe_contract.json` is a tracked reference contract, not a circular
+copy of one observed run. It declares exact input hashes, output hashes, byte lengths, dtypes,
+shapes, endianness, memory order and NaN-bit handling for fixed scalar-libm, NumPy-ufunc,
+projection-geometry, rendering, OpenCV-Farneback, torch-kernel and control-state behavioral
+probes. The measurement verifies the non-torch probes before argument parsing/measurement and
+again immediately before serializing evidence; any missing contract, absent key, input-hash or
+output-hash mismatch, wrong metadata or exception refuses the write. The torch probe runs after
+the torch capability, thread and deterministic-algorithm readbacks and before RAFT inference.
+It covers fixed small convolution, GEMM/reduction, interpolation and arithmetic kernels; it is
+not a full RAFT inference probe. `scripts/reproduce.py` requires the protected artifact to declare
+the same contract hash and exact pre/post readbacks, so probe provenance is executable rather
+than decorative.
+
+The probes are fail-closed tripwires over exercised paths. They are not proof that all NumPy,
+OpenCV, OpenBLAS, oneDNN/ATen or other dependency dispatch is controlled. Raw CPUID inside
+dependencies, unexercised dispatch paths, MXCSR/FTZ/DAZ transient mutation, CPU errata or
+emulation, and dependency behavior outside probe coverage remain residual risks. The pre/post
+checks cannot detect a transient numerical-state change introduced and undone between them. Final
+protected-artifact byte equality remains the ultimate reproduction gate.
+
+The host-conditional container negative control is `scripts/check_glibc_negative_control.py`. On
+an AVX/AVX2/FMA host the wrong `glibc.tune.hwcaps` namespace leaves high-ISA numerical dispatch
+available and changes scalar/NumPy probe hashes from the canonical contract, while the canonical
+value matches it. The control also records an FMA-only mask and the canonical list with the FMA
+item removed. That last variant is evidence rather than a required difference: with AVX and AVX2
+still masked it cannot reselect the FMA implementation, and on the development host the AVX and
+SSE2 scalar outputs agree on the exercised inputs. Treating equality there as failure would be a
+false test of the wrong comparison.
+
+**Reverses if:** reproduction moves to a stronger hermetic or content-addressed numerical CPU
+runtime, or a later dated entry replaces this probe contract under a new schema and explicitly
+marks every affected artifact post hoc. A probe or final byte mismatch is a reproduction finding
+to investigate, never a reason to weaken the comparison, mutate evidence bytes, or broaden the
+claim beyond the enumerated boundary.

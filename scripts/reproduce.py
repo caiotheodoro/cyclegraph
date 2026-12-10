@@ -37,6 +37,10 @@ import sys
 import tempfile
 from pathlib import Path
 
+from canonical_numeric_probes import (
+    ProbeContractError,
+    expected_probe_manifest,
+)
 from canonical_numeric_runtime import (
     CANONICAL_ENV,
     canonical_container_mismatches,
@@ -149,8 +153,21 @@ def declared_numeric_runtime_refusals(root: Path) -> list[str]:
     except (OSError, json.JSONDecodeError):
         return [f"the protected artifact {FLOW_GAIN_SEEDS} cannot be parsed for numeric runtime"]
     expected = canonical_provenance(CANONICAL_ENV)
+    probe_error = None
+    try:
+        expected_probes = expected_probe_manifest(root)
+        expected_torch_probe = expected_probe_manifest(root, torch_only=True)
+    except ProbeContractError as exc:
+        probe_error = str(exc)
+        expected_probes = None
+        expected_torch_probe = None
+    if expected_probes is not None:
+        expected["numeric_probe_pre_measurement"] = expected_probes
+        expected["numeric_probe_pre_artifact_write"] = expected_probes
     actual = payload.get("numerical_runtime") if isinstance(payload, dict) else None
     reasons = []
+    if probe_error is not None:
+        reasons.append(f"the canonical numerical probe contract cannot be enforced: {probe_error}")
     if actual != expected:
         reasons.append(
             f"the protected artifact {FLOW_GAIN_SEEDS} does not declare exact numerical_runtime "
@@ -170,6 +187,10 @@ def declared_numeric_runtime_refusals(root: Path) -> list[str]:
             reasons.append(
                 f"the protected artifact {FLOW_GAIN_SEEDS} does not declare the pinned torch "
                 f"execution values {expected_raft!r}; got {actual_raft!r}.")
+        if expected_torch_probe is not None and raft.get("numeric_probe_torch") != expected_torch_probe:
+            reasons.append(
+                f"the protected artifact {FLOW_GAIN_SEEDS} does not declare exact torch "
+                "numerical-probe readbacks for the committed probe contract.")
     return reasons
 
 

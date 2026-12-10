@@ -6,6 +6,10 @@ ENV PIP_DISABLE_PIP_VERSION_CHECK=1 \
     PYTHONDONTWRITEBYTECODE=1 \
     PYTHONUNBUFFERED=1
 
+# glibc reads this once at process startup, so it belongs to the image boundary rather than
+# only to measurement children. The exact literal is pinned against CANONICAL_ENV by tests.
+ENV GLIBC_TUNABLES=glibc.cpu.hwcaps=-AVX,-AVX2,-FMA,-FMA4,-AVX512F,-AVX512CD,-AVX512BW,-AVX512DQ,-AVX512ER,-AVX512PF,-AVX512VL
+
 # git is needed only to enumerate tracked inputs for the isolated reproduction copy. It is
 # not a numerical input. The exact package version is pinned for supply-chain transparency;
 # the numerical operating-system boundary itself is the immutable base image digest.

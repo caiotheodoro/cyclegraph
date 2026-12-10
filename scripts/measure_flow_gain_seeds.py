@@ -32,6 +32,10 @@ sys.path.insert(0, str(ROOT / "src"))
 sys.path.insert(0, str(ROOT / "scripts"))
 
 from artifact_io import atomic_write_text  # noqa: E402
+from canonical_numeric_probes import (  # noqa: E402
+    verify_non_torch_probes,
+    verify_torch_probes,
+)
 from canonical_numeric_runtime import (  # noqa: E402
     CANONICAL_OPENCV_THREADS,
     CANONICAL_TORCH_THREADS,
@@ -167,10 +171,13 @@ def _load_raft_cpu() -> tuple[Any, dict[str, object]]:
             f"threads={torch.get_num_threads()}/{torch.get_num_interop_threads()}, "
             f"deterministic={torch.are_deterministic_algorithms_enabled()}, "
             f"capability={capability!r}")
+    torch_probe_manifest = verify_torch_probes(torch, ROOT)
     torch.manual_seed(0)
     weights = Raft_Small_Weights.DEFAULT
     model = raft_small(weights=weights).eval()
-    return RaftFlow(model, "cpu", torch), _raft_provenance(torch, weights)
+    provenance = _raft_provenance(torch, weights)
+    provenance["numeric_probe_torch"] = torch_probe_manifest
+    return RaftFlow(model, "cpu", torch), provenance
 
 
 def _carry_over_raft(payload: dict[str, Any], out: Path) -> int:
@@ -192,7 +199,7 @@ def _carry_over_raft(payload: dict[str, Any], out: Path) -> int:
     return len(previous.get("seeds", []))
 
 
-def _require_canonical_numeric_runtime() -> None:
+def _require_canonical_numeric_runtime() -> dict[str, object]:
     mismatches = canonical_env_mismatches(os.environ)
     mismatches.extend(canonical_container_mismatches())
     mismatches.extend(canonical_cpu_mismatches())
@@ -205,10 +212,11 @@ def _require_canonical_numeric_runtime() -> None:
         raise RuntimeError(
             "the byte-reproduced measurement requires one OpenCV thread; "
             f"readback is {cv2.getNumThreads()}")
+    return verify_non_torch_probes(ROOT)
 
 
 def main(argv: list[str] | None = None) -> int:
-    _require_canonical_numeric_runtime()
+    probe_pre_measurement = _require_canonical_numeric_runtime()
     p = argparse.ArgumentParser(description=__doc__)
     p.add_argument("--seeds", type=int, default=20, help="Farneback seeds, 0..n-1")
     p.add_argument("--raft-seeds", type=int, default=10, help="RAFT seeds, 0..n-1; 0 skips")
@@ -228,7 +236,10 @@ def main(argv: list[str] | None = None) -> int:
                 "texture; geometry, lens and depths are fixed, so the spread is the texture's "
                 "and nothing else. Rendered synthetics under the corpus lens; no corpus access."),
             "published_seed": SEED,
-            "numerical_runtime": canonical_provenance(os.environ),
+            "numerical_runtime": {
+                **canonical_provenance(os.environ),
+                "numeric_probe_pre_measurement": probe_pre_measurement,
+            },
             "pair_interval_s": PAIR_INTERVAL_S,
             "floor_ratio_expected": FLOOR_RATIO,
             "farneback_parameters": {"pyr_scale": farneback.pyr_scale, "levels": farneback.levels,
@@ -256,6 +267,15 @@ def main(argv: list[str] | None = None) -> int:
     kept = _carry_over_raft(payload, out)
     if kept:
         print(f"kept the existing raft arm in {args.out} ({kept} seeds); it was not re-measured")
+    probe_pre_write = verify_non_torch_probes(ROOT)
+    if probe_pre_write != probe_pre_measurement:
+        raise RuntimeError(
+            "canonical numerical probes changed between measurement start and artifact write; "
+            "refusing to write byte-reproduction evidence")
+    numerical_runtime = payload.get("numerical_runtime")
+    if not isinstance(numerical_runtime, dict):
+        raise RuntimeError("byte-reproduction payload lacks numerical_runtime")
+    numerical_runtime["numeric_probe_pre_artifact_write"] = probe_pre_write
     out.parent.mkdir(parents=True, exist_ok=True)
     atomic_write_text(out, json.dumps(payload, indent=1) + "\n")
     print(f"wrote {args.out}")

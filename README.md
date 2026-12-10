@@ -194,11 +194,19 @@ make reproduce
 `make reproduce` builds the pinned numerical operating-system image, re-measures all seeds in
 an isolated copy of the tracked tree, never uses the carry-over RAFT path, checks the paper
 macros and fails unless every protected artifact matches the real evidence byte-for-byte by
-hash and length; the real artifacts are never rewrite targets. Exact reproduction is pinned to
-the container and canonical numerical-kernel runtime the artifact itself declares (D115,
-D116) on a CPU meeting the x86-64-v2 baseline: host libm/libc, CPU-dispatch and threading
-degrees of freedom are fixed rather than left to the host. The driver refuses a non-pinned runtime before measuring rather than
-failing afterwards. `make validate` stays offline, torch-free and container-free.
+hash and length; the real artifacts are never rewrite targets. Inside the pinned linux/amd64
+userspace, the enumerated OpenCV, NumPy, ATen, oneDNN, OpenBLAS/MKL, threading,
+hash-randomization and glibc/libm IFUNC controls are pinned (D115, D116, D117) on a CPU
+meeting the x86-64-v2 baseline. There the glibc scalar transcendentals are constrained to
+their SSE2 implementations and low vector libm selection is constrained to the x86-64-v2
+low-ISA boundary; this is not a claim that every CPU or dependency dispatch mechanism is
+controlled. Fixed bitwise numerical probes must match `scripts/canonical_numeric_probe_contract.json`
+before evidence is written, and final protected artifacts must match byte-for-byte. A probe or
+byte mismatch is a reproduction failure/refusal, not a reproducible result. Raw CPUID in
+dependencies, unexercised dispatch paths, MXCSR/FTZ/DAZ transient mutation, CPU
+errata/emulation, and dependency behavior outside probe coverage remain outside the controlled
+boundary. The driver refuses a non-pinned runtime before measuring rather than failing
+afterwards. `make validate` stays offline, torch-free and container-free.
 `docs/REPRODUCTION.md` records what has and has not yet been re-executed.
 
 ## Map
