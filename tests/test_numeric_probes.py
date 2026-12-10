@@ -194,7 +194,7 @@ def test_container_negative_control_is_explicitly_host_conditional_and_fail_clos
 
 def test_probe_contract_declares_exact_bit_rules_and_limits() -> None:
     contract, contract_sha256 = probes.load_contract(ROOT)
-    assert len(contract_sha256) == 64
+    assert contract_sha256 == "95171900fca2f31c15b8bd41585a58a3003ad3c32e47caec7f62c8c305ef1044"
     assert contract["schema_version"] == probes.CONTRACT_SCHEMA_VERSION
     assert contract["glibc_tunables"] == EXACT_GLIBC_TUNABLES
     assert contract["canonical_container"]["glibc"] == "2.36"
