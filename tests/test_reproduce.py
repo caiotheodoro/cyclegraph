@@ -415,3 +415,5 @@ def test_canonical_numeric_runtime_covers_each_dynamic_dispatch_family() -> None
     assert "canonical_env_mismatches" in measurement
     assert "torch.use_deterministic_algorithms(True)" in measurement
     assert "cv2.setNumThreads" in measurement
+    assert "cv2.getNumThreads() != CANONICAL_OPENCV_THREADS" in measurement
+    assert "requires one OpenCV thread" in measurement
