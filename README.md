@@ -184,15 +184,62 @@ not be opened and stay `[S]`; nothing rests on them.
 
 ## Reproduce
 
-The paper's Farneback numbers, on Python 3.11:
+The synthetic headline, Farneback and RAFT-small included, independently re-measures on
+Linux x86_64 with Docker:
 
 ```
-pip install -c constraints.txt -e ".[dev,corpus,signal,cycles,exposure,estimation]"
-python3 scripts/measure_flow_gain_seeds.py --raft-seeds 0
-python3 scripts/export_paper_tables.py --check
+make replicate-semantic
 ```
 
-`make validate` runs every gate. What the RAFT arms need is in the folded notes under [Data and license](#data-and-license), and `docs/REPRODUCTION.md` has the measured outcome of each command.
+Arbitrary heterogeneous-host byte reproduction is falsified for this stack and is not
+claimed (D119): one completed hosted reproduction regenerated the protected artifact with
+identical length and provenance but exactly one measurement scalar moved at one displayed
+unit, and an earlier hosted run failed a small torch numerical probe before any inference.
+A container pins userspace bytes, not CPUID, CPU vendor/model/stepping, microcode or cache
+topology, and no fixed canonical runner exists. What independent replication establishes is
+the scientific question: `make replicate-semantic` re-measures all seeds in an isolated copy
+of the tracked tree under the pinned numerical runtime, never uses the carry-over RAFT path,
+never writes to the immutable reference artifacts, and gates on the governed contract in
+`scripts/semantic_reproduction_contract.json` — exact for structural, identity, count, seed,
+model, weights and geometry-specification fields, and at most one least-significant displayed
+unit for quantized scalar fields. Exact numerical-probe output hashes are not measurement
+values: in this lane they are recorded as provenance, while their fixed inputs, shapes, byte
+lengths, probe membership and every runtime control remain exact fail-closed controls. The one
+governed exception is a spread statistic over coarser three-decimal per-seed inputs, whose
+tolerance is the underlying input quantum because
+that movement can mathematically propagate into the aggregate. The exception is never an
+independent leafwise pass: the comparator recomputes mean, standard deviation, extrema and
+counts exactly from per-seed rows inside each artifact, so an unexplained aggregate movement
+fails. The D119 leaf tolerances predate the completed `f9504ba` replication outcome; D120's
+consistency control and D121's diagnostic-probe lane correction are governed post-outcome
+changes and are recorded as such. Every
+tolerated movement is enumerated in the machine-readable report; semantic agreement is never
+labelled byte reproduction. Generated figures and tables
+are checked for pipeline consistency against the reference input bytes rather than demanded
+byte-identical across numerically distinct hosts. `make reproduce` survives as the
+machine-class-scoped byte-provenance lane: a pass is repeatability evidence for the machine
+it ran on, nothing more.
+
+Inside the pinned linux/amd64 userspace, the enumerated OpenCV, NumPy, ATen, oneDNN,
+OpenBLAS/MKL, threading, hash-randomization and glibc/libm IFUNC controls are pinned
+(D115, D116, D117) on a CPU meeting the x86-64-v2 baseline. There the glibc scalar
+transcendentals are constrained to their SSE2 implementations and low vector libm selection
+is constrained to the x86-64-v2 low-ISA boundary; this is not a claim that every CPU or
+dependency dispatch mechanism is controlled. In the machine-class byte-provenance lane, fixed
+bitwise numerical probes must match `scripts/canonical_numeric_probe_contract.json` before
+evidence is written, and the torch probe runs as a separate preflight before any expensive sweep
+and is re-verified before artifact write (D119); there any probe mismatch is a replication
+refusal, not a reproducible result. The semantic lane is different by design (D121): it runs the
+same controls first and still fails before measurement on import, crash, malformed output,
+missing container or runtime controls, wrong torch version, failed thread/env/oneDNN/MKL/ATen/
+OpenCV readbacks, changed fixed input bytes, probe membership, shape, dtype or byte length. If
+the only exact-contract difference is a well-formed numerical output-hash mismatch, that mismatch
+is written to the report as `proceed-with-exact-mismatch` provenance — never as an exact pass —
+and measurement proceeds so the semantic comparator can adjudicate the scientific values.
+Raw CPUID in dependencies, unexercised dispatch paths, MXCSR/FTZ/DAZ transient mutation, CPU
+errata/emulation, and dependency behavior outside probe coverage remain outside the controlled
+boundary. `make validate` stays offline, torch-free and container-free.
+`docs/REPRODUCTION.md` records what has and has not yet been re-executed.
 
 ## Map
 
@@ -250,14 +297,13 @@ permission and no prohibition is an open question, not a licence. `docs/DECISION
 - The paper (`paper/cyclegraph.tex`, v2.0, PDF and `.bbl` committed, built with `tectonic`) is
   `CC BY 4.0`, set in `.zenodo.json` and `CITATION.cff`, and v2 is deposited on
   [Zenodo](https://doi.org/10.5281/zenodo.24481779) (D082; v1 was D077, v2 revamp and experiments in D078--D081). It is not peer reviewed.
-- Reproduce the paper's Farneback numbers with no corpus, no token and no GPU. Install with
-  `pip install -c constraints.txt -e ".[dev,corpus,signal,cycles,exposure,estimation]"` on
-  Python 3.11, then `python3 scripts/measure_flow_gain_seeds.py --raft-seeds 0` and
-  `python3 scripts/export_paper_tables.py --check`. The RAFT arms need torch and torchvision,
-  which are not declared (D022) and are pinned in `requirements-flow.txt`; with
-  `--raft-seeds 0` the RAFT arm already in the artifact is kept, not re-measured, and the
-  script says so. `make validate` and `make paper-check` check that the paper still says what
-  the artifacts say. `docs/REPRODUCTION.md` has the measured outcomes of each command.
+- Reproduce the synthetic paper headline with no corpus, no token and no GPU. On Linux x86_64
+  with Docker, run `make replicate-semantic`; the command builds the pinned numerical container at the
+  dependency pins the measurement used (D112, D116) and independently re-measures the full RAFT arm,
+  gating on the governed semantic contract rather than arbitrary-host byte equality (D119, tightened by D120, probe-diagnostics corrected by D121). The
+  measurement refuses outside that container rather than writing evidence with false runtime
+  provenance. `make validate` and `make paper-check` check that the paper still says what the
+  artifacts say. `docs/REPRODUCTION.md` has the measured outcomes of each command.
 - Three artifacts were added after the paper and are **post hoc**; the paper does not cite
   them and was not rebuilt. `results/bootstrap_coverage.json` is a simulation of what the
   registered worker-level interval covers when factories differ (D083).

@@ -6,12 +6,15 @@ import json
 import sys
 from pathlib import Path
 
+import cv2
 import pytest
 
 ROOT = Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(ROOT / "scripts"))
 
 import measure_flow_gain_seeds as seeds_script  # noqa: E402
+import canonical_numeric_runtime as canonical_runtime  # noqa: E402
+from canonical_numeric_runtime import CANONICAL_CONTAINER, CANONICAL_ENV  # noqa: E402
 import summarise_seed_intervals as si  # noqa: E402
 
 
@@ -38,7 +41,7 @@ def test_every_interval_contains_its_mean_and_sits_inside_the_seed_range() -> No
 
 
 def test_skipping_the_raft_arm_keeps_the_one_already_on_disk(tmp_path: Path) -> None:
-    """`--raft-seeds 0` is the README's torch-free command. It used to rewrite the file without
+    """`--raft-seeds 0` is a measurement-script development path. It used to rewrite the file without
     its `raft` key, after which `scripts/export_paper_tables.py --check` died on a KeyError."""
     out = tmp_path / "seeds.json"
     out.write_text(json.dumps({"raft": {"seeds": [0, 1, 11], "by_width": {}}}))
@@ -73,9 +76,28 @@ def test_the_seeds_script_itself_keeps_the_raft_arm_when_it_is_skipped(
     def no_torch() -> object:
         raise AssertionError("--raft-seeds 0 must not load a RAFT model")
 
+    for name, value in CANONICAL_ENV.items():
+        monkeypatch.setenv(name, value)
+    marker = tmp_path / "canonical-container.json"
+    marker.write_text(json.dumps(CANONICAL_CONTAINER))
+    monkeypatch.setattr(canonical_runtime, "CANONICAL_CONTAINER_FILE", marker)
+    monkeypatch.setattr(seeds_script, "canonical_cpu_mismatches", lambda: [])
     monkeypatch.setattr(seeds_script, "ROOT", tmp_path)
     monkeypatch.setattr(seeds_script, "_arm", stub_arm)
     monkeypatch.setattr(seeds_script, "_load_raft_cpu", no_torch)
+    # This test isolates the carry-over wiring. The real probe gate is covered in
+    # test_numeric_probes.py and cannot run inside this already-started host Python process:
+    # glibc IFUNC selection is a process-start input, so monkeypatching GLIBC_TUNABLES now
+    # cannot turn this process into the canonical numerical runtime. Host OpenCV backends
+    # may likewise refuse the canonical one-thread readback (observed on macOS); the
+    # production readback stays in `measure_flow_gain_seeds` and is asserted textually by
+    # the reproduction contract tests.
+    monkeypatch.setattr(cv2, "setNumThreads", lambda threads: None)
+    monkeypatch.setattr(cv2, "getNumThreads", lambda: 1)
+    probe_manifest = {"contract_path": "stub", "contract_sha256": "0" * 64,
+                      "schema_version": 1, "probes": {}}
+    monkeypatch.setattr(
+        seeds_script, "verify_non_torch_probes", lambda root=None: probe_manifest)
 
     assert seeds_script.main(["--seeds", "2", "--raft-seeds", "0", "--out", "seeds.json"]) == 0
     written = json.loads(out.read_text())

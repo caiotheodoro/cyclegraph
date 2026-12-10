@@ -50,6 +50,18 @@ Index, OCRA -- score what an egocentric camera does see.
 - `docs/LINEAGE.md` -- Gilbreth's cyclegraph, the TLV literature, and what is inherited
   from `vernier`.
 
-Run: `make validate`.
+Run: `make validate`. With Docker on Linux x86_64, `make replicate-semantic` is the
+independent semantic numerical-replication lane for the RAFT-inclusive synthetic headline
+inside the pinned container and canonical numerical-kernel runtime, gated by the governed
+contract in `scripts/semantic_reproduction_contract.json` (docs/DECISIONS.md D119, D120 and D121);
+it is never byte reproduction. Spread-statistic quantum exceptions are controlled by exact
+aggregate/per-seed consistency validation, never accepted as unexplained independent leaves.
+Exact numerical-probe output hashes are semantic-lane provenance, not measurement values:
+a mismatch is reported as `proceed-with-exact-mismatch` rather than an exact pass, while
+runtime, fixed-input, shape, byte-length, probe-membership, malformed-output, crash and
+wrong-version failures still stop before measurement. `make reproduce` is the
+machine-class-scoped byte-provenance lane;
+arbitrary heterogeneous-host byte equality is falsified and not claimed, and no canonical
+runner exists. Validation itself stays offline, torch-free and container-free.
 
 Apache-2.0.

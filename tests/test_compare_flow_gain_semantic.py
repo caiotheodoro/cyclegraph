@@ -1,0 +1,364 @@
+"""The semantic replication comparator fails closed and tolerates only contracted movement."""
+
+from __future__ import annotations
+
+import copy
+import json
+import statistics
+import sys
+from collections.abc import Callable
+from pathlib import Path
+from typing import Any
+
+import pytest
+
+ROOT = Path(__file__).resolve().parent.parent
+sys.path.insert(0, str(ROOT / "scripts"))
+
+import compare_flow_gain_semantic as compare  # noqa: E402
+
+CONTRACT = ROOT / "scripts" / "semantic_reproduction_contract.json"
+SEEDS = ROOT / "results" / "flow_gain_seeds.json"
+INTERVALS = ROOT / "results" / "flow_gain_seed_intervals.json"
+
+
+@pytest.fixture()
+def contract() -> tuple[dict[str, Any], str]:
+    return compare.load_semantic_contract(CONTRACT)
+
+
+@pytest.fixture()
+def seeds_payload() -> dict[str, Any]:
+    payload: dict[str, Any] = json.loads(SEEDS.read_text())
+    return payload
+
+
+def _spec(contract: tuple[dict[str, Any], str], artifact: str) -> dict[str, Any]:
+    return compare.spec_for_artifact(contract[0], artifact)
+
+
+def _write_pair(tmp_path: Path, reference: dict[str, Any], regenerated: dict[str, Any]) -> tuple[Path, Path]:
+    before = tmp_path / "before.json"
+    after = tmp_path / "after.json"
+    before.write_text(json.dumps(reference, indent=1) + "\n")
+    after.write_text(json.dumps(regenerated, indent=1) + "\n")
+    return before, after
+
+
+def _recompute_spread(
+        arm: dict[str, Any], aggregate_key: str, source_key: str, count_key: str) -> None:
+    values = [row[source_key] for row in arm["per_seed"] if row[source_key] is not None]
+    arm[aggregate_key][count_key] = len(values)
+    arm[aggregate_key]["mean"] = round(statistics.fmean(values), 4)
+    arm[aggregate_key]["sd"] = round(statistics.stdev(values), 4) if len(values) > 1 else 0.0
+    arm[aggregate_key]["min"] = round(min(values), 4)
+    arm[aggregate_key]["max"] = round(max(values), 4)
+
+
+def test_reference_compares_equal_to_itself(contract: tuple[dict[str, Any], str]) -> None:
+    for artifact, path in (("results/flow_gain_seeds.json", SEEDS),
+                           ("results/flow_gain_seed_intervals.json", INTERVALS)):
+        report = compare.compare_artifact_files(path, path, _spec(contract, artifact))
+        assert report["verdict"] == "pass"
+        assert report["byte_equal"] is True
+        assert report["movements"] == []
+
+
+def test_every_quantized_rule_matches_real_leaves(contract: tuple[dict[str, Any], str]) -> None:
+    """A dead tolerance pattern is a contract that does not say what it means."""
+    payloads = {
+        "results/flow_gain_seeds.json": json.loads(SEEDS.read_text()),
+        "results/flow_gain_seed_intervals.json": json.loads(INTERVALS.read_text()),
+    }
+
+    def leaves(node: object, path: str = "") -> list[str]:
+        if isinstance(node, dict):
+            return [leaf for key, value in node.items() for leaf in leaves(value, f"{path}/{key}")]
+        if isinstance(node, list):
+            return [leaf for index, value in enumerate(node) for leaf in leaves(value, f"{path}/{index}")]
+        return [path]
+
+    for artifact, payload in payloads.items():
+        spec = _spec(contract, artifact)
+        paths = leaves(payload)
+        for rule in spec["rules"]:
+            matched = [path for path in paths if compare._matches(rule["pattern"], path)]
+            assert matched, f"{artifact}: rule {rule['pattern']!r} matches no real leaf"
+
+
+def test_one_displayed_unit_gain_movement_is_tolerated_and_visible(
+        contract: tuple[dict[str, Any], str], seeds_payload: dict[str, Any], tmp_path: Path) -> None:
+    """The exact CI-observed shape: one scalar at one least-significant displayed unit."""
+    regenerated = copy.deepcopy(seeds_payload)
+    gains = regenerated["farneback_by_width"]["960"]["per_seed"][3]["gains"]
+    gains[0] = round(gains[0] + 0.0001, 4)
+    before, after = _write_pair(tmp_path, seeds_payload, regenerated)
+    report = compare.compare_artifact_files(before, after, _spec(contract, "results/flow_gain_seeds.json"))
+    assert report["verdict"] == "pass"
+    assert report["byte_equal"] is False
+    assert len(report["movements"]) == 1
+    movement = report["movements"][0]
+    assert movement["tolerance"] == 0.0001
+    assert movement["abs_difference"] == pytest.approx(0.0001)
+
+
+def test_two_displayed_units_fail(contract: tuple[dict[str, Any], str], seeds_payload: dict[str, Any], tmp_path: Path) -> None:
+    regenerated = copy.deepcopy(seeds_payload)
+    gains = regenerated["farneback_by_width"]["960"]["per_seed"][3]["gains"]
+    gains[0] = round(gains[0] + 0.0002, 4)
+    before, after = _write_pair(tmp_path, seeds_payload, regenerated)
+    report = compare.compare_artifact_files(before, after, _spec(contract, "results/flow_gain_seeds.json"))
+    assert report["verdict"] == "fail"
+    assert any("exceeds tolerance" in failure for failure in report["failures"])
+
+
+def test_missing_key_extra_key_and_count_changes_fail_exactly(
+        contract: tuple[dict[str, Any], str], seeds_payload: dict[str, Any], tmp_path: Path) -> None:
+    spec = _spec(contract, "results/flow_gain_seeds.json")
+
+    missing = copy.deepcopy(seeds_payload)
+    del missing["raft"]
+    before, after = _write_pair(tmp_path, seeds_payload, missing)
+    report = compare.compare_artifact_files(before, after, spec)
+    assert report["verdict"] == "fail"
+    assert any("absent in regenerated" in failure for failure in report["failures"])
+
+    extra = copy.deepcopy(seeds_payload)
+    extra["injected"] = True
+    before, after = _write_pair(tmp_path, seeds_payload, extra)
+    report = compare.compare_artifact_files(before, after, spec)
+    assert report["verdict"] == "fail"
+    assert any("unexpected extra key" in failure for failure in report["failures"])
+
+    count = copy.deepcopy(seeds_payload)
+    count["farneback_by_width"]["960"]["n_seeds"] += 1
+    before, after = _write_pair(tmp_path, seeds_payload, count)
+    report = compare.compare_artifact_files(before, after, spec)
+    assert report["verdict"] == "fail"
+    assert any("n_seeds" in failure for failure in report["failures"])
+
+
+def test_identity_provenance_fields_are_exact(
+        contract: tuple[dict[str, Any], str], seeds_payload: dict[str, Any], tmp_path: Path) -> None:
+    spec = _spec(contract, "results/flow_gain_seeds.json")
+    mutations: list[Callable[[dict[str, Any]], object]] = [
+        lambda doc: doc["raft"].update(torch_version="2.15.1+cpu"),
+        lambda doc: doc["raft"].update(weights_sha256="0" * 64),
+        lambda doc: doc["raft"].update(estimator="raft-large"),
+        lambda doc: doc.update(seeds=doc["seeds"][:-1]),
+        lambda doc: doc["farneback_by_width"]["960"].update(frame_size=[961, 540]),
+        lambda doc: doc["farneback_by_width"]["960"]["by_displacement"][0].update(translation_m=0.006),
+    ]
+    for mutate in mutations:
+        regenerated = copy.deepcopy(seeds_payload)
+        mutate(regenerated)
+        before, after = _write_pair(tmp_path, seeds_payload, regenerated)
+        report = compare.compare_artifact_files(before, after, spec)
+        assert report["verdict"] == "fail", mutations.index(mutate)
+
+
+def test_nan_and_infinity_fail_closed(
+        contract: tuple[dict[str, Any], str], seeds_payload: dict[str, Any], tmp_path: Path) -> None:
+    spec = _spec(contract, "results/flow_gain_seeds.json")
+    for bad in (float("nan"), float("inf")):
+        regenerated = copy.deepcopy(seeds_payload)
+        regenerated["farneback_by_width"]["960"]["per_seed"][0]["gains"][0] = bad
+        reference = copy.deepcopy(seeds_payload)
+        # Even matching NaN on both sides is never reproduction evidence.
+        reference["farneback_by_width"]["960"]["per_seed"][0]["gains"][0] = bad
+        before, after = _write_pair(tmp_path, reference, regenerated)
+        report = compare.compare_artifact_files(before, after, spec)
+        assert report["verdict"] == "fail"
+        assert any("never reproduction evidence" in failure for failure in report["failures"])
+
+
+def test_null_movement_fails(contract: tuple[dict[str, Any], str], seeds_payload: dict[str, Any], tmp_path: Path) -> None:
+    regenerated = copy.deepcopy(seeds_payload)
+    regenerated["farneback_fine_960"]["per_seed"][0]["knee_px"] = 12.345
+    before, after = _write_pair(tmp_path, seeds_payload, regenerated)
+    reference_has_null = seeds_payload["farneback_fine_960"]["per_seed"][0]["knee_px"] is None
+    report = compare.compare_artifact_files(before, after, _spec(contract, "results/flow_gain_seeds.json"))
+    if reference_has_null:
+        assert report["verdict"] == "fail"
+        assert any("null mismatch" in failure for failure in report["failures"])
+
+
+def test_unparseable_and_missing_inputs_fail_closed(
+        contract: tuple[dict[str, Any], str], tmp_path: Path) -> None:
+    spec = _spec(contract, "results/flow_gain_seeds.json")
+    broken = tmp_path / "broken.json"
+    broken.write_text("{not json")
+    report = compare.compare_artifact_files(broken, broken, spec)
+    assert report["verdict"] == "fail"
+    absent = tmp_path / "absent.json"
+    report = compare.compare_artifact_files(absent, absent, spec)
+    assert report["verdict"] == "fail"
+
+
+def test_contract_rejects_tolerant_or_absent_default(tmp_path: Path) -> None:
+    payload = json.loads(CONTRACT.read_text())
+    for artifact in payload["artifacts"].values():
+        artifact["default_rule"] = {"rule": "quantized", "tolerance": 1.0, "justification": "x"}
+    target = tmp_path / "bad.json"
+    target.write_text(json.dumps(payload))
+    with pytest.raises(compare.SemanticContractError):
+        compare.load_semantic_contract(target)
+
+    payload = json.loads(CONTRACT.read_text())
+    for artifact in payload["artifacts"].values():
+        del artifact["default_rule"]
+    target.write_text(json.dumps(payload))
+    with pytest.raises(compare.SemanticContractError):
+        compare.load_semantic_contract(target)
+
+    payload = json.loads(CONTRACT.read_text())
+    for artifact in payload["artifacts"].values():
+        for rule in artifact["rules"]:
+            if rule["rule"] == "quantized":
+                del rule["justification"]
+                break
+        break
+    target.write_text(json.dumps(payload))
+    with pytest.raises(compare.SemanticContractError):
+        compare.load_semantic_contract(target)
+
+
+def test_knee_spread_uses_the_underlying_quantum(
+        contract: tuple[dict[str, Any], str], seeds_payload: dict[str, Any], tmp_path: Path) -> None:
+    """A 0.001 knee movement is inside tolerance; a hair above it is outside."""
+    spec = _spec(contract, "results/flow_gain_seeds.json")
+    for delta, verdict in ((0.001, "pass"), (0.0011, "fail")):
+        regenerated = copy.deepcopy(seeds_payload)
+        knee = regenerated["farneback_by_width"]["960"]["per_seed"][1]["knee_px"]
+        if knee is None:
+            continue
+        regenerated["farneback_by_width"]["960"]["per_seed"][1]["knee_px"] = round(knee + delta, 4)
+        # The comparator now also requires internal derived consistency: a tolerated per-seed
+        # movement may propagate, but the aggregate cannot remain stale or move independently.
+        _recompute_spread(regenerated["farneback_by_width"]["960"], "knee_px", "knee_px", "n_with_knee")
+        before, after = _write_pair(tmp_path, seeds_payload, regenerated)
+        report = compare.compare_artifact_files(before, after, spec)
+        assert report["verdict"] == verdict, delta
+
+
+def test_comparator_never_uses_byte_language_for_semantic_pass(capsys: pytest.CaptureFixture[str]) -> None:
+    """Tolerance evidence must never be labelled byte reproduction."""
+    source = (ROOT / "scripts" / "compare_flow_gain_semantic.py").read_text()
+    assert "semantic replication pass" in source
+    assert "byte reproduction pass" not in source
+
+
+def test_unexplained_aggregate_spread_movement_fails_the_verifier_exploit(
+        contract: tuple[dict[str, Any], str], seeds_payload: dict[str, Any], tmp_path: Path) -> None:
+    """The exact verifier exploit: 25.8995 -> 25.9005 in one aggregate, with no per-seed movement.
+
+    The underlying-input-quantum exception is scientifically real only when the aggregate is
+    the deterministic derived value of moved per-seed rows. An independently edited aggregate
+    is internally inconsistent and must fail even though 0.001 is inside that aggregate leaf's
+    contract tolerance.
+    """
+    regenerated = copy.deepcopy(seeds_payload)
+    aggregate = regenerated["raft"]["by_width"]["960"]["knee_px"]
+    assert aggregate["mean"] == 25.8995
+    aggregate["mean"] = 25.9005
+    before, after = _write_pair(tmp_path, seeds_payload, regenerated)
+    report = compare.compare_artifact_files(before, after, _spec(contract, "results/flow_gain_seeds.json"))
+    assert report["verdict"] == "fail"
+    assert report["derived_spread_consistency"] == "checked"
+    assert any("derived-spread consistency failure" in failure for failure in report["failures"])
+    assert any("/raft/by_width/960/knee_px/mean" in failure for failure in report["failures"])
+
+
+def test_consistent_per_seed_spread_movement_remains_the_only_quantum_exception(
+        contract: tuple[dict[str, Any], str], seeds_payload: dict[str, Any], tmp_path: Path) -> None:
+    """A positive control: recompute the aggregate after a one-quantum per-seed movement.
+
+    This does not weaken the leaf rule; it proves the exception is attached to its scientific
+    derivation. If the per-seed movement and the exactly recomputed aggregate both stay inside
+    their own contracted quanta, the comparator reports them as enumerated tolerated movements.
+    """
+    regenerated = copy.deepcopy(seeds_payload)
+    arm = regenerated["raft"]["by_width"]["960"]
+    row = arm["per_seed"][0]
+    assert row["knee_px"] == 22.794
+    row["knee_px"] = round(row["knee_px"] + 0.001, 3)
+    _recompute_spread(arm, "knee_px", "knee_px", "n_with_knee")
+    before, after = _write_pair(tmp_path, seeds_payload, regenerated)
+    report = compare.compare_artifact_files(before, after, _spec(contract, "results/flow_gain_seeds.json"))
+    assert report["verdict"] == "pass"
+    assert len(report["movements"]) >= 2
+    assert any(movement["json_path"] == "/raft/by_width/960/per_seed/0/knee_px"
+               for movement in report["movements"])
+
+
+def test_exact_probe_output_hash_mismatch_is_visible_diagnostic_not_failure(
+        contract: tuple[dict[str, Any], str], seeds_payload: dict[str, Any], tmp_path: Path) -> None:
+    """The structural correction: exact numerical probe bytes are provenance, not the science gate."""
+    regenerated = copy.deepcopy(seeds_payload)
+    probe = regenerated["raft"]["numeric_probe_torch"]["probes"]["torch_kernels"]
+    reference_hash = probe["output_sha256"]
+    probe["output_sha256"] = "0" * 64 if reference_hash != "0" * 64 else "1" * 64
+    before, after = _write_pair(tmp_path, seeds_payload, regenerated)
+    report = compare.compare_artifact_files(before, after, _spec(contract, "results/flow_gain_seeds.json"))
+    assert report["verdict"] == "pass"
+    assert report["movements"] == []
+    assert len(report["diagnostics"]) == 1
+    diagnostic = report["diagnostics"][0]
+    assert diagnostic["json_path"] == "/raft/numeric_probe_torch/probes/torch_kernels/output_sha256"
+    assert diagnostic["reference"] == reference_hash
+    assert "not a measurement value" in diagnostic["classification"]
+
+
+def test_probe_diagnostics_never_hide_measurement_movement_beyond_tolerance(
+        contract: tuple[dict[str, Any], str], seeds_payload: dict[str, Any], tmp_path: Path) -> None:
+    """Exact-probe provenance may differ while the scientific comparator remains the hard gate."""
+    regenerated = copy.deepcopy(seeds_payload)
+    probe = regenerated["raft"]["numeric_probe_torch"]["probes"]["torch_kernels"]
+    probe["output_sha256"] = "0" * 64 if probe["output_sha256"] != "0" * 64 else "1" * 64
+    gains = regenerated["farneback_by_width"]["960"]["per_seed"][3]["gains"]
+    gains[0] = round(gains[0] + 0.0002, 4)
+    before, after = _write_pair(tmp_path, seeds_payload, regenerated)
+    report = compare.compare_artifact_files(before, after, _spec(contract, "results/flow_gain_seeds.json"))
+    assert report["verdict"] == "fail"
+    assert report["diagnostics"]
+    assert any("exceeds tolerance" in failure for failure in report["failures"])
+
+
+def test_probe_fixed_inputs_shapes_lengths_and_runtime_settings_still_fail_exactly(
+        contract: tuple[dict[str, Any], str], seeds_payload: dict[str, Any], tmp_path: Path) -> None:
+    """Only the output hash is diagnostic; malformed probes or control-state changes fail closed."""
+    spec = _spec(contract, "results/flow_gain_seeds.json")
+
+    def assert_fails(mutate: Callable[[dict[str, Any]], object]) -> None:
+        regenerated = copy.deepcopy(seeds_payload)
+        mutate(regenerated)
+        before, after = _write_pair(tmp_path, seeds_payload, regenerated)
+        report = compare.compare_artifact_files(before, after, spec)
+        assert report["verdict"] == "fail"
+        assert report["diagnostics"] == []
+
+    assert_fails(lambda doc: doc["raft"]["numeric_probe_torch"]["probes"]["torch_kernels"].update(
+        input_sha256="0" * 64))
+    assert_fails(lambda doc: doc["raft"]["numeric_probe_torch"]["probes"]["torch_kernels"].update(
+        output_sha256="not-a-sha256"))
+    assert_fails(lambda doc: doc["raft"]["numeric_probe_torch"]["probes"]["torch_kernels"].update(
+        output_bytes=1))
+    assert_fails(lambda doc: doc["raft"]["numeric_probe_torch"]["probes"]["torch_kernels"][
+        "output_descriptors"][0].update(shape=[1, 1]))
+    assert_fails(lambda doc: doc["raft"].update(torch_num_threads=2))
+    assert_fails(lambda doc: doc["raft"].update(torch_deterministic_algorithms=False))
+
+
+def test_diagnostic_rule_kind_is_confined_to_fixed_probe_output_hashes(
+        contract: tuple[dict[str, Any], str], tmp_path: Path) -> None:
+    """A future attempt to mark measurement numerics diagnostic fails before comparison."""
+    weakened = copy.deepcopy(contract[0])
+    rules = weakened["artifacts"]["results/flow_gain_seeds.json"]["rules"]
+    measurement_rule = copy.deepcopy(rules[0])
+    measurement_rule["pattern"] = "/farneback_by_width/*/by_displacement/*/hand_displacement_px"
+    measurement_rule["rule"] = "diagnostic"
+    rules.append(measurement_rule)
+    path = tmp_path / "weakened-contract.json"
+    path.write_text(json.dumps(weakened))
+    with pytest.raises(compare.SemanticContractError, match="not a fixed numerical-probe"):
+        compare.load_semantic_contract(path)

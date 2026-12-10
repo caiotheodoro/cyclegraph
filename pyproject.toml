@@ -21,6 +21,11 @@ signal     = ["numpy>=1.26", "opencv-python-headless>=4.9"]
 cycles     = ["numpy>=1.26", "scipy>=1.11"]
 exposure   = ["numpy>=1.26"]
 estimation = ["numpy>=1.26", "scipy>=1.11"]
+# The RAFT comparison arm is part of the reproducible synthetic headline. The runtime is
+# script-only -- no `src/cyclegraph/` module imports torch -- but it is still declared here so
+# `make reproduce` installs exactly the measured estimator instead of relying on a carry-over
+# or a machine-local package.
+flow       = ["torch==2.15.0", "torchvision==0.29.2"]
 # scikit-learn/joblib: script runtimes for the labeller (`docs/DECISIONS.md` D022), not
 # packaged under `src/`. Pulled into dev so CI can exercise the probe tests offline.
 dev        = ["pytest>=8.0", "mypy>=1.10", "ruff>=0.5", "scikit-learn>=1.4"]
@@ -47,10 +52,10 @@ strict = true
 
 [[tool.mypy.overrides]]
 # Third-party packages that ship no type information. These are runtimes used by
-# `scripts/` -- the detector and the labeller -- and deliberately not `[project]` extras:
-# `docs/DECISIONS.md` D022 keeps model runtimes out of `src/cyclegraph/`, so they name no
-# module in `docs/ARCHITECTURE.md` and an extra for them would be the drift this file warns
-# about.
+# `scripts/` -- the detector, the labeller and the flow estimators. Torch and
+# torchvision are nevertheless declared in the `flow` extra: D022 still keeps model runtimes
+# out of `src/cyclegraph/`, while D112 treats the pinned synthetic RAFT arm as packaging for
+# exact reproduction rather than as a package module.
 module = ["scipy", "scipy.*", "cv2", "cv2.*", "sklearn", "sklearn.*", "joblib", "joblib.*",
           "torch", "torch.*", "torchvision", "torchvision.*", "transformers", "transformers.*",
           "mmseg", "mmseg.*"]

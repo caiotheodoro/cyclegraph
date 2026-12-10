@@ -122,6 +122,12 @@ at v1.7.0. W2 and W3 landed. Next, when money allows (`docs/BLOCKED.md`): `make 
 make validate
 ```
 
+With Docker on Linux x86_64, `make reproduce` builds the pinned numerical container,
+re-runs the RAFT-inclusive synthetic headline and fails if any protected artifact differs.
+Exact reproduction is pinned to the artifact's declared container and canonical
+numerical-kernel runtime (D115, D116); other runtimes are refused loudly before measurement,
+and validation stays offline, torch-free and container-free.
+
 ## Map
 
 | | |

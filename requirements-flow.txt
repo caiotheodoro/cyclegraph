@@ -1,13 +1,14 @@
-# The RAFT arms' runtime. Not a [project] extra: docs/DECISIONS.md D022 keeps model runtimes
-# out of src/cyclegraph/. Install after the main install:
+# The RAFT arm's runtime is declared as the `flow` extra in pyproject.toml (D112).
+# This file remains as the CPU-wheel installation recipe because PyTorch's CPU wheels are
+# served from a separate index. The versions must match the extra exactly.
 #
-#   pip install -r requirements-flow.txt --index-url https://download.pytorch.org/whl/cpu
+#   pip install -c constraints.txt -e ".[flow]" \
+#     --extra-index-url https://download.pytorch.org/whl/cpu
 #
 # What these pins are evidence for (docs/DECISIONS.md D086): on 2026-12-01, with these two
 # versions, Python 3.11 and the CPU wheels, the RAFT-small arm of
 # scripts/measure_flow_gain_seeds.py reproduced the committed per-seed gains in
 # results/flow_gain_seeds.json exactly for seeds 0 and 11, all nine displacements. The other
-# nine RAFT seeds and the RAFT-large arm of results/flow_gain_v2.json were not re-run. The
-# versions that wrote the committed artifacts were not recorded in them.
+# nine RAFT seeds and the RAFT-large arm of results/flow_gain_v2.json were not re-run.
 torch==2.15.0
 torchvision==0.29.2

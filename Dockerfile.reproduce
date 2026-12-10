@@ -1,0 +1,32 @@
+# syntax=docker/dockerfile:1
+FROM python:3.11.18-slim-bookworm@sha256:0f6686ddd2ccdb042d2b5b15f1cc6f015b2fdf5dc159fcccd9d4ad9d70904898
+
+ENV PIP_DISABLE_PIP_VERSION_CHECK=1 \
+    PIP_NO_CACHE_DIR=1 \
+    PYTHONDONTWRITEBYTECODE=1 \
+    PYTHONUNBUFFERED=1
+
+# glibc reads this once at process startup, so it belongs to the image boundary rather than
+# only to measurement children. The exact literal is pinned against CANONICAL_ENV by tests.
+ENV GLIBC_TUNABLES=glibc.cpu.hwcaps=-AVX,-AVX2,-FMA,-FMA4,-AVX512F,-AVX512CD,-AVX512BW,-AVX512DQ,-AVX512ER,-AVX512PF,-AVX512VL
+
+# git is needed only to enumerate tracked inputs for the isolated reproduction copy. It is
+# not a numerical input. The exact package version is pinned for supply-chain transparency;
+# the numerical operating-system boundary itself is the immutable base image digest.
+RUN apt-get update \
+    && apt-get install -y --no-install-recommends git=1:2.39.5-0+deb12u3 \
+    && rm -rf /var/lib/apt/lists/*
+
+WORKDIR /opt/cyclegraph-build
+COPY pyproject.toml constraints.txt ./
+COPY src ./src
+RUN pip install -c constraints.txt \
+    ".[corpus,signal,cycles,exposure,estimation,flow]" \
+    --extra-index-url https://download.pytorch.org/whl/cpu
+
+# Reproduction imports the isolated tracked source through PYTHONPATH. Remove the build-time
+# project snapshot so an untracked module cannot accidentally satisfy an import.
+RUN pip uninstall -y cyclegraph
+
+RUN printf '%s\n' '{"glibc":"2.36","image":"python:3.11.18-slim-bookworm@sha256:0f6686ddd2ccdb042d2b5b15f1cc6f015b2fdf5dc159fcccd9d4ad9d70904898","platform":"linux/amd64","python":"3.11.18"}' \
+    > /etc/cyclegraph-canonical-container.json

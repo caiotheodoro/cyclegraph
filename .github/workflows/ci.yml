@@ -1,7 +1,8 @@
 name: validate
 
 # W0's claim is that the gates work on documentation alone, with src/ empty. That claim is
-# only worth anything if something other than the author's machine checks it.
+# only worth anything if something other than the author's machine checks it. The timezone
+# matrix is deliberate: the PDF metadata test used to pass only because the CI host was UTC.
 
 on:
   push:
@@ -11,7 +12,14 @@ on:
 
 jobs:
   validate:
-    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, macos-latest]
+        tz: [UTC, Asia/Tokyo]
+    runs-on: ${{ matrix.os }}
+    env:
+      TZ: ${{ matrix.tz }}
     steps:
       - uses: actions/checkout@v4
         with:
@@ -22,9 +30,14 @@ jobs:
       - uses: actions/setup-python@v5
         with:
           python-version: "3.11"
-      # tests/test_paper.py reads the committed PDF through pdftotext and skips without it,
-      # so without poppler the paper's text was never checked here.
-      - run: sudo apt-get update && sudo apt-get install -y poppler-utils
+      # tests/test_paper.py reads the committed PDF through pdftotext/pdfinfo and skips
+      # without poppler, so without it the paper's text was never checked here.
+      - name: install poppler (Linux)
+        if: runner.os == 'Linux'
+        run: sudo apt-get update && sudo apt-get install -y poppler-utils
+      - name: install poppler (macOS)
+        if: runner.os == 'macOS'
+        run: brew install poppler
       - run: python -m pip install --upgrade pip
       # constraints.txt is `make lock`'s output. Without it every run resolved whatever was
       # newest that day, and a green run said nothing about the versions a reader would get.
@@ -41,3 +54,47 @@ jobs:
             echo "REFUSING: tests were skipped." >&2
             exit 1
           fi
+        shell: bash
+
+  # Independent semantic numerical replication (D119). This is deliberately NOT a byte
+  # reproduction gate: arbitrary heterogeneous-host byte equality is falsified for this
+  # stack -- one completed hosted reproduction regenerated identical artifact length and
+  # provenance with exactly one measurement scalar moved at one displayed unit, and an
+  # earlier hosted run failed a small torch numerical probe before any inference. Hosted
+  # runners are heterogeneous x86_64 hardware that nobody controls, so a byte-equality gate
+  # here would be a claim the hardware cannot adjudicate. The gate is the governed
+  # semantic contract in scripts/semantic_reproduction_contract.json compared by
+  # scripts/compare_flow_gain_semantic.py. Exact probe output-hash equality is diagnostic
+  # provenance in this lane (D121), while runtime/fixed-input/structural controls still fail
+  # before measurement; byte equality is recorded in the uploaded report as provenance only.
+  # Byte reproduction remains a machine-class-scoped provenance lane (`make reproduce` locally),
+  # and no fixed canonical runner currently exists.
+  replicate-semantic:
+    runs-on: ubuntu-latest
+    env:
+      TZ: Asia/Tokyo
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - name: cache torch hub weights
+        uses: actions/cache@v4
+        with:
+          path: ~/.cache/cyclegraph/torch
+          key: ${{ runner.os }}-torch-hub-${{ hashFiles('pyproject.toml', 'constraints.txt', 'Dockerfile.reproduce') }}
+          restore-keys: ${{ runner.os }}-torch-hub-
+      # The numerical operating system and Python dependency stack are inside
+      # Dockerfile.reproduce. Installing flow packages on the host would measure nothing and
+      # would make the job look more host-dependent than it is.
+      - run: make replicate-semantic
+      # The machine-readable comparison report is the evidence: semantic verdict, every
+      # tolerated movement enumerated, byte-equality provenance flags, host fingerprint and
+      # the torch preflight diagnostics. It is uploaded pass or fail because a failure
+      # report is exactly what a reviewer needs.
+      - name: upload semantic replication report
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: semantic-replication-report
+          path: ~/.cache/cyclegraph/replication/semantic_replication_report.json
+          if-no-files-found: warn

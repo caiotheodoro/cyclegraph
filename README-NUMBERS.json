@@ -124,17 +124,6 @@
       }
     },
     {
-      "id": "raft_seed_zero_command",
-      "context": "--raft-seeds 0",
-      "value": "0",
-      "source": {
-        "kind": "literal",
-        "file": "scripts/measure_flow_gain_seeds.py",
-        "literal": "`--raft-seeds 0`",
-        "value": 0
-      }
-    },
-    {
       "id": "stakes_mid_speed",
       "context": "At 602 mm/s",
       "value": "602",

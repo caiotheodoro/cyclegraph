@@ -1,0 +1,31 @@
+"""The measured flow runtime is declared and locked rather than machine-local."""
+
+from __future__ import annotations
+
+import re
+from pathlib import Path
+
+ROOT = Path(__file__).resolve().parent.parent
+
+
+def test_the_flow_extra_names_the_measured_torch_pins() -> None:
+    pyproject = (ROOT / "pyproject.toml").read_text()
+    match = re.search(r'^flow\s*=\s*\[(.*?)\]', pyproject, re.M)
+    assert match is not None
+    assert '"torch==2.15.0"' in match.group(1)
+    assert '"torchvision==0.29.2"' in match.group(1)
+
+
+def test_the_lock_contains_cpu_flow_wheels_and_no_cuda_runtime() -> None:
+    lock = (ROOT / "constraints.txt").read_text()
+    assert re.search(r"^torch==2\.15\.0\+cpu ; sys_platform != 'darwin'$", lock, re.M)
+    assert re.search(r"^torchvision==0\.29\.2\+cpu ; sys_platform != 'darwin'$", lock, re.M)
+    assert not re.search(r"^nvidia[^=]*==", lock, re.M)
+
+
+def test_requirements_flow_is_a_pointer_not_a_second_version_source() -> None:
+    text = (ROOT / "requirements-flow.txt").read_text()
+    assert "pyproject.toml" in text
+    assert "torch==2.15.0" in text
+    assert "torchvision==0.29.2" in text
+    assert "The RAFT arm's runtime is declared as the `flow` extra" in text

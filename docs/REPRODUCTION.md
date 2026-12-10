@@ -4,12 +4,12 @@ How a third party re-runs this end to end. The standard cyclegraph applies to a 
 measurement applies here first: if this document does not let a stranger obtain commensurable
 numbers, the project has failed on its own terms.
 
-**Current state: the synthetic instrument check reproduces; the corpus measurement does not
-exist.** The flow-gain artifacts under `results/` and the paper's tables regenerate on a CPU
-with no token (below). No exposure value has been computed, so there is no corpus number to
-reproduce (`docs/BLOCKED.md`). The pilot's verdicts are published as pass or fail and its
-values are withheld, so a third party can rebuild the card from the tree but cannot audit the
-pilot (`docs/DECISIONS.md` D018, D085).
+**Current state: parts of the synthetic instrument check regenerate, and the corpus
+measurement does not exist.** The dated execution status of the RAFT-inclusive exact headline
+reproduction is recorded in this file rather than duplicated here. No exposure value has been
+computed, so there is no corpus number to reproduce (`docs/BLOCKED.md`). The pilot's verdicts
+are published as pass or fail and its values are withheld, so a third party can rebuild the
+card from the tree but cannot audit the pilot (`docs/DECISIONS.md` D018, D085).
 
 ## Prerequisites
 
@@ -28,6 +28,199 @@ pilot (`docs/DECISIONS.md` D018, D085).
   in `docs/SURVEY.md` S3, transcribed into `src/cyclegraph/exposure/hal.py` with golden
   tests against the papers' table cells.
 
+## Synthetic headline reproduction
+
+There are two lanes, and they are not the same claim (D119). The primary command is
+`make replicate-semantic`: independent numerical replication gated by the governed
+contract in `scripts/semantic_reproduction_contract.json` (D119 leaf tolerances, with the
+D120 post-outcome aggregate/per-seed consistency tightening). The byte-exact command is
+`make reproduce`, and after D119 it is machine-class-scoped provenance only: arbitrary
+heterogeneous-host byte equality is falsified for this stack and is not claimed, byte
+equality is at most repeatability evidence for the machine class it is measured on, and no
+fixed canonical runner currently exists. Both require Docker on Linux x86_64. No host
+torch, OpenCV, NumPy or flow-extra installation is required: the numerical runtime is built
+inside the pinned container. The first run needs network access for the immutable base image,
+the pinned Python wheels, and the RAFT weights; the weight hash is checked against the artifact.
+
+```sh
+make replicate-semantic   # independent numerical replication under the governed contract
+make reproduce            # machine-class-scoped byte provenance; not a portability claim
+```
+
+Neither lane ever writes to the real protected artifacts: the reference bytes are immutable
+evidence, regeneration happens in an isolated copy, and semantic agreement is never labelled
+byte reproduction. The semantic lane writes a machine-readable comparison report enumerating
+every tolerated movement, the byte-equality provenance flags, the sanitized host fingerprint,
+the torch preflight diagnostics and exact-probe-contract provenance; CI uploads that report pass
+or fail. In this lane exact numerical-probe output hashes are diagnostics, not measurement
+values: a well-formed output-hash mismatch is reported as `proceed-with-exact-mismatch`, never
+as an exact pass, while fixed-input, shape, byte-length, probe-membership and runtime-control
+failures still stop before measurement.
+
+**Operating-system and numerical-kernel scope (D115, D116).** Exact reproduction is pinned to
+the immutable linux/amd64 image digest recorded in `Dockerfile.reproduce` and in the artifact's
+`numerical_runtime.container` object: Python 3.11.18 on glibc 2.36. The reason is structural,
+not preferential: the artifact embeds the generating torch build's version string verbatim,
+PyTorch publishes no `+cpu` macOS wheel, and the pinned wheels dynamically use the operating
+system's libm/libc implementation. CPU-feature controls alone cannot make those bytes portable.
+The container writes an exact marker, and the measurement refuses before sweeping when that
+marker is absent or wrong.
+
+Inside that operating-system boundary, D116 and D117 pin the enumerated floating-point
+execution controls and refuse CPUs below the declared x86-64-v2 baseline. The artifact records
+`numerical_runtime`; the measurement refuses to write byte-reproduction evidence outside the
+environment and container; and `make reproduce` supplies the environment to the measurement
+and downstream generators. The pinned boundary disables OpenCV SIMD above its SSE3 baseline,
+disables OpenCV IPP rather than leaving it to host selection, disables NumPy SIMD above
+x86-64-v2, sets ATen to its default CPU capability with a runtime readback, caps oneDNN at
+SSE41, pins MKL conditional numerical reproducibility to SSE4.2, pins OpenBLAS to its Nehalem
+kernel architecture, fixes OpenMP/MKL/OpenBLAS/NumExpr, OpenCV and torch threading to one,
+fixes Python hash randomization as a process-level input, and applies the exact glibc
+`glibc.cpu.hwcaps` negative mask recorded in `scripts/canonical_numeric_runtime.py` and the
+image boundary.
+
+The glibc claim is exact but narrow. On accepted x86-64-v2 hosts the mask constrains glibc's
+scalar double-precision transcendentals to their SSE2 implementations. SSE4.1 is deliberately
+not masked: it is part of the x86-64-v2 floor, so the low `_ZGVb` vector-libm selection is the
+x86-64-v2 low-ISA boundary rather than a universal SSE2 vector baseline.
+`MathVec_Prefer_No_AVX512` is a real libmvec preference input, but it is dominated because
+both AVX512F and AVX512DQ are masked. This is not a claim that every CPU or dependency
+dispatch mechanism is controlled. Raw CPUID in dependencies, unexercised dispatch paths,
+MXCSR/FTZ/DAZ transient mutation, CPU errata/emulation, and dependency behavior outside probe
+coverage remain residual boundary risks.
+
+`scripts/canonical_numeric_probe_contract.json` is therefore part of the reproduction
+boundary. Fixed bitwise probes cover scalar libm, NumPy ufuncs, projection geometry,
+rendering, OpenCV Farneback flow, small torch convolution/GEMM/reduction/interpolation and
+arithmetic kernels, and behavioral subnormal/rounding cases. They are run before measurement
+and again immediately before artifact serialization; torch probes run after torch capability,
+threading and deterministic readbacks and before RAFT inference. Input and output bytes are
+hashed bitwise, with dtype, shape, endianness, memory order, exact byte lengths and NaN-payload
+preservation declared in the contract. In the byte lane a missing contract, changed input or
+output hash, wrong shape/dtype/length, absent key or exception refuses the run before evidence
+is written. The torch probe is not a full RAFT inference probe. After D119 the torch probe also
+runs as a separate-process preflight before any Farneback sweep work — the pre-D119 ordering
+coupled torch verification to RAFT weight loading and so discovered hosted torch
+incompatibilities only after the expensive non-torch sweep — and it is re-verified in-process
+after inference but before artifact write, with per-component diagnostic hashes (convolution,
+GEMM/reduction, interpolation, arithmetic) and a sanitized host fingerprint recorded in the
+replication report. After D121 the semantic preflight is explicitly diagnostic rather than a
+silent byte gate: import failure, crash, malformed or absent output, wrong torch version, missing
+canonical container/runtime controls, failed thread/env/oneDNN/MKL/ATen/OpenCV readbacks, changed
+fixed input bytes, probe membership, output byte length, dtype, shape, endianness, memory-order
+metadata or probe schema still fail before measurement. A well-formed numerical output-hash
+mismatch alone is recorded as exact-contract provenance (`proceed-with-exact-mismatch`, never an
+exact pass) and measurement proceeds to the semantic comparator. These probes are fail-closed
+tripwires over exercised paths, not proof that all dependency dispatch is controlled, they cannot
+detect a transient numerical-state change introduced and undone between the two probe runs, and a
+probe pass is never proof of full RAFT bitwise portability. Final protected-artifact byte equality
+remains the ultimate gate of the machine-class byte lane only; it is not the CI gate and not a
+portability claim (D119).
+
+Both drivers build the dependency image, mount the repository read-only, disable git
+optional locks, give torch an explicit cache mount, and handle a linked worktree by mounting
+its common git directory read-only at the same absolute path. The driver imports `src` from the
+isolated tracked copy and the image removes its build-time project snapshot, so untracked source
+cannot silently satisfy an import. The driver refuses if a protected headline artifact is dirty
+in the index or working tree before it starts. It hashes every
+protected artifact, copies the tracked tree into an isolated temporary tree, verifies those
+copies byte-for-byte and then deletes the isolated protected copies so they must be regenerated.
+The full Farneback and RAFT-small seed sweeps run there with no carry-over arm, followed by the
+seed intervals, README figures, generated paper tables and Zenodo metadata. The real
+protected artifacts are read before and after but are never rewrite targets. The byte lane
+(`make reproduce`) exits nonzero unless every regenerated protected artifact matches the real
+artifact's sha256 and exact byte length; mutation, omission and appended bytes all fail, and a
+pass is repeatability evidence for the machine it ran on. The semantic lane
+(`make replicate-semantic`) instead gates on the governed numerical-agreement contract:
+structural, identity, count, seed, model, weights and geometry-specification fields compare
+exactly, and quantized scalar fields tolerate at most one least-significant displayed unit
+with the tolerance justified per field in `scripts/semantic_reproduction_contract.json`. The
+single governed exception is a spread statistic over coarser three-decimal per-seed inputs,
+whose tolerance is the underlying input quantum because that movement can mathematically
+propagate into the aggregate. That exception is structurally controlled rather than leafwise:
+the comparator recomputes mean, standard deviation, extrema and counts exactly from per-seed
+rows inside each artifact, so an aggregate movement without the corresponding per-seed
+derivation fails. Missing or extra keys, absent tolerances, NaN, type changes, inconsistent
+derived spreads and comparator errors all fail closed. Its
+downstream-consistency check re-runs the figure, table, interval and metadata generators over
+the immutable reference input bytes and requires the pure downstream outputs to regenerate
+byte-identically, so a figure difference on a numerically distinct host is exactly explained by
+an enumerated tolerated scalar movement rather than hidden or demanded away.
+Validation remains deliberately torch-free and container-free; the replication targets are what
+exercise the flow runtime.
+
+**Execution status, 2026-12-10 D117 correction:** the D116 execution record is
+historical evidence for the pre-glibc-probe boundary only; it does not adjudicate the corrected
+boundary. Under D117 the first corrected-container measurement execution failed closed before
+RAFT inference or artifact write because the probe repeated PyTorch's one-shot interop-thread
+setter after the loader had already set the same canonical value; no protected artifact bytes
+were mutated. After that harness-ordering defect was corrected and regression-tested, the full
+measurement regeneration completed at 2026-12-10T04:30:44.262198995Z with `rc=0` after 2599
+seconds. The fixed workload was unchanged: 20 texture seeds times 47 Farneback sweep points, or
+940 Farneback measurements, and 11 RAFT-small seeds times nine translations, or 99 CPU
+inferences. `results/flow_gain_glibc_correction_delta.json` is the machine-readable exact
+scalar-leaf delta against the pre-correction artifact: zero measurement scalar leaves differ,
+and the 706 additions are glibc/probe provenance rather than measurement movement. The
+seed-interval artifact, both README figures, every generated paper-table file and `.zenodo.json`
+regenerated byte-identically. Exact protected before/after hashes are disclosed in
+`docs/DECISIONS.md` D118. Exactly one `TZ=Asia/Tokyo make reproduce` invocation was then
+run to completion under this corrected D117 boundary, from 2026-12-10T04:40:50.981363779Z to
+2026-12-10T04:40:58.217325777Z. It exited nonzero after 8 seconds before the reproduction image
+build or any numerical container execution: Docker Hub returned `429 Too Many Requests` while
+BuildKit resolved the already digest-pinned `python:3.11.18-slim-bookworm` base-image metadata.
+No retry was run. This infrastructure failure is not a numerical mismatch and does not adjudicate
+protected-artifact byte equality either way; a corrected-boundary `make reproduce` pass is
+therefore not claimed. The earlier D116 pass must not be read as current-boundary evidence. Any
+future result, pass or fail, is one machine's execution evidence rather than independent
+replication, and any numerical mismatch remains a finding to investigate rather than a reason to
+weaken the comparison.
+
+**Execution status, 2026-12-10 D119 correction:** arbitrary heterogeneous-host byte
+reproduction is falsified and withdrawn as a claim. The hosted evidence is twofold: an
+earlier hosted exact-reproduction run failed a small torch numerical probe before any RAFT
+inference, after the sweep, because torch verification was coupled to RAFT weight loading;
+and one completed hosted reproduction regenerated the protected artifact with identical byte
+length and identical provenance but exactly one measurement scalar moved at one displayed
+unit. Neither result is a measurement-outcome change, and no protected artifact bytes were
+or will be edited in response: the correction is governance (the claim narrows), engineering
+(probe ordering and diagnostics), and a separately governed scientific lane. Byte equality
+is at most machine-class-scoped provenance, no fixed canonical runner currently exists, the
+hosted CI lane is converted to independent semantic numerical replication under the
+contract in `scripts/semantic_reproduction_contract.json`, subsequently tightened by D120,
+and its machine-readable report is uploaded pass or fail. The issue requirement of a green
+arbitrary-host byte-byte CI reproduce job is honestly blocked as infeasible rather than
+silently satisfied. A semantic replication pass on one hosted runner is one independent
+host sample of numerical agreement within the contract; it is not byte reproduction and is
+never a portability theorem.
+
+**Execution status, 2026-12-10 D120 correction:** D120 is a post-outcome correction written
+after adversarial verification of `f9504ba` and after that lane's completed local replication
+evidence was inspected. It does not rewrite D119 or claim retroactive pre-outcome governance:
+the D119 leaf tolerances were authored before that outcome, while the D120 aggregate/per-seed
+consistency control is a governed tightening written afterward. The completed `f9504ba`
+report is execution evidence for that head's measurement numerics under the contract then in
+force, not validation of the corrected probe or comparator code. Measurement-generation code
+is unchanged by D120, so no new full measurement sample is claimed from the correction.
+
+**Execution status, 2026-12-10 D121 correction:** a hosted semantic run inside the pinned
+container failed before measurement on an AMD EPYC host because the fixed torch probe's exact
+output hash differed from the Intel reference. That failure exposed an implementation
+contradiction, not a scientific measurement failure: D119/D120 made the semantic comparator
+the scientific gate, while exact probe bytes are host-dependent provenance. D121 separates the
+lanes explicitly. The byte lane remains exact and fail-closed. The semantic lane records such
+an output-hash mismatch as `proceed-with-exact-mismatch` provenance, still fails before
+measurement on control, fixed-input, structural, malformed-output, crash or wrong-version
+failures, and then lets the semantic comparator adjudicate measurement numerics. No corrected-
+driver end-to-end replication is claimed here; this status is a governance and engineering
+correction validated by focused negative controls, not a new full measurement sample.
+
+`constraints.txt` was regenerated with the prior lock as an input constraint. The package pins
+outside the flow dependency closure are unchanged; the added lines are torch, torchvision and
+their transitive dependencies, and no `nvidia-*` package is locked. Linux uses `+cpu` wheels.
+PyTorch publishes no separate `+cpu` wheel for macOS, so the lock uses the ordinary macOS wheel
+there; that is not evidence of CUDA contamination because macOS wheels do not carry CUDA. These
+pins are inputs to the container build; they are not a substitute for the container boundary.
+
 ## The free path — $0, no token, no network after install
 
 ```
@@ -40,7 +233,9 @@ make validate
 `scripts/validate.py` (cited paths, the frozen pre-registration, the tracked-tree pilot-value
 gate among them), `scripts/refresh_card.py --check`, the test suite, `mypy --strict`, and a
 deterministic ruff gate (`ruff check --select E4,E7,E9,F src scripts tests`). The extras are
-the ones `.github/workflows/ci.yml` installs. `pip install -e ".[dev]"`, which this file used to give,
+the ones `.github/workflows/ci.yml` installs. Validation is offline and torch-free;
+`make reproduce` is the separate exact-reproduction target for the synthetic flow headline.
+`pip install -e ".[dev]"`, which this file used to give,
 does not install OpenCV or scikit-learn and fails at collection.
 
 The gated lint surface is exact and deterministic: `E4` (import formatting that can hide a
@@ -66,20 +261,26 @@ vacuous pass, and the refusing paths write no replacement artifact.
 ### The instrument check
 
 ```
-python3 scripts/measure_flow_gain_seeds.py --raft-seeds 0   # Farneback arms; CPU, see below
 python3 scripts/export_paper_tables.py --check              # the paper's macros still match
 python3 scripts/summarise_seed_intervals.py --check         # seed-bootstrap intervals, post hoc
 python3 scripts/refresh_card.py --check                     # the card is what the tree rebuilds
 ```
 
-- `--raft-seeds 0` re-measures the Farneback arms and **keeps** the RAFT arm already in
-  `results/flow_gain_seeds.json`, printing that it did. Before D086's pass the same command
-  dropped the `raft` key and the next command died on a `KeyError`.
-- Run on 2026-12-01 in a scratch copy of the tree: the first command took about three
-  quarters of an hour on eight cores shared with other jobs, the second exited 0, and the
-  rewritten `results/flow_gain_seeds.json` differed from the committed one in **one value by
-  one unit in the fourth decimal** (D086). Expect agreement to the last stored digit, not a
-  byte-identical file.
+- The Farneback-only `--raft-seeds 0` path remains only a development probe inside the
+  canonical container/runtime. Outside that boundary the measurement refuses before writing
+  rather than recording false container provenance. When it does run it re-measures the
+  Farneback arms and **keeps** the RAFT arm already in `results/flow_gain_seeds.json`,
+  printing that it did. Before D086's pass the same command dropped the `raft` key and the
+  next command died on a `KeyError`.
+- Historical partial evidence: run on 2026-12-01 in a scratch copy of the tree before the
+  D116 numerical-kernel correction, the first command took about three quarters of an hour on
+  eight cores shared with other jobs, the second exited 0, and the rewritten
+  `results/flow_gain_seeds.json` differed from the then-committed one in **one value by one
+  unit in the fourth decimal** (D086). That drift is why the development path is not the byte
+  gate. Under D116 the protected-artifact byte gate is exact on the pinned numerical runtime,
+  and after D119 it is machine-class-scoped provenance only; ad-hoc approximate agreement is
+  useful for development but is never reproduction, and the only numerical-agreement evidence
+  is the governed semantic contract of D119 as tightened by D120 and lane-corrected by D121.
 - **The one-plane control and the EPIC check (D090, D091), post hoc.**
   `python3 scripts/measure_flow_gain_controls.py` rewrites `results/flow_gain_controls.json`
   in about a quarter of an hour of CPU. `python3 scripts/measure_epic_instrument.py draw`,
@@ -116,10 +317,12 @@ python3 scripts/refresh_card.py --check                     # the card is what t
   `scripts/score_hal.py --aggregate`) and the control side files; with no factory side both
   are `UNTESTED` and say why. `python3 scripts/compare_label_sources.py` writes
   `results/pilot/h1a.json` from two label files over the pilot manifest.
-- The RAFT arms need `pip install -r requirements-flow.txt` (torch and torchvision, CPU
-  wheels are enough). They are not a declared extra (`docs/DECISIONS.md` D022). The file's
-  header says which versions were run by whom; the artifacts written before it do not record
-  the versions that produced them, which is a gap this document cannot close after the fact.
+- The RAFT arms need the locked `flow` extra (torch and torchvision; CPU wheels are enough),
+  installed as shown above. D112 corrects the old reading of D022 that kept this runtime outside
+  packaging. `results/flow_gain_seeds.json` records the RAFT torch version, checkpoint sha256,
+  torch execution readbacks and torch numerical-probe readbacks. The dated execution-status
+  paragraph above says when the complete protected-artifact gate last passed; these provenance
+  fields are necessary inputs to that gate and are not independently a reproduction execution.
 - `python3 scripts/measure_bootstrap_coverage.py` and
   `python3 scripts/measure_flow_gain_sparse.py` regenerate the two post hoc artifacts
   (D083, D086); a few minutes and about a quarter of an hour on eight cores.

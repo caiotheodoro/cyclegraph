@@ -1,0 +1,240 @@
+"""Focused structural tests for the canonical numerical-probe contract."""
+
+from __future__ import annotations
+
+import hashlib
+import json
+import re
+import shutil
+import struct
+import subprocess
+import sys
+from pathlib import Path
+
+import pytest
+
+ROOT = Path(__file__).resolve().parent.parent
+sys.path.insert(0, str(ROOT / "scripts"))
+
+import canonical_numeric_probes as probes  # noqa: E402
+import reproduce  # noqa: E402
+from canonical_numeric_runtime import (  # noqa: E402
+    CANONICAL_ENV,
+    canonical_env_mismatches,
+    canonical_subprocess_env,
+)
+
+EXACT_GLIBC_TUNABLES = (
+    "glibc.cpu.hwcaps="
+    "-AVX,-AVX2,-FMA,-FMA4,"
+    "-AVX512F,-AVX512CD,-AVX512BW,-AVX512DQ,"
+    "-AVX512ER,-AVX512PF,-AVX512VL"
+)
+
+
+def test_glibc_tunables_exact_spelling_namespace_order_and_punctuation() -> None:
+    assert CANONICAL_ENV["GLIBC_TUNABLES"] == EXACT_GLIBC_TUNABLES
+    assert "glibc.tune.hwcaps" not in CANONICAL_ENV["GLIBC_TUNABLES"]
+    assert "SSE4_1" not in CANONICAL_ENV["GLIBC_TUNABLES"]
+
+
+def test_container_boundary_carries_the_same_glibc_tunables_literal() -> None:
+    dockerfile = (ROOT / "Dockerfile.reproduce").read_text()
+    match = re.search(r"^ENV GLIBC_TUNABLES=(\S+)$", dockerfile, re.M)
+    assert match is not None
+    assert match.group(1) == CANONICAL_ENV["GLIBC_TUNABLES"]
+
+
+def test_canonical_subprocess_env_reaches_process_initial_environment() -> None:
+    child = subprocess.run(
+        [sys.executable, "-c", "import os; print(os.environ.get('GLIBC_TUNABLES', ''))"],
+        env=canonical_subprocess_env(), check=True, capture_output=True, text=True)
+    assert child.stdout.strip() == EXACT_GLIBC_TUNABLES
+
+
+class _FakeTorchCapability:
+    @staticmethod
+    def _get_cpu_capability() -> str:
+        return "DEFAULT"
+
+
+class _FakeTorch:
+    def __init__(self, interop_threads: int, *, fail_interop_set: bool = False) -> None:
+        self.threads = 8
+        self.interop_threads = interop_threads
+        self.fail_interop_set = fail_interop_set
+        self.interop_set_calls = 0
+        self.deterministic = False
+        self._C = _FakeTorchCapability()
+
+    def set_num_threads(self, value: int) -> None:
+        self.threads = value
+
+    def get_num_threads(self) -> int:
+        return self.threads
+
+    def set_num_interop_threads(self, value: int) -> None:
+        self.interop_set_calls += 1
+        if self.fail_interop_set:
+            raise RuntimeError("already set")
+        self.interop_threads = value
+
+    def get_num_interop_threads(self) -> int:
+        return self.interop_threads
+
+    def use_deterministic_algorithms(self, value: bool) -> None:
+        self.deterministic = value
+
+    def are_deterministic_algorithms_enabled(self) -> bool:
+        return self.deterministic
+
+
+def test_torch_probe_settings_do_not_recall_one_shot_interop_setter() -> None:
+    fake = _FakeTorch(interop_threads=1, fail_interop_set=True)
+    probes.enforce_torch_probe_settings(fake)
+    assert fake.interop_set_calls == 0
+    assert fake.threads == 1
+    assert fake.deterministic
+
+
+def test_torch_probe_settings_fail_closed_when_interop_cannot_be_corrected() -> None:
+    fake = _FakeTorch(interop_threads=2, fail_interop_set=True)
+    with pytest.raises(probes.ProbeContractError, match="interop threads"):
+        probes.enforce_torch_probe_settings(fake)
+
+
+def test_canonical_env_glibc_negative_controls() -> None:
+    missing = dict(CANONICAL_ENV)
+    del missing["GLIBC_TUNABLES"]
+    assert canonical_env_mismatches(missing)
+
+    wrong_namespace = dict(CANONICAL_ENV)
+    wrong_namespace["GLIBC_TUNABLES"] = EXACT_GLIBC_TUNABLES.replace(
+        "glibc.cpu.hwcaps", "glibc.tune.hwcaps", 1)
+    assert canonical_env_mismatches(wrong_namespace)
+
+    wrong_spelling = dict(CANONICAL_ENV)
+    wrong_spelling["GLIBC_TUNABLES"] = EXACT_GLIBC_TUNABLES.replace("-FMA4", "-fma4", 1)
+    assert canonical_env_mismatches(wrong_spelling)
+
+    wrong_order = dict(CANONICAL_ENV)
+    wrong_order["GLIBC_TUNABLES"] = EXACT_GLIBC_TUNABLES.replace("-AVX,-AVX2", "-AVX2,-AVX", 1)
+    assert canonical_env_mismatches(wrong_order)
+
+
+def _entry(payload: bytes, *, output_bytes: int | None = None) -> dict[str, object]:
+    digest = hashlib.sha256(payload).hexdigest()
+    return {
+        "input_sha256": digest,
+        "input_bytes": len(payload),
+        "input_schema": {"case": "synthetic-negative-control"},
+        "output_sha256": digest,
+        "output_bytes": len(payload) if output_bytes is None else output_bytes,
+        "output_descriptors": [{"dtype": "uint8", "shape": [len(payload)], "endianness": "not-applicable"}],
+    }
+
+
+def test_probe_comparison_detects_bit_mutation_truncation_and_absent_key() -> None:
+    expected = {"probe": _entry(b"abcdef")}
+    assert probes.compare_probe_entries(expected, {"probe": _entry(b"abcdef")}) == []
+
+    mutated = {"probe": _entry(bytes([ord("a") ^ 1]) + b"bcdef")}
+    assert any("output_sha256" in failure
+               for failure in probes.compare_probe_entries(expected, mutated))
+
+    truncated = {"probe": _entry(b"abcdef", output_bytes=5)}
+    assert any("output_bytes" in failure
+               for failure in probes.compare_probe_entries(expected, truncated))
+
+    assert any("absent actual entry" in failure
+               for failure in probes.compare_probe_entries(expected, {}))
+
+    missing_field = {"probe": {key: value for key, value in expected["probe"].items()
+                               if key != "output_sha256"}}
+    assert any("output_sha256" in failure
+               for failure in probes.compare_probe_entries(expected, missing_field))
+
+
+def test_probe_nan_payloads_are_bitwise_not_float_equal() -> None:
+    nan_a = struct.pack("<Q", 0x7FF8000000000001)
+    nan_b = struct.pack("<Q", 0x7FF8000000000002)
+    assert nan_a != nan_b
+    assert hashlib.sha256(nan_a).hexdigest() != hashlib.sha256(nan_b).hexdigest()
+    same = {"nan_probe": _entry(nan_a)}
+    assert probes.compare_probe_entries(same, {"nan_probe": _entry(nan_a)}) == []
+    assert probes.compare_probe_entries(same, {"nan_probe": _entry(nan_b)})
+
+
+def test_wrong_probe_declaration_in_protected_artifact_refuses(tmp_path: Path) -> None:
+    contract_source = ROOT / probes.CONTRACT_RELATIVE_PATH
+    contract_target = tmp_path / probes.CONTRACT_RELATIVE_PATH
+    contract_target.parent.mkdir(parents=True)
+    shutil.copyfile(contract_source, contract_target)
+    current = json.loads((ROOT / "results/flow_gain_seeds.json").read_text())
+    probe_name = sorted(current["numerical_runtime"]["numeric_probe_pre_measurement"]["probes"])[0]
+    current["numerical_runtime"]["numeric_probe_pre_measurement"]["probes"][probe_name][
+        "output_sha256"] = "0" * 64
+    target = tmp_path / "results" / "flow_gain_seeds.json"
+    target.parent.mkdir(parents=True)
+    target.write_text(json.dumps(current) + "\n")
+    refusals = reproduce.declared_numeric_runtime_refusals(tmp_path)
+    assert refusals
+    assert any("numerical_runtime" in refusal for refusal in refusals)
+
+
+def test_container_negative_control_is_explicitly_host_conditional_and_fail_closed() -> None:
+    source = (ROOT / "scripts/check_glibc_negative_control.py").read_text()
+    assert "host_conditional" in source
+    assert "glibc.tune.hwcaps" in source
+    assert "glibc.cpu.hwcaps=-FMA" in source
+    assert "return 77" in source
+    assert "wrong_namespace_differs_from_canonical" in source
+    assert "canonical_without_fma_item_differs_from_canonical" in source
+
+
+def test_probe_contract_declares_exact_bit_rules_and_limits() -> None:
+    contract, contract_sha256 = probes.load_contract(ROOT)
+    assert contract_sha256 == "95171900fca2f31c15b8bd41585a58a3003ad3c32e47caec7f62c8c305ef1044"
+    assert contract["schema_version"] == probes.CONTRACT_SCHEMA_VERSION
+    assert contract["glibc_tunables"] == EXACT_GLIBC_TUNABLES
+    assert contract["canonical_container"]["glibc"] == "2.36"
+    assert "NaN payloads preserved" in contract["bit_rules"]["array"]
+    assert "never float equality" in contract["bit_rules"]["comparison"]
+    assert any("not proof that all dependency dispatch is controlled" in item
+               for item in contract["limits"])
+    assert any("raw CPUID" in item and "MXCSR" in item and "CPU errata" in item
+               for item in contract["limits"])
+    assert "torch_kernels" in contract["probes"]
+    assert contract["probes"]["torch_kernels"]["input_schema"][
+        "not_a_full_raft_inference_probe"] is True
+
+
+@pytest.mark.parametrize("name", [
+    "scalar_libm",
+    "projection_project_small",
+    "projection_unproject_small",
+    "projection_analytic_flow_960",
+    "render_pair_160",
+    "opencv_farneback_160",
+    "control_state_behavior",
+])
+def test_required_non_torch_probe_entries_exist(name: str) -> None:
+    contract, _ = probes.load_contract(ROOT)
+    assert name in contract["probes"]
+
+
+def test_numpy_probe_coverage_is_exact_for_required_ufuncs_and_dtypes() -> None:
+    contract, _ = probes.load_contract(ROOT)
+    required = {
+        f"numpy_ufunc_{operation}_{dtype}"
+        for operation in ("arctan", "tan", "exp", "log", "sin", "cos", "sqrt", "hypot")
+        for dtype in ("float64", "float32")
+    }
+    assert required <= set(contract["probes"])
+    for name in required:
+        entry = contract["probes"][name]
+        assert entry["input_sha256"]
+        assert entry["output_sha256"]
+        assert entry["output_bytes"] > 0
+        assert entry["output_descriptors"][0]["memory_order"] == "C"
+        assert entry["output_descriptors"][0]["endianness"] == "little"

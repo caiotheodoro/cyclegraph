@@ -1,0 +1,675 @@
+{
+ "bit_rules": {
+  "array": "exact C-order bytes of the contiguous output array; NaN payloads preserved",
+  "comparison": "SHA256 plus exact byte length and metadata equality; never float equality",
+  "endianness": "little-endian x86-64 linux/amd64 canonical boundary",
+  "scalar": "concatenated little-endian IEEE-754 binary64 struct.pack('<d') values"
+ },
+ "canonical_container": {
+  "glibc": "2.36",
+  "image": "python:3.11.18-slim-bookworm@sha256:0f6686ddd2ccdb042d2b5b15f1cc6f015b2fdf5dc159fcccd9d4ad9d70904898",
+  "platform": "linux/amd64",
+  "python": "3.11.18"
+ },
+ "contract_name": "cyclegraph-canonical-numeric-probes-v1",
+ "glibc_tunables": "glibc.cpu.hwcaps=-AVX,-AVX2,-FMA,-FMA4,-AVX512F,-AVX512CD,-AVX512BW,-AVX512DQ,-AVX512ER,-AVX512PF,-AVX512VL",
+ "input_generation_schema_version": 1,
+ "limits": [
+  "tripwires over exercised paths only, not proof that all dependency dispatch is controlled",
+  "raw CPUID in dependencies, unexercised dispatch paths, MXCSR transient mutation, CPU errata or emulation, and dependency behavior outside probe coverage remain residual",
+  "the torch probe is not a full RAFT inference probe"
+ ],
+ "probes": {
+  "control_state_behavior": {
+   "input_bytes": 56,
+   "input_schema": {
+    "float32_cases": [
+     "bits*0.5",
+     "bits*1.0",
+     "bits/2.0"
+    ],
+    "purpose": "behavioral detection of subnormal/rounding consequences; not control of MXCSR",
+    "scalar_cases": [
+     "smallest-subnormal*1",
+     "normal-min*0.5",
+     "normal-min*0.25",
+     "(normal-min*0.5)*1",
+     "smallest-subnormal/2",
+     "1+eps/2",
+     "1-eps/4",
+     "(1+eps/2)-1"
+    ]
+   },
+   "input_sha256": "73d86fd6cd926c3e6b9628c9e898f9e867706e5d78775349b7fe03c2678eb6af",
+   "output_bytes": 112,
+   "output_descriptors": [
+    {
+     "dtype": "float64",
+     "endianness": "little",
+     "memory_order": "packed-struct-<d",
+     "nan_rule": "exact IEEE-754 bit patterns; NaN payload bits are preserved",
+     "shape": [
+      8
+     ]
+    },
+    {
+     "dtype": "float32",
+     "endianness": "little",
+     "memory_order": "C",
+     "nan_rule": "exact output bytes; NaN payload bits are preserved and never float-compared",
+     "shape": [
+      12
+     ]
+    }
+   ],
+   "output_sha256": "a7551571d7cab1c7c0e37cc6f517e54640a1ba448895497dd04d7e9c9657c0ad"
+  },
+  "numpy_ufunc_arctan_float32": {
+   "input_bytes": 24576,
+   "input_schema": {
+    "dtype": "float32",
+    "family": "512 sensitive points plus 512 projection-range points, concatenated",
+    "operation": "arctan"
+   },
+   "input_sha256": "b663cc0daefafbf7c8f6f0488f851b23fc2db0de02c099bd7b4adc05134d0569",
+   "output_bytes": 4096,
+   "output_descriptors": [
+    {
+     "dtype": "float32",
+     "endianness": "little",
+     "memory_order": "C",
+     "nan_rule": "exact output bytes; NaN payload bits are preserved and never float-compared",
+     "shape": [
+      1024
+     ]
+    }
+   ],
+   "output_sha256": "9cab8cee0ebc888bd7bc0861d4e30fffcd8c80c378a2c466fb2c5c72ff9c98b0"
+  },
+  "numpy_ufunc_arctan_float64": {
+   "input_bytes": 24576,
+   "input_schema": {
+    "dtype": "float64",
+    "family": "512 sensitive points plus 512 projection-range points, concatenated",
+    "operation": "arctan"
+   },
+   "input_sha256": "b663cc0daefafbf7c8f6f0488f851b23fc2db0de02c099bd7b4adc05134d0569",
+   "output_bytes": 8192,
+   "output_descriptors": [
+    {
+     "dtype": "float64",
+     "endianness": "little",
+     "memory_order": "C",
+     "nan_rule": "exact output bytes; NaN payload bits are preserved and never float-compared",
+     "shape": [
+      1024
+     ]
+    }
+   ],
+   "output_sha256": "f209b01beaf77935d824484f4038e076cecabe8977b64a75fd7e2bad18c3abdb"
+  },
+  "numpy_ufunc_cos_float32": {
+   "input_bytes": 24576,
+   "input_schema": {
+    "dtype": "float32",
+    "family": "512 sensitive points plus 512 projection-range points, concatenated",
+    "operation": "cos"
+   },
+   "input_sha256": "b663cc0daefafbf7c8f6f0488f851b23fc2db0de02c099bd7b4adc05134d0569",
+   "output_bytes": 4096,
+   "output_descriptors": [
+    {
+     "dtype": "float32",
+     "endianness": "little",
+     "memory_order": "C",
+     "nan_rule": "exact output bytes; NaN payload bits are preserved and never float-compared",
+     "shape": [
+      1024
+     ]
+    }
+   ],
+   "output_sha256": "984a2985378e8590911d30ea6049c6aff20252ae1bd30d1b51c0da28af1cd94d"
+  },
+  "numpy_ufunc_cos_float64": {
+   "input_bytes": 24576,
+   "input_schema": {
+    "dtype": "float64",
+    "family": "512 sensitive points plus 512 projection-range points, concatenated",
+    "operation": "cos"
+   },
+   "input_sha256": "b663cc0daefafbf7c8f6f0488f851b23fc2db0de02c099bd7b4adc05134d0569",
+   "output_bytes": 8192,
+   "output_descriptors": [
+    {
+     "dtype": "float64",
+     "endianness": "little",
+     "memory_order": "C",
+     "nan_rule": "exact output bytes; NaN payload bits are preserved and never float-compared",
+     "shape": [
+      1024
+     ]
+    }
+   ],
+   "output_sha256": "b15f23ac77ec80c099028ebbe9f9dea5e778799fd61ff2145f6df9203c04fcde"
+  },
+  "numpy_ufunc_exp_float32": {
+   "input_bytes": 24576,
+   "input_schema": {
+    "dtype": "float32",
+    "family": "512 sensitive points plus 512 projection-range points, concatenated",
+    "operation": "exp"
+   },
+   "input_sha256": "b663cc0daefafbf7c8f6f0488f851b23fc2db0de02c099bd7b4adc05134d0569",
+   "output_bytes": 4096,
+   "output_descriptors": [
+    {
+     "dtype": "float32",
+     "endianness": "little",
+     "memory_order": "C",
+     "nan_rule": "exact output bytes; NaN payload bits are preserved and never float-compared",
+     "shape": [
+      1024
+     ]
+    }
+   ],
+   "output_sha256": "20f5cada5843df16394eba2ba37b11364ebdeb8d3ae63845dd0139993e49dca6"
+  },
+  "numpy_ufunc_exp_float64": {
+   "input_bytes": 24576,
+   "input_schema": {
+    "dtype": "float64",
+    "family": "512 sensitive points plus 512 projection-range points, concatenated",
+    "operation": "exp"
+   },
+   "input_sha256": "b663cc0daefafbf7c8f6f0488f851b23fc2db0de02c099bd7b4adc05134d0569",
+   "output_bytes": 8192,
+   "output_descriptors": [
+    {
+     "dtype": "float64",
+     "endianness": "little",
+     "memory_order": "C",
+     "nan_rule": "exact output bytes; NaN payload bits are preserved and never float-compared",
+     "shape": [
+      1024
+     ]
+    }
+   ],
+   "output_sha256": "82cbf7ec38c312f64affcc32326bbf3a6eacbb879205200a3aa13bf7ca220bf3"
+  },
+  "numpy_ufunc_hypot_float32": {
+   "input_bytes": 24576,
+   "input_schema": {
+    "dtype": "float32",
+    "family": "x and 0.5*x+0.125",
+    "operation": "hypot"
+   },
+   "input_sha256": "b663cc0daefafbf7c8f6f0488f851b23fc2db0de02c099bd7b4adc05134d0569",
+   "output_bytes": 4096,
+   "output_descriptors": [
+    {
+     "dtype": "float32",
+     "endianness": "little",
+     "memory_order": "C",
+     "nan_rule": "exact output bytes; NaN payload bits are preserved and never float-compared",
+     "shape": [
+      1024
+     ]
+    }
+   ],
+   "output_sha256": "94935f1d35f405cf86a1b536e25fc8eb332b37f637ec80d7585e776f52036d22"
+  },
+  "numpy_ufunc_hypot_float64": {
+   "input_bytes": 24576,
+   "input_schema": {
+    "dtype": "float64",
+    "family": "x and 0.5*x+0.125",
+    "operation": "hypot"
+   },
+   "input_sha256": "b663cc0daefafbf7c8f6f0488f851b23fc2db0de02c099bd7b4adc05134d0569",
+   "output_bytes": 8192,
+   "output_descriptors": [
+    {
+     "dtype": "float64",
+     "endianness": "little",
+     "memory_order": "C",
+     "nan_rule": "exact output bytes; NaN payload bits are preserved and never float-compared",
+     "shape": [
+      1024
+     ]
+    }
+   ],
+   "output_sha256": "8398b34f7efa435f6af814531b5b4fcd537f081800d9e2a558fbf9ce97fe90e2"
+  },
+  "numpy_ufunc_log_float32": {
+   "input_bytes": 24576,
+   "input_schema": {
+    "dtype": "float32",
+    "family": "512 sensitive points plus 512 projection-range points, concatenated",
+    "operation": "log"
+   },
+   "input_sha256": "b663cc0daefafbf7c8f6f0488f851b23fc2db0de02c099bd7b4adc05134d0569",
+   "output_bytes": 4096,
+   "output_descriptors": [
+    {
+     "dtype": "float32",
+     "endianness": "little",
+     "memory_order": "C",
+     "nan_rule": "exact output bytes; NaN payload bits are preserved and never float-compared",
+     "shape": [
+      1024
+     ]
+    }
+   ],
+   "output_sha256": "28f0fa40a588ce990951fb97b19de4f2563b26d6720ad59869d73adaf77f1f03"
+  },
+  "numpy_ufunc_log_float64": {
+   "input_bytes": 24576,
+   "input_schema": {
+    "dtype": "float64",
+    "family": "512 sensitive points plus 512 projection-range points, concatenated",
+    "operation": "log"
+   },
+   "input_sha256": "b663cc0daefafbf7c8f6f0488f851b23fc2db0de02c099bd7b4adc05134d0569",
+   "output_bytes": 8192,
+   "output_descriptors": [
+    {
+     "dtype": "float64",
+     "endianness": "little",
+     "memory_order": "C",
+     "nan_rule": "exact output bytes; NaN payload bits are preserved and never float-compared",
+     "shape": [
+      1024
+     ]
+    }
+   ],
+   "output_sha256": "ed0bdba3552e2e8537de2d782c1d8fb287e361d0faccad2875b259161fdf09cf"
+  },
+  "numpy_ufunc_sin_float32": {
+   "input_bytes": 24576,
+   "input_schema": {
+    "dtype": "float32",
+    "family": "512 sensitive points plus 512 projection-range points, concatenated",
+    "operation": "sin"
+   },
+   "input_sha256": "b663cc0daefafbf7c8f6f0488f851b23fc2db0de02c099bd7b4adc05134d0569",
+   "output_bytes": 4096,
+   "output_descriptors": [
+    {
+     "dtype": "float32",
+     "endianness": "little",
+     "memory_order": "C",
+     "nan_rule": "exact output bytes; NaN payload bits are preserved and never float-compared",
+     "shape": [
+      1024
+     ]
+    }
+   ],
+   "output_sha256": "a01bf01707a31c0cb36a79eed8042af1d6b063ce18df81bf549b06561259f3bc"
+  },
+  "numpy_ufunc_sin_float64": {
+   "input_bytes": 24576,
+   "input_schema": {
+    "dtype": "float64",
+    "family": "512 sensitive points plus 512 projection-range points, concatenated",
+    "operation": "sin"
+   },
+   "input_sha256": "b663cc0daefafbf7c8f6f0488f851b23fc2db0de02c099bd7b4adc05134d0569",
+   "output_bytes": 8192,
+   "output_descriptors": [
+    {
+     "dtype": "float64",
+     "endianness": "little",
+     "memory_order": "C",
+     "nan_rule": "exact output bytes; NaN payload bits are preserved and never float-compared",
+     "shape": [
+      1024
+     ]
+    }
+   ],
+   "output_sha256": "7878f5ed3d0fa07eff47b4905caf57245c3d5ca0e353669fa9147a95421d2dcd"
+  },
+  "numpy_ufunc_sqrt_float32": {
+   "input_bytes": 24576,
+   "input_schema": {
+    "dtype": "float32",
+    "family": "512 sensitive points plus 512 projection-range points, concatenated",
+    "operation": "sqrt"
+   },
+   "input_sha256": "b663cc0daefafbf7c8f6f0488f851b23fc2db0de02c099bd7b4adc05134d0569",
+   "output_bytes": 4096,
+   "output_descriptors": [
+    {
+     "dtype": "float32",
+     "endianness": "little",
+     "memory_order": "C",
+     "nan_rule": "exact output bytes; NaN payload bits are preserved and never float-compared",
+     "shape": [
+      1024
+     ]
+    }
+   ],
+   "output_sha256": "83ba916834f5e81c02a29b9f6380d8d304329626c9abeadac50595f043847823"
+  },
+  "numpy_ufunc_sqrt_float64": {
+   "input_bytes": 24576,
+   "input_schema": {
+    "dtype": "float64",
+    "family": "512 sensitive points plus 512 projection-range points, concatenated",
+    "operation": "sqrt"
+   },
+   "input_sha256": "b663cc0daefafbf7c8f6f0488f851b23fc2db0de02c099bd7b4adc05134d0569",
+   "output_bytes": 8192,
+   "output_descriptors": [
+    {
+     "dtype": "float64",
+     "endianness": "little",
+     "memory_order": "C",
+     "nan_rule": "exact output bytes; NaN payload bits are preserved and never float-compared",
+     "shape": [
+      1024
+     ]
+    }
+   ],
+   "output_sha256": "0d2e5c307b0d2278361b71732c96fb0b00c971dcccb66a0bfe942b76d6edc6b1"
+  },
+  "numpy_ufunc_tan_float32": {
+   "input_bytes": 24576,
+   "input_schema": {
+    "dtype": "float32",
+    "family": "512 sensitive points plus 512 projection-range points, concatenated",
+    "operation": "tan"
+   },
+   "input_sha256": "b663cc0daefafbf7c8f6f0488f851b23fc2db0de02c099bd7b4adc05134d0569",
+   "output_bytes": 4096,
+   "output_descriptors": [
+    {
+     "dtype": "float32",
+     "endianness": "little",
+     "memory_order": "C",
+     "nan_rule": "exact output bytes; NaN payload bits are preserved and never float-compared",
+     "shape": [
+      1024
+     ]
+    }
+   ],
+   "output_sha256": "c54cd11605796fd4eb5d04c22afe3ceb7245925b2d762b86c7ca79b63f8a2709"
+  },
+  "numpy_ufunc_tan_float64": {
+   "input_bytes": 24576,
+   "input_schema": {
+    "dtype": "float64",
+    "family": "512 sensitive points plus 512 projection-range points, concatenated",
+    "operation": "tan"
+   },
+   "input_sha256": "b663cc0daefafbf7c8f6f0488f851b23fc2db0de02c099bd7b4adc05134d0569",
+   "output_bytes": 8192,
+   "output_descriptors": [
+    {
+     "dtype": "float64",
+     "endianness": "little",
+     "memory_order": "C",
+     "nan_rule": "exact output bytes; NaN payload bits are preserved and never float-compared",
+     "shape": [
+      1024
+     ]
+    }
+   ],
+   "output_sha256": "785091f6601247e8cb7bb757e06ae3c92a3d8932fc2f2c8a42ba48f4634491c8"
+  },
+  "opencv_farneback_160": {
+   "input_bytes": 28800,
+   "input_schema": {
+    "farneback_parameters": {
+     "iterations": 3,
+     "levels": 3,
+     "poly_n": 5,
+     "poly_sigma": 1.2,
+     "pyr_scale": 0.5,
+     "winsize": 15
+    },
+    "render": {
+     "camera": "scaled_camera(160)",
+     "scene": "default hand and background distances",
+     "seed": 11,
+     "translation_m": [
+      0.01,
+      0.0,
+      0.0
+     ]
+    }
+   },
+   "input_sha256": "27a27b2dfd65b31d496852d467e7e5283413427c29aadd6d19bb0b1b18174aff",
+   "output_bytes": 115200,
+   "output_descriptors": [
+    {
+     "dtype": "float32",
+     "endianness": "little",
+     "memory_order": "C",
+     "nan_rule": "exact output bytes; NaN payload bits are preserved and never float-compared",
+     "shape": [
+      90,
+      160,
+      2
+     ]
+    }
+   ],
+   "output_sha256": "ebaf245d06686b339a0d29f2c543868cf37283a0fc135b61ed7c36f549b26258"
+  },
+  "projection_analytic_flow_960": {
+   "input_bytes": 110,
+   "input_schema": {
+    "camera": "scaled_camera(960)",
+    "scene": "default hand and background distances",
+    "translation_m": [
+     0.02,
+     0.0,
+     0.0
+    ]
+   },
+   "input_sha256": "03dbcfee41a10183bdc45326ad2b819fbb7c50368ec65ff3956ee90e523e61cd",
+   "output_bytes": 4147200,
+   "output_descriptors": [
+    {
+     "dtype": "float32",
+     "endianness": "little",
+     "memory_order": "C",
+     "nan_rule": "exact output bytes; NaN payload bits are preserved and never float-compared",
+     "shape": [
+      540,
+      960,
+      2
+     ]
+    }
+   ],
+   "output_sha256": "c60138ea634280d41832cd303a7182d6dd3bbbdcce65d1425bc64f10f1bbd97e"
+  },
+  "projection_project_small": {
+   "input_bytes": 168,
+   "input_schema": {
+    "camera": "scaled_camera(960)",
+    "points_shape": [
+     7,
+     3
+    ]
+   },
+   "input_sha256": "e892fc0f56938ba92be083592f6eff47d8b09429647584215b62008f016dfb9a",
+   "output_bytes": 112,
+   "output_descriptors": [
+    {
+     "dtype": "float64",
+     "endianness": "little",
+     "memory_order": "C",
+     "nan_rule": "exact output bytes; NaN payload bits are preserved and never float-compared",
+     "shape": [
+      7,
+      2
+     ]
+    }
+   ],
+   "output_sha256": "8fadb1b1778172a9b4ce03f71b84e5377f11062aa6a0ad2fb15d9db81cf58ac7"
+  },
+  "projection_unproject_small": {
+   "input_bytes": 112,
+   "input_schema": {
+    "camera": "scaled_camera(960)",
+    "pixels_shape": [
+     7,
+     2
+    ]
+   },
+   "input_sha256": "9419eca9fc5bb62673eb2672461a29ba7b2d7a34497564cf9e8c69c579996ea4",
+   "output_bytes": 168,
+   "output_descriptors": [
+    {
+     "dtype": "float64",
+     "endianness": "little",
+     "memory_order": "C",
+     "nan_rule": "exact output bytes; NaN payload bits are preserved and never float-compared",
+     "shape": [
+      7,
+      3
+     ]
+    }
+   ],
+   "output_sha256": "b921cdf18ea1d1e24fc462fba427a07a5a9bc349849050b80dec4dc56002d300"
+  },
+  "render_pair_160": {
+   "input_bytes": 120,
+   "input_schema": {
+    "camera": "scaled_camera(160)",
+    "scene": "default hand and background distances",
+    "seed": 11,
+    "translation_m": [
+     0.01,
+     0.0,
+     0.0
+    ]
+   },
+   "input_sha256": "ac8c51c61be986ffb6c7c51782aa773808f0843c94ded43fcf5f1a6c5e4b19d1",
+   "output_bytes": 28800,
+   "output_descriptors": [
+    {
+     "dtype": "uint8",
+     "endianness": "not-applicable",
+     "memory_order": "C",
+     "nan_rule": "exact output bytes; NaN payload bits are preserved and never float-compared",
+     "shape": [
+      90,
+      160
+     ]
+    },
+    {
+     "dtype": "uint8",
+     "endianness": "not-applicable",
+     "memory_order": "C",
+     "nan_rule": "exact output bytes; NaN payload bits are preserved and never float-compared",
+     "shape": [
+      90,
+      160
+     ]
+    }
+   ],
+   "output_sha256": "27a27b2dfd65b31d496852d467e7e5283413427c29aadd6d19bb0b1b18174aff"
+  },
+  "scalar_libm": {
+   "input_bytes": 161024,
+   "input_schema": {
+    "atan2_second_family": "0.25+(i%17)*0.03125",
+    "functions": [
+     "sin",
+     "cos",
+     "tan",
+     "atan",
+     "atan2",
+     "exp",
+     "log",
+     "sqrt",
+     "expm1",
+     "log2"
+    ],
+    "output_order": "function-major, then input order",
+    "projection_points": 64,
+    "projection_range": [
+     0.00032939793880636163,
+     2.596779222656763
+    ],
+    "sensitive_family": "0.1+i*1e-6 for i in range(10000)"
+   },
+   "input_sha256": "278ca4a824654b652787d8447a575a920523b888591cc4053bce71c3996ecaa2",
+   "output_bytes": 805120,
+   "output_descriptors": [
+    {
+     "dtype": "float64",
+     "endianness": "little",
+     "memory_order": "packed-struct-<d",
+     "nan_rule": "exact IEEE-754 bit patterns; NaN payload bits are preserved",
+     "shape": [
+      100640
+     ]
+    }
+   ],
+   "output_sha256": "aad04c014290b263665800ae78cef139283bccc617d702718ffa14c5cd97ff54"
+  },
+  "torch_kernels": {
+   "input_bytes": 1960,
+   "input_schema": {
+    "cases": [
+     "conv2d 1x3x8x8 by 2x3x3x3 padding 1",
+     "GEMM 8x12 times 12x7 plus sum/mean/max reductions",
+     "bilinear interpolation to 12x12 align_corners=False",
+     "atan/exp/tanh plus fused-source arithmetic expression over 64 points"
+    ],
+    "construction": "fixed arange/linspace float32 tensors after canonical torch settings",
+    "not_a_full_raft_inference_probe": true
+   },
+   "input_sha256": "142016f3e0ad4f825ad691c1418e2e7de2931d796eb727fc750c9f1c474e8778",
+   "output_bytes": 3356,
+   "output_descriptors": [
+    {
+     "dtype": "float32",
+     "endianness": "little",
+     "memory_order": "C",
+     "nan_rule": "exact output bytes; NaN payload bits are preserved and never float-compared",
+     "shape": [
+      1,
+      2,
+      8,
+      8
+     ]
+    },
+    {
+     "dtype": "float32",
+     "endianness": "little",
+     "memory_order": "C",
+     "nan_rule": "exact output bytes; NaN payload bits are preserved and never float-compared",
+     "shape": [
+      23
+     ]
+    },
+    {
+     "dtype": "float32",
+     "endianness": "little",
+     "memory_order": "C",
+     "nan_rule": "exact output bytes; NaN payload bits are preserved and never float-compared",
+     "shape": [
+      1,
+      3,
+      12,
+      12
+     ]
+    },
+    {
+     "dtype": "float32",
+     "endianness": "little",
+     "memory_order": "C",
+     "nan_rule": "exact output bytes; NaN payload bits are preserved and never float-compared",
+     "shape": [
+      256
+     ]
+    }
+   ],
+   "output_sha256": "96669ac4b49e2a495f51228f4fe333d0843de3da000d962f250a24139986e49f"
+  }
+ },
+ "schema_version": 1
+}
