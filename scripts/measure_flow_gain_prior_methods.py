@@ -1133,6 +1133,15 @@ class RunBudgetExceeded(RuntimeError):
     """The serial run hit a predeclared invalidation budget before completion."""
 
 
+def ru_maxrss_bytes(raw_value: int, platform: str = sys.platform) -> int:
+    """Convert getrusage ru_maxrss to bytes across the CI operating systems."""
+    if platform == "darwin":
+        return raw_value
+    if platform.startswith("linux"):
+        return raw_value * 1024
+    raise RuntimeError(f"unsupported ru_maxrss units on platform {platform}")
+
+
 class RunBudget:
     """Wall-clock/RSS/new-disk stopping rule. It estimates nothing about precision."""
 
@@ -1147,7 +1156,7 @@ class RunBudget:
         elapsed = time.monotonic() - self.start_monotonic
         if elapsed > RUN_WALL_CLOCK_BUDGET_S:
             raise RunBudgetExceeded("wall-clock budget exceeded before completion")
-        rss = int(resource.getrusage(resource.RUSAGE_SELF).ru_maxrss) * 1024
+        rss = ru_maxrss_bytes(int(resource.getrusage(resource.RUSAGE_SELF).ru_maxrss))
         self.max_rss_bytes = max(self.max_rss_bytes, rss)
         if rss > RUN_RSS_BUDGET_BYTES:
             raise RunBudgetExceeded("RSS budget exceeded before completion")

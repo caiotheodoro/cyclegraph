@@ -540,6 +540,11 @@ def test_run_measurement_renders_once_per_case_and_scores_floors() -> None:
     assert v1_background["per_seed"][0]["gains"] == [0.18, 0.18, 0.18]
 
 
+def test_ru_maxrss_conversion_uses_platform_units() -> None:
+    assert prior.ru_maxrss_bytes(1024, "linux") == 1024 * 1024
+    assert prior.ru_maxrss_bytes(1024, "darwin") == 1024
+
+
 def test_measurement_executes_after_freeze_preconditions(
         monkeypatch: pytest.MonkeyPatch, tmp_path: Path) -> None:
     monkeypatch.setattr(prior, "heldout_freeze_tag", _freeze_details)
