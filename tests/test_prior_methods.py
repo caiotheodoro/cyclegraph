@@ -7,7 +7,7 @@ import subprocess
 import sys
 from pathlib import Path
 from types import TracebackType
-from typing import Any, Literal
+from typing import Any, Literal, cast
 
 import numpy as np
 import numpy.typing as npt
@@ -83,24 +83,102 @@ def _freeze_details() -> dict[str, str]:
 
 
 def _scan_details(seeds: set[int] | None = None) -> dict[str, Any]:
-    return {"treeish": "1" * 40, "schema": "cyclegraph-heldout-seed-scan-v1",
-            "files": [], "malformed_json": [], "distinct_seed_value_count": len(seeds or set()),
-            "manifest_sha256": "2" * 64, "_seed_values": seeds or set()}
+    material = {"treeish": "1" * 40, "files": [], "malformed": []}
+    import hashlib
+
+    manifest = hashlib.sha256(json.dumps(
+        material, sort_keys=True, separators=(",", ":")).encode()).hexdigest()
+    return {"treeish": material["treeish"], "files": material["files"],
+            "malformed_json": material["malformed"],
+            "schema": "cyclegraph-heldout-seed-scan-v1",
+            "seed_key_rule": "case-insensitive ASCII key contains 'seed'; recursive JSON objects/lists",
+            "distinct_seed_value_count": len(seeds or set()),
+            "manifest_sha256": manifest, "_seed_values": seeds or set()}
+
+
+def _schema_track_metrics() -> dict[str, Any]:
+    empty = {"count": 0}
+    return {"query_count": 400, "visible_count": 400, "visible_fraction": 1.0,
+            "finite_track_count": 400, "visible_finite_count": 400,
+            "visible_finite_fraction": 1.0,
+            "visible_finite": dict(empty), "all_finite": dict(empty)}
+
+
+def _schema_seed_payload(seed: int, arm: str) -> dict[str, Any]:
+    gains = {"oracle": 1.0, "zero_motion": 0.0, "background_lock": 0.18}
+    gain = gains.get(arm, 0.95)
+    rows: list[dict[str, Any]] = []
+    for translation in GAIN_TRANSLATIONS_M:
+        displacement = round(1000.0 * translation, 3)
+        row: dict[str, Any] = {
+            "translation_m_per_pair": translation,
+            "hand_displacement_px": displacement,
+            "flow_returned_none": False,
+            "estimator_elapsed_s": 0.0,
+            "recovered_px": round(gain * displacement, 3),
+            "gain": gain,
+            "endpoint_error_px": 0.0,
+        }
+        if arm == "cotracker3":
+            row["track_metrics"] = _schema_track_metrics()
+            row["track_endpoint_error_px"] = 0.0
+        rows.append(row)
+    return prior._seed_summary(seed, rows)
+
+
+def _schema_runtime() -> dict[str, Any]:
+    from canonical_numeric_probes import expected_probe_manifest
+    from canonical_numeric_runtime import CANONICAL_TORCH_THREADS
+
+    return {
+        "contract": prior.expected_canonical_numeric_contract(),
+        "numeric_probe_pre_measurement": expected_probe_manifest(ROOT),
+        "cpu": {"model_name": "synthetic audit cpu", "flag_count": 1,
+                "x86_64_v2_baseline_checked": True},
+        "numeric_probe_pre_artifact_write": expected_probe_manifest(ROOT),
+        "numeric_probe_torch_pre_artifact_write": expected_probe_manifest(ROOT, torch_only=True),
+        "torch_num_threads": CANONICAL_TORCH_THREADS,
+        "torch_num_interop_threads": CANONICAL_TORCH_THREADS,
+        "torch_deterministic_algorithms": True,
+        "model_provenance": {
+            "raft_small": {
+                "weights_sha256":
+                "01064c6dba73b0fc9fc8edf772248560a00a3acfd62ac6677e9eeebad9680e27",
+                "torch_num_threads": CANONICAL_TORCH_THREADS,
+                "torch_num_interop_threads": CANONICAL_TORCH_THREADS,
+                "torch_deterministic_algorithms": True,
+            },
+            "models_constructed_before_inference": True,
+            "package_versions": {"torch": "2.15.0+cpu", "torchvision": "0.29.2+cpu"},
+        },
+        "cross_host_byte_equality_claimed": False,
+    }
 
 
 def _schema_artifact() -> dict[str, Any]:
-    row = {"translation_m_per_pair": 0.01, "gain": 1.0}
-    seed_payload = {"rows": [dict(row) for _ in range(len(GAIN_TRANSLATIONS_M))]}
-    renderer_payload = {"per_seed": [dict(seed_payload) for _ in range(20)]}
-    arms = {name: {"v1": dict(renderer_payload), "v2": dict(renderer_payload)}
-            for name in prior.EXPECTED_OUTCOME_ARMS}
+    arms = {
+        name: {
+            renderer: {"per_seed": [_schema_seed_payload(seed, name)
+                                    for seed in prior.HELDOUT_SEEDS]}
+            for renderer in prior.RENDERERS
+        }
+        for name in prior.EXPECTED_OUTCOME_ARMS
+    }
+    reference = prior.load_farneback_reference(ROOT)
+    comparisons, decisions = prior.expected_comparisons_and_decisions(arms, reference)
+    scan = _scan_details()
+    scan.pop("_seed_values")
     return {
-        "heldout_tag": "heldout-seeds-v1", "seeds": list(range(1000, 1020)),
+        "heldout_tag": "heldout-seeds-v1", "seeds": list(prior.HELDOUT_SEEDS),
+        "renderers": list(prior.RENDERERS),
         "frame_size": [960, 540], "translations_m": list(GAIN_TRANSLATIONS_M),
         "pair_interval_s": prior.PAIR_INTERVAL_S,
+        "device": "cpu", "floor_ratio_expected": prior.FLOOR_RATIO,
+        "geometry": prior.registered_geometry(),
+        "bootstrap": {"B": 10000, "seed": 777, "ci_level": 0.95},
         "registered_configuration": prior.REGISTERED_CONFIGURATION,
-        "arms": arms, "paired_comparisons": {"v1": {}},
-        "decisions": {"v1": {}}, "decision_rules": {"h1": "x"},
+        "arms": arms, "paired_comparisons": comparisons,
+        "decisions": decisions, "decision_rules": {"h1": "x"},
         "asset_manifest": {
             "schema": "cyclegraph-comparator-assets-v1",
             "files": {
@@ -115,31 +193,33 @@ def _schema_artifact() -> dict[str, Any]:
             },
             "licence_attestation": {"sha256": "3" * 64},
         },
-        "numerical_runtime": {
-            "contract": "x", "numeric_probe_pre_measurement": {},
-            "cpu": {}, "numeric_probe_pre_artifact_write": {},
-            "numeric_probe_torch_pre_artifact_write": {},
-            "model_provenance": {
-                "raft_small": {"weights_sha256":
-                               "01064c6dba73b0fc9fc8edf772248560a00a3acfd62ac6677e9eeebad9680e27"},
-                "models_constructed_before_inference": True,
-                "package_versions": {"torch": "2.15.0+cpu", "torchvision": "0.29.2+cpu"}},
-            "cross_host_byte_equality_claimed": False},
+        "numerical_runtime": _schema_runtime(),
         "execution": {"status": "complete", "partial_resume": False, "serial_process": True,
+                      "inference_started": True, "atomic_write_after_completion": True,
+                      "partial_outcome_inspection": False,
+                      "infrastructure_failure_invalidates_run": True,
+                      "post_inference_failed_attempt_barrier": (
+                          "owner-governance enforcement; local machinery cannot prove a failed "
+                          "process never began inference"),
                       "budgets": {"wall_clock_s": 43200, "rss_bytes": 20 * 1024**3,
                                   "new_disk_bytes": int(1.5 * 1024**3)}},
         "release": {"id": "1", "url": "https://example.invalid/release/1",
                     "created_at": "2026-12-11T00:00:00Z"},
-        "seed_scan": {"schema": "cyclegraph-heldout-seed-scan-v1",
-                      "manifest_sha256": "2" * 64},
-        "negative_controls": {"passed_before_write": True},
+        "seed_scan": scan,
+        "negative_controls": {"oracle_tolerance": prior.ORACLE_TOLERANCE,
+                               "zero_motion_exact_gain": 0.0,
+                               "background_lock_ratio": prior.FLOOR_RATIO,
+                               "background_lock_tolerance": prior.BACKGROUND_LOCK_TOLERANCE,
+                               "passed_before_write": True},
         "failure_taxonomy": {"scientific_abstentions": "counted"},
         "publication_completeness": {
             "all_arms_renderers_rows_abstentions_failures_together": True,
             "selective_omission_permitted": False},
         "instrument_only_nonclaims": {"exposure_evidence": False,
                                        "factory_corpus_used": False,
-                                       "worker_or_factory_measured": False},
+                                       "worker_or_factory_measured": False,
+                                       "static_camera_moving_hand_claimed": False,
+                                       "arbitrary_host_byte_portability_claimed": False},
         "freeze": _freeze_details(),
     }
 
@@ -689,3 +769,117 @@ def test_semantic_replication_audits_postfreeze_comparator_without_regenerating(
     assert 'workspace / "results" / "flow_gain_prior_methods.json"' in text
     assert "never regenerated in this lane" in text
     assert 'measure_flow_gain_prior_methods.py", "--check"' in text
+
+
+def test_real_renderer_integration_controls_pass_on_development_seeds_without_artifact() -> None:
+    """Zero-cost real-geometry integration: development seeds only, no outcome file or model."""
+
+    def zero(first: np.ndarray, second: np.ndarray) -> np.ndarray:
+        return np.zeros((*first.shape, 2), dtype=np.float32)
+
+    estimators = {name: zero
+                  for name in ("farneback", "raft-small", "gmflow", "cotracker3", *KLT_ARMS)}
+    payload = prior.run_measurement(
+        estimators, seeds=(0, 1), translations=(0.01, 0.04, 0.06), renderers=prior.RENDERERS,
+        farneback_reference=[1.0] * 20)
+    assert not (ROOT / "results" / "flow_gain_prior_methods.json").exists()
+    for renderer in prior.RENDERERS:
+        for control, expected, tolerance in (
+                ("oracle", 1.0, prior.ORACLE_TOLERANCE),
+                ("zero_motion", 0.0, 0.0),
+                ("background_lock", prior.FLOOR_RATIO, prior.BACKGROUND_LOCK_TOLERANCE)):
+            gains = [row["gain"] for seed in payload["arms"][control][renderer]["per_seed"]
+                     for row in seed["rows"]]
+            assert len(gains) == 6  # two development seeds x three translations
+            assert all(gain is not None and abs(float(gain) - expected) <= tolerance
+                       for gain in gains)
+
+
+def test_v2_continuous_geometry_truth_and_scoring_mask_edge_categories_agree() -> None:
+    from cyclegraph.signal.gain import scaled_camera
+    from cyclegraph.signal.synthetic import Scene, hand_box_for
+
+    camera = scaled_camera(prior.WIDTH)
+    scene = Scene(camera=camera, hand_box=hand_box_for(camera))
+    _, valid, physical_mask, depth = prior.continuous_two_plane_geometry(scene)
+    depth_hand = (depth == scene.hand_distance_m) & valid
+    mismatch = depth_hand != physical_mask
+    assert int(physical_mask.sum()) == prior.registered_geometry()["v2"]["scoring_mask_pixel_count"]
+    assert int(depth_hand.sum()) == int(physical_mask.sum())
+    assert int(mismatch.sum()) == 0
+    case = prior.render_registered_case("v2", 0, 0.01)
+    assert np.array_equal(case.mask, physical_mask)
+    assert np.isfinite(case.truth[case.mask]).all()
+    assert np.isnan(case.truth[~valid]).all()
+
+
+def test_cotracker_extra_frame_output_is_infrastructure_failure_not_truncated() -> None:
+    torch = _TorchlessTorch()
+
+    class ExtraFrameModel:
+        def __call__(self, video: Any, queries: Any = None) -> tuple[Any, Any]:
+            assert queries is not None
+            n = queries[0].detach().cpu().numpy().shape[0]
+            tracks = np.zeros((1, 3, n, 2), dtype=np.float32)
+            visibility = np.ones((1, 3, n), dtype=bool)
+            return torch.from_numpy(tracks), torch.from_numpy(visibility)
+
+    box = HandBox(x=2.0, y=2.0, width=8.0, height=8.0, score=1.0)
+    tracker = flow_arms.CoTrackerPair(ExtraFrameModel(), torch, grid_size=3, hand_box=box)
+    with pytest.raises(RuntimeError, match="exactly"):
+        tracker.flow(np.zeros((12, 12), dtype=np.uint8), np.zeros((12, 12), dtype=np.uint8))
+
+
+def test_seedlike_scan_ontology_includes_seed_values_and_seed_indices() -> None:
+    payload = {"outer": {"seed_values": [{"nested": 1001}], "seed_indices": [1002],
+                         "unrelated": [1003]}}
+    assert set(prior._walk_seedlike_values(payload)) == {1001, 1002}
+
+
+def _mutated_artifact(mutate: Any) -> dict[str, Any]:
+    import copy
+
+    payload = copy.deepcopy(_schema_artifact())
+    mutate(payload)
+    return payload
+
+
+def _first_row(payload: dict[str, Any], arm: str = "gmflow") -> dict[str, Any]:
+    return cast(dict[str, Any], payload["arms"][arm]["v1"]["per_seed"][0]["rows"][0])
+
+
+@pytest.mark.parametrize(("label", "mutate", "expected"), [
+    ("row seed", lambda p: p["arms"]["gmflow"]["v1"]["per_seed"][0].update({"seed": 999}),
+     "row-level"),
+    ("row translation", lambda p: _first_row(p).update({"translation_m_per_pair": 0.02}),
+     "row-level"),
+    ("row order", lambda p: p["arms"]["gmflow"]["v1"]["per_seed"][0]["rows"].reverse(),
+     "row-level"),
+    ("required row field", lambda p: _first_row(p).pop("gain"), "row-level"),
+    ("abstention shape", lambda p: _first_row(p).update({
+        "flow_returned_none": True, "gain": 0.95}), "row-level"),
+    ("oracle gain", lambda p: _first_row(p, "oracle").update({"gain": 0.99}),
+     "row-level"),
+    ("v2 comparison", lambda p: p["paired_comparisons"]["v2"].pop(
+        "gmflow_minus_raft_small_half_crossing_analysis_px"),
+     "comparisons"),
+    ("v1 decision", lambda p: p["decisions"]["v1"].pop("h3_farneback_replication"),
+     "decisions"),
+    ("canonical contract", lambda p: p["numerical_runtime"].update({"contract": "not-canonical"}),
+     "canonical runtime contract"),
+    ("torch threads", lambda p: p["numerical_runtime"].update({"torch_num_threads": 99}),
+     "torch intraop thread count"),
+    ("determinism", lambda p: p["numerical_runtime"].update({
+        "torch_deterministic_algorithms": False}), "torch deterministic algorithms"),
+    ("probe object", lambda p: p["numerical_runtime"].update({
+        "numeric_probe_pre_measurement": {}}), "pre-measurement probe"),
+    ("geometry", lambda p: p.update({"geometry": {"schema": "false"}}),
+     "geometry provenance"),
+    ("seed scan hash", lambda p: p["seed_scan"].update({"manifest_sha256": "9" * 64}),
+     "seed scan schema/manifest"),
+])
+def test_check_artifact_rejects_adversarial_false_mutations(
+        label: str, mutate: Any, expected: str) -> None:
+    failures = prior.check_artifact(_mutated_artifact(mutate))
+    assert failures, label
+    assert any(expected in failure for failure in failures), (label, failures)

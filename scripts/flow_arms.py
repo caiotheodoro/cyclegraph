@@ -230,11 +230,16 @@ class CoTrackerPair:
             tracks, visibility = self._model(video, queries=queries)
         xy = tracks[0].detach().cpu().numpy()  # [T, N, 2]
         visible_raw = visibility[0].detach().cpu().numpy()  # [T, N]
-        if xy.ndim != 3 or xy.shape[0] < 2 or xy.shape[2] != 2:
-            raise RuntimeError(f"CoTracker returned malformed tracks shape {xy.shape}")
-        if visible_raw.shape[:2] != xy.shape[:2]:
+        expected_tracks = (2, int(queries_np.shape[0]), 2)
+        expected_visibility = (2, int(queries_np.shape[0]))
+        if xy.ndim != 3 or xy.shape != expected_tracks:
             raise RuntimeError(
-                f"CoTracker visibility shape {visible_raw.shape} does not match tracks {xy.shape}")
+                f"CoTracker returned malformed tracks shape {xy.shape}; "
+                f"the registered two-frame query requires exactly {expected_tracks}")
+        if visible_raw.shape != expected_visibility:
+            raise RuntimeError(
+                f"CoTracker visibility shape {visible_raw.shape} does not match the exact "
+                f"registered two-frame shape {expected_visibility}")
         visible = visible_raw.astype(bool)
         both_visible = visible[0] & visible[1]
         finite = np.isfinite(xy[0]).all(axis=1) & np.isfinite(xy[1]).all(axis=1)
@@ -287,12 +292,17 @@ class BackgroundLock:
 class OracleFields:
     """Oracle floor: exact fields supplied in measurement order by the harness.
 
-    The oracle may consume each field once. Shape mismatches or exhaustion return `None`; they
-    are harness defects and are never converted into zeros.
+    The oracle may consume each field once. Shape mismatches, exhaustion, or non-finite truth
+    at a scored pixel return `None`; they are harness defects and are never converted into
+    zeros. When the measurement supplies parallel scored masks, truth outside those masks may
+    carry the renderer's deliberate invalid-ray NaNs: scoring never reads those pixels. The
+    exact in-mask field is otherwise unaltered rather than repaired.
     """
 
-    def __init__(self, fields: Iterable[Flow]) -> None:
+    def __init__(self, fields: Iterable[Flow],
+                 scored_masks: Iterable[npt.NDArray[np.bool_]] | None = None) -> None:
         self._fields = iter(fields)
+        self._scored_masks = None if scored_masks is None else iter(scored_masks)
 
     def flow(self, first: npt.NDArray[np.uint8],
              second: npt.NDArray[np.uint8]) -> Flow | None:
@@ -302,6 +312,16 @@ class OracleFields:
             field = next(self._fields)
         except StopIteration:
             return None
-        if field.shape != (*first.shape, 2) or not np.isfinite(field).all():
+        if field.shape != (*first.shape, 2):
             return None
+        if self._scored_masks is None:
+            if not np.isfinite(field).all():
+                return None
+        else:
+            try:
+                mask = next(self._scored_masks)
+            except StopIteration:
+                return None
+            if mask.shape != first.shape or not np.isfinite(field[mask]).all():
+                return None
         return field.astype(np.float32, copy=True)

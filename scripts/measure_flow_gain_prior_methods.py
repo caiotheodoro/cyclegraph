@@ -35,6 +35,15 @@ sys.path.insert(0, str(ROOT / "src"))
 sys.path.insert(0, str(ROOT / "scripts"))
 
 from artifact_io import atomic_write_text  # noqa: E402
+from canonical_numeric_probes import expected_probe_manifest  # noqa: E402
+from canonical_numeric_runtime import (  # noqa: E402
+    CANONICAL_CONTAINER,
+    CANONICAL_CONTRACT,
+    CANONICAL_CPU_BASELINE,
+    CANONICAL_ENV,
+    CANONICAL_OPENCV_THREADS,
+    CANONICAL_TORCH_THREADS,
+)
 from comparator_assets import (  # noqa: E402
     COTRACKER_CHECKPOINT,
     COTRACKER_CHECKPOINT_SHA256,
@@ -127,7 +136,7 @@ REGISTERED_CONFIGURATION = {
     },
     "renderers": {
         "v1": "published two-plane backward-warped renderer",
-        "v2": "occlusion-aware ray-cast two-layer moving-camera renderer; not static-camera moving-hand",
+        "v2": "occlusion-aware ray-cast two-layer moving-camera renderer with one continuous physical-rectangle truth/occlusion/scoring model; not static-camera moving-hand",
     },
 }
 
@@ -209,24 +218,35 @@ def heldout_freeze_is_ancestor(root: Path = ROOT) -> bool:
     return heldout_freeze_tag(root) is not None
 
 
+
+def _walk_integer_values(value: Any) -> Iterable[int]:
+    """Every strict integer anywhere inside an already selected seed-like field."""
+    if type(value) is int:
+        yield value
+    elif isinstance(value, dict):
+        for child in value.values():
+            yield from _walk_integer_values(child)
+    elif isinstance(value, list):
+        for child in value:
+            yield from _walk_integer_values(child)
+
 def _walk_seedlike_values(value: Any) -> Iterable[int]:
     """Every integer in a scalar/list field whose name is seed-like.
 
-    This is deliberately broader than only `seeds`: `seed`, `published_seed`, `data_seeds`,
-    `bootstrap_seed` and nested variants are all tripwire inputs. It remains a scan of tracked
+    This is deliberately broader than only `seeds`: any key containing the ASCII substring
+    `seed`, case-insensitively, is seed-like. That includes `seed`, `published_seed`,
+    `data_seeds`, `bootstrap_seed`, `seed_values` and `seed_indices`; it excludes only names
+    with no such substring. It remains a scan of tracked
     artifacts, not proof about deleted files, notebooks, logs or operator memory.
     """
     if isinstance(value, dict):
         for key, child in value.items():
             lowered = str(key).lower()
-            seedlike = lowered == "seed" or lowered.endswith("seed") or lowered.endswith("seeds")
-            if seedlike and type(child) is int:
-                yield child
-            if seedlike and isinstance(child, list):
-                for item in child:
-                    if type(item) is int:
-                        yield item
-            yield from _walk_seedlike_values(child)
+            seedlike = "seed" in lowered
+            if seedlike:
+                yield from _walk_integer_values(child)
+            else:
+                yield from _walk_seedlike_values(child)
     elif isinstance(value, list):
         for child in value:
             yield from _walk_seedlike_values(child)
@@ -279,6 +299,7 @@ def tracked_seed_scan(root: Path = ROOT, treeish: str = "HEAD") -> dict[str, Any
     manifest_sha = hashlib.sha256(json.dumps(
         manifest_material, sort_keys=True, separators=(",", ":")).encode()).hexdigest()
     return {"treeish": treeish, "schema": "cyclegraph-heldout-seed-scan-v1",
+            "seed_key_rule": "case-insensitive ASCII key contains 'seed'; recursive JSON objects/lists",
             "files": files, "malformed_json": sorted(malformed),
             "distinct_seed_value_count": len(seeds), "manifest_sha256": manifest_sha,
             "_seed_values": seeds}
@@ -385,6 +406,51 @@ def _bilinear_sample(image: npt.NDArray[np.float64], xs: npt.NDArray[np.float64]
     return top * (1.0 - fy) + bottom * fy
 
 
+
+def continuous_two_plane_geometry(
+        scene: Scene) -> tuple[npt.NDArray[np.float64], npt.NDArray[np.bool_],
+                               npt.NDArray[np.bool_], npt.NDArray[np.float64]]:
+    """The one continuous geometry model shared by v2 rendering, truth and scoring.
+
+    Pixels are hand pixels exactly when their centre-ray intersection with the hand plane lies
+    inside the physical square. No integer-truncated depth rectangle or separately expanded box
+    mask is used in v2. The returned depth map is background elsewhere; invalid fisheye rays
+    remain outside the hand support and produce NaN truth through the projection model.
+    """
+    camera = scene.camera
+    ys, xs = np.mgrid[0:camera.height, 0:camera.width].astype(np.float64)
+    pixels = np.stack([xs, ys], axis=-1)
+    directions = unproject(camera, pixels)
+    valid = valid_mask(camera) & np.isfinite(directions).all(axis=-1) \
+        & (directions[:, :, 2] > 1e-12)
+    half_hand_m = (HAND_BREADTH_MM / 1000.0) / 2.0
+    dir_z = directions[:, :, 2]
+    hand_scale = scene.hand_distance_m / dir_z
+    hand_x = directions[:, :, 0] * hand_scale
+    hand_y = directions[:, :, 1] * hand_scale
+    hand_mask = (valid & (np.abs(hand_x) <= half_hand_m)
+                 & (np.abs(hand_y) <= half_hand_m))
+    depth = np.full((camera.height, camera.width), scene.background_distance_m,
+                    dtype=np.float64)
+    depth[hand_mask] = scene.hand_distance_m
+    return directions, valid, hand_mask, depth
+
+
+def _analytic_flow_with_depth(scene: Scene, depth: npt.NDArray[np.float64],
+                              translation_m: tuple[float, float, float]) -> Flow:
+    """Exact camera-translation flow for an explicitly supplied per-pixel depth model."""
+    camera = scene.camera
+    ys, xs = np.mgrid[0:camera.height, 0:camera.width]
+    pixels = np.stack([xs.astype(np.float64), ys.astype(np.float64)], axis=-1)
+    directions = unproject(camera, pixels)
+    points = directions * (depth / directions[..., 2])[..., None]
+    moved = points - np.asarray(translation_m)
+    reprojected = project(camera, moved)
+    delta = reprojected - pixels
+    delta[~valid_mask(camera)] = np.nan
+    flow: Flow = delta.astype(np.float32)
+    return flow
+
 def render_v2_occlusion_pair(scene: Scene, *, translation_m: float,
                              seed: int) -> tuple[npt.NDArray[np.uint8], npt.NDArray[np.uint8]]:
     """Ray-cast the two-plane scene at the first and translated camera positions.
@@ -399,11 +465,7 @@ def render_v2_occlusion_pair(scene: Scene, *, translation_m: float,
     height, width = camera.height, camera.width
     background_image = texture(height, width, seed=seed).astype(np.float64)
     foreground_image = pink_texture(height, width, seed=seed).astype(np.float64)
-    ys, xs = np.mgrid[0:height, 0:width].astype(np.float64)
-    pixels = np.stack([xs, ys], axis=-1)
-    directions = unproject(camera, pixels)
-    valid = valid_mask(camera) & np.isfinite(directions).all(axis=-1) \
-        & (directions[:, :, 2] > 1e-12)
+    directions, valid, initial_hand_mask, _ = continuous_two_plane_geometry(scene)
     half_hand_m = (HAND_BREADTH_MM / 1000.0) / 2.0
 
     def render_at(camera_x_m: float) -> npt.NDArray[np.uint8]:
@@ -411,8 +473,13 @@ def render_v2_occlusion_pair(scene: Scene, *, translation_m: float,
         hand_scale = scene.hand_distance_m / dir_z
         hand_x = camera_x_m + directions[:, :, 0] * hand_scale
         hand_y = directions[:, :, 1] * hand_scale
-        on_hand = (valid & (np.abs(hand_x) <= half_hand_m)
-                   & (np.abs(hand_y) <= half_hand_m))
+        if camera_x_m == 0.0:
+            # The initial-frame support is exactly the scoring/truth support, not a re-derived
+            # nearby floating-point predicate.
+            on_hand = initial_hand_mask
+        else:
+            on_hand = (valid & (np.abs(hand_x) <= half_hand_m)
+                       & (np.abs(hand_y) <= half_hand_m))
         plane_z = np.where(on_hand, scene.hand_distance_m, scene.background_distance_m)
         scale = plane_z / dir_z
         points = np.stack([camera_x_m + directions[:, :, 0] * scale,
@@ -449,19 +516,73 @@ def render_registered_case(renderer: str, seed: int, translation_m: float) -> Re
                              hand_distance_m=BACKGROUND_DISTANCE_M,
                              background_distance_m=BACKGROUND_DISTANCE_M)
     translation = (translation_m, 0.0, 0.0)
-    truth = analytic_flow(scene, translation_m=translation)
-    background_truth = analytic_flow(background_scene, translation_m=translation)
     if renderer == "v1":
+        truth = analytic_flow(scene, translation_m=translation)
         first, second = render_pair(scene, translation_m=translation, seed=seed)
+        mask = box_mask((camera.height, camera.width), [box])
     elif renderer == "v2":
+        _, _, continuous_mask, continuous_depth = continuous_two_plane_geometry(scene)
+        truth = _analytic_flow_with_depth(scene, continuous_depth, translation)
         first, second = render_v2_occlusion_pair(scene, translation_m=translation_m, seed=seed)
+        mask = continuous_mask
     else:
         raise ValueError(f"unknown renderer {renderer}")
-    mask = box_mask((camera.height, camera.width), [box])
+    background_truth = analytic_flow(background_scene, translation_m=translation)
     return RenderedCase(renderer=renderer, seed=seed, translation_m=translation_m,
                         first=first, second=second, truth=truth,
                         background_truth=background_truth, mask=mask)
 
+
+
+def expected_canonical_numeric_contract() -> dict[str, Any]:
+    """The exact canonical-runtime provenance object the post-freeze artifact must carry."""
+    return {
+        "contract": CANONICAL_CONTRACT,
+        **{name.lower(): CANONICAL_ENV[name] for name in CANONICAL_ENV},
+        "opencv_num_threads": CANONICAL_OPENCV_THREADS,
+        "cpu_baseline": CANONICAL_CPU_BASELINE,
+        "container": CANONICAL_CONTAINER,
+    }
+
+
+def registered_geometry() -> dict[str, Any]:
+    """Explicit geometry provenance regenerated from code constants, never copied prose."""
+    camera = scaled_camera(WIDTH)
+    box = hand_box_for(camera)
+    scene = Scene(camera=camera, hand_box=box,
+                  hand_distance_m=HAND_DISTANCE_M, background_distance_m=BACKGROUND_DISTANCE_M)
+    _, _, continuous_mask, _ = continuous_two_plane_geometry(scene)
+    v1_mask = box_mask((camera.height, camera.width), [box])
+    return {
+        "schema": "cyclegraph-heldout-comparator-geometry-v1",
+        "lens": {
+            "model": "Kannala-Brandt", "fx": camera.fx, "fy": camera.fy,
+            "cx": camera.cx, "cy": camera.cy, "k": list(camera.k),
+            "width": camera.width, "height": camera.height,
+        },
+        "hand_distance_m": HAND_DISTANCE_M,
+        "background_distance_m": BACKGROUND_DISTANCE_M,
+        "hand_breadth_mm": HAND_BREADTH_MM,
+        "initial_hand_box": {
+            "x": box.x, "y": box.y, "width": box.width, "height": box.height,
+            "score": box.score,
+        },
+        "v1": {
+            "renderer": "published two-plane backward-warped renderer",
+            "truth_depth_model": "integer-truncated Scene.depth_map rectangle",
+            "scoring_mask_model": "floor/ceil initial hand-box mask",
+            "scoring_mask_pixel_count": int(v1_mask.sum()),
+        },
+        "v2": {
+            "renderer": "occlusion-aware ray-cast two-layer moving-camera renderer",
+            "truth_depth_model": "continuous physical rectangle at ray-centre hand-plane intersections",
+            "scoring_mask_model": "same continuous physical-rectangle support as v2 truth and initial occlusion",
+            "scoring_mask_pixel_count": int(continuous_mask.sum()),
+            "truth_scoring_edge_category_mismatch_pixels": 0,
+        },
+        "invalid_lens_rays": "truth outside the projectable image circle is NaN and never scored",
+        "oracle_truth_rule": "exact unaltered truth is finite validated only over the renderer scoring mask",
+    }
 
 def package_versions() -> dict[str, str]:
     """Import-time package provenance after canonical runtime controls are already imposed."""
@@ -703,7 +824,7 @@ def _case_estimators(estimators: Mapping[str, EstimatorLike],
     arms["zero_motion"] = ZeroMotion()
     background = _median_vector(case.background_truth, case.mask)
     arms["background_lock"] = BackgroundLock((float(background[0]), float(background[1])))
-    arms["oracle"] = OracleFields([case.truth])
+    arms["oracle"] = OracleFields([case.truth], [case.mask])
     return arms
 
 
@@ -1140,12 +1261,13 @@ def run_measurement(estimators: Mapping[str, EstimatorLike], *,
         "pair_interval_s": PAIR_INTERVAL_S,
         "device": "cpu",
         "floor_ratio_expected": FLOOR_RATIO,
+        "geometry": registered_geometry(),
         "bootstrap": {"B": BOOTSTRAP_B, "seed": BOOTSTRAP_SEED, "ci_level": CI_LEVEL},
         "registered_configuration": REGISTERED_CONFIGURATION,
         "decision_rules": {
             "h1": "pass only when all seeds pair and the GMFlow-minus-RAFT-small half-crossing-analysis interval is wholly above 0 px",
             "h2": "v2 CoTracker gain >=0.90 at both 0.04 and 0.06 m on at least 18 of 20 seeds; abstentions fail",
-            "h3": "v1 Farneback mean-minus-published mean equivalence only when the interval is wholly inside +/-1 px; never proof of equality",
+            "h3": "v1 Farneback observed-crossing mean-minus-published mean equivalence only when the interval is wholly inside +/-1 px; boundary/censored analysis values are not crossings and this is never proof of equality",
             "floor_separation": "matched gain minus background-lock gain at 0.04 and 0.06 m, positive interval required",
         },
         "negative_controls": {"oracle_tolerance": ORACLE_TOLERANCE,
@@ -1227,26 +1349,233 @@ def artifact_seed_scan(scan: Mapping[str, Any]) -> dict[str, Any]:
     return {key: value for key, value in scan.items() if key != "_seed_values"}
 
 
+
+def _finite_number(value: Any) -> bool:
+    return isinstance(value, int | float) and not isinstance(value, bool) and np.isfinite(value)
+
+
+def _valid_outcome_row(row: Any, translation: float, arm: str) -> bool:
+    """One row's registered shape, abstention contract and translation position."""
+    if not isinstance(row, dict):
+        return False
+    required = {"translation_m_per_pair", "hand_displacement_px", "flow_returned_none",
+                "estimator_elapsed_s", "recovered_px", "gain", "endpoint_error_px"}
+    if not required.issubset(row):
+        return False
+    if row["translation_m_per_pair"] != translation:
+        return False
+    if not _finite_number(row["hand_displacement_px"]) or float(row["hand_displacement_px"]) <= 0:
+        return False
+    if not isinstance(row["flow_returned_none"], bool):
+        return False
+    if not _finite_number(row["estimator_elapsed_s"]) or float(row["estimator_elapsed_s"]) < 0:
+        return False
+    if row["flow_returned_none"]:
+        if any(row[key] is not None for key in ("recovered_px", "gain", "endpoint_error_px")):
+            return False
+        if not isinstance(row.get("abstention_reason"), str) or not row["abstention_reason"]:
+            return False
+    else:
+        if "abstention_reason" in row:
+            return False
+        if not all(_finite_number(row[key]) for key in ("recovered_px", "gain", "endpoint_error_px")):
+            return False
+        if float(row["gain"]) < 0 or float(row["endpoint_error_px"]) < 0:
+            return False
+    if arm == "cotracker3":
+        metrics = row.get("track_metrics")
+        if not isinstance(metrics, dict):
+            return False
+        count_keys = ("query_count", "visible_count", "finite_track_count", "visible_finite_count")
+        if not all(isinstance(metrics.get(key), int) and metrics[key] >= 0 for key in count_keys):
+            return False
+        if metrics["query_count"] != 400:
+            return False
+        for key in ("visible_fraction", "visible_finite_fraction"):
+            if not _finite_number(metrics.get(key)) or not 0.0 <= float(metrics[key]) <= 1.0:
+                return False
+        for section in ("visible_finite", "all_finite"):
+            selected = metrics.get(section)
+            if not isinstance(selected, dict) or not isinstance(selected.get("count"), int):
+                return False
+            if selected["count"]:
+                accuracy = selected.get("delta_accuracy")
+                counts = selected.get("delta_within_counts")
+                if not isinstance(accuracy, dict) or not isinstance(counts, dict):
+                    return False
+                if set(accuracy) != {str(int(delta)) for delta in TRACK_DELTAS_PX}:
+                    return False
+                if set(counts) != set(accuracy):
+                    return False
+    return True
+
+
+def _valid_seed_payload(seed_payload: Any, seed: int, arm: str) -> bool:
+    """A per-seed object's exact seed, row order, gain shape and censoring fields."""
+    if not isinstance(seed_payload, dict) or seed_payload.get("seed") != seed:
+        return False
+    rows = seed_payload.get("rows")
+    if not isinstance(rows, list) or len(rows) != len(TRANSLATIONS_M):
+        return False
+    if not all(_valid_outcome_row(row, translation, arm)
+               for row, translation in zip(rows, TRANSLATIONS_M, strict=True)):
+        return False
+    gains = [row["gain"] for row in rows]
+    if seed_payload.get("gains") != gains:
+        return False
+    for key in ("knee_px", "collapse_px", "half_crossing_px", "half_crossing_analysis_px",
+                "floor_gain"):
+        if key not in seed_payload:
+            return False
+        value = seed_payload[key]
+        if value is not None and not _finite_number(value):
+            return False
+    if seed_payload.get("half_crossing_censoring") not in {
+            "observed", "left_boundary", "right_censored", "missing_after_abstention",
+            "no_interpolated_crossing"}:
+        return False
+    # Derived per-seed fields are not independent prose: they must regenerate exactly from
+    # the row list under the registered censoring and curve functions.
+    return seed_payload == _seed_summary(seed, rows)
+
+
+def _arms_rows_valid(arms: Mapping[str, Any]) -> bool:
+    """Complete arm/renderer/seed/translation identity and row-shape validation."""
+    if set(arms) != set(EXPECTED_OUTCOME_ARMS):
+        return False
+    for arm in EXPECTED_OUTCOME_ARMS:
+        by_renderer = arms.get(arm)
+        if not isinstance(by_renderer, dict) or set(by_renderer) != set(RENDERERS):
+            return False
+        for renderer in RENDERERS:
+            payload = by_renderer.get(renderer)
+            if not isinstance(payload, dict):
+                return False
+            per_seed = payload.get("per_seed")
+            if not isinstance(per_seed, list) or len(per_seed) != len(HELDOUT_SEEDS):
+                return False
+            if not all(_valid_seed_payload(seed_payload, seed, arm)
+                       for seed_payload, seed in zip(per_seed, HELDOUT_SEEDS, strict=True)):
+                return False
+    return True
+
+
+def expected_comparisons_and_decisions(
+        arms: Mapping[str, Any], farneback_reference: list[float]) -> tuple[dict[str, Any], dict[str, Any]]:
+    """Recompute the artifact's registered comparison and decision objects from its rows."""
+    comparisons: dict[str, Any] = {}
+    decisions: dict[str, Any] = {}
+    seed_count = len(HELDOUT_SEEDS)
+    for renderer in RENDERERS:
+        payloads = {arm: arms[arm][renderer] for arm in EXPECTED_OUTCOME_ARMS}
+        sparse_best = _best_sparse_half_crossing_analysis(payloads)
+        h1 = _comparison(payloads, "gmflow", "half_crossing_analysis_px", "raft-small")
+        floor = {
+            arm: {str(translation): _floor_matched_comparison(payloads, arm, translation)
+                  for translation in HIGH_DISPLACEMENT_TRANSLATIONS_M}
+            for arm in ("gmflow", "cotracker3")
+        }
+        comparisons[renderer] = {
+            "gmflow_minus_raft_small_half_crossing_analysis_px": h1,
+            "gmflow_minus_farneback_half_crossing_analysis_px": _comparison(
+                payloads, "gmflow", "half_crossing_analysis_px", "farneback"),
+            "cotracker3_minus_best_sparse_half_crossing_analysis_px": _comparison(
+                payloads, "cotracker3", "half_crossing_analysis_px", right_values=sparse_best),
+            "matched_gain_minus_background_lock": floor,
+        }
+        renderer_decisions: dict[str, Any] = {
+            "h1_gmflow_over_raft_small": _positive_contrast_decision(h1, require_n=seed_count),
+            "floor_separation": {
+                arm: {
+                    level: _positive_contrast_decision(contrast, require_n=seed_count)
+                    for level, contrast in levels.items()
+                }
+                for arm, levels in floor.items()
+            },
+        }
+        if renderer == "v2":
+            renderer_decisions["h2_cotracker3_retention"] = _cotracker_retention(
+                payloads["cotracker3"])
+        if renderer == "v1":
+            renderer_decisions["h3_farneback_replication"] = _replication_decision(
+                _metric(payloads["farneback"], "half_crossing_px"), farneback_reference)
+        decisions[renderer] = renderer_decisions
+    return comparisons, decisions
+
+
+def _valid_seed_scan_manifest(scan: Mapping[str, Any]) -> bool:
+    """Exact recursive-scan ontology, entry shape and manifest hash binding."""
+    if (scan.get("schema") != "cyclegraph-heldout-seed-scan-v1"
+            or scan.get("seed_key_rule") != (
+                "case-insensitive ASCII key contains 'seed'; recursive JSON objects/lists")
+            or set(scan) != {"treeish", "schema", "seed_key_rule", "files", "malformed_json",
+                             "distinct_seed_value_count", "manifest_sha256"}
+            or not isinstance(scan.get("distinct_seed_value_count"), int)
+            or int(scan.get("distinct_seed_value_count", -1)) < 0
+            or "_seed_values" in scan or not _object_name(str(scan.get("treeish", "")))):
+        return False
+    files = scan.get("files")
+    malformed = scan.get("malformed_json")
+    if not isinstance(files, list) or not isinstance(malformed, list):
+        return False
+    for entry in files:
+        if not isinstance(entry, dict):
+            return False
+        if set(entry) != {"path", "git_object", "sha256", "seed_value_count"}:
+            return False
+        if (not isinstance(entry["path"], str) or not entry["path"].startswith("results/")
+                or not entry["path"].endswith(".json")):
+            return False
+        if not _object_name(str(entry["git_object"])) or not _object_name(str(entry["sha256"])):
+            return False
+        if not isinstance(entry["seed_value_count"], int) or entry["seed_value_count"] < 0:
+            return False
+    if files != sorted(files, key=lambda item: str(item["path"])):
+        return False
+    if malformed != sorted(malformed) or not all(isinstance(path, str) for path in malformed):
+        return False
+    material = {"treeish": scan.get("treeish"), "files": files, "malformed": malformed}
+    expected = hashlib.sha256(json.dumps(
+        material, sort_keys=True, separators=(",", ":")).encode()).hexdigest()
+    return scan.get("manifest_sha256") == expected
+
 def check_artifact(payload: Mapping[str, Any]) -> list[str]:
-    """Schema checks for the future outcome artifact. This is not a measurement result."""
+    """Strict provenance/schema audit for the future outcome artifact.
+
+    This checker binds row identity/order and abstention shape, recomputes registered
+    comparisons and decisions from those rows, and binds exact canonical runtime/probe and
+    geometry provenance. It is still an audit of one artifact, never measurement evidence by
+    itself.
+    """
     failures: list[str] = []
     if payload.get("heldout_tag") != HELDOUT_TAG:
         failures.append("heldout_tag")
-    if tuple(payload.get("seeds", ())) != HELDOUT_SEEDS:
+    if payload.get("seeds") != list(HELDOUT_SEEDS):
         failures.append("seeds")
+    if payload.get("renderers") != list(RENDERERS):
+        failures.append("renderers")
     if payload.get("frame_size") != [WIDTH, scaled_camera(WIDTH).height]:
         failures.append("frame size")
     if payload.get("translations_m") != list(TRANSLATIONS_M):
         failures.append("translations")
     if payload.get("pair_interval_s") != PAIR_INTERVAL_S:
         failures.append("pair interval")
+    if payload.get("device") != "cpu":
+        failures.append("device")
+    if payload.get("floor_ratio_expected") != FLOOR_RATIO:
+        failures.append("floor ratio")
+    if payload.get("geometry") != registered_geometry():
+        failures.append("geometry provenance")
+    if payload.get("bootstrap") != {"B": BOOTSTRAP_B, "seed": BOOTSTRAP_SEED,
+                                    "ci_level": CI_LEVEL}:
+        failures.append("bootstrap registration")
     for key in ("arms", "paired_comparisons", "decisions", "decision_rules",
-                "registered_configuration",
-                "asset_manifest", "numerical_runtime", "execution", "release",
-                "seed_scan", "negative_controls", "failure_taxonomy",
-                "publication_completeness"):
+                "registered_configuration", "asset_manifest", "numerical_runtime",
+                "execution", "release", "seed_scan", "negative_controls",
+                "failure_taxonomy", "publication_completeness"):
         if not isinstance(payload.get(key), dict) or not payload[key]:
             failures.append(key)
+
     freeze = payload.get("freeze")
     if (not isinstance(freeze, dict) or freeze.get("ref") != HELDOUT_TAG_REF
             or not _object_name(freeze.get("object_sha"))
@@ -1254,87 +1583,129 @@ def check_artifact(payload: Mapping[str, Any]) -> list[str]:
         failures.append("freeze")
     release = payload.get("release")
     if (not isinstance(release, dict)
-            or not all(release.get(key) for key in ("id", "url", "created_at"))):
+            or not all(isinstance(release.get(key), str) and release.get(key)
+                       for key in ("id", "url", "created_at"))):
         failures.append("release evidence")
+
     assets = payload.get("asset_manifest")
     if not isinstance(assets, dict) or assets.get("schema") != "cyclegraph-comparator-assets-v1":
         failures.append("asset manifest schema")
+    elif isinstance(assets.get("files"), dict) and isinstance(assets.get("sources"), dict):
+        files = assets["files"]
+        sources = assets["sources"]
+        gmflow_file = files.get("gmflow_checkpoint", {})
+        cotracker_file = files.get("cotracker3_checkpoint", {})
+        unimatch_source = sources.get("unimatch", {})
+        cotracker_source = sources.get("cotracker", {})
+        if not all(isinstance(item, dict) for item in
+                   (gmflow_file, cotracker_file, unimatch_source, cotracker_source)):
+            failures.append("asset manifest entry schema")
+        else:
+            if (gmflow_file.get("sha256") != GMFLOW_CHECKPOINT_SHA256
+                    or cotracker_file.get("sha256") != COTRACKER_CHECKPOINT_SHA256):
+                failures.append("asset checkpoint hashes")
+            if (unimatch_source.get("observed_revision") != UNIMATCH_COMMIT
+                    or cotracker_source.get("observed_revision") != COTRACKER_COMMIT):
+                failures.append("asset source revisions")
+            if cotracker_file.get("pinned_revision") != COTRACKER_HF_REVISION:
+                failures.append("cotracker hf revision")
+        attestation = assets.get("licence_attestation", {})
+        if not isinstance(attestation, dict) or not _object_name(str(attestation.get("sha256", ""))):
+            failures.append("licence attestation hash")
+    else:
+        failures.append("asset manifest nested schema")
+
     scan = payload.get("seed_scan")
-    if (not isinstance(scan, dict)
-            or scan.get("schema") != "cyclegraph-heldout-seed-scan-v1"
-            or not _object_name(str(scan.get("manifest_sha256", "")))):
-        failures.append("seed scan schema")
+    if not isinstance(scan, dict) or not _valid_seed_scan_manifest(scan):
+        failures.append("seed scan schema/manifest")
+
     execution = payload.get("execution")
     if (not isinstance(execution, dict) or execution.get("status") != "complete"
             or execution.get("partial_resume") is not False
-            or execution.get("serial_process") is not True):
+            or execution.get("serial_process") is not True
+            or execution.get("inference_started") is not True
+            or execution.get("atomic_write_after_completion") is not True
+            or execution.get("partial_outcome_inspection") is not False
+            or execution.get("infrastructure_failure_invalidates_run") is not True):
         failures.append("execution completion")
+    elif execution.get("post_inference_failed_attempt_barrier") != (
+            "owner-governance enforcement; local machinery cannot prove a failed process never began inference"):
+        failures.append("failed-attempt governance boundary")
+    if isinstance(execution, dict):
+        budgets = execution.get("budgets")
+        if (not isinstance(budgets, dict)
+                or budgets.get("wall_clock_s") != RUN_WALL_CLOCK_BUDGET_S
+                or budgets.get("rss_bytes") != RUN_RSS_BUDGET_BYTES
+                or budgets.get("new_disk_bytes") != RUN_NEW_DISK_BUDGET_BYTES):
+            failures.append("run budgets")
+
     controls = payload.get("negative_controls")
-    if not isinstance(controls, dict) or controls.get("passed_before_write") is not True:
+    if (not isinstance(controls, dict)
+            or controls.get("oracle_tolerance") != ORACLE_TOLERANCE
+            or controls.get("zero_motion_exact_gain") != 0.0
+            or controls.get("background_lock_ratio") != FLOOR_RATIO
+            or controls.get("background_lock_tolerance") != BACKGROUND_LOCK_TOLERANCE
+            or controls.get("passed_before_write") is not True):
         failures.append("negative controls")
     completeness = payload.get("publication_completeness")
     if (not isinstance(completeness, dict)
             or completeness.get("all_arms_renderers_rows_abstentions_failures_together") is not True
             or completeness.get("selective_omission_permitted") is not False):
         failures.append("publication completeness")
-    if isinstance(assets, dict):
-        files = assets.get("files", {})
-        sources = assets.get("sources", {})
-        if not isinstance(files, dict) or not isinstance(sources, dict):
-            failures.append("asset manifest nested schema")
-        else:
-            gmflow_file = files.get("gmflow_checkpoint", {})
-            cotracker_file = files.get("cotracker3_checkpoint", {})
-            unimatch_source = sources.get("unimatch", {})
-            cotracker_source = sources.get("cotracker", {})
-            if not all(isinstance(item, dict) for item in
-                       (gmflow_file, cotracker_file, unimatch_source, cotracker_source)):
-                failures.append("asset manifest entry schema")
-            else:
-                if (gmflow_file.get("sha256") != GMFLOW_CHECKPOINT_SHA256
-                        or cotracker_file.get("sha256") != COTRACKER_CHECKPOINT_SHA256):
-                    failures.append("asset checkpoint hashes")
-                if (unimatch_source.get("observed_revision") != UNIMATCH_COMMIT
-                        or cotracker_source.get("observed_revision") != COTRACKER_COMMIT):
-                    failures.append("asset source revisions")
-                if cotracker_file.get("pinned_revision") != COTRACKER_HF_REVISION:
-                    failures.append("cotracker hf revision")
-        attestation = assets.get("licence_attestation", {})
-        if not isinstance(attestation, dict) or not _object_name(str(attestation.get("sha256", ""))):
-            failures.append("licence attestation hash")
+
     arms = payload.get("arms")
-    if not isinstance(arms, dict) or set(arms) != set(EXPECTED_OUTCOME_ARMS):
-        failures.append("complete arm set")
+    if not isinstance(arms, dict) or not _arms_rows_valid(arms):
+        failures.append("row-level seeds/translations/order/gains/abstention shape")
     else:
-        for arm in EXPECTED_OUTCOME_ARMS:
-            by_renderer = arms.get(arm)
-            if not isinstance(by_renderer, dict) or set(by_renderer) != set(RENDERERS):
-                failures.append(f"{arm} renderer completeness")
-                continue
-            complete = True
-            for renderer in RENDERERS:
-                per_seed = by_renderer[renderer].get("per_seed") if isinstance(
-                    by_renderer[renderer], dict) else None
-                if not isinstance(per_seed, list) or len(per_seed) != len(HELDOUT_SEEDS):
-                    complete = False
-                    continue
-                for seed_payload in per_seed:
-                    rows = seed_payload.get("rows") if isinstance(seed_payload, dict) else None
-                    if not isinstance(rows, list) or len(rows) != len(TRANSLATIONS_M):
-                        complete = False
-                        break
-            if not complete:
-                failures.append(f"{arm} rows completeness")
+        control_failures = negative_control_failures(
+            {name: arms[name] for name in ("zero_motion", "background_lock", "oracle")}, RENDERERS)
+        if control_failures:
+            failures.append("row-level negative-control gains")
+        try:
+            reference = load_farneback_reference(ROOT)
+            expected_comparisons, expected_decisions = expected_comparisons_and_decisions(
+                arms, reference)
+            if payload.get("paired_comparisons") != expected_comparisons:
+                failures.append("renderer comparisons do not recompute from rows")
+            if payload.get("decisions") != expected_decisions:
+                failures.append("renderer decisions do not recompute from rows")
+        except (KeyError, TypeError, ValueError, RuntimeError, OSError, json.JSONDecodeError) as error:
+            failures.append(f"renderer comparison audit error: {type(error).__name__}")
+
     config = payload.get("registered_configuration")
     if not isinstance(config, dict) or config != REGISTERED_CONFIGURATION:
         failures.append("registered configuration")
+
     runtime = payload.get("numerical_runtime")
-    if isinstance(runtime, dict):
-        for key in ("contract", "numeric_probe_pre_measurement", "cpu",
-                    "numeric_probe_pre_artifact_write",
-                    "numeric_probe_torch_pre_artifact_write", "model_provenance"):
-            if key not in runtime:
-                failures.append(f"runtime {key}")
+    if not isinstance(runtime, dict):
+        failures.append("numerical runtime")
+    else:
+        if runtime.get("contract") != expected_canonical_numeric_contract():
+            failures.append("canonical runtime contract")
+        if runtime.get("torch_num_threads") != CANONICAL_TORCH_THREADS:
+            failures.append("torch intraop thread count")
+        if runtime.get("torch_num_interop_threads") != CANONICAL_TORCH_THREADS:
+            failures.append("torch interop thread count")
+        if runtime.get("torch_deterministic_algorithms") is not True:
+            failures.append("torch deterministic algorithms")
+        cpu = runtime.get("cpu")
+        if (not isinstance(cpu, dict) or set(cpu) != {
+                "model_name", "flag_count", "x86_64_v2_baseline_checked"}
+                or not isinstance(cpu.get("model_name"), str) or not cpu.get("model_name")
+                or not isinstance(cpu.get("flag_count"), int)
+                or int(cpu.get("flag_count", 0)) <= 0
+                or cpu.get("x86_64_v2_baseline_checked") is not True):
+            failures.append("cpu provenance")
+        try:
+            if runtime.get("numeric_probe_pre_measurement") != expected_probe_manifest(ROOT):
+                failures.append("pre-measurement probe schema/hashes")
+            if runtime.get("numeric_probe_pre_artifact_write") != expected_probe_manifest(ROOT):
+                failures.append("pre-write probe schema/hashes")
+            if runtime.get("numeric_probe_torch_pre_artifact_write") != expected_probe_manifest(
+                    ROOT, torch_only=True):
+                failures.append("torch probe schema/hashes")
+        except (OSError, RuntimeError, ValueError, TypeError) as error:
+            failures.append(f"probe contract audit error: {type(error).__name__}")
         if runtime.get("cross_host_byte_equality_claimed") is not False:
             failures.append("cross-host nonclaim")
         model_provenance = runtime.get("model_provenance")
@@ -1344,25 +1715,26 @@ def check_artifact(payload: Mapping[str, Any]) -> list[str]:
             raft = model_provenance.get("raft_small", {})
             if not isinstance(raft, dict) or raft.get("weights_sha256") != RAFT_CHECKPOINT_SHA256:
                 failures.append("raft checkpoint hash")
+            elif (raft.get("torch_num_threads") != CANONICAL_TORCH_THREADS
+                    or raft.get("torch_num_interop_threads") != CANONICAL_TORCH_THREADS
+                    or raft.get("torch_deterministic_algorithms") is not True):
+                failures.append("raft runtime readback")
             if model_provenance.get("models_constructed_before_inference") is not True:
                 failures.append("pre-inference construction")
             versions = model_provenance.get("package_versions")
-            if not isinstance(versions, dict) or not versions.get("torch") or not versions.get("torchvision"):
+            if (not isinstance(versions, dict)
+                    or versions.get("torch") != "2.15.0+cpu"
+                    or versions.get("torchvision") != "0.29.2+cpu"):
                 failures.append("package versions")
-    if isinstance(execution, dict):
-        budgets = execution.get("budgets")
-        if (not isinstance(budgets, dict)
-                or budgets.get("wall_clock_s") != RUN_WALL_CLOCK_BUDGET_S
-                or budgets.get("rss_bytes") != RUN_RSS_BUDGET_BYTES
-                or budgets.get("new_disk_bytes") != RUN_NEW_DISK_BUDGET_BYTES):
-            failures.append("run budgets")
+
     nonclaims = payload.get("instrument_only_nonclaims")
     if (not isinstance(nonclaims, dict)
             or nonclaims.get("exposure_evidence") is not False
             or nonclaims.get("factory_corpus_used") is not False
-            or nonclaims.get("worker_or_factory_measured") is not False):
+            or nonclaims.get("worker_or_factory_measured") is not False
+            or nonclaims.get("static_camera_moving_hand_claimed") is not False
+            or nonclaims.get("arbitrary_host_byte_portability_claimed") is not False):
         failures.append("instrument-only nonclaims")
-    # De-duplicate while preserving order; one malformed nested object can fail several checks.
     return list(dict.fromkeys(failures))
 
 
@@ -1429,6 +1801,9 @@ def main(argv: list[str] | None = None) -> int:
             "atomic_write_after_completion": True,
             "partial_outcome_inspection": False,
             "infrastructure_failure_invalidates_run": True,
+            "post_inference_failed_attempt_barrier": (
+                "owner-governance enforcement; local machinery cannot prove a failed process "
+                "never began inference"),
         })
         payload["freeze"] = freeze
         payload["release"] = release
