@@ -92,6 +92,15 @@ reproduce:  ## Machine-class-scoped byte reproduction inside the pinned containe
 replicate-semantic:  ## Independent semantic numerical replication inside the pinned container: the CI gate on heterogeneous hosts (D119/D120). Never labelled byte reproduction.
 	sh scripts/replicate_semantic_container.sh
 
+comparator-fetch:  ## Fetch pinned comparator assets only after the owner/legal attestation envelope exists; never vendored.
+	bash scripts/fetch_comparators.sh
+
+comparator-check:  ## Validate the held-out comparator artifact schema/provenance; refuses while preparation correctly carries none.
+	python3 scripts/measure_flow_gain_prior_methods.py --check
+
+comparator-run-container:  ## Owner-frozen measurement entrypoint inside the canonical container. Not a validation target.
+	sh scripts/run_comparator_container.sh
+
 # --- stages, in the order docs/WAVES.md fixes ---------------------------------
 
 survey:  ## docs/SURVEY.md -- the novelty gate. Ran 2026-09-05 and cleared, narrowly.
