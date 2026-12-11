@@ -5241,3 +5241,55 @@ under them.
 **Regression rule.** Focused static tests must fail when the contract marker no longer matches the changelog, when a transcribed handoff test count returns, when the paper again calls the already-run sparse arm untested, when README again conflates the deposited PDF with the in-tree working revision, or when the blocked stakes artifact is represented as complete. Mutation tests exercise those failure modes on copies/strings rather than by mutating evidence.
 
 **Reverses if:** a later dated entry changes the contract changelog or schema with exact disclosure, a future paper revision changes the evidentiary state of sparse or global-matching methods, the owner-authorized hosted correction is actually written and verified, or a future reproduction design supersedes D119-D121. No weakening may be applied retroactively to evidence already governed by those entries.
+
+
+## D124 — Prefreeze held-out comparator corrections: exact decision rules, asset/runtime governance, and no-resolution licence blockers
+
+2026-12-11. **Correction before maintainer merge, owner freeze, external comparator execution,
+any download of GMFlow or CoTracker weights in this lane, or any rendering of seeds 1000--1019.**
+D109-D111 remain append-only. This entry supersedes their preparation before freeze because an
+audit found that issue #18 and the canonical registration did not test the same primary
+hypotheses, numeric decision rules were absent, the floor-separation estimand was logically
+backwards, CoTracker weight bytes were mutable and unverified, canonical numeric-runtime
+controls were not wired into the comparator, infrastructure failure and scientific abstention
+were conflated, CoTracker's own visibility/δ-threshold metrics were incomplete, the seed scan
+was non-recursive and worktree-dependent, outcome tracking/reproduction governance was
+incomplete, GMFlow resize-versus-pad semantics were ambiguous, and v2 was not a static-camera
+moving-hand renderer.
+
+**What is fixed before implementation.** The corrected preparation in `docs/DESIGN-V2.md` keeps
+seeds 1000--1019, both 960×540 corpus-lens renderers, the nine translations, the 1/30 s pair
+interval, shared paired rendering, CPU execution, the registered arms/floors/oracle ceiling and
+paired bootstrap B=10,000 seed 777. It specifies v2 exactly as an occlusion-aware ray-cast
+camera-motion renderer and explicitly makes no static-camera moving-hand claim. GMFlow uses
+upstream UniMatch resize geometry, not padding. The GMFlow-versus-RAFT-small comparison uses paired
+half-crossing analysis values with explicit left-boundary/right-censored sweep conventions;
+CoTracker retention requires gain at least 0.90 at both the
+0.04 m and 0.06 m displacement levels on at least 18 of 20 seeds on v2, with abstentions as
+failures; the Farneback replication is retained only as ±1 px equivalence against the
+hash-pinned published Farneback seed distribution, never proof of equality. Floor separation is matched estimator-minus-
+background-lock gain at fixed high-displacement cases, not the missingness-biased `floor_gain`.
+CoTracker visibility, finite-track and 1/2/4/8/16 px δ-accuracy metrics, fail-closed asset
+hash/revision/licence-attestation governance, canonical container/thread/deterministic/probe
+provenance, a recursive tracked-seed scan, a 12 h/20 GiB/1.5 GiB serial invalidation budget,
+atomic complete publication, scorer negative controls, and instrument-only nonclaims are fixed
+before freeze.
+
+**Licence boundary.** CoTracker3's CC-BY-NC-4.0 status, attribution/no-redistribution duties,
+and the lack of an explicit licence grant for the separately hosted GMFlow checkpoint bytes are
+not resolved by this entry. They remain explicit owner/legal blockers. Nothing here authorizes
+fetching, running, redistribution, release attachment, or commercial use.
+
+**What is not claimed.** No tag, release, seed creation, external download, inference,
+measurement, outcome row, resume semantics in practice, legal determination, exposure evidence,
+or static-camera validation exists here. `results/flow_gain_prior_methods.json` remains absent.
+The boundary-censoring rules are exact sweep-resolution analysis conventions,
+not claims that a censored crossing was observed. The recursive seed scan is a tripwire, not
+proof that no operator has seen a seed.
+
+**Reverses if:** the maintainer rejects or materially amends the corrected registration before
+the owner-authorized freeze; then this preparation is superseded with D109-D111 and no
+measurement inherits authority from any of those entries. After the owner-authorized freeze it
+does not reverse: configuration changes become a new registered comparison, and missing assets,
+licence refusal, CPU infeasibility or runtime failure are limitations rather than facts to
+repair post hoc.
