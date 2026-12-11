@@ -11,6 +11,8 @@ import ast
 import copy
 import hashlib
 import json
+import shutil
+import socket
 import sys
 from pathlib import Path
 from typing import Any
@@ -24,8 +26,13 @@ import ego4d_control as ec  # noqa: E402
 
 MEDIA_BYTES = b"synthetic bytes standing in for a local licensed file; never video evidence"
 MEDIA_SHA256 = hashlib.sha256(MEDIA_BYTES).hexdigest()
-EVIDENCE_SHA256 = "b" * 64
-ATTESTATION_SHA256 = "a" * 64
+REGISTRATION_EVIDENCE_BYTES = (
+    b"synthetic registration evidence fixture; it records no real owner decision\n")
+LICENCE_EVIDENCE_BYTES = (
+    b"synthetic licence evidence fixture; it records no real licence acceptance\n")
+EVIDENCE_SHA256 = hashlib.sha256(REGISTRATION_EVIDENCE_BYTES).hexdigest()
+ATTESTATION_SHA256 = hashlib.sha256(LICENCE_EVIDENCE_BYTES).hexdigest()
+FIXTURES = ROOT / "tests" / "fixtures" / "ego4d_prefreeze"
 
 
 def _segment() -> dict[str, object]:
@@ -112,12 +119,16 @@ def _write_case(tmp_path: Path, *, registered: bool = True,
     licence = tmp_path / "licence.json"
     manifest.write_text(json.dumps(_manifest_payload(registered=registered)))
     licence.write_text(json.dumps(_licence_payload(accepted=accepted)))
+    (tmp_path / "registration-evidence.txt").write_bytes(REGISTRATION_EVIDENCE_BYTES)
+    (tmp_path / "licence-evidence.txt").write_bytes(LICENCE_EVIDENCE_BYTES)
     return manifest, licence, media_root, tmp_path / "work-order.json"
 
 
 def _preflight_args(manifest: Path, licence: Path, media_root: Path, out: Path,
                     *, label_source: str = "probe") -> list[str]:
     return ["preflight", "--manifest", str(manifest), "--licence", str(licence),
+            "--registration-evidence", str(manifest.parent / "registration-evidence.txt"),
+            "--licence-evidence", str(manifest.parent / "licence-evidence.txt"),
             "--media-root", str(media_root), "--label-source", label_source,
             "--out", str(out)]
 
@@ -263,6 +274,87 @@ def test_preflight_requires_every_governance_argument() -> None:
         ec.main(["preflight"])
     assert error.value.code == 2
 
+    parser = ec.build_parser()
+    subparsers = next(action for action in parser._actions
+                      if isinstance(action, argparse._SubParsersAction))
+    preflight_parser = subparsers.choices["preflight"]
+    for option in ("--manifest", "--licence", "--registration-evidence",
+                   "--licence-evidence", "--media-root", "--label-source", "--out"):
+        action = next(action for action in preflight_parser._actions
+                      if option in action.option_strings)
+        assert action.required and action.default is None
+
+
+def _fixture_preflight_args(fixture_root: Path, out: Path) -> list[str]:
+    return [
+        "preflight", "--manifest", str(fixture_root / "registered-manifest.json"),
+        "--licence", str(fixture_root / "licence-accepted.json"),
+        "--registration-evidence", str(fixture_root / "registration-evidence.txt"),
+        "--licence-evidence", str(fixture_root / "licence-evidence.txt"),
+        "--media-root", str(fixture_root / "media"), "--label-source", "probe",
+        "--out", str(out),
+    ]
+
+
+def test_committed_offline_fixtures_validate_adapt_and_preflight_without_network(
+        tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    notice = json.loads((FIXTURES / "fixture-notice.json").read_text())
+    assert notice["synthetic"] is True
+    assert notice["contains_ego4d_bytes"] is False
+    assert notice["contains_real_governance_evidence"] is False
+    assert notice["contains_credentials"] is False
+
+    def no_network(*args: object, **kwargs: object) -> object:
+        raise AssertionError("the offline harness attempted network access")
+
+    monkeypatch.setattr(socket, "socket", no_network)
+    monkeypatch.setattr(socket, "create_connection", no_network)
+    monkeypatch.setattr(socket, "getaddrinfo", no_network)
+
+    assert ec.main(["validate-manifest", "--manifest",
+                    str(FIXTURES / "unregistered-manifest.json")]) == 0
+    adapted = tmp_path / "adapted.json"
+    assert ec.main(_adapt_args(FIXTURES / "source-rows.json", adapted)) == 0
+    assert json.loads(adapted.read_text())["registered"] is False
+
+    out = tmp_path / "fixture-work-order.json"
+    assert ec.main(_fixture_preflight_args(FIXTURES, out)) == 0
+    payload = json.loads(out.read_text())
+    assert payload["measurement_performed"] is False
+    assert payload["governance_binding"]["registration_evidence_bound"] is True
+    assert payload["governance_binding"]["licence_evidence_bound"] is True
+    assert REGISTRATION_EVIDENCE_BYTES.decode() not in out.read_text()
+    assert LICENCE_EVIDENCE_BYTES.decode() not in out.read_text()
+
+
+def test_validate_manifest_is_schema_only_and_never_opens_media(
+        monkeypatch: pytest.MonkeyPatch) -> None:
+    def forbidden_hash(path: Path) -> str:
+        raise AssertionError(f"manifest validation opened bytes: {path}")
+
+    monkeypatch.setattr(ec, "_sha256_file", forbidden_hash)
+    assert ec.main(["validate-manifest", "--manifest",
+                    str(FIXTURES / "registered-manifest.json")]) == 0
+
+
+@pytest.mark.parametrize("evidence_name", [
+    "registration-evidence.txt", "licence-evidence.txt",
+])
+def test_governance_evidence_mismatch_refuses_before_media_verification(
+        tmp_path: Path, monkeypatch: pytest.MonkeyPatch, evidence_name: str) -> None:
+    fixture_copy = tmp_path / "fixture"
+    shutil.copytree(FIXTURES, fixture_copy)
+    evidence = fixture_copy / evidence_name
+    evidence.write_bytes(evidence.read_bytes() + b"tampered\n")
+
+    def forbidden_verify(*args: object, **kwargs: object) -> tuple[ec.LocalSegment, ...]:
+        raise AssertionError("media verification ran before governance evidence binding")
+
+    monkeypatch.setattr(ec, "verify_media", forbidden_verify)
+    out = tmp_path / "work-order.json"
+    assert ec.main(_fixture_preflight_args(fixture_copy, out)) == 2
+    assert not out.exists()
+
 
 def test_unregistered_sample_refuses_before_media_verification(
         tmp_path: Path, monkeypatch: pytest.MonkeyPatch,
@@ -315,6 +407,13 @@ def test_successful_preflight_writes_a_work_order_not_a_measurement(
     assert payload["verdict_boundary"]["writes_control_side"] is False
     assert payload["verdict_boundary"]["writes_verdict"] is False
     assert payload["verdict_boundary"]["factory_side_required_for_verdict"] is True
+    assert payload["governance_binding"] == {
+        "registration_evidence_bound": True,
+        "licence_evidence_bound": True,
+        "evidence_contents_copied": False,
+        "accepts_credentials": False,
+        "note": "hash binding only; the harness cannot prove the external acts themselves",
+    }
     assert payload["pipeline_boundary"]["mapping"] == "akkas-2015-speed-dc"
     assert payload["pipeline_boundary"]["label_source"] == "probe"
     assert payload["pipeline_boundary"]["factory_side_checked_against_label_source"] is False
@@ -355,7 +454,7 @@ def test_two_segments_may_share_one_video_file_and_it_is_hashed_once(
     written = json.loads(out.read_text())
     segments = written["segments"]
     assert isinstance(segments, list) and len(segments) == 2
-    assert len(calls) == 1
+    assert len([path for path in calls if path.name == "synthetic.mp4"]) == 1
 
 
 def test_preflight_output_is_deterministic_for_identical_inputs(tmp_path: Path) -> None:
@@ -432,9 +531,14 @@ def test_harness_has_no_network_decode_or_measurement_entry_points() -> None:
             imported.add(node.module.split(".", 1)[0])
     forbidden = {
         "urllib", "requests", "socket", "http", "subprocess", "cv2", "torch",
-        "transformers", "ffmpeg", "numpy",
+        "transformers", "ffmpeg", "numpy", "datasets", "huggingface_hub", "os",
     }
     assert imported.isdisjoint(forbidden)
+    credential_reads = [
+        node for node in ast.walk(tree)
+        if isinstance(node, ast.Attribute) and node.attr in {"environ", "getenv"}
+    ]
+    assert credential_reads == []
 
 
 def test_work_order_language_cannot_be_read_as_control_evidence(tmp_path: Path) -> None:

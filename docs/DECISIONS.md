@@ -5338,3 +5338,45 @@ superseded by a new dated entry. After the owner-authorized freeze it does not r
 geometry, scan, output-shape, replication-equivalence, audit or enforcement changes are a new registered comparison,
 not a repair of this one.
 
+
+## D126 — Prefreeze Ego4D harness hardening: local governance-evidence binding and offline negative controls only
+
+2026-12-11. **Pre-outcome engineering governance before any real Ego4D licence-acceptance
+attestation, registered control sample, credential use, licensed frame access, control-side
+measurement artifact, exposure outcome, or NC-dc verdict exists in this lane. No frozen
+pre-registration text, registered threshold, control-corpus choice, sample size, sample seed,
+sample member, label-source decision, factory-side admissibility rule, measurement artifact,
+or protected evidence is edited, created, regenerated, or overwritten by this entry or its
+implementation.**
+
+**What is fixed.** D122's preparation harness is hardened before use. A registered manifest
+still cannot be created by the harness, and the licence attestation still cannot prove the
+external legal act. In addition, preflight now requires explicit local paths to the owner-held
+registration-evidence file and licence-evidence file whose hashes are already stated in those
+two governance objects. It verifies non-empty local file bytes against both hashes before any
+media bytes are read. This is a consistency binding only: it prevents a bare self-asserted hex
+string from unlocking local media, but it does not prove the content, authority, legality, or
+authenticity of either external act. Evidence file contents are never copied into the work
+order. The harness accepts no credential argument, credential environment input, remote media
+location, downloader, decoder, detector, labeller, scorer, aggregator, or verdict writer.
+
+The committed files under `tests/fixtures/ego4d_prefreeze/` are synthetic offline fixtures:
+invented text bytes and metadata only. Their `D999` marker is a parser fixture, not a decision;
+their evidence files record no real owner action; their media bytes are not video and not
+Ego4D. Tests use them to prove the adapter writes only an unregistered candidate, manifest
+validation is schema-only, network entry points are absent and unused, evidence mismatch or
+unregistered/unaccepted governance stops before media verification, protected result paths are
+refused, and a successful preflight remains a local work order rather than measurement.
+
+**What is not claimed or authorized.** No real licence acceptance, registration evidence,
+sample registration, frame download, frame decode, corpus access, control-side measurement,
+exposure evidence, verdict, credential possession, or permission to run exists here. The
+harness remains preparation machinery under D122, and NC-dc remains untested until the
+registered governance and measurement sequence in the pre-registration and issue #1 is
+completed by the owner-authorized path.
+
+**Reverses if:** a later dated entry written before the first real licensed media access or
+control-side output governed by this hardening changes these evidence-binding gates with exact
+disclosure; or the Ego4D control sample and measurement protocol are registered under a
+superseding dated entry. A weakening of these gates may not be applied retroactively to any
+output produced under them.

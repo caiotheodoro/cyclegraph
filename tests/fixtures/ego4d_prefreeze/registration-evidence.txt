@@ -1,0 +1,1 @@
+synthetic registration evidence fixture; it records no real owner decision

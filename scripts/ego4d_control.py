@@ -45,10 +45,12 @@ Manifest schema `ego4d-control-manifest/v1`::
     }
 
 The hash and geometry fields bind an existing local input; they are not a sample design.
-`evidence_sha256` is the hash of owner-held registration evidence supplied after governance,
-not evidence this harness can create or verify beyond shape. The optional seed field is a
-pass-through for whatever registered design the owner separately fixes; the harness neither
-requires nor chooses one. Synthetic tests use temporary files only.
+`evidence_sha256` is the hash of owner-held registration evidence supplied after governance.
+Preflight must be given that local evidence file and binds its bytes to the hash before any
+media bytes are read; the harness still cannot prove the external decision's content or
+authority. The optional seed field is a pass-through for whatever registered design the owner
+separately fixes; the harness neither requires nor chooses one. Synthetic tests use temporary
+files only.
 
 The licence gate is a small JSON object, not a credential and not proof of the external legal
 act::
@@ -61,6 +63,11 @@ act::
       "attested_by_role": "owner",
       "attestation_sha256": "64 lowercase hex chars binding owner-held evidence"
     }
+
+Licence evidence is bound the same way: the attestation JSON carries only the hash, and the
+preflight command requires the owner-held local evidence file whose bytes produce that hash.
+Neither evidence file is a credential, and this harness accepts no credential argument or
+environment input. Evidence contents never enter the work order.
 
 The `adapt` command reads only owner-prepared metadata extraction rows in
 `ego4d-control-source-rows/v1` (`video_uid`, `clip_uid`, local media path/hash, clip start
@@ -398,6 +405,24 @@ def _sha256_file(path: Path) -> str:
     return digest.hexdigest()
 
 
+def bind_evidence_file(path: Path, expected_sha256: str, what: str) -> None:
+    """Bind an owner-held local governance file by hash without copying its content.
+
+    This is a consistency gate, not proof of the external legal or registration act. It is
+    intentionally before media verification so a self-asserted marker cannot unlock bytes.
+    """
+    try:
+        resolved = path.resolve(strict=True)
+    except OSError as error:
+        raise HarnessError(f"{what} is absent locally") from error
+    if not resolved.is_file():
+        raise HarnessError(f"{what} is not a regular local file")
+    if resolved.stat().st_size <= 0:
+        raise HarnessError(f"{what} is empty")
+    if _sha256_file(resolved) != expected_sha256:
+        raise HarnessError(f"{what} does not match its stated sha256")
+
+
 def _inside_root(root: Path, path: Path) -> bool:
     try:
         path.relative_to(root)
@@ -517,6 +542,13 @@ def work_order(manifest: ControlManifest, licence: LicenceAttestation,
             "attestation_sha256": licence.attestation_sha256,
             "note": "owner attestation only; the legal acceptance itself happened outside this program",
         },
+        "governance_binding": {
+            "registration_evidence_bound": True,
+            "licence_evidence_bound": True,
+            "evidence_contents_copied": False,
+            "accepts_credentials": False,
+            "note": "hash binding only; the harness cannot prove the external acts themselves",
+        },
         "pipeline_boundary": {
             "mapping": PRIMARY_MAPPING,
             "label_source": label_source,
@@ -604,6 +636,13 @@ def preflight_command(args: argparse.Namespace) -> int:
         raise HarnessError(
             "the Ego4D sample is unregistered; preflight stops before any media bytes are read")
     licence = load_licence(Path(cast(str, args.licence)))
+    registration_evidence_sha256 = manifest.registration.evidence_sha256
+    if registration_evidence_sha256 is None:
+        raise HarnessError("a registered manifest carries no registration evidence hash")
+    bind_evidence_file(Path(cast(str, args.registration_evidence)),
+                       registration_evidence_sha256, "registration evidence")
+    bind_evidence_file(Path(cast(str, args.licence_evidence)), licence.attestation_sha256,
+                       "licence attestation evidence")
     label_source = cast(str, args.label_source)
     if args.factory_side is not None:
         read_factory_side(Path(cast(str, args.factory_side)), label_source)
@@ -636,6 +675,8 @@ def build_parser() -> argparse.ArgumentParser:
         "preflight", help="fail-closed offline gate that writes only a local work order")
     preflight.add_argument("--manifest", required=True)
     preflight.add_argument("--licence", required=True)
+    preflight.add_argument("--registration-evidence", required=True)
+    preflight.add_argument("--licence-evidence", required=True)
     preflight.add_argument("--media-root", required=True)
     preflight.add_argument("--label-source", required=True,
                            choices=("judge", "probe", "human"))
