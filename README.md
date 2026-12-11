@@ -159,38 +159,36 @@ be neutral either.
 
 <!-- status:start -->
 The verdicts below are regenerated from `MEASUREMENT_CARD.json`; the card, not this
-table, is the machine-readable record. `UNTESTED` means no registered evidence has been
-taken yet. Pilot verdicts are not corpus measurements.
+table, is the machine-readable record. `Not tested` means no registered evidence has been
+taken yet. Pilot verdicts are not corpus measurements. The evidence column is the
+artifact named by the card; for an untested claim that is the registered output path,
+not a claim that the file exists. Private pilot artifacts stay absent from the tracked tree.
 
-| Claim | Status | Plain wording | Decision entries |
-|---|---|---|---|
-| `H1` | **UNTESTED** | duty cycle is a property of the clip, not of the labeller — not tested yet. | D010, D018, D020, D038, D062, D069, D075 |
-| `H1a` | **UNTESTED** | duty cycle agrees across label sources — not tested yet. | D010, D018, D020, D038, D040, D062, D069, D075, D088, D089, D092, D093, D094, D096 |
-| `H1b` | **HOLDS** | duty cycle agrees across sampling rates — holds in the pilot. | D010, D018, D020, D038, D062, D063, D069, D075 |
-| `H2` | **FAILED** | exertion frequency is recoverable without segmenting exertions — fails in the pilot. | D005, D018, D020, D039, D040, D042, D046, D052, D058, D062, D088 |
-| `H2a` | **FAILED** | spectral and transition-counting frequency agree — fails in the pilot. | D005, D018, D020, D039, D040, D042, D046, D052, D058, D062, D088 |
-| `H2b` | **HOLDS** | enough clips carry a resolvable dominant cycle — holds in the pilot. | D005, D018, D020, D033, D039, D040, D042, D046, D052, D053, D058, D062, D088 |
-| `H2c` | **HOLDS** | detector coverage and flow-null rate clear their bounds — holds in the pilot. | D005, D018, D020, D022, D023, D024, D030, D037, D039, D040, D042, D044, D045, D046, D047, D052, D056, D058, D060, D061, D062, D065, D066, D088, D089, D092, D093, D094 |
-| `H3` | **UNTESTED** | the measured-draw median HAL is plausible against the pooled cohort — not tested yet. | D009, D014, D018, D020, D061, D088, D089, D092, D093 |
-| `H4` | **UNTESTED** | exposure structure is between sites, not between people — not tested yet. | D018, D053, D058, D061, D063, D064, D083, D087, D088, D089, D097 |
-| `H5` | **UNTESTED** | clip observations are not independent — not tested yet. | D017, D018, D033, D061, D083, D088, D089, D097, D098 |
-| `NC-dc` | **UNTESTED** | the pipeline separates factory work from non-factory work on duty cycle — not tested yet. | D092, D093, D094, D096, D122, D126 |
-| `NC-f` | **UNTESTED** | the pipeline separates factory work from kitchen work on the speed path — not tested yet. | D090, D091, D092, D093, D094, D096 |
+| Claim | In plain words | State | Evidence | Decisions |
+|---|---|---|---|---|
+| `H1` | Duty cycle belongs to the clip, not to the labelling tool | **Not tested** | `results/pilot/h1.json` | D010, D018, D020, D038, D062, D069, D075 |
+| `H1a` | Independent label sources give the same duty cycle on the same clips | **Not tested** | `results/pilot/h1a.json` | D010, D018, D020, D038, D040, D062, D069, D075, D088, D089, D092, D093, D094, D096 |
+| `H1b` | Low and high sampling rates give the same duty cycle | **Holds in the pilot** | `results/pilot/h1b.json` | D010, D018, D020, D038, D062, D063, D069, D075 |
+| `H2` | Exertion frequency can be measured without first segmenting exertions | **Failed in the pilot** | `results/pilot/h2.json` | D005, D018, D020, D039, D040, D042, D046, D052, D058, D062, D088 |
+| `H2a` | Spectral frequency and transition counting agree where both resolve | **Failed in the pilot** | `results/pilot/h2a.json` | D005, D018, D020, D039, D040, D042, D046, D052, D058, D062, D088 |
+| `H2b` | Enough clips have a clear dominant cycle | **Holds in the pilot** | `results/pilot/h2b.json` | D005, D018, D020, D033, D039, D040, D042, D046, D052, D053, D058, D062, D088 |
+| `H2c` | Hands are detected often enough and flow fails rarely enough | **Holds in the pilot** | `results/pilot/h2c.json` | D005, D018, D020, D022, D023, D024, D030, D037, D039, D040, D042, D044, D045, D046, D047, D052, D056, D058, D060, D061, D062, D065, D066, D088, D089, D092, D093, D094 |
+| `H3` | The measured-draw median HAL falls within the comparison cohort's range | **Not tested** | `results/h3_plausibility.json` | D009, D014, D018, D020, D061, D088, D089, D092, D093 |
+| `H4` | More exposure variation sits between sites than between people within a site | **Not tested** | `results/h4_variance.json` | D018, D053, D058, D061, D063, D064, D083, D087, D088, D089, D097 |
+| `H5` | Clips are clustered enough that treating them as independent would understate spread | **Not tested** | `results/h5_design_effect.json` | D017, D018, D033, D061, D083, D088, D089, D097, D098 |
+| `NC-dc` | Duty cycle separates factory work from non-factory work | **Not tested** | `results/nc_duty_cycle.json` | D092, D093, D094, D096, D122, D126 |
+| `NC-f` | The speed path separates factory work from kitchen work | **Not tested** | `results/nc_frequency.json` | D090, D091, D092, D093, D094, D096 |
 <!-- status:end -->
-**Pre-registration v1.7.0; rubric v1.5.0; contracts v1.6; W2 landed and reviewed (D020);
-W3's code landed and its corpus gates passed; W9 published the synthetic instrument work (D071); the seed spread and the short paper are D076.** The clip manifest reconciles against two independent scans and
-confirms the vendor's published worker count is nine too high (`docs/DECISIONS.md` D027); the
-A14 residual floor is measured and published as a motion budget that is tighter than ordinary
-head movement (D026). A one-factory pilot has run end to end (D061, D069), and by D018 only its verdicts are published, in `MEASUREMENT_CARD.json`: 7 of 12 claims are untested, and the corpus aggregate is suppressed under D019's floor. No exposure value exists, and the pilot's sources are not in this repository. `docs/PRE-REGISTRATION.md` and
-`docs/RUBRIC.md` were committed before `src/` existed, and git history is the evidence of that
-ordering — checked by ancestry in `scripts/validate.py`, not by timestamp. Every amendment
-since quotes the sentence it replaced and cites a decision with a reversal clause; the gate
-checks that too. A project built on the argument that unvalidated measurements get published
-without protocols does not get to improvise its own.
 
-`docs/SURVEY.md`'s novelty gate ran on 2026-09-05 and cleared, narrowly: HAL from video is
-published since 2013, always third-person; no egocentric system scores it. Two reviews could
-not be opened and stay `[S]`; nothing rests on them.
+The registered claims were fixed before any corpus data were measured; the table says where
+each stands. The pilot ran end to end. The table's verdicts are not corpus measurements, and
+pilot-source records stay outside the tracked tree. Pilot-derived operational artifacts that
+predate the withholding rule are disclosed below rather than hidden. No exposure value exists.
+
+The pre-registration was committed before any code, and every change since is a dated decision
+that quotes what it replaced (`docs/PRE-REGISTRATION.md`, `docs/DECISIONS-INDEX.md`). The
+novelty check ran before the work began and cleared narrowly (`docs/SURVEY.md`). Operational
+versions, wave names and the resume point live in `docs/HANDOFF.md`.
 
 ## Reproduce
 
@@ -269,6 +267,8 @@ boundary. `make validate` stays offline, torch-free and container-free.
 | Decisions and what would reverse them | `docs/DECISIONS.md` |
 | The generated index into the decision log; never edited by hand | `docs/DECISIONS-INDEX.md` |
 | Where the work stands | `docs/HANDOFF.md` |
+| Every printed README number's artifact binding | `README-NUMBERS.json` |
+| Read-only hosted-copy verification, never part of offline validation | `scripts/check_hosted_copies.py` |
 | What is blocked, and on what | `docs/BLOCKED.md` |
 | The flow-gain benchmark, and what it cannot tell you | `docs/BENCHMARK_CARD.md` |
 | The essay | `writing/flow-is-not-hand-speed.md` |
@@ -307,11 +307,13 @@ permission and no prohibition is an open question, not a licence. `docs/DECISION
   tables are corrected by `results/flow_gain_seeds.json`; the hosted copies were not edited. They
   also predate R6, so they remain stale external blockers until owner-authorized replacement is
   written and verified.
-- The paper (`paper/cyclegraph.tex`, v2.0, PDF and `.bbl` committed, built with `tectonic`) is
-  `CC BY 4.0`, set in `.zenodo.json` and `CITATION.cff`, and v2 is deposited on
-  [Zenodo](https://doi.org/10.5281/zenodo.24481779) (D082; v1 was D077, v2 revamp and experiments in D078--D081). It is not peer reviewed.
-  The deposit is not the corrected in-tree working revision; replacing it is an owner-only
-  external blocker, as with the Hugging Face copies.
+- The paper source and committed PDF (`paper/cyclegraph.tex`, `paper/cyclegraph.pdf`, built with
+  `tectonic`) are the corrected in-tree working revision whose generated metadata is `paper-v2.1`
+  in `.zenodo.json`. They are `CC BY 4.0`, with citation metadata in `CITATION.cff`. The Zenodo
+  deposit reachable through [the concept DOI](https://doi.org/10.5281/zenodo.24481779) remains
+  the older deposited version because no owner-authorized redeposit has occurred (D082; v1 was
+  D077, v2 revamp and experiments in D078--D081). It is not peer reviewed. Replacing that deposit
+  is an owner-only external blocker, as with the Hugging Face copies.
 - Reproduce the synthetic paper headline with no corpus, no token and no GPU. On Linux x86_64
   with Docker, run `make replicate-semantic`; the command builds the pinned numerical container at the
   dependency pins the measurement used (D112, D116) and independently re-measures the full RAFT arm,

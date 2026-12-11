@@ -104,26 +104,6 @@
       }
     },
     {
-      "id": "status_untested_of_twelve",
-      "context": "7 of 12 claims are untested",
-      "value": "7",
-      "source": {
-        "kind": "latex-macro",
-        "file": "paper/generated/numbers.tex",
-        "macro": "cgCardUntested"
-      }
-    },
-    {
-      "id": "status_twelve_claims",
-      "context": "12 claims are untested",
-      "value": "12",
-      "source": {
-        "kind": "latex-macro",
-        "file": "paper/generated/numbers.tex",
-        "macro": "cgCardClaims"
-      }
-    },
-    {
       "id": "stakes_mid_speed",
       "context": "At 602 mm/s",
       "value": "602",

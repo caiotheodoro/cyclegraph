@@ -81,3 +81,9 @@ def test_validate_integrates_offline_traceability_gates_but_not_network_checker(
     for name in ("readme-numbers", "readme-status", "decision-index", "stakes"):
         assert f'("{name}", gate_' in source
     assert "check_external_figures" not in source
+
+
+def test_no_pin_sources_a_private_pilot_artifact() -> None:
+    registry = json.loads((ROOT / "README-NUMBERS.json").read_text())
+    for entry in registry["pins"]:
+        assert not str(entry["source"]["file"]).startswith("results/pilot"), entry["id"]

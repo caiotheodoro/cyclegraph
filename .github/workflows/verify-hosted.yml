@@ -1,0 +1,25 @@
+name: verify-hosted
+
+# Manual, read-only verification of external hosted copies. This workflow deliberately has
+# no push or pull_request trigger: network state must never gate offline validation, and a
+# failing hosted copy is a truthful external blocker rather than something to repair in CI.
+# It uses no token and writes nothing back to the repository or hosted services.
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  verify-hosted:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+      - name: install poppler
+        run: sudo apt-get update && sudo apt-get install -y poppler-utils
+      - name: check hosted copies read-only
+        run: python3 scripts/check_hosted_copies.py

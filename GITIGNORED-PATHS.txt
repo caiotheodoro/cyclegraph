@@ -27,6 +27,12 @@ results/pilot/detections.jsonl
 results/pilot/labels.jsonl
 results/pilot/frame_signal.jsonl
 results/pilot/hand_speed.jsonl
+results/pilot/h1.json
+results/pilot/h1b.json
+results/pilot/h2.json
+results/pilot/h2a.json
+results/pilot/h2b.json
+results/pilot/h2c.json
 
 # The Space's payload, built from results/ by scripts/export_space_data.py. Derived, so it is
 # not tracked; space/index.html fetches it at runtime and the docs cite it.

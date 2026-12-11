@@ -146,7 +146,8 @@ def test_checker_pure_evaluation_detects_changed_or_incomplete_pinned_bytes() ->
     assert unreachable["status"] == "unreachable"
 
 
-def test_design_v2_cites_the_current_frozen_protocol_version() -> None:
+def test_design_v2_cites_the_frozen_protocol_without_a_stale_fixed_version() -> None:
     text = (ROOT / "docs" / "DESIGN-V2.md").read_text()
-    assert "docs/PRE-REGISTRATION.md` (v1.7.0)" in text
+    assert "docs/PRE-REGISTRATION.md`; see its `## Amendments`" in text
     assert "docs/PRE-REGISTRATION.md` v1.5.0" not in text
+    assert "docs/PRE-REGISTRATION.md` (v1.7.0)" not in text
