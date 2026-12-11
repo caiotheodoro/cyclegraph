@@ -20,6 +20,7 @@ import flow_arms  # noqa: E402
 import measure_flow_gain_prior_methods as prior  # noqa: E402
 from measure_flow_gain_sparse import KLT_ARMS  # noqa: E402
 
+from cyclegraph.signal.gain import TRANSLATIONS_M as GAIN_TRANSLATIONS_M  # noqa: E402
 from cyclegraph.signal.ports import HandBox  # noqa: E402
 
 
@@ -79,6 +80,85 @@ def test_paired_bootstrap_resamples_the_same_indices_for_both_arms(
 def _freeze_details() -> dict[str, str]:
     return {"ref": prior.HELDOUT_TAG_REF, "object_sha": "0" * 40,
             "target_commit": "1" * 40}
+
+
+def _scan_details(seeds: set[int] | None = None) -> dict[str, Any]:
+    return {"treeish": "1" * 40, "schema": "cyclegraph-heldout-seed-scan-v1",
+            "files": [], "malformed_json": [], "distinct_seed_value_count": len(seeds or set()),
+            "manifest_sha256": "2" * 64, "_seed_values": seeds or set()}
+
+
+def _schema_artifact() -> dict[str, Any]:
+    row = {"translation_m_per_pair": 0.01, "gain": 1.0}
+    seed_payload = {"rows": [dict(row) for _ in range(len(GAIN_TRANSLATIONS_M))]}
+    renderer_payload = {"per_seed": [dict(seed_payload) for _ in range(20)]}
+    arms = {name: {"v1": dict(renderer_payload), "v2": dict(renderer_payload)}
+            for name in prior.EXPECTED_OUTCOME_ARMS}
+    return {
+        "heldout_tag": "heldout-seeds-v1", "seeds": list(range(1000, 1020)),
+        "frame_size": [960, 540], "translations_m": list(GAIN_TRANSLATIONS_M),
+        "pair_interval_s": prior.PAIR_INTERVAL_S,
+        "registered_configuration": prior.REGISTERED_CONFIGURATION,
+        "arms": arms, "paired_comparisons": {"v1": {}},
+        "decisions": {"v1": {}}, "decision_rules": {"h1": "x"},
+        "asset_manifest": {
+            "schema": "cyclegraph-comparator-assets-v1",
+            "files": {
+                "gmflow_checkpoint": {"sha256": "e9887eda6165e0813c03f35998d6af86e265aafce2e3349af93d691a59696088"},
+                "cotracker3_checkpoint": {
+                    "sha256": "2670d4562ed69326dda775a26e54883925cd11b6fc9b24cb7aa9f8078bce7834",
+                    "pinned_revision": "bf55ea50d4390e1820a267f131cd6587240fb2c5"},
+            },
+            "sources": {
+                "unimatch": {"observed_revision": "943a99006950ab6c84ea72a72beb147fdd03c19a"},
+                "cotracker": {"observed_revision": "82e02e8029753ad4ef13cf06be7f4fc5facdda4d"},
+            },
+            "licence_attestation": {"sha256": "3" * 64},
+        },
+        "numerical_runtime": {
+            "contract": "x", "numeric_probe_pre_measurement": {},
+            "cpu": {}, "numeric_probe_pre_artifact_write": {},
+            "numeric_probe_torch_pre_artifact_write": {},
+            "model_provenance": {
+                "raft_small": {"weights_sha256":
+                               "01064c6dba73b0fc9fc8edf772248560a00a3acfd62ac6677e9eeebad9680e27"},
+                "models_constructed_before_inference": True,
+                "package_versions": {"torch": "2.15.0+cpu", "torchvision": "0.29.2+cpu"}},
+            "cross_host_byte_equality_claimed": False},
+        "execution": {"status": "complete", "partial_resume": False, "serial_process": True,
+                      "budgets": {"wall_clock_s": 43200, "rss_bytes": 20 * 1024**3,
+                                  "new_disk_bytes": int(1.5 * 1024**3)}},
+        "release": {"id": "1", "url": "https://example.invalid/release/1",
+                    "created_at": "2026-12-11T00:00:00Z"},
+        "seed_scan": {"schema": "cyclegraph-heldout-seed-scan-v1",
+                      "manifest_sha256": "2" * 64},
+        "negative_controls": {"passed_before_write": True},
+        "failure_taxonomy": {"scientific_abstentions": "counted"},
+        "publication_completeness": {
+            "all_arms_renderers_rows_abstentions_failures_together": True,
+            "selective_omission_permitted": False},
+        "instrument_only_nonclaims": {"exposure_evidence": False,
+                                       "factory_corpus_used": False,
+                                       "worker_or_factory_measured": False},
+        "freeze": _freeze_details(),
+    }
+
+
+def _mock_measurement_preconditions(monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setattr(prior, "tracked_seed_scan",
+                        lambda root=prior.ROOT, treeish="HEAD": _scan_details())
+    monkeypatch.setattr(prior, "release_evidence",
+                        lambda: {"id": "1", "url": "https://example.invalid/release/1",
+                                 "created_at": "2026-12-11T00:00:00Z"})
+    monkeypatch.setattr(prior, "prepare_canonical_runtime",
+                        lambda: {"contract": "x"})
+    monkeypatch.setattr(prior, "finish_canonical_runtime",
+                        lambda: {"post": "x"})
+    monkeypatch.setattr(prior, "validate_comparator_assets",
+                        lambda root=prior.ROOT: {"schema": "cyclegraph-comparator-assets-v1"})
+    monkeypatch.setattr(prior, "worktree_status_lines", lambda root=prior.ROOT: [])
+    monkeypatch.setattr(prior, "apply_process_budgets", lambda: None)
+    monkeypatch.setattr(prior, "cancel_process_budget_timer", lambda: None)
 
 
 def _git(repo: Path, *args: str, input_text: str | None = None) -> str:
@@ -152,17 +232,14 @@ def test_measurement_refuses_without_the_freeze_tag(
 def test_measurement_refuses_if_a_heldout_seed_already_appears(
         monkeypatch: pytest.MonkeyPatch) -> None:
     monkeypatch.setattr(prior, "heldout_freeze_tag", _freeze_details)
-    monkeypatch.setattr(prior, "committed_seed_values", lambda: {1000, 3})
+    monkeypatch.setattr(prior, "tracked_seed_scan",
+                        lambda root=prior.ROOT, treeish="HEAD": _scan_details({1000, 3}))
     assert prior.main([]) == 2
 
 
 def test_check_mode_accepts_a_synthetic_schema_shaped_artifact(tmp_path: Path) -> None:
     artifact = tmp_path / "synthetic.json"
-    artifact.write_text(json.dumps({
-        "heldout_tag": "heldout-seeds-v1", "seeds": list(range(1000, 1020)),
-        "arms": {"zero_motion": {}}, "paired_comparisons": {},
-        "freeze": _freeze_details(),
-    }))
+    artifact.write_text(json.dumps(_schema_artifact()))
     assert prior.main(["--check", "--out", str(artifact)]) == 0
 
 
@@ -176,10 +253,9 @@ def test_check_mode_rejects_a_malformed_freeze_object_name(tmp_path: Path) -> No
     artifact = tmp_path / "bad-freeze.json"
     freeze = _freeze_details()
     freeze["object_sha"] = "not-an-object-name"
-    artifact.write_text(json.dumps({
-        "heldout_tag": "heldout-seeds-v1", "seeds": list(range(1000, 1020)),
-        "arms": {"zero_motion": {}}, "paired_comparisons": {}, "freeze": freeze,
-    }))
+    payload = _schema_artifact()
+    payload["freeze"] = freeze
+    artifact.write_text(json.dumps(payload))
     assert prior.main(["--check", "--out", str(artifact)]) == 1
 
 
@@ -191,7 +267,16 @@ def test_fetch_script_is_shell_parseable_and_pins_every_external_input() -> None
     assert flow_arms.COTRACKER_COMMIT in text
     assert flow_arms.GMFLOW_CHECKPOINT_SHA256 in text
     assert "sha256sum -c" in text
-    assert "third_party" in (ROOT / ".gitignore").read_text()
+    gitignore = (ROOT / ".gitignore").read_text()
+    assert "third_party" in gitignore
+    assert "!results/flow_gain_prior_methods.json" in gitignore
+    runner = (ROOT / "scripts" / "run_comparator_container.sh").read_text()
+    subprocess.run(["bash", "-n", str(ROOT / "scripts" / "run_comparator_container.sh")],
+                   check=True)
+    assert "canonical_numeric_runtime.py python scripts/measure_flow_gain_prior_methods.py" in runner
+    assert "--memory=20g --memory-swap=20g" in runner
+    assert "timeout --signal=TERM --kill-after=10s 12h" in runner
+    assert ':/torch-home:ro' in runner
 
 
 class _TorchlessTensor:
@@ -269,14 +354,23 @@ class _TorchlessTorch:
         return _TorchlessNoGrad()
 
 
-def test_cotracker_torch_hub_loads_the_offline_model() -> None:
+def test_cotracker_local_loader_uses_pinned_checkpoint_and_offline_configuration(
+        monkeypatch: pytest.MonkeyPatch, tmp_path: Path) -> None:
     torch = _TorchlessTorch()
-    flow_arms.CoTrackerPair.torch_hub(torch_mod=torch)
-    expected_repo = f"facebookresearch/co-tracker:{flow_arms.COTRACKER_COMMIT}"
-    assert torch.hub.calls == [
-        (expected_repo, "cotracker3_offline", {"source": "github", "pretrained": True}),
-    ]
-    assert torch.hub.models[0].events == ["to:cpu", "eval"]
+    checkpoint = tmp_path / "checkpoint.pth"
+    checkpoint.write_bytes(b"fake checkpoint bytes")
+    monkeypatch.setattr(flow_arms, "sha256_file",
+                        lambda path: (flow_arms.COTRACKER_CHECKPOINT_SHA256, 19))
+    calls: list[dict[str, object]] = []
+
+    def factory(**kwargs: object) -> _TorchlessHubModel:
+        calls.append(kwargs)
+        return _TorchlessHubModel()
+
+    flow_arms.CoTrackerPair.local(tmp_path, checkpoint, torch_mod=torch,
+                                  predictor_factory=factory)
+    assert calls == [{"checkpoint": str(checkpoint), "offline": True,
+                      "v2": False, "window_len": 60}]
 
 
 def _fake_cotracker(visible_count: int) -> tuple[flow_arms.CoTrackerPair, dict[str, Any]]:
@@ -348,30 +442,32 @@ def test_run_measurement_renders_once_per_case_and_scores_floors() -> None:
         truth = np.zeros((4, 4, 2), dtype=np.float32)
         truth[:, :, 0] = 1.0
         background = np.zeros((4, 4, 2), dtype=np.float32)
-        background[:, :, 0] = 0.2
+        background[:, :, 0] = 0.18
         mask = np.zeros((4, 4), dtype=bool)
         mask[1:3, 1:3] = True
         return prior.RenderedCase(renderer, seed, translation, first, first.copy(),
                                   truth, background, mask)
 
     payload = prior.run_measurement(estimators, render_case=render, seeds=(1, 2),
-                                    translations=(0.01, 0.02), renderers=("v1",))
-    assert len(calls) == 4
+                                    translations=(0.01, 0.04, 0.06), renderers=("v1",),
+                                    farneback_reference=[1.0] * 20)
+    assert len(calls) == 6
     v1_oracle = payload["arms"]["oracle"]["v1"]
     v1_zero = payload["arms"]["zero_motion"]["v1"]
     v1_background = payload["arms"]["background_lock"]["v1"]
-    assert v1_oracle["per_seed"][0]["gains"] == [1.0, 1.0]
-    assert v1_zero["per_seed"][0]["gains"] == [0.0, 0.0]
-    assert v1_background["per_seed"][0]["gains"] == [0.2, 0.2]
+    assert v1_oracle["per_seed"][0]["gains"] == [1.0, 1.0, 1.0]
+    assert v1_zero["per_seed"][0]["gains"] == [0.0, 0.0, 0.0]
+    assert v1_background["per_seed"][0]["gains"] == [0.18, 0.18, 0.18]
 
 
 def test_measurement_executes_after_freeze_preconditions(
         monkeypatch: pytest.MonkeyPatch, tmp_path: Path) -> None:
     monkeypatch.setattr(prior, "heldout_freeze_tag", _freeze_details)
-    monkeypatch.setattr(prior, "committed_seed_values", lambda: set())
-    monkeypatch.setattr(prior, "load_registered_estimators", lambda device="cpu": {})
+    _mock_measurement_preconditions(monkeypatch)
+    monkeypatch.setattr(prior, "load_registered_estimators_with_provenance",
+                        lambda device="cpu": ({}, {"package_versions": {}}))
 
-    def fake_run(estimators: object) -> dict[str, object]:
+    def fake_run(estimators: object, **kwargs: object) -> dict[str, object]:
         return {"heldout_tag": prior.HELDOUT_TAG, "seeds": list(prior.HELDOUT_SEEDS),
                 "arms": {"zero_motion": {}}, "paired_comparisons": {}}
 
@@ -399,11 +495,197 @@ def test_v2_renderer_is_deterministic_occluding_geometry_on_a_development_seed()
 def test_postfreeze_missing_assets_fail_loudly_not_with_the_freeze_refusal(
         monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]) -> None:
     monkeypatch.setattr(prior, "heldout_freeze_tag", _freeze_details)
-    monkeypatch.setattr(prior, "committed_seed_values", lambda: set())
+    _mock_measurement_preconditions(monkeypatch)
 
-    def missing_assets(device: str = "cpu") -> dict[str, object]:
+    def missing_assets(device: str = "cpu") -> tuple[dict[str, object], dict[str, object]]:
         raise FileNotFoundError("missing pinned comparator asset")
 
-    monkeypatch.setattr(prior, "load_registered_estimators", missing_assets)
+    monkeypatch.setattr(prior, "load_registered_estimators_with_provenance", missing_assets)
     assert prior.main([]) == 1
     assert "after the freeze gate" in capsys.readouterr().err
+
+
+def test_recursive_tracked_seed_scan_sees_nested_json_and_ignores_untracked(
+        tmp_path: Path) -> None:
+    repo = _freeze_repo(tmp_path)
+    nested = repo / "results" / "nested"
+    nested.mkdir(parents=True)
+    (nested / "artifact.json").write_text(json.dumps({"outer": {"data_seeds": [3, 1000]}}))
+    (nested / "untracked.json").write_text(json.dumps({"seeds": [1001]}))
+    _git(repo, "add", "results/nested/artifact.json")
+    _git(repo, "commit", "-qm", "nested result")
+    scan = prior.tracked_seed_scan(repo, "HEAD")
+    assert scan["_seed_values"] == {3, 1000}
+    assert scan["distinct_seed_value_count"] == 2
+    assert scan["files"][0]["path"] == "results/nested/artifact.json"
+    assert len(scan["manifest_sha256"]) == 64
+
+
+def test_half_crossing_boundary_analysis_is_explicit_and_never_imputes_abstention() -> None:
+    observed = prior._half_crossing_analysis([1.0, 2.0], [0.8, 0.2], 1.5, 0)
+    right = prior._half_crossing_analysis([1.0, 2.0], [0.8, 0.9], None, 0)
+    left = prior._half_crossing_analysis([1.0, 2.0], [0.2, 0.1], None, 0)
+    missing = prior._half_crossing_analysis([1.0, 2.0], [0.8, None], None, 1)
+    assert observed == (1.5, "observed")
+    assert right == (2.0, "right_censored")
+    assert left == (1.0, "left_boundary")
+    assert missing == (None, "missing_after_abstention")
+
+
+def test_positive_contrast_requires_complete_pairing_and_interval_above_zero() -> None:
+    contrast = {"n": 20, "ci": [0.1, 2.0], "mean_difference": 1.0}
+    assert prior._positive_contrast_decision(contrast, require_n=20)["status"] == "pass"
+    assert prior._positive_contrast_decision({"n": 19, "ci": [0.1, 2.0]},
+                                             require_n=20)["status"] == (
+        "indeterminate_incomplete_pairing")
+    assert prior._positive_contrast_decision({"n": 20, "ci": [-0.1, 2.0]},
+                                             require_n=20)["status"] == (
+        "indeterminate_interval_crosses_zero")
+
+
+def test_cotracker_retention_requires_both_levels_and_counts_abstention_as_failure() -> None:
+    rows = [
+        {"translation_m_per_pair": 0.04, "gain": 0.95, "flow_returned_none": False},
+        {"translation_m_per_pair": 0.06, "gain": None, "flow_returned_none": True},
+    ]
+    payload = {"per_seed": [{"seed": 1000, "rows": rows}]}
+    decision = prior._cotracker_retention(payload)
+    assert decision["n_seeds_passing"] == 0
+    assert decision["status"] == "fail"
+    assert decision["level_counts"]["0.06"]["abstained_or_below"] == 1
+
+
+def test_cotracker_track_metrics_cover_visibility_finite_and_delta_thresholds() -> None:
+    tracker, _ = _fake_cotracker(9)
+    first = np.zeros((12, 12), dtype=np.uint8)
+    field = tracker.flow(first, first)
+    assert field is not None
+    truth = np.zeros((12, 12, 2), dtype=np.float32)
+    truth[:, :, 0] = 4.0
+    mask = np.ones((12, 12), dtype=bool)
+    case = prior.RenderedCase("v1", 0, 0.01, first, first.copy(), truth, truth, mask)
+    row = prior.evaluate_estimator(tracker, case)
+    metrics = row["track_metrics"]
+    assert metrics["query_count"] == 9
+    assert metrics["visible_fraction"] == 1.0
+    assert metrics["finite_track_count"] == 9
+    # x displacements are 0..8, truth is 4, so errors are 4,3,2,1,0,1,2,3,4.
+    assert metrics["visible_finite"]["delta_accuracy"]["1"] == 0.3333
+    assert metrics["visible_finite"]["delta_accuracy"]["2"] == 0.4444
+    assert metrics["visible_finite"]["delta_accuracy"]["4"] == 1.0
+    assert metrics["all_finite"]["median_endpoint_error_px"] == 2.0
+
+
+def test_negative_controls_fail_closed_when_oracle_is_not_exact() -> None:
+    def control(gain: float) -> dict[str, Any]:
+        return {"v1": {"per_seed": [{"rows": [
+            {"gain": gain, "translation_m_per_pair": 0.01}]}]}}
+
+    arms = {"oracle": control(0.999), "zero_motion": control(0.0),
+            "background_lock": control(0.18)}
+    assert prior.negative_control_failures(arms, ("v1",)) == []
+    arms["oracle"]["v1"]["per_seed"][0]["rows"][0]["gain"] = 0.99
+    assert prior.negative_control_failures(arms, ("v1",))
+
+
+def test_file_asset_and_licence_attestation_fail_closed_on_synthetic_bytes(tmp_path: Path) -> None:
+    from comparator_assets import (
+        AssetGovernanceError,
+        FileAsset,
+        licence_attestation,
+        verify_file_asset,
+    )
+
+    asset = tmp_path / "asset.bin"
+    asset.write_bytes(b"fake")
+    spec = FileAsset("synthetic", Path("asset.bin"), "0" * 64, "rev", "blocked")
+    with pytest.raises(AssetGovernanceError):
+        verify_file_asset(tmp_path, spec)
+    with pytest.raises(AssetGovernanceError):
+        licence_attestation(tmp_path)
+
+
+def test_fetch_script_pins_cotracker_revision_and_never_uses_mutable_weight_main() -> None:
+    text = (ROOT / "scripts" / "fetch_comparators.sh").read_text()
+    assert "bf55ea50d4390e1820a267f131cd6587240fb2c5" in text
+    assert "2670d4562ed69326dda775a26e54883925cd11b6fc9b24cb7aa9f8078bce7834" in text
+    assert "licence-attestation.json" in text
+    assert "resolve/main/scaled_offline.pth" not in text
+    assert "RAFT-small is not downloaded here" in text
+
+
+def test_outcome_path_existing_is_a_prefreeze_style_refusal_not_overwrite(
+        monkeypatch: pytest.MonkeyPatch, tmp_path: Path) -> None:
+    monkeypatch.setattr(prior, "heldout_freeze_tag", _freeze_details)
+    out = tmp_path / "already.json"
+    out.write_text("{}\\n")
+    assert prior.main(["--out", str(out)]) == 2
+    assert out.read_text() == "{}\\n"
+
+
+def test_asset_manifest_admits_only_pinned_synthetic_layouts(
+        monkeypatch: pytest.MonkeyPatch, tmp_path: Path) -> None:
+    import comparator_assets
+
+    for relative in ("third_party/unimatch", "third_party/cotracker", "third_party/checkpoints"):
+        (tmp_path / relative).mkdir(parents=True)
+    (tmp_path / "third_party/checkpoints/gmflow-scale1-things-e9887eda.pth").write_bytes(b"g")
+    (tmp_path / "third_party/checkpoints/cotracker3-scaled_offline-bf55ea50.pth").write_bytes(b"c")
+    attestation = {
+        "schema": "cyclegraph-comparator-licence-attestation-v1",
+        "decision_id": "owner-decision-example",
+        "decision_date": "2026-12-11",
+        "cotracker_noncommercial_determination": True,
+        "cotracker_attribution_recorded": True,
+        "gmflow_checkpoint_permission_determination": True,
+    }
+    (tmp_path / "third_party/licence-attestation.json").write_text(json.dumps(attestation))
+
+    def fake_hash(path: Path) -> tuple[str, int]:
+        if "gmflow" in path.name:
+            return comparator_assets.GMFLOW_CHECKPOINT_SHA256, 1
+        if "cotracker3" in path.name:
+            return comparator_assets.COTRACKER_CHECKPOINT_SHA256, 1
+        return "4" * 64, 1
+
+    def fake_head(path: Path) -> str:
+        return (comparator_assets.UNIMATCH_COMMIT if "unimatch" in str(path)
+                else comparator_assets.COTRACKER_COMMIT)
+
+    monkeypatch.setattr(comparator_assets, "sha256_file", fake_hash)
+    monkeypatch.setattr(comparator_assets, "_git_head", fake_head)
+    monkeypatch.setattr(comparator_assets, "_git_status_porcelain", lambda path: "")
+    manifest = comparator_assets.validate_comparator_assets(tmp_path)
+    assert manifest["files"]["cotracker3_checkpoint"]["pinned_revision"] == (
+        comparator_assets.COTRACKER_HF_REVISION)
+    assert manifest["licence_attestation"]["decision_id"] == "owner-decision-example"
+    assert "not resolved" in manifest["licence_attestation"]["legal_status"]
+
+    bad = dict(attestation)
+    bad["gmflow_checkpoint_permission_determination"] = False
+    (tmp_path / "third_party/licence-attestation.json").write_text(json.dumps(bad))
+    with pytest.raises(comparator_assets.AssetGovernanceError):
+        comparator_assets.validate_comparator_assets(tmp_path)
+
+
+def test_cotracker_malformed_output_is_infrastructure_failure_not_abstention() -> None:
+    torch = _TorchlessTorch()
+
+    class BadModel:
+        def __call__(self, video: Any, queries: Any = None) -> tuple[Any, Any]:
+            tracks = np.zeros((1, 2, 2), dtype=np.float32)
+            visibility = np.zeros((1, 2, 2), dtype=bool)
+            return torch.from_numpy(tracks), torch.from_numpy(visibility)
+
+    box = HandBox(x=2.0, y=2.0, width=8.0, height=8.0, score=1.0)
+    tracker = flow_arms.CoTrackerPair(BadModel(), torch, grid_size=3, hand_box=box)
+    with pytest.raises(RuntimeError, match="malformed tracks"):
+        tracker.flow(np.zeros((12, 12), dtype=np.uint8), np.zeros((12, 12), dtype=np.uint8))
+
+
+
+def test_semantic_replication_audits_postfreeze_comparator_without_regenerating() -> None:
+    text = Path("scripts/replicate_semantic.py").read_text()
+    assert 'workspace / "results" / "flow_gain_prior_methods.json"' in text
+    assert "never regenerated in this lane" in text
+    assert 'measure_flow_gain_prior_methods.py", "--check"' in text

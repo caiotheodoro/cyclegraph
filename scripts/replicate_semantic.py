@@ -347,6 +347,17 @@ def main(argv: list[str] | None = None) -> int:
                 rc, tail = _run(step, workspace, env)
                 if rc != 0:
                     consistency_failures.append(f"consistency regeneration failed: {' '.join(step)}: {tail}")
+            # The held-out comparator is never regenerated in this lane: its seeds are spent
+            # by execution. When a post-freeze tracked artifact is present in the isolated
+            # copy, semantic replication can still audit schema/provenance without reading it
+            # as a numeric reproducibility claim.
+            comparator = workspace / "results" / "flow_gain_prior_methods.json"
+            if comparator.exists():
+                rc, tail = _run([py, "scripts/measure_flow_gain_prior_methods.py", "--check"],
+                                workspace, env)
+                if rc != 0:
+                    consistency_failures.append(
+                        f"comparator artifact schema/provenance audit failed: {tail}")
             if not consistency_failures:
                 for relative in list(FIGURES) + [".zenodo.json"]:
                     if _sha256_or_absent(workspace / relative) != _sha256_or_absent(ROOT / relative):

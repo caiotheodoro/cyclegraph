@@ -401,6 +401,13 @@ def main() -> int:
             # outcome. The check runs inside the isolated copy, so it is a statement about
             # the reproduced bytes, not about whichever inputs happen to be committed.
             run([py, "scripts/stakes.py", "--check"], workspace, env=canonical_env)
+            # The held-out comparator outcome is never regenerated: its seeds are spent by
+            # execution. When a post-freeze tracked artifact exists in the isolated copy,
+            # reproduction audits its schema/provenance and otherwise leaves the prefreeze
+            # absence untouched.
+            if (workspace / "results" / "flow_gain_prior_methods.json").exists():
+                run([py, "scripts/measure_flow_gain_prior_methods.py", "--check"],
+                    workspace, env=canonical_env)
             reproduced = fingerprint_protected(workspace)
             flow_diagnostic = None
             if baseline.get(FLOW_GAIN_SEEDS) != reproduced.get(FLOW_GAIN_SEEDS):

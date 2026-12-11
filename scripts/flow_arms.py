@@ -1,8 +1,9 @@
 """Comparator arms for the registered held-out flow-gain measurement.
 
 The model arms are adapters, not vendored implementations. torch, UniMatch/GMFlow and
-CoTracker imports are lazy so the offline test suite remains torch-free. `None` always means
-failure or abstention; it is never coerced to a zero flow field.
+CoTracker imports are lazy so the offline test suite remains torch-free. `None` is reserved
+for scientific abstention or estimator-reported no-output/non-finite output; Python exceptions,
+malformed outputs and infrastructure failures propagate loudly and are never coerced to zero.
 """
 
 from __future__ import annotations
@@ -17,21 +18,30 @@ import numpy.typing as npt
 ROOT = Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(ROOT / "scripts"))
 
+from comparator_assets import (  # noqa: E402
+    COTRACKER_CHECKPOINT_SHA256 as COTRACKER_CHECKPOINT_SHA256,
+    COTRACKER_COMMIT as COTRACKER_COMMIT,
+    GMFLOW_CHECKPOINT_SHA256 as GMFLOW_CHECKPOINT_SHA256,
+    UNIMATCH_COMMIT as UNIMATCH_COMMIT,
+    sha256_file,
+)
 from measure_flow_gain_sparse import _constant_field  # noqa: E402
 
 from cyclegraph.signal.gain import scaled_camera  # noqa: E402
 from cyclegraph.signal.ports import Flow, HandBox  # noqa: E402
 from cyclegraph.signal.synthetic import hand_box_for  # noqa: E402
 
-UNIMATCH_COMMIT = "943a99006950ab6c84ea72a72beb147fdd03c19a"
-COTRACKER_COMMIT = "82e02e8029753ad4ef13cf06be7f4fc5facdda4d"
-GMFLOW_CHECKPOINT_SHA256 = "e9887eda6165e0813c03f35998d6af86e265aafce2e3349af93d691a59696088"
 GMFLOW_PADDING_FACTOR = 16
 GMFLOW_NUM_SCALES = 1
 GMFLOW_UPSAMPLE_FACTOR = 8
 GMFLOW_ATTN_SPLITS = [2]
 GMFLOW_CORR_RADIUS = [-1]
 GMFLOW_PROP_RADIUS = [-1]
+
+REGISTERED_COMPARATOR_COMMITS = {
+    "unimatch": UNIMATCH_COMMIT,
+    "cotracker": COTRACKER_COMMIT,
+}
 
 
 def _as_rgb(frame: npt.NDArray[np.uint8]) -> npt.NDArray[np.uint8]:
@@ -52,11 +62,15 @@ class GmflowFlow:
         self._model: Any = None
         self._torch: Any = None
 
-    def _load(self) -> Any:
+    def load(self) -> Any:
+        """Construct and load the model before inference; failures are precondition failures."""
         if self._model is not None:
             return self._model
+        actual, _ = sha256_file(self._checkpoint)
+        if actual != GMFLOW_CHECKPOINT_SHA256:
+            raise RuntimeError(
+                f"GMFlow checkpoint sha256 is {actual}, not {GMFLOW_CHECKPOINT_SHA256}")
         import torch
-        import torch.nn.functional as F  # noqa: F401  # imported here so torch import failure is lazy
 
         sys.path.insert(0, str(self._root))
         from unimatch.unimatch import UniMatch  # type: ignore[import-not-found]
@@ -74,35 +88,34 @@ class GmflowFlow:
     def flow(self, first: npt.NDArray[np.uint8],
              second: npt.NDArray[np.uint8]) -> Flow | None:
         if first.shape != second.shape or first.size == 0:
-            return None
-        try:
-            model = self._load()
-            torch = self._torch
-            import torch.nn.functional as F
+            raise ValueError("GMFlow received mismatched or empty harness frames")
+        model = self.load()
+        torch = self._torch
+        import torch.nn.functional as F
 
-            left = torch.from_numpy(_as_rgb(first)).permute(2, 0, 1).float()[None].to(self._device)
-            right = torch.from_numpy(_as_rgb(second)).permute(2, 0, 1).float()[None].to(self._device)
-            original = left.shape[-2:]
-            nearest = [int(np.ceil(original[0] / GMFLOW_PADDING_FACTOR)) * GMFLOW_PADDING_FACTOR,
-                       int(np.ceil(original[1] / GMFLOW_PADDING_FACTOR)) * GMFLOW_PADDING_FACTOR]
-            if list(original) != nearest:
-                left = F.interpolate(left, size=nearest, mode="bilinear", align_corners=True)
-                right = F.interpolate(right, size=nearest, mode="bilinear", align_corners=True)
-            with torch.no_grad():
-                result = model(left, right, attn_type="swin",
-                               attn_splits_list=GMFLOW_ATTN_SPLITS,
-                               corr_radius_list=GMFLOW_CORR_RADIUS,
-                               prop_radius_list=GMFLOW_PROP_RADIUS,
-                               num_reg_refine=1, task="flow")
-            prediction = result["flow_preds"][-1]
-            if list(original) != nearest:
-                prediction = F.interpolate(prediction, size=original, mode="bilinear",
-                                           align_corners=True)
-                prediction[:, 0] *= original[-1] / nearest[-1]
-                prediction[:, 1] *= original[-2] / nearest[-2]
-            field = prediction[0].permute(1, 2, 0).detach().cpu().numpy().astype(np.float32)
-        except (ImportError, RuntimeError, ValueError, KeyError, FileNotFoundError):
-            return None
+        # UniMatch's own inference geometry: resize to the nearest stride multiple, then
+        # resize back and rescale flow components. This is deliberately not replicate padding.
+        left = torch.from_numpy(_as_rgb(first)).permute(2, 0, 1).float()[None].to(self._device)
+        right = torch.from_numpy(_as_rgb(second)).permute(2, 0, 1).float()[None].to(self._device)
+        original = left.shape[-2:]
+        nearest = [int(np.ceil(original[0] / GMFLOW_PADDING_FACTOR)) * GMFLOW_PADDING_FACTOR,
+                   int(np.ceil(original[1] / GMFLOW_PADDING_FACTOR)) * GMFLOW_PADDING_FACTOR]
+        if list(original) != nearest:
+            left = F.interpolate(left, size=nearest, mode="bilinear", align_corners=True)
+            right = F.interpolate(right, size=nearest, mode="bilinear", align_corners=True)
+        with torch.no_grad():
+            result = model(left, right, attn_type="swin",
+                           attn_splits_list=GMFLOW_ATTN_SPLITS,
+                           corr_radius_list=GMFLOW_CORR_RADIUS,
+                           prop_radius_list=GMFLOW_PROP_RADIUS,
+                           num_reg_refine=1, task="flow")
+        prediction = result["flow_preds"][-1]
+        if list(original) != nearest:
+            prediction = F.interpolate(prediction, size=original, mode="bilinear",
+                                       align_corners=True)
+            prediction[:, 0] *= original[-1] / nearest[-1]
+            prediction[:, 1] *= original[-2] / nearest[-2]
+        field = prediction[0].permute(1, 2, 0).detach().cpu().numpy().astype(np.float32)
         if not np.isfinite(field).all():
             return None
         out: Flow = field
@@ -160,24 +173,32 @@ class CoTrackerPair:
         self.last_tracks: npt.NDArray[np.float64] | None = None
         self.last_visibility: npt.NDArray[np.bool_] | None = None
         self.last_visible_count = 0
+        self.last_abstention_reason: str | None = None
 
     @classmethod
-    def torch_hub(cls, device: str = "cpu", grid_size: int = 20,
-                  torch_mod: Any | None = None) -> "CoTrackerPair":
-        """Load the pinned offline hub entrypoint, with the tensor runtime injected.
+    def local(cls, cotracker_root: Path, checkpoint: Path, device: str = "cpu",
+              grid_size: int = 20, torch_mod: Any | None = None,
+              predictor_factory: Any | None = None) -> "CoTrackerPair":
+        """Load the pinned local source tree and hash-verified local checkpoint.
 
-        Production callers omit `torch_mod`, so the torch import remains lazy and happens only
-        after the measurement freeze gate. Tests pass a minimal in-memory implementation rather
-        than making the torchless validation lane depend on torch.
+        This deliberately avoids torch.hub's mutable URL download path. The HF revision is
+        registered in the artifact manifest and the bytes are hash-checked before construction.
         """
+        actual, _ = sha256_file(checkpoint)
+        if actual != COTRACKER_CHECKPOINT_SHA256:
+            raise RuntimeError(
+                f"CoTracker checkpoint sha256 is {actual}, not {COTRACKER_CHECKPOINT_SHA256}")
         if torch_mod is None:
             import torch
 
             torch_mod = torch
+        if predictor_factory is None:
+            sys.path.insert(0, str(cotracker_root))
+            from cotracker.predictor import CoTrackerPredictor  # type: ignore[import-not-found]
 
-        model = torch_mod.hub.load(
-            f"facebookresearch/co-tracker:{COTRACKER_COMMIT}",
-            "cotracker3_offline", source="github", pretrained=True)
+            predictor_factory = CoTrackerPredictor
+        model = predictor_factory(checkpoint=str(checkpoint), offline=True,
+                                  v2=False, window_len=60)
         return cls(model.to(device).eval(), torch_mod, device=device, grid_size=grid_size)
 
     def _box_for(self, shape: tuple[int, ...]) -> HandBox:
@@ -194,40 +215,41 @@ class CoTrackerPair:
     def flow(self, first: npt.NDArray[np.uint8],
              second: npt.NDArray[np.uint8]) -> Flow | None:
         if first.shape != second.shape or first.size == 0:
-            return None
+            raise ValueError("CoTracker received mismatched or empty harness frames")
         self.last_queries = None
         self.last_tracks = None
         self.last_visibility = None
         self.last_visible_count = 0
-        try:
-            torch = self._torch
-            queries_np = hand_box_grid(first.shape, self._box_for(first.shape), self.grid_size)
-            frames = np.stack([_as_rgb(first), _as_rgb(second)])
-            video = torch.from_numpy(frames).permute(0, 3, 1, 2).float()[None].to(self._device)
-            queries = torch.from_numpy(queries_np)[None].to(self._device)
-            with torch.no_grad():
-                tracks, visibility = self._model(video, queries=queries)
-            xy = tracks[0].detach().cpu().numpy()  # [T, N, 2]
-            visible_raw = visibility[0].detach().cpu().numpy()  # [T, N]
-            if xy.ndim != 3 or xy.shape[0] < 2 or xy.shape[2] != 2:
-                return None
-            if visible_raw.shape[:2] != xy.shape[:2]:
-                return None
-            visible = visible_raw.astype(bool)
-            both_visible = visible[0] & visible[1]
-            finite = np.isfinite(xy[0]).all(axis=1) & np.isfinite(xy[1]).all(axis=1)
-            usable = both_visible & finite
-            self.last_queries = queries_np.copy()
-            self.last_tracks = np.asarray(xy, dtype=np.float64)
-            self.last_visibility = visible
-            self.last_visible_count = int(usable.sum())
-            if self.last_visible_count < COTRACKER_MIN_VISIBLE_POINTS:
-                return None
-            delta = xy[1, usable] - xy[0, usable]
-            field = _constant_field(np.median(delta, axis=0), first.shape)
-        except (ImportError, RuntimeError, ValueError, TypeError, IndexError):
+        self.last_abstention_reason = None
+        torch = self._torch
+        queries_np = hand_box_grid(first.shape, self._box_for(first.shape), self.grid_size)
+        frames = np.stack([_as_rgb(first), _as_rgb(second)])
+        video = torch.from_numpy(frames).permute(0, 3, 1, 2).float()[None].to(self._device)
+        queries = torch.from_numpy(queries_np)[None].to(self._device)
+        with torch.no_grad():
+            tracks, visibility = self._model(video, queries=queries)
+        xy = tracks[0].detach().cpu().numpy()  # [T, N, 2]
+        visible_raw = visibility[0].detach().cpu().numpy()  # [T, N]
+        if xy.ndim != 3 or xy.shape[0] < 2 or xy.shape[2] != 2:
+            raise RuntimeError(f"CoTracker returned malformed tracks shape {xy.shape}")
+        if visible_raw.shape[:2] != xy.shape[:2]:
+            raise RuntimeError(
+                f"CoTracker visibility shape {visible_raw.shape} does not match tracks {xy.shape}")
+        visible = visible_raw.astype(bool)
+        both_visible = visible[0] & visible[1]
+        finite = np.isfinite(xy[0]).all(axis=1) & np.isfinite(xy[1]).all(axis=1)
+        usable = both_visible & finite
+        self.last_queries = queries_np.copy()
+        self.last_tracks = np.asarray(xy, dtype=np.float64)
+        self.last_visibility = visible
+        self.last_visible_count = int(usable.sum())
+        if self.last_visible_count < COTRACKER_MIN_VISIBLE_POINTS:
+            self.last_abstention_reason = "fewer_than_five_visible_finite_points"
             return None
+        delta = xy[1, usable] - xy[0, usable]
+        field = _constant_field(np.median(delta, axis=0), first.shape)
         if not np.isfinite(field).all():
+            self.last_abstention_reason = "nonfinite_reduced_field"
             return None
         out: Flow = field
         return out
