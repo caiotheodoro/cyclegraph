@@ -32,8 +32,10 @@ COMMITTED_PDF = ROOT / "paper" / "cyclegraph.pdf"
 DATASET_RAW = "https://huggingface.co/datasets/caiotheodoro/cyclegraph-flow-gain/raw/main/README.md"
 DATASET_TREE = "https://huggingface.co/api/datasets/caiotheodoro/cyclegraph-flow-gain/tree/main/data"
 SPACE_RAW = "https://huggingface.co/spaces/caiotheodoro/cyclegraph/raw/main/index.html"
-EXPECTED_BANNER_PARTS = ("claims made with this data have been withdrawn",
+EXPECTED_BANNER_PARTS = ("6 claims made with this data have been withdrawn",
                          "gain_seeds", "gain_seed_intervals")
+EXPECTED_SPACE_PARTS = ("seed-spread data", "docs/RETRACTIONS.md", "entries R1 to R6",
+                        "static-camera")
 
 Fetcher = Callable[[str], bytes]
 
@@ -293,9 +295,10 @@ def evaluate_hosted(*, zenodo_api: bytes | None, zenodo_pdf: bytes | None,
     else:
         html = space_html.decode("utf-8", errors="replace")
         hits = repo_validate.retracted_hits(html, patterns)
-        if "seed-spread data" not in html or "docs/RETRACTIONS.md" not in html:
+        missing = [part for part in EXPECTED_SPACE_PARTS if part not in html]
+        if missing:
             space["status"] = "stale"
-            space["findings"].append("correction banner absent")
+            space["findings"].extend(f"correction banner missing: {part}" for part in missing)
         if hits:
             space["status"] = "stale"
             space["findings"].extend(hits)

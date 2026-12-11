@@ -546,7 +546,7 @@ RETRACTED_PHRASES = ROOT / "RETRACTED-PHRASES.txt"
 RETRACTION_RECORD = ("docs/RETRACTIONS.md", "docs/DECISIONS.md", "RETRACTED-PHRASES.txt")
 WITHDRAWAL_MARK = re.compile(
     r"withdr[ae]w|retract|corrected|correction|does not stand|do not stand|did not survive"
-    r"|used to say|v2\.0 (said|advised)|earlier version|\bR[1-5]\b", re.I)
+    r"|used to say|v2\.0 (said|advised)|earlier version|\bR[1-6]\b", re.I)
 WITHDRAWAL_WINDOW = 400
 AS_PUBLISHED_HEAD = 2500
 BINARY_SUFFIXES = (".pdf", ".png", ".jpg", ".jpeg", ".gif", ".woff", ".woff2", ".joblib",

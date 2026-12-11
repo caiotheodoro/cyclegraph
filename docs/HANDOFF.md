@@ -42,11 +42,19 @@
 > estimand. Still untrue and
 > unclaimed: corpus access, any exposure value, human validation, a redeposit, or
 > hosted-surface corrections.
+>
+> **2026-12-11 addition (D128).** R6 withdraws the static-camera knee-invariance wording that
+> D079 had already refuted; the essay and `src/cyclegraph/signal/gain.py` are corrected, and
+> the README, `AGENTS.md` and `llms.txt` now call the vendor signal only an unvalidated
+> duty-cycle proxy hypothesis while `docs/RED-TEAM.md` A3 remains open and fatal. The in-tree
+> Space source names R6, but no hosted surface was written: the Zenodo deposit, Hugging Face
+> dataset card and Space remain stale external blockers until owner-authorized replacement and
+> read-back verification.
 
 The resume point. A fresh session should be able to continue from this file without
 re-deriving anything.
 
-**Last updated: 2026-12-06 — pre-registration v1.7.0; rubric v1.5.0; contracts v1.6; W2
+**Last updated: 2026-12-11 — pre-registration v1.7.0; rubric v1.5.0; contracts v1.6; W2
 landed and reviewed (D020); W9 landed and published the synthetic instrument work (D071). W3's code is landed and its corpus gates pass: the manifest reconciles
 three ways (D027), the decode gate passes (D023, `results/decode_probe.json`), and the A14
 floor is measured and published (D026), and the fresh-context review is complete with all five

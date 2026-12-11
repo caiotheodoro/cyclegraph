@@ -120,3 +120,27 @@ brought into line (`docs/DECISIONS.md` D095). The entries above are left as writ
 deposited PDF, the hosted dataset card and the hosted Space still carry the withdrawn
 statements until the owner republishes them. `scripts/validate.py`'s `retracted-claims`
 gate now fails on the published wordings anywhere else in the tracked tree.
+
+One entry dated 2026-12-11, of the simplest kind: a prose claim left standing after its own
+control had refuted it.
+
+### R6. "The knee is unchanged either way"
+
+**As published** (`writing/flow-is-not-hand-speed.md`, in the honest-limits paragraph, and the
+same claim in `src/cyclegraph/signal/gain.py` as "The knee is unaffected; the floor's value is
+not."): under a static camera and an independently moving hand, the estimator's crossing or
+knee would not move even though the depth-ratio shelf would vanish. **What is true:** the
+stationary background does remove the depth-ratio shelf, but it does not leave the crossing
+unchanged. D079's matched static-camera, moving-hand arm (`results/flow_gain_v2.json`)
+measured an earlier half-crossing for every estimator when the background was stationary.
+What sets the crossing is not established by that arm; R5 separately withdraws the stronger
+boundary-discontinuity mechanism for Farneback. **What still stands:** the depth-ratio shelf
+under ego-motion and D079's direct observation of background capture there. **What this does
+not establish:** anything about real factory video, a validated mitigation, or the exposure
+pipeline, none of which this correction measures. **How found:** a post-merge documentation
+audit compared the surviving prose with D079 and found the refuted invariance sentence still
+standing. **What changed:** the essay and the harness comment are corrected in place without
+denying that the static-camera measurement exists; the exact published wordings are added to
+`RETRACTED-PHRASES.txt`; regression tests cover the gate and the corrected source. The hosted
+Zenodo deposit, Hugging Face dataset card and Space are not updated by this correction and
+remain stale external blockers until owner-authorized republication is verified.

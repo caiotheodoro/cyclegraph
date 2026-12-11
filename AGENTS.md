@@ -63,11 +63,12 @@ weighted rows carry explicit null design-contrast fields rather than a degenerat
 
 ## The claim
 
-Build AI's *active manipulation* figure is duty cycle. Duty cycle is a primary input to the
-ACGIH TLV for Hand Activity Level. Read that way, the corpus *would be* the largest
-hand-activity dataset assembled if anyone measured it — and no ergonomics work has read it, because every
-published video-ergonomics system is third-person and RULA/REBA are ill-posed from a
-head-mounted camera.
+Build AI's *active manipulation* figure is hypothesized to proxy duty cycle; the mapping is
+unvalidated and `docs/RED-TEAM.md` A3 stays open and fatal. Duty cycle is a primary input to
+the ACGIH TLV for Hand Activity Level. If that proxy hypothesis held and anyone measured the
+corpus that way, it *would be* the largest hand-activity dataset assembled — and no ergonomics
+work has read it, because every published video-ergonomics system is third-person and RULA/REBA
+are ill-posed from a head-mounted camera.
 
 ## Rules in force from the first commit
 

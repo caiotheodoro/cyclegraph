@@ -23,7 +23,7 @@ def test_the_tracked_tree_states_no_withdrawn_claim() -> None:
 
 def test_the_list_covers_every_retraction() -> None:
     labels = {label.split()[0] for label, _ in PATTERNS}
-    assert {"R1", "R2", "R3", "R4", "R5"} <= labels
+    assert {"R1", "R2", "R3", "R4", "R5", "R6"} <= labels
 
 
 def test_each_published_wording_is_caught() -> None:
@@ -34,9 +34,23 @@ def test_each_published_wording_is_caught() -> None:
         "prefer sparse keypoint tracking over box-median dense flow",
         "the knee is governed by the velocity discontinuity at the box edge",
         "the estimator smooths across the hand/background depth discontinuity",
+        "The knee is unchanged either way.",
+        "The knee is unaffected; the floor's value is not.",
     ]
     for sentence in published:
         assert validate.retracted_hits(sentence, PATTERNS), sentence
+
+
+def test_the_refuted_static_camera_wording_is_not_in_the_corrected_sources() -> None:
+    essay = (ROOT / "writing" / "flow-is-not-hand-speed.md").read_text().lower()
+    harness = (ROOT / "src" / "cyclegraph" / "signal" / "gain.py").read_text().lower()
+    for withdrawn in ("the knee is unchanged either way",
+                      "the knee is unaffected; the floor's value is not"):
+        assert withdrawn not in essay
+        assert withdrawn not in harness
+    assert "r6" in essay[:2500]
+    assert "every estimator crosses earlier" in essay
+    assert "half-crossing shifted earlier" in harness
 
 
 def test_a_wording_wrapped_across_lines_is_caught() -> None:

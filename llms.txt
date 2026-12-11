@@ -1,8 +1,10 @@
 # cyclegraph
 
-> A dataset vendor's per-frame quality metric is, dimensionally, an occupational-exposure
-> metric. Build AI's "active manipulation" figure is duty cycle, a primary input to the
-> ACGIH TLV for Hand Activity Level. cyclegraph measures the corpus that way.
+> A dataset vendor's per-frame quality metric is, dimensionally, a candidate
+> occupational-exposure proxy. Build AI's "active manipulation" figure is hypothesized to
+> proxy duty cycle, a primary input to the ACGIH TLV for Hand Activity Level; that mapping is
+> unvalidated and `docs/RED-TEAM.md` A3 remains open and fatal. cyclegraph treats that reading
+> as a hypothesis, not a measurement.
 
 Status: pre-registration v1.7.0, contracts v1.6, pipeline implemented. A one-factory pilot
 ran end to end. The pilot's published measurement outcomes are its verdicts in
@@ -51,8 +53,9 @@ Index, OCRA -- score what an egocentric camera does see.
 - `docs/ETHICS.md` -- this measures recordings of identifiable workers whose consent
   instrument is unpublished. Nothing is reported at an identifiable unit; the dual-use
   problem is named, and so is the argument against suppressing the work.
-- `docs/RETRACTIONS.md` -- five withdrawn claims, R1 to R5: three single-seed readings, an
-  untested recommendation, and a mechanism the controls did not support.
+- `docs/RETRACTIONS.md` -- six withdrawn claims, R1 to R6: three single-seed readings, an
+  untested recommendation, a mechanism the controls did not support, and a static-camera
+  invariance claim its matched control refuted.
 - `docs/RUBRIC.md` -- the operational definitions the standards leave open.
 
 ## Operations

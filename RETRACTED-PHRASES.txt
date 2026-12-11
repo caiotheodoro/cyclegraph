@@ -14,10 +14,12 @@ R4 sparse advice | the paper recommends
 R5 mechanism | governed by the (relative |boundary )?velocity (discontinuity|jump)
 R5 mechanism | governed by the boundary
 R5 mechanism | smooth(s|ed)? across the (hand/background )?depth discontinuity
+R6 knee invariance | the knee is unchanged either way
+R6 knee invariance | the knee is unaffected; the floor's value is not
 unsupported proof | proving pixel-level
 
-# A dated publication kept as published. Its body is not rewritten; it must open with a
-# correction naming every retraction whose wording it still carries, and the gate checks that
-# it does: a hit in an as-published file is forgiven only when the file's first 2,500
-# characters name that retraction's number.
+# A dated publication kept as published apart from corrections explicitly marked in the file.
+# Its body is not rewritten silently; it must open with a correction naming every retraction
+# whose wording it still carries, and the gate checks that it does: a hit in an as-published
+# file is forgiven only when the file's first 2,500 characters name that retraction's number.
 as-published | writing/flow-is-not-hand-speed.md

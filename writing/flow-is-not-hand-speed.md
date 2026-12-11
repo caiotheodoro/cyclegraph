@@ -15,6 +15,12 @@
 > (`docs/RETRACTIONS.md` R5, `results/flow_gain_controls.json`). And a sparse tracker, the
 > obvious alternative, ends on the same shelf on this renderer (R4). On public kitchen video the
 > under-report was not shown at the frame interval the pipeline uses (`results/epic_instrument.json`).
+>
+> **Correction, 2026-12-11.** The static-camera paragraph below claimed that the crossing
+> displacement was invariant. The matched moving-hand, static-camera control in D079 refuted
+> that: every estimator crosses earlier when the background is stationary
+> (`docs/RETRACTIONS.md` R6, `results/flow_gain_v2.json`). The paragraph is corrected in place;
+> the exact withdrawn wording is preserved in R6.
 
 I built a synthetic test to size a small correction, and found the correction was the whole
 signal.
@@ -190,10 +196,12 @@ An error that fails loudly costs you a day. An error that fails quietly gets pub
 how a static hand is given relative motion in a render. That matters for what the shelf means.
 Under camera translation the background is moving too, at the depth ratio, so an estimator that
 loses the hand and locks onto the background lands on 0.18. Under a static camera and a hand
-moving on its own, the background is not moving at all, and the same estimator falling back to it
-would land near zero instead. The knee is unchanged either way. The shelf's *value* is a fact
-about ego-motion-dominated frames, and head-mounted factory video is ego-motion-dominated, but
-that is an argument rather than a measurement.
+moving on its own, the background is not moving at all; in the later matched control the shelf
+collapsed toward zero instead. The earlier version of this paragraph also said the crossing
+location was invariant. That claim is withdrawn (R6): D079 measured an earlier half-crossing for
+every estimator when the background was stationary. The shelf's *value* is a fact about
+ego-motion-dominated frames, and head-mounted factory video is ego-motion-dominated, but that is
+an argument rather than a measurement.
 
 **The renderer does not simulate what the prose describes.** Both planes carry one texture, the
 hand plane sits in a box that does not move between the frames, and the warp is backward and

@@ -5418,3 +5418,49 @@ labelled extrapolation; no row is a corpus measurement or a measured job distrib
 It also reverts to the D105 blocked-partial state if the owner or maintainer rejects the
 issue-fixed BLS source record as sufficient `[V]` provenance; a later opened primary source
 with different metadata replaces the corresponding input only through a new dated entry.
+
+## D128 — R6 corrects static-camera knee invariance, and the duty-cycle reading is stated only as an unvalidated proxy hypothesis
+
+2026-12-11. **Post hoc documentation and gate correction. No frozen protocol, contract,
+result artifact, measurement input or measurement outcome is edited; no corpus frame, pilot
+value, human label, expert review, external hosted write or new measurement is created.**
+
+D079's matched moving-hand, static-camera arm in `results/flow_gain_v2.json` refuted the v1
+statement that the gain-crossing location was invariant when camera ego-motion was removed:
+every estimator's measured half-crossing moved earlier. Two in-repo surfaces nevertheless
+continued to state the refuted claim as if it stood: the honest-limits paragraph of
+`writing/flow-is-not-hand-speed.md` and the harness comment in
+`src/cyclegraph/signal/gain.py`. `docs/RETRACTIONS.md` R6 now records the exact published
+wordings, the true narrower result, what still stands, and what is not established. Those
+surfaces are corrected in place without erasing the record: the exact withdrawn sentences
+remain in R6, and the essay's dated correction names R6. The correction does not deny or
+re-run the static-camera measurement.
+
+The README's flat identification of the vendor's active-manipulation signal with duty cycle
+is replaced by an explicitly unvalidated proxy hypothesis. This is wording alignment with
+`docs/RED-TEAM.md` A3, not construct validation: visible manipulation and TLV exertion remain
+unproven as the same construct, force remains unobserved, idle grip remains a named failure
+case, and A3 remains open and fatal. No occupational-health validation claim is added. The
+same hypothesis wording replaces the flat claim in `AGENTS.md` and `llms.txt`; the in-tree
+Space source now counts six retractions and names R6. Those source edits are not hosted
+writes.
+
+`RETRACTED-PHRASES.txt` now carries the exact R6 wordings; the withdrawal marker and the
+decision indexer recognise R6; regression tests require every retraction family in the list,
+check the new published phrases, and fail if the refuted invariance wording returns to the
+corrected essay or harness source. The Hugging Face export's deliberate retraction count is
+updated so its generated correction banner counts six retractions, and the read-only hosted-copy
+checker treats pre-R6 hosted correction banners as stale rather than passing. The generated
+decision index is refreshed by its canonical script. The paper source was scanned; it already
+records the static-camera refutation, so no paper bytes are changed by this correction.
+
+The hosted Zenodo deposit, Hugging Face dataset card and Space are not written here. They
+remain stale external blockers until owner-authorized republication and read-back verification;
+the in-tree correction must not be described as a hosted correction. The deposited v2.0 PDF
+remains fixed history.
+
+**Reverses if:** a defect is found in D079's static-camera artifact or producer, in which case
+R6 and every dependent wording correction are revisited under a new dated entry; or the owner
+or maintainer rejects this documentation correction before merge, in which case it is
+superseded without altering D079's recorded result. A later external hosted correction does not
+reverse this entry; it only retires the stale-hosted-blocker disclosure after read-back evidence.

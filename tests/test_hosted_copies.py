@@ -20,12 +20,12 @@ def _tree(names: list[str]) -> bytes:
 
 
 def _corrected_card() -> bytes:
-    return ("**Corrections:** 5 claims made with this data have been withdrawn. "
+    return ("**Corrections:** 6 claims made with this data have been withdrawn. "
             "gain_seeds gain_seed_intervals").encode()
 
 
 def _corrected_space() -> bytes:
-    return "docs/RETRACTIONS.md seed-spread data".encode()
+    return ("docs/RETRACTIONS.md seed-spread data entries R1 to R6 static-camera").encode()
 
 
 def _corrected_tree() -> bytes:
@@ -71,6 +71,21 @@ def test_missing_seed_configs_and_banner_are_stale_not_passing() -> None:
     assert dataset["status"] == "stale"
     assert any("gain_seeds" in finding for finding in dataset["findings"])
     assert result["surfaces"]["hf_space"]["status"] == "stale"
+
+
+def test_pre_r6_hosted_correction_counts_are_stale_not_passing() -> None:
+    old_card = ("**Corrections:** 5 claims made with this data have been withdrawn. "
+                "gain_seeds gain_seed_intervals").encode()
+    old_space = "docs/RETRACTIONS.md seed-spread data entries R1 to R5".encode()
+    result = hc.evaluate_hosted(
+        zenodo_api=None, zenodo_pdf=None, dataset_card=old_card,
+        dataset_tree=_corrected_tree(), space_html=old_space)
+    assert result["surfaces"]["hf_dataset"]["status"] == "stale"
+    assert result["surfaces"]["hf_space"]["status"] == "stale"
+    assert any("6 claims" in finding
+               for finding in result["surfaces"]["hf_dataset"]["findings"])
+    assert any("entries R1 to R6" in finding
+               for finding in result["surfaces"]["hf_space"]["findings"])
 
 
 def test_network_errors_are_recorded_and_never_turned_into_corrections() -> None:
