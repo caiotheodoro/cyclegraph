@@ -287,7 +287,7 @@ def _readme(counts: dict[str, int]) -> str:
 
     retractions = len(set(re.findall(r"^### (R\d+)\.",
                                       (ROOT / "docs" / "RETRACTIONS.md").read_text(), re.M)))
-    assert retractions == 5, "the banner names the retraction count; update it deliberately"
+    assert retractions == 6, "the banner names the retraction count; update it deliberately"
 
     fm = "\n".join([
         "---",

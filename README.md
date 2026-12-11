@@ -7,7 +7,7 @@
 </h1>
 
 <p align="center"><strong>A dataset vendor's quality metric, read as an occupational-exposure metric.</strong><br>
-5 claims have been withdrawn, the shipped result is synthetic, and no registered claim has been tested on the corpus.</p>
+6 claims have been withdrawn, the shipped result is synthetic, and no registered claim has been tested on the corpus.</p>
 
 <p align="center">
   <a href="https://github.com/caiotheodoro/cyclegraph/actions/workflows/ci.yml"><img src="https://img.shields.io/github/actions/workflow/status/caiotheodoro/cyclegraph/ci.yml?branch=main&amp;style=flat-square&amp;label=validate&amp;labelColor=111111" alt="validate workflow status"></a>
@@ -33,11 +33,14 @@ and no GPU. The short paper, [`paper/cyclegraph.tex`](paper/cyclegraph.tex), rep
 seed spread; the essay's single-seed claims were corrected there
 ([`docs/RETRACTIONS.md`](docs/RETRACTIONS.md) R1 to R3).
 
-**5 claims have been withdrawn, and the result is synthetic.** Besides R1 to R3: the advice
+**6 claims have been withdrawn, and the result is synthetic.** Besides R1 to R3: the advice
 to use sparse tracking instead rested on nothing, and a sparse tracker run since ends on the
-same shelf (R4); and the statement that the depth boundary causes the collapse is wrong for
-Farneback, which collapses with no boundary in the scene (R5). The paper source in this tree
-withdraws both in its text and appendix; the deposited PDF (v2.0) still carries them. On public
+same shelf (R4); the statement that the depth boundary causes the collapse is wrong for
+Farneback, which collapses with no boundary in the scene (R5); and the claim that the crossing
+is unchanged under a static camera is refuted by the matched control, under which every
+estimator crosses earlier (R6). The paper source in this tree withdraws R4 and R5 in its text
+and appendix and already states the static-camera refutation now formalized as R6; the deposited
+PDF (v2.0) still carries the statements withdrawn as R4 and R5. On public
 kitchen video the under-report was seen only where frames were skipped and **not at the
 interval the pipeline uses** (`results/epic_instrument.json`, D091), and the control side of
 the frequency control reads low and does not separate repetitive from other kitchen activity
@@ -63,12 +66,17 @@ aggregate over a frame sample, not a flag the corpus carries per frame, and the 
 gives no interval and no human label. The number is sold as data quality. Buyers read it as data quality. The
 computer-vision literature reads it as data quality.
 
-It is also **duty cycle**: the fraction of time a worker's hands are exerting. Duty cycle is
-a primary input to the **ACGIH TLV for Hand Activity Level**, the occupational-health
-standard for repetitive hand work — the standard whose whole purpose is predicting
-musculoskeletal injury on exactly this kind of job.
+The hypothesis behind this project is that active-manipulation labelling could serve as a
+proxy for **duty cycle** — not that the vendor's published aggregate already is one. In the
+TLV, duty cycle is the fraction of a cycle spent in exertion; the vendor label is about visibly
+working on a workpiece. Exertion has a force component that visible manipulation does not,
+and idle grip is manipulation-shaped but not exertion, so the equivalence is unvalidated and
+the attack stays open and fatal
+(`docs/RED-TEAM.md` A3). Duty cycle is a primary input to the **ACGIH TLV for Hand Activity
+Level**, the occupational-health standard for repetitive hand work — the standard whose whole
+purpose is predicting musculoskeletal injury on exactly this kind of job.
 
-Nobody has read it that way, because the two communities do not share a corpus.
+That proxy reading remains unvalidated here, and the two communities do not share a corpus.
 
 ## Who uses this answer, and what a wrong one costs
 
@@ -296,10 +304,14 @@ permission and no prohibition is an open question, not a licence. `docs/DECISION
   vendor's, gated, and released by them under Apache-2.0; that is their licence to grant and not
   a worker's consent (`docs/ETHICS.md`).
 - The flow-gain dataset and the Space are on Hugging Face (linked in the map above). Their single-seed
-  tables are corrected by `results/flow_gain_seeds.json`; the hosted copies were not edited.
+  tables are corrected by `results/flow_gain_seeds.json`; the hosted copies were not edited. They
+  also predate R6, so they remain stale external blockers until owner-authorized replacement is
+  written and verified.
 - The paper (`paper/cyclegraph.tex`, v2.0, PDF and `.bbl` committed, built with `tectonic`) is
   `CC BY 4.0`, set in `.zenodo.json` and `CITATION.cff`, and v2 is deposited on
   [Zenodo](https://doi.org/10.5281/zenodo.24481779) (D082; v1 was D077, v2 revamp and experiments in D078--D081). It is not peer reviewed.
+  The deposit is not the corrected in-tree working revision; replacing it is an owner-only
+  external blocker, as with the Hugging Face copies.
 - Reproduce the synthetic paper headline with no corpus, no token and no GPU. On Linux x86_64
   with Docker, run `make replicate-semantic`; the command builds the pinned numerical container at the
   dependency pins the measurement used (D112, D116) and independently re-measures the full RAFT arm,

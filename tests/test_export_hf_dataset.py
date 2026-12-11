@@ -201,7 +201,7 @@ def test_seed_spread_configs_export_every_source_row_and_the_banner(
     out, counts = built
     readme = (out / "README.md").read_text()
     assert readme.index("**Corrections:**") < readme.index("# cyclegraph flow gain")
-    assert "5 claims made with this data have been withdrawn" in readme
+    assert "6 claims made with this data have been withdrawn" in readme
     assert "config_name: gain_seeds" in readme
     assert "config_name: gain_seed_intervals" in readme
 

@@ -77,8 +77,10 @@ BACKGROUND_TOLERANCE: Final[float] = 0.25
 #: is also why `floor_ratio_expected` is the depth ratio: past the knee the estimator reports
 #: the background, which under camera translation is moving at that fraction of the hand's
 #: apparent speed. Under a static camera and an independently moving hand the background does
-#: not move at all, the estimator falls back toward zero rather than toward the ratio, and
-#: `tracks_background` will not fire. The knee is unaffected; the floor's value is not.
+#: not move at all, the measured post-knee floor falls toward zero rather than toward the ratio,
+#: and `tracks_background` will not fire. The crossing is not invariant either: in D079's
+#: matched static-camera arm every estimator's half-crossing shifted earlier. The floor's value
+#: and the knee's location both depend on the camera-motion condition.
 SEED: Final[int] = 11
 TRANSLATIONS_M: Final[tuple[float, ...]] = (0.005, 0.01, 0.02, 0.03, 0.04, 0.06, 0.08, 0.12, 0.15)
 

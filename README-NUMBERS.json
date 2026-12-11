@@ -3,13 +3,13 @@
   "pins": [
     {
       "id": "withdrawn_claims",
-      "context": "5 claims have been withdrawn",
-      "value": "5",
+      "context": "6 claims have been withdrawn",
+      "value": "6",
       "source": {
         "kind": "literal",
         "file": "docs/RETRACTIONS.md",
-        "literal": "### R5.",
-        "value": 5
+        "literal": "### R6.",
+        "value": 6
       }
     },
     {

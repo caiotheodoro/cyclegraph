@@ -16,7 +16,7 @@ sys.path.insert(0, str(ROOT / "scripts"))
 
 from validate import DECISION_HEADING  # noqa: E402
 
-CLAIM = re.compile(r"\b(H1a|H1b|H2a|H2b|H2c|H[1-5]|NC-dc|NC-f|R[1-5]|A\d{1,2})\b")
+CLAIM = re.compile(r"\b(H1a|H1b|H2a|H2b|H2c|H[1-5]|NC-dc|NC-f|R[1-6]|A\d{1,2})\b")
 RESULT = re.compile(r"`(results/[\w./-]+\.json)`")
 DATE = re.compile(r"^(\d{4}-\d{2}-\d{2})\.", re.M)
 OUT = ROOT / "docs" / "DECISIONS-INDEX.md"
