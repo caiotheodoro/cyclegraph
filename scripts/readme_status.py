@@ -6,6 +6,7 @@ import argparse
 import json
 import sys
 from pathlib import Path
+from typing import Any
 
 from artifact_io import atomic_write_text
 
@@ -19,10 +20,41 @@ START = "<!-- status:start -->"
 END = "<!-- status:end -->"
 
 ORDER = ["H1", "H1a", "H1b", "H2", "H2a", "H2b", "H2c", "H3", "H4", "H5", "NC-dc", "NC-f"]
+
+# Plain words for each registered claim; the second element is where the frozen
+# registration states it. The table deliberately uses these words rather than copying the
+# card's terser machine-readable statements.
+PLAIN: dict[str, tuple[str, str]] = {
+    "H1": ("Duty cycle belongs to the clip, not to the labelling tool",
+           "docs/PRE-REGISTRATION.md:106"),
+    "H1a": ("Independent label sources give the same duty cycle on the same clips",
+            "docs/PRE-REGISTRATION.md:108"),
+    "H1b": ("Low and high sampling rates give the same duty cycle",
+            "docs/PRE-REGISTRATION.md:109"),
+    "H2": ("Exertion frequency can be measured without first segmenting exertions",
+           "docs/PRE-REGISTRATION.md:117"),
+    "H2a": ("Spectral frequency and transition counting agree where both resolve",
+            "docs/PRE-REGISTRATION.md:119"),
+    "H2b": ("Enough clips have a clear dominant cycle",
+            "docs/PRE-REGISTRATION.md:119"),
+    "H2c": ("Hands are detected often enough and flow fails rarely enough",
+            "docs/PRE-REGISTRATION.md:125"),
+    "H3": ("The measured-draw median HAL falls within the comparison cohort's range",
+           "docs/PRE-REGISTRATION.md:134"),
+    "H4": ("More exposure variation sits between sites than between people within a site",
+           "docs/PRE-REGISTRATION.md:145"),
+    "H5": ("Clips are clustered enough that treating them as independent would understate spread",
+           "docs/PRE-REGISTRATION.md:155"),
+    "NC-dc": ("Duty cycle separates factory work from non-factory work",
+              "docs/PRE-REGISTRATION.md:173"),
+    "NC-f": ("The speed path separates factory work from kitchen work",
+             "docs/PRE-REGISTRATION.md:175"),
+}
 STATUS_TEXT = {
-    "UNTESTED": "not tested yet",
-    "HOLDS": "holds in the pilot",
-    "FAILED": "fails in the pilot",
+    "UNTESTED": "Not tested",
+    "UNTESTED_ARM_B": "Not tested under Arm B",
+    "HOLDS": "Holds in the pilot",
+    "FAILED": "Failed in the pilot",
 }
 DECISION_ORDER = {f"D{i:03d}": i for i in range(1, 1000)}
 
@@ -41,26 +73,43 @@ def _decision_map() -> dict[str, list[str]]:
             for key, values in mapping.items()}
 
 
+def plain_coverage_error(card: dict[str, Any]) -> str | None:
+    """None exactly when every card claim has plain words and no extra claim is worded."""
+    card_ids = {str(row["id"]) for row in card["claims"]}
+    if set(PLAIN) == card_ids:
+        return None
+    missing = sorted(card_ids - set(PLAIN))
+    extra = sorted(set(PLAIN) - card_ids)
+    return f"plain-wording coverage mismatch: missing={missing} extra={extra}"
+
+
 def generate() -> str:
     card = json.loads(CARD.read_text())
+    coverage_error = plain_coverage_error(card)
+    if coverage_error:
+        raise ValueError(coverage_error)
     claims = {row["id"]: row for row in card["claims"]}
     if sorted(claims) != sorted(ORDER):
         raise ValueError("measurement card claim set is not the registered twelve-claim set")
     decisions = _decision_map()
     lines = [
         "The verdicts below are regenerated from `MEASUREMENT_CARD.json`; the card, not this",
-        "table, is the machine-readable record. `UNTESTED` means no registered evidence has been",
-        "taken yet. Pilot verdicts are not corpus measurements.",
+        "table, is the machine-readable record. `Not tested` means no registered evidence has been",
+        "taken yet. Pilot verdicts are not corpus measurements. The evidence column is the",
+        "artifact named by the card; for an untested claim that is the registered output path,",
+        "not a claim that the file exists. Private pilot artifacts stay absent from the tracked tree.",
         "",
-        "| Claim | Status | Plain wording | Decision entries |",
-        "|---|---|---|---|",
+        "| Claim | In plain words | State | Evidence | Decisions |",
+        "|---|---|---|---|---|",
     ]
     for cid in ORDER:
         row = claims[cid]
-        statement = str(row["statement"]).replace("|", "\\|")
+        wording = PLAIN[cid][0].replace("|", "\\|")
+        evidence = str(row["source"]).replace("|", "\\|")
         refs = ", ".join(decisions.get(cid, [])) or "—"
         status = str(row["status"])
-        lines.append(f"| `{cid}` | **{status}** | {statement} — {STATUS_TEXT[status]}. | {refs} |")
+        lines.append(f"| `{cid}` | {wording} | **{STATUS_TEXT[status]}** | "
+                     f"`{evidence}` | {refs} |")
     return "\n".join(lines) + "\n"
 
 

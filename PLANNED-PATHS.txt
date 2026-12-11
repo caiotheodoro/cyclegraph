@@ -12,6 +12,9 @@
 
 # W7/W8 -- estimation and the card
 results/bootstrap_replicates.json
+results/h3_plausibility.json
+results/h4_variance.json
+results/h5_design_effect.json
 
 # W9 -- release. Every path this section promised has landed; the section stays as the
 # place a future release path is declared before it is written.

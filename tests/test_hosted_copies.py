@@ -194,3 +194,15 @@ def test_a_latest_record_from_a_different_concept_cannot_pass() -> None:
     assert zenodo["status"] == "incomplete"
     assert any("different concept record" in finding for finding in zenodo["findings"])
     assert result["passes"] is False
+
+
+def test_verify_hosted_workflow_is_manual_read_only_and_secret_free() -> None:
+    workflow = (ROOT / ".github" / "workflows" / "verify-hosted.yml").read_text()
+    config = "\n".join(line for line in workflow.splitlines()
+                       if not line.lstrip().startswith("#"))
+    assert "workflow_dispatch" in config
+    assert "pull_request" not in config
+    assert "push:" not in config
+    assert "--write" not in config
+    assert "secrets." not in config
+    assert "check_hosted_copies.py" in config
