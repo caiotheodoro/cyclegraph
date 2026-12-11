@@ -710,7 +710,7 @@ def gate_decision_index() -> list[str]:
 
 
 def gate_stakes() -> list[str]:
-    """The honest blocked/partial stakes artifact is exactly what its script regenerates."""
+    """The committed stakes artifact is exactly what its script regenerates."""
     try:
         import stakes  # noqa: PLC0415
         path = ROOT / "results" / "stakes.json"

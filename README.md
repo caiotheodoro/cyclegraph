@@ -72,26 +72,28 @@ Nobody has read it that way, because the two communities do not share a corpus.
 
 ## Who uses this answer, and what a wrong one costs
 
-**This section is deliberately incomplete while one primary source is blocked.** The users are
-an occupational-health or EHS lead ranking recorded jobs for ergonomic review, a researcher or
-dataset buyer deciding whether the vendor's active-manipulation figure can serve as a duty-cycle
-input, and the vendor whose figure is read that way. Workers on fast jobs lose in the under-read
-direction: dense flow under-reports hand speed, so HAL is under-read and the job ranks too low.
-The opposite error costs review effort on jobs that need none; no committed figure prices a
-review, and no money figure is used here.
+**The users are** an occupational-health or EHS lead ranking recorded jobs for ergonomic
+review, a researcher or dataset buyer deciding whether the vendor's active-manipulation
+figure can serve as a duty-cycle input, and the vendor whose figure is read that way. Workers
+on fast jobs lose in the under-read direction: dense flow under-reports hand speed, so HAL is
+under-read and the job ranks too low. The opposite error costs review effort on jobs that
+need none; no committed figure prices a review, so that direction is named and not priced.
 
 At 602 mm/s the synthetic instrument check under-reads HAL by 0.7 on average
 (`results/stakes.json`). Read through the opened cohort's HAL-only association, that is about
-2.1 extra carpal tunnel cases per 1,000 worker-years. Both hazard ratios' 95% intervals include
-1 (Kapellusch et al. 2014), so the interval on this cost includes zero: the cohort cannot rule
-out that an under-read of this size causes no extra cases. The fastest row is flagged as
-extrapolation in `results/stakes.json`; δ comes from rendered synthetics, not from a measured
-job or corpus distribution.
+2.1 extra carpal tunnel cases per 1,000 worker-years; on the same basis, that is about
+57.5 days away from work for the cases that lose time. The days figure uses a median over cases
+with days away, not a mean over every case. Both hazard ratios' 95% intervals include 1 (Kapellusch et al. 2014),
+so the interval on this cost includes zero: the cohort cannot rule out that an under-read of
+this size causes no extra cases.
 
-No days-away number is printed. The primary BLS page and its text and PDF variants returned
-HTTP 403 from this machine, and `results/stakes_sources.json` records those probes and the
-blocked state machine-readably. No secondary-source number is substituted, so
-`results/stakes.json` is a blocked partial artifact rather than the complete issue #17 outcome.
+The cohort sampling interval and the renderer seed range are reported side by side in
+`results/stakes.json`; they are different kinds of spread and are not combined. The fastest
+row is flagged as extrapolation there, because its mean under-read is several HAL units, and
+δ comes from rendered synthetics, not from a measured job or corpus distribution. Force
+remains absent, so no action-limit or TLV category is priced; the force-adjusted hazard ratio
+is reported beside the HAL-only primary ratio as a sensitivity calculation, not as evidence
+that force was observed.
 
 ## Why this viewpoint is empty, and it is not because nobody thought of it
 

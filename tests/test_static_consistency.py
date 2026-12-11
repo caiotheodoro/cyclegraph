@@ -92,19 +92,27 @@ def _readme_paper_defects(readme_text: str, paper_text: str) -> list[str]:
 def _stakes_visibility_defects(
         artifact: dict[str, Any], readme_text: str, reproduce_text: str, semantic_text: str) -> list[str]:
     defects: list[str] = []
-    if artifact.get("status") != "blocked_external_input":
-        defects.append("stakes artifact is not visibly blocked_external_input")
-    if artifact.get("complete") is not False:
-        defects.append("stakes artifact does not carry complete: false")
-    if artifact.get("blocking_inputs") != ["cts_median_days_away"]:
-        defects.append("stakes artifact does not name the blocked BLS input")
+    if artifact.get("status") != "complete_arithmetic":
+        defects.append("stakes artifact is not visibly complete_arithmetic")
+    if artifact.get("complete") is not True:
+        defects.append("stakes artifact does not carry complete: true")
+    if artifact.get("blocking_inputs") != []:
+        defects.append("complete stakes artifact still names blocking inputs")
+    for needle in (
+        "## Who uses this answer, and what a wrong one costs",
+        "days away from work",
+        "Both hazard ratios' 95% intervals include 1",
+        "not priced",
+    ):
+        if needle not in readme_text:
+            defects.append(f"README does not visibly carry the complete stakes section: {needle!r}")
     for needle in (
         "This section is deliberately incomplete while one primary source is blocked",
         "No days-away number is printed",
         "blocked partial artifact rather than the complete issue #17 outcome",
     ):
-        if needle not in readme_text:
-            defects.append(f"README does not visibly keep stakes incomplete: {needle!r}")
+        if needle in readme_text:
+            defects.append(f"README still represents completed stakes as blocked: {needle!r}")
     hook = '"scripts/stakes.py", "--check"'
     if hook not in reproduce_text:
         defects.append("exact reproduction driver lacks the read-only stakes check hook")
@@ -164,17 +172,19 @@ def test_mutation_readme_conflation_of_deposited_and_in_tree_paper_fails_closed(
     assert any("does not cite" in defect for defect in defects)
 
 
-def test_mutation_completed_stakes_or_missing_hook_fails_closed() -> None:
+def test_mutation_incomplete_stakes_or_missing_hook_fails_closed() -> None:
     artifact = json.loads(_read("results/stakes.json"))
     assert isinstance(artifact, dict)
-    completed = dict(artifact)
-    completed["status"] = "complete_arithmetic"
-    completed["complete"] = True
+    incomplete = dict(artifact)
+    incomplete["status"] = "blocked_external_input"
+    incomplete["complete"] = False
+    incomplete["blocking_inputs"] = ["cts_median_days_away"]
     defects = _stakes_visibility_defects(
-        completed, _read("README.md"), _read("scripts/reproduce.py"),
+        incomplete, _read("README.md"), _read("scripts/reproduce.py"),
         _read("scripts/replicate_semantic.py"))
-    assert any("blocked_external_input" in defect for defect in defects)
-    assert any("complete: false" in defect for defect in defects)
+    assert any("complete_arithmetic" in defect for defect in defects)
+    assert any("complete: true" in defect for defect in defects)
+    assert any("blocking inputs" in defect for defect in defects)
 
     without_hook = _read("scripts/reproduce.py").replace(
         '[py, "scripts/stakes.py", "--check"]', "")

@@ -397,9 +397,8 @@ def main() -> int:
             run([py, "scripts/export_zenodo_metadata.py", "--check"], workspace, env=canonical_env)
             # Issue #17 end-state hook: the committed stakes artifact must be exactly what
             # the reproduced measurement inputs recompute. `--check` only reads; it never
-            # writes the artifact and never turns the blocked BLS partial into a complete
-            # outcome. The check runs inside the isolated copy, so it is a statement about
-            # the reproduced bytes, not about whichever inputs happen to be committed.
+            # writes the artifact. The check runs inside the isolated copy, so it is a
+            # statement about the reproduced bytes, not about whichever inputs happen to be committed.
             run([py, "scripts/stakes.py", "--check"], workspace, env=canonical_env)
             # The held-out comparator outcome is never regenerated: its seeds are spent by
             # execution. When a post-freeze tracked artifact exists in the isolated copy,

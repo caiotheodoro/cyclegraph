@@ -1,9 +1,9 @@
 """Write `results/stakes.json` from committed inputs, or exactly record why it is blocked.
 
 The computation is post hoc arithmetic over committed synthetic-instrument artifacts and
-primary-source literature records. It is not a corpus measurement. The days-away part is
-blocked while the primary BLS source is inaccessible; the script emits nulls and machine-
-readable blockage rather than copying the unverified number into the calculation.
+primary-source literature records. It is not a corpus measurement. When an input is not
+opened the script emits nulls and machine-readable blockage; when the opened-source records
+are complete it emits the complete arithmetic artifact.
 """
 
 from __future__ import annotations
@@ -121,7 +121,7 @@ def build() -> dict[str, Any]:
         "The hazard ratio is per unit HAL in a cohort whose HAL was rated by observers, not read from video.",
         "Applying it as HR^delta assumes log-linear risk across delta units.",
         "Rows marked extrapolated have a mean under-read larger than one HAL unit.",
-        "No action-limit or threshold category is used because those categories require an unobserved physical input.",
+        "No action-limit or TLV category is used because peak force is unobservable and absent; those categories require it.",
     ]
     if days_verified:
         range_limits.append(
@@ -149,6 +149,14 @@ def build() -> dict[str, Any]:
         },
         "source_access": {
             "cts_median_days_away": verification,
+        },
+        "literature_inputs": {
+            "cts_incidence_per_100_person_years": base,
+            "cts_median_days_away_for_cases_with_days_away": median_days,
+        },
+        "hazard_ratio_roles": {
+            "hr_hal_unadjusted": "primary for a video-HAL reader because no force reading exists",
+            "hr_hal_adjusted_pf": "sensitivity only; it answers HAL at fixed force and is not evidence that force was observed",
         },
         "delta_origin": "rendered synthetic instrument check; no corpus frame and no measured job distribution",
         "rows": rows,

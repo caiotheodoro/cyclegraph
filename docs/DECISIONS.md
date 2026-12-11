@@ -5380,3 +5380,41 @@ control-side output governed by this hardening changes these evidence-binding ga
 disclosure; or the Ego4D control sample and measurement protocol are registered under a
 superseding dated entry. A weakening of these gates may not be applied retroactively to any
 output produced under them.
+
+## D127 — Stakes arithmetic completed from the issue-fixed opened-source record, with direct BLS access still disclosed
+
+2026-12-11. **Post hoc arithmetic over committed synthetic-instrument inputs; no registered
+claim changes and no corpus, pilot, human-label, money-pricing, external-review or
+external-adoption outcome is created.** No frozen pre-registration text, measurement input,
+paper macro or generated paper value is edited by this entry or its implementation.
+
+D102, D105 and D106 remain append-only history. They correctly record that direct BLS access
+from this machine returned HTTP 403 and that the days-away computation was therefore blocked
+in those lanes. D123's statement that the artifact remained blocked was true when written and
+is superseded only as to stakes completion; every other static consistency rule in D123 stays
+in force. Issue #17's source table is the governing opened-source record for this
+arithmetic lane: it carries the BLS median of 28 days away, the exact quoted passage, the
+opening date 2026-12-09 and the `[V]` tag. `results/stakes_sources.json` copies that metadata
+and preserves the earlier HTTP 403 probes as access history. During implementation the exact
+quoted passage was also opened in a public Internet Archive capture of the primary BLS page,
+whose capture timestamp, archive digest and byte hash the source record carries. Direct `bls.gov` access
+from this machine still returns HTTP 403, so this is archived primary-copy verification rather
+than a successful direct BLS refetch. It is not a fresh literature review, secondary
+substitution, or invented verification.
+
+On that explicitly recorded provenance basis, `scripts/stakes.py` now writes `results/stakes.json` as a complete
+arithmetic artifact. For each of the three synthetic speed rows it propagates the unrounded
+HAL loss through `E(delta) = 10 * r * (HR^delta - 1)`, reports the cohort hazard-ratio
+interval and the renderer seed interval side by side without combining them, and multiplies
+only the resulting case count by the median days-away figure for cases that lose time. The
+unadjusted HAL-only hazard ratio is primary because a reader acting on video HAL has no force
+reading; the force-adjusted ratio is sensitivity arithmetic beside it, never evidence that
+force was observed. Peak force remains absent, no action-limit or TLV category is priced, the
+over-read direction is named but not priced because no committed review-cost figure exists,
+and the mandatory negative interval sentence remains in the README. The top synthetic row is
+labelled extrapolation; no row is a corpus measurement or a measured job distribution.
+
+**Reverses if a pooled cohort with video-rated HAL gives an exposure-response this replaces.**
+It also reverts to the D105 blocked-partial state if the owner or maintainer rejects the
+issue-fixed BLS source record as sufficient `[V]` provenance; a later opened primary source
+with different metadata replaces the corresponding input only through a new dated entry.
