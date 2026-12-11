@@ -3,7 +3,7 @@
 The hook is harness/provenance completion only: it must exist in both reproduction drivers,
 it must run over the reproduced or reference bytes inside the isolated copy, it must fail
 closed when the committed stakes artifact is not what those bytes recompute, and it must
-never write the artifact or turn the blocked BLS partial into a complete outcome.
+never write the artifact.
 """
 
 from __future__ import annotations
@@ -67,8 +67,8 @@ def test_both_reproduction_drivers_carry_the_exact_issue_hook() -> None:
 
 def test_neither_driver_ever_writes_or_regenerates_the_stakes_artifact() -> None:
     """`--check` is read-only. A write-mode stakes invocation in a reproduction driver
-    would let the reproduction path mint or complete evidence, which is exactly the
-    blocked-partial laundering the hook must never do."""
+    would let the reproduction path mint or overwrite evidence, which is exactly the
+    laundering the hook must never do."""
     for script in ("reproduce.py", "replicate_semantic.py"):
         source = (ROOT / "scripts" / script).read_text()
         for line in source.splitlines():
@@ -245,10 +245,9 @@ def test_semantic_driver_fails_when_the_reference_input_stakes_check_fails(
     assert calls  # the driver reached the consistency phase through the measurement path
 
 
-def test_stakes_check_is_read_only_and_never_completes_the_blocked_partial(
+def test_stakes_check_is_read_only_and_never_writes_the_artifact(
         tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
-    """`--check` against missing, stale or current bytes never writes anything, and the
-    committed artifact stays honestly blocked rather than complete."""
+    """`--check` against missing, stale or current bytes never writes anything."""
     missing = tmp_path / "missing" / "stakes.json"
     monkeypatch.setattr(stakes, "OUT", missing)
     assert stakes.main(["--check"]) == 1
@@ -271,6 +270,6 @@ def test_stakes_check_is_read_only_and_never_completes_the_blocked_partial(
     assert current.read_bytes() == before
 
     committed = json.loads((ROOT / "results" / "stakes.json").read_text())
-    assert committed["status"] == "blocked_external_input"
-    assert committed["complete"] is False
-    assert committed["blocking_inputs"] == ["cts_median_days_away"]
+    assert committed["status"] == "complete_arithmetic"
+    assert committed["complete"] is True
+    assert committed["blocking_inputs"] == []

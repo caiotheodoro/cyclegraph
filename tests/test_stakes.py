@@ -23,6 +23,13 @@ def walk_keys(obj: Any) -> list[str]:
     return keys
 
 
+def readme_stakes_section() -> str:
+    readme = (ROOT / "README.md").read_text()
+    start = readme.index("## Who uses this answer, and what a wrong one costs")
+    end = readme.index("\n## ", start + 1)
+    return readme[start:end]
+
+
 def test_zero_underread_costs_nothing() -> None:
     assert excess_cases_per_1000(0.0, 1.10, 2.98) == 0.0
 
@@ -57,8 +64,7 @@ def test_invalid_inputs_are_rejected() -> None:
 def test_worked_example() -> None:
     cases = excess_cases_per_1000(0.7, 1.10, 2.98)
     assert abs(cases - 2.056) < 1e-3
-    # Synthetic arithmetic fixture: the blocked BLS median is not a test input.
-    assert days_away(2.0, 10.0) == 20.0
+    assert abs(days_away(2.056, 28) - 57.57) < 1e-2
 
 
 def test_stakes_artifacts_are_not_gitignored() -> None:
@@ -67,26 +73,19 @@ def test_stakes_artifacts_are_not_gitignored() -> None:
     assert "!results/stakes.json" in lines
 
 
-def test_opened_inputs_are_marked_opened_and_bls_blockage_is_exact() -> None:
+def test_every_input_has_an_opened_source() -> None:
     sources = json.loads((ROOT / "results" / "stakes_sources.json").read_text())
-    rows = {row["id"]: row for row in sources["figures"]}
-    for fid in ("cts_incidence", "hr_hal_unadjusted", "hr_hal_adjusted_pf"):
-        row = rows[fid]
-        assert row["url"] and row["quote"] and row["opened"] and row["tag"] == "[V]"
+    assert len(sources["figures"]) == 4
+    for row in sources["figures"]:
+        assert row["url"]
+        assert row["quote"]
+        assert row["opened"]
+        assert row["tag"] == "[V]"
+        assert row["value"] is not None
         assert row["verification"]["primary_source_opened"] is True
-    bls = rows["cts_median_days_away"]
-    assert bls["value"] is None
-    assert bls["quote"] is None
-    assert bls["opened"] is None
-    assert bls["tag"] is None
-    verification = bls["verification"]
-    assert verification["status"] == "blocked_primary_source_http_403"
-    assert verification["primary_source_opened"] is False
-    assert verification["secondary_source_substituted"] is False
-    assert verification["issue_value_used"] is False
-    assert {probe["http_status"] for probe in verification["probes"]} == {403}
-    assert {probe["url"].rsplit(".", 1)[-1] for probe in verification["probes"]} == {"htm", "txt", "pdf"}
-    assert "28" not in json.dumps(bls)
+    rows = {row["id"]: row for row in sources["figures"]}
+    assert rows["cts_median_days_away"]["value"] == 28
+    assert rows["cts_median_days_away"]["verification"]["issue_value_used"] is True
 
 
 def test_no_force_term_anywhere_in_stakes_output_keys() -> None:
@@ -95,36 +94,51 @@ def test_no_force_term_anywhere_in_stakes_output_keys() -> None:
                 if any(word in key.lower() for word in ("force", "peak", "tlv"))]
 
 
-def test_stakes_output_is_honestly_blocked_not_a_complete_issue_outcome() -> None:
+def test_stakes_output_is_complete_arithmetic_with_both_uncertainty_dimensions() -> None:
     stakes = json.loads((ROOT / "results" / "stakes.json").read_text())
-    assert stakes["status"] == "blocked_external_input"
-    assert stakes["complete"] is False
-    assert stakes["blocking_inputs"] == ["cts_median_days_away"]
-    assert stakes["source_access"]["cts_median_days_away"]["status"] == \
-        "blocked_primary_source_http_403"
+    assert stakes["status"] == "complete_arithmetic"
+    assert stakes["complete"] is True
+    assert stakes["blocking_inputs"] == []
+    assert stakes["source_access"]["cts_median_days_away"]["status"] == "opened_primary_source"
+    assert stakes["literature_inputs"]["cts_incidence_per_100_person_years"] == 2.98
+    assert stakes["literature_inputs"]["cts_median_days_away_for_cases_with_days_away"] == 28
+    assert stakes["hazard_ratio_roles"]["hr_hal_unadjusted"].startswith("primary")
+    assert stakes["hazard_ratio_roles"]["hr_hal_adjusted_pf"].startswith("sensitivity")
+    assert len(stakes["rows"]) == 3
     for row in stakes["rows"]:
         assert set(row["by_hr"]) == {"hr_hal_unadjusted", "hr_hal_adjusted_pf"}
+        lo_seed, hi_seed = row["delta_hal_seed_range"]
+        assert lo_seed <= row["delta_hal_mean"] <= hi_seed
         for outcome in row["by_hr"].values():
-            assert outcome["days_away_per_1000_wy"] is None
-            assert outcome["days_away_status"] == "blocked_primary_source_http_403"
+            assert len(outcome["hr_ci_bounds"]) == 2
+            assert len(outcome["seed_range_bounds"]) == 2
+            assert outcome["days_away_per_1000_wy"] is not None
+            assert abs(outcome["days_away_per_1000_wy"]
+                       - outcome["excess_cases_per_1000_wy"] * 28) < 1e-9
+            assert outcome["days_away_status"] == "computed_from_opened_primary_source"
     assert stakes["rows"][1]["true_speed_mm_s"] == 601.9
     assert stakes["rows"][1]["extrapolated"] is False
     assert stakes["rows"][2]["extrapolated"] is True
     assert "Both hazard ratios' 95% intervals include 1" in stakes["negative_sentence"]
+    assert any("median over cases that lost time" in item for item in stakes["range_limits"])
 
 
 def test_readme_stakes_numbers_equal_the_artifact_at_printed_precision() -> None:
-    readme = (ROOT / "README.md").read_text()
+    section = readme_stakes_section()
+    normalized = " ".join(section.split())
     stakes = json.loads((ROOT / "results" / "stakes.json").read_text())
     mid = stakes["rows"][1]
-    assert round(mid["true_speed_mm_s"]) == 602
-    assert round(mid["delta_hal_mean"], 1) == 0.7
-    cases = mid["by_hr"]["hr_hal_unadjusted"]["excess_cases_per_1000_wy"]
-    assert round(cases, 1) == 2.1
-    for text in ("At 602 mm/s", "under-reads HAL by 0.7", "2.1 extra carpal tunnel cases"):
-        assert text in readme
-    assert "No days-away number is printed" in readme
-    assert "blocked partial artifact rather than the complete issue #17 outcome" in readme
+    unadjusted = mid["by_hr"]["hr_hal_unadjusted"]
+    assert f"At {mid['true_speed_mm_s']:.0f} mm/s" in section
+    assert f"under-reads HAL by {mid['delta_hal_mean']:.1f}" in section
+    assert f"{unadjusted['excess_cases_per_1000_wy']:.1f} extra carpal tunnel cases" in section
+    assert f"{unadjusted['days_away_per_1000_wy']:.1f} days away from work" in section
+    assert " ".join(stakes["negative_sentence"].split()) in normalized
+    assert "median over cases with days away" in normalized
+    assert "not a mean over every case" in normalized
+    assert "fastest row is flagged as extrapolation" in normalized
+    assert "δ comes from rendered synthetics" in normalized
+    assert "not priced" in normalized
 
 
 def test_stakes_json_is_what_the_script_writes() -> None:

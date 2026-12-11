@@ -1,10 +1,8 @@
 {
- "what_this_is": "What a HAL under-read of the measured synthetic size would cost, per 1,000 worker-years, in CTS cases; days away are blocked because the primary BLS input could not be opened. Post hoc arithmetic over committed inputs; no new measurement.",
- "status": "blocked_external_input",
- "complete": false,
- "blocking_inputs": [
-  "cts_median_days_away"
- ],
+ "what_this_is": "What a HAL under-read of the measured synthetic size would cost, per 1,000 worker-years, in CTS cases and days away. Post hoc arithmetic over committed inputs; no new measurement.",
+ "status": "complete_arithmetic",
+ "complete": true,
+ "blocking_inputs": [],
  "users": [
   "occupational-health or EHS lead ranking jobs for review",
   "researcher or buyer reading the vendor's figure as duty cycle",
@@ -19,12 +17,14 @@
  },
  "source_access": {
   "cts_median_days_away": {
-   "status": "blocked_primary_source_http_403",
-   "primary_source_opened": false,
-   "blocked": true,
+   "status": "opened_primary_source",
+   "primary_source_opened": true,
    "secondary_source_substituted": false,
-   "issue_value_used": false,
-   "probes": [
+   "issue_value_used": true,
+   "verification_basis": "the value, quote, opening date and [V] tag are the owner-authored issue #17 source specification, and the exact quoted passage was independently opened in a public Internet Archive capture of the primary BLS page on 2026-12-11; no secondary source is substituted",
+   "verification_record_url": "https://github.com/caiotheodoro/cyclegraph/issues/17",
+   "direct_access_note": "Direct BLS HTML, TXT and PDF probes from this machine on 2026-12-09 returned HTTP 403. Those probes are retained as access history; the opened-copy verification above is the archived primary page, not a successful direct BLS refetch.",
+   "prior_direct_access_probes": [
     {
      "date": "2026-12-09",
      "url": "https://www.bls.gov/news.release/archives/osh2_11102016.htm",
@@ -50,8 +50,21 @@
      "content_type": "text/html"
     }
    ],
-   "resolution_trigger": "lawful direct access to the primary BLS release, or an owner-supplied archived primary copy whose provenance can be checked"
+   "archive_accessed": "2026-12-11",
+   "archived_primary_url": "https://web.archive.org/web/20161219163205id_/https://www.bls.gov/news.release/archives/osh2_11102016.htm",
+   "archived_capture_timestamp": "20161219163205",
+   "archived_cdx_digest": "JMDRHLJ6GIX6RQ44IRTE7LA46TRDZMQT",
+   "archived_primary_sha256": "6c39662607c49f7fd816580c6bd31e93d137e09687f763da92f088a8b2a7eb9c",
+   "archived_primary_bytes": 231869
   }
+ },
+ "literature_inputs": {
+  "cts_incidence_per_100_person_years": 2.98,
+  "cts_median_days_away_for_cases_with_days_away": 28.0
+ },
+ "hazard_ratio_roles": {
+  "hr_hal_unadjusted": "primary for a video-HAL reader because no force reading exists",
+  "hr_hal_adjusted_pf": "sensitivity only; it answers HAL at fixed force and is not evidence that force was observed"
  },
  "delta_origin": "rendered synthetic instrument check; no corpus frame and no measured job distribution",
  "rows": [
@@ -81,8 +94,8 @@
       0.023012550123784694,
       0.06728794203011615
      ],
-     "days_away_per_1000_wy": null,
-     "days_away_status": "blocked_primary_source_http_403"
+     "days_away_per_1000_wy": 1.1452063874140734,
+     "days_away_status": "computed_from_opened_primary_source"
     },
     "hr_hal_adjusted_pf": {
      "hazard_ratio_per_unit_hal": 1.04,
@@ -99,8 +112,8 @@
       0.009467652088875766,
       0.027671018485670374
      ],
-     "days_away_per_1000_wy": null,
-     "days_away_status": "blocked_primary_source_http_403"
+     "days_away_per_1000_wy": 0.47106914682055057,
+     "days_away_status": "computed_from_opened_primary_source"
     }
    }
   },
@@ -130,8 +143,8 @@
       0.12009542850808619,
       8.521151766880655
      ],
-     "days_away_per_1000_wy": null,
-     "days_away_status": "blocked_primary_source_http_403"
+     "days_away_per_1000_wy": 57.49059845568796,
+     "days_away_status": "computed_from_opened_primary_source"
     },
     "hr_hal_adjusted_pf": {
      "hazard_ratio_per_unit_hal": 1.04,
@@ -148,8 +161,8 @@
       0.0493615133514226,
       3.2492717547951107
      ],
-     "days_away_per_1000_wy": null,
-     "days_away_status": "blocked_primary_source_http_403"
+     "days_away_per_1000_wy": 23.19485091928829,
+     "days_away_status": "computed_from_opened_primary_source"
     }
    }
   },
@@ -179,8 +192,8 @@
       16.104622034476343,
       26.300809415907572
      ],
-     "days_away_per_1000_wy": null,
-     "days_away_status": "blocked_primary_source_http_403"
+     "days_away_per_1000_wy": 646.132462238848,
+     "days_away_status": "computed_from_opened_primary_source"
     },
     "hr_hal_adjusted_pf": {
      "hazard_ratio_per_unit_hal": 1.04,
@@ -197,8 +210,8 @@
       5.79846870914747,
       8.861502005331417
      ],
-     "days_away_per_1000_wy": null,
-     "days_away_status": "blocked_primary_source_http_403"
+     "days_away_per_1000_wy": 222.0702041278509,
+     "days_away_status": "computed_from_opened_primary_source"
     }
    }
   }
@@ -208,8 +221,8 @@
   "The hazard ratio is per unit HAL in a cohort whose HAL was rated by observers, not read from video.",
   "Applying it as HR^delta assumes log-linear risk across delta units.",
   "Rows marked extrapolated have a mean under-read larger than one HAL unit.",
-  "No action-limit or threshold category is used because those categories require an unobserved physical input.",
-  "The days-away field is null while the BLS primary source is blocked; no secondary-source value is substituted."
+  "No action-limit or TLV category is used because peak force is unobservable and absent; those categories require it.",
+  "Days away use the median over cases that lost time, not a mean over every case."
  ],
- "resolution_trigger": "lawful direct access to the primary BLS release, or an owner-supplied archived primary copy whose provenance can be checked"
+ "resolution_trigger": null
 }

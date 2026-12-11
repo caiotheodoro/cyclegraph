@@ -337,8 +337,7 @@ def main(argv: list[str] | None = None) -> int:
                 # reference-input consistency phase, never to the regeneration phase: the
                 # semantic lane tolerates governed measurement movement, and the committed
                 # stakes artifact is a pure downstream function of the immutable reference
-                # evidence. `--check` only reads; it never writes the artifact and never
-                # turns the blocked BLS partial into a complete outcome, and a failure here
+                # evidence. `--check` only reads and never writes the artifact; a failure here
                 # is a consistency finding, not a tolerated movement.
                 [py, "scripts/stakes.py", "--check"],
             ]

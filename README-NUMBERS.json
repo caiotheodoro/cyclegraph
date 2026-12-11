@@ -154,6 +154,16 @@
       }
     },
     {
+      "id": "stakes_mid_days",
+      "context": "57.5 days away from work",
+      "value": "57.5",
+      "source": {
+        "kind": "json-pointer",
+        "file": "results/stakes.json",
+        "pointer": "/rows/1/by_hr/hr_hal_unadjusted/days_away_per_1000_wy"
+      }
+    },
+    {
       "id": "stakes_worker_year_unit",
       "context": "per 1,000 worker-years",
       "value": "1000",
@@ -194,16 +204,6 @@
         "kind": "json-pointer",
         "file": "results/stakes_sources.json",
         "pointer": "/figures/0/year"
-      }
-    },
-    {
-      "id": "bls_probe_http_status",
-      "context": "HTTP 403",
-      "value": "403",
-      "source": {
-        "kind": "json-pointer",
-        "file": "results/stakes_sources.json",
-        "pointer": "/figures/3/verification/probes/0/http_status"
       }
     }
   ]
