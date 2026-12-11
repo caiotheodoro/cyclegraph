@@ -5293,3 +5293,48 @@ measurement inherits authority from any of those entries. After the owner-author
 does not reverse: configuration changes become a new registered comparison, and missing assets,
 licence refusal, CPU infeasibility or runtime failure are limitations rather than facts to
 repair post hoc.
+
+## D125 — Prefreeze comparator correction: coherent v2 truth, strict artifact audit, exact scan ontology, and honest attempt enforcement
+
+2026-12-11. **Correction before maintainer merge, owner freeze, external comparator execution,
+any download of GMFlow or CoTracker weights in this lane, any model inference, or any rendering
+of seeds 1000--1019. No measurement artifact, outcome row, seed spend, external asset, network
+acquisition, tag, release or publication is created by this entry or its implementation.**
+This entry responds to the independent rejection of exact head
+`71f6ddbb4c7f88dce5e9027e073a306bd26c0377` and is intentionally written before the corrected
+implementation in the reconstructed local commit order. Because the rejected branch was local
+and unpushed and no measurement exists, that reconstruction is transparent audit hygiene, not a
+claim about the original wall-clock authorship order.
+
+**What is fixed before correction implementation.** The oracle ceiling validates finiteness
+only over the scored support while consuming exact unaltered truth; deliberate invalid-fisheye
+ray NaNs outside that support are neither scored nor repaired. v2 rendering, depth/truth and
+the scoring mask are one continuous physical-rectangle geometry model, with exact edge-category
+agreement tested on development seeds. CoTracker's registered two-frame output contract is
+exact `(2, 400, 2)` tracks and `(2, 400)` visibility; extra frames are infrastructure failure,
+never truncatable data. The recursive seed-scan ontology is exact and broad: any lowercase ASCII
+object key containing `seed`. The comparator replication rule uses only observed interpolated crossings; left-boundary and
+right-censored analysis values never enter the Farneback replication equivalence test as crossings. The artifact audit must bind row
+identity/order/required fields/gain-abstention shape, exact control rows, all renderer
+comparisons and decisions recomputed from rows, exact canonical runtime/thread/deterministic
+values, exact probe schemas/hashes, recursive scan ontology/manifests, and explicit geometry
+provenance.
+
+**Failed-attempt boundary.** Existing outcome-path refusal and atomic completion writing are
+mechanical. A local machine cannot durably prove that a failed process never began inference:
+operator-controlled files, refs or processes can be deleted or altered. The post-inference
+no-retry bar is therefore owner-governance enforcement, explicitly not a machine-enforced
+tamper-proof guarantee. The artifact checker must reject wording or fields that overclaim it.
+
+**What is not claimed.** No oracle/control integration test is a measurement artifact or heldout
+evidence; development seeds 0--19 only are used and nothing is written under `results/`. No legal
+blocker is resolved. No arbitrary-host byte equality, real-video validity, exposure evidence,
+worker/factory measurement, or permission to run is created. `results/flow_gain_prior_methods.json`
+remains absent.
+
+**Reverses if:** the maintainer rejects or materially amends this correction before the
+owner-authorized freeze, in which case the comparator remains unrun and the correction is
+superseded by a new dated entry. After the owner-authorized freeze it does not reverse:
+geometry, scan, output-shape, replication-equivalence, audit or enforcement changes are a new registered comparison,
+not a repair of this one.
+

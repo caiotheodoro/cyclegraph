@@ -117,7 +117,10 @@ does not decide them.
 
 **Seeds.** 1000--1019 inclusive. They are disjoint from every integer in a seed-like field in
 tracked result JSON at the preparation base as a tripwire, not proof of non-contamination.
-Development smoke tests, if any, may use seeds 0--19 only and are never written as results.
+The recursive scan ontology is exact: a JSON object key is seed-like when its lowercase ASCII
+form contains the substring `seed`; integer scalar values and integer items in lists under such
+a key are scanned recursively through JSON objects and lists. This includes `seed_values` and
+`seed_indices`. Development smoke tests, if any, may use seeds 0--19 only and are never written as results.
 If any held-out seed is found in a prior outcome-bearing artifact, that seed is permanently
 spent and the seed range/registration must be replaced rather than narrowed post hoc.
 
@@ -126,7 +129,11 @@ ray-cast two-layer renderer, both at 960×540 and the corpus lens. In v2 the cam
 the physical hand remains fixed in world coordinates: the hand is an opaque physical rectangle
 on the near plane ray-cast over the far plane, with distinct band-limited background and
 pink-noise foreground texture families, true occlusion/disocclusion, and exact camera-motion
-truth. This v2 arm is **not** a static-camera moving-hand renderer and makes no static-camera
+truth. v2 uses one continuous geometry model for rendering, depth/truth and scoring: a pixel
+is a hand pixel exactly when its centre ray intersects the hand plane inside the physical
+rectangle. No integer-truncated depth rectangle, dilated box, or separate scoring mask is
+substituted; edge-category agreement between the physical support, depth/truth support and
+scoring support is exact and tested on development seeds. This v2 arm is **not** a static-camera moving-hand renderer and makes no static-camera
 claim; rolling-shutter scanline delay, articulated hand shape, illumination shift, natural
 image statistics, and real hand articulation remain outside the renderer. Nine camera
 translations are the published sweep's: 0.005, 0.01, 0.02, 0.03, 0.04, 0.06, 0.08, 0.12 and
@@ -152,15 +159,21 @@ revision `bf55ea50d4390e1820a267f131cd6587240fb2c5` with registered sha256
 a 20×20 regular grid inside the hand box, two-frame sequences, offline predictor window
 length 60 with the upstream internal resizing/interpolation semantics, the median displacement of
 points visible in both frames expanded through `_constant_field`, and scientific abstention
-when fewer than five points are visible in both frames; the four already-registered KLT sparse
+when fewer than five points are visible in both frames. For the registered two-frame input,
+CoTracker tracks must have exactly shape `(2, 400, 2)` and visibility exactly `(2, 400)`;
+an extra frame, missing frame, wrong query count or malformed visibility is infrastructure
+failure and is never truncated into data. The four already-registered KLT sparse
 arms as secondary arms; zero-motion and constant-background floors plus the exact-oracle
-ceiling. `None` means scientific abstention and is never coerced to zero. Missing/corrupt
+ceiling. The oracle consumes exact unaltered truth and validates finiteness only over the
+scored support. Deliberate invalid-fisheye-ray NaNs outside that support are never scored and
+are never repaired into invented flow. `None` means scientific abstention and is never coerced to zero. Missing/corrupt
 assets or model construction failure abort before inference. A Python exception, shape bug,
 dependency failure, numerical crash or other infrastructure failure after inference begins
 invalidates the complete run; it is not pairwise-missing data and no partial outcome exists.
 
-**Primary metrics.** Gain against hand displacement inside the initial hand box;
-half-crossing, knee and collapse as in the existing harness. For crossing comparisons, an observed downward crossing is the
+**Primary metrics.** Gain against hand displacement inside the renderer's registered initial
+scoring support: the v1 initial hand-box mask for the published backward-warped arm, and the
+continuous physical-rectangle support for v2. Half-crossing, knee and collapse as in the existing harness. For crossing comparisons, an observed downward crossing is the
 interpolated value. If the first measured gain is already below 0.5, the first tested
 displacement is the measurement-resolution `left_boundary` analysis value. If every measured
 gain remains at least 0.5, the maximum tested displacement is the `right_censored` analysis
@@ -182,12 +195,16 @@ score by the same harness.
   Farneback is secondary and is never a substitute for RAFT-small.
 - **H2, CoTracker retention:** on v2, for each seed CoTracker3 must have non-abstained gain
   at least 0.90 at both nominal hand-displacement levels produced by the 0.04 m and 0.06 m
-  translations (approximately 45.539 and 68.025 px). Pass only if at least 18 of 20 seeds
+  translations (approximately 45.549 and 68.063 px under the continuous v2 scoring support).
+  Pass only if at least 18 of 20 seeds
   pass both levels. Abstentions count as failures, never missing passes. v1 is secondary.
 - **H3, Farneback replication:** retained as equivalence, never as proof of equality. The
   reference is the committed 960-width Farneback per-seed half-crossing distribution in the
   hash-pinned `results/flow_gain_seeds.json`; the contrast is the v1 heldout mean minus the
-  published mean. The equivalence margin is exactly ±1 px because the issue's power argument
+  published mean. Only observed interpolated crossings enter H3. Left-boundary and
+  right-censored analysis values are used by H1/arm comparisons but are never treated as
+  observed crossings for H3; a seed without an observed crossing is absent from the H3
+  distribution and prevents a pass through the incomplete-distribution rule. The equivalence margin is exactly ±1 px because the issue's power argument
   says 20 seeds resolves roughly a 1 px difference. Bootstrap both independent seed samples
   with B=10,000 and seed 777. Pass only if the whole 95% interval lies inside [-1,+1] px;
   wholly outside is non-equivalent, otherwise indeterminate.
@@ -215,9 +232,15 @@ wall-clock with `timeout` and memory with the container memory limit; the measur
 carries in-process wall-clock/RSS/disk checks. The budget is a stopping rule,
 not a timing estimate. If any limit is hit before completion, or any infrastructure failure
 occurs after first inference, the registered run is invalid; there is no partial outcome
-inspection, no checkpointed outcome rows, no resume, and no selective deletion. Missing
+inspection, no checkpointed outcome rows, no resume, and no selective deletion. The machinery
+mechanically refuses to overwrite an existing outcome path and writes only one complete atomic
+artifact after completion. It cannot durably prove that a failed local process never began
+inference: the post-inference no-retry bar is explicit owner-governance enforcement, not a
+machine-enforced tamper-proof guarantee, and the artifact audit must preserve that boundary
+rather than overclaim it. Missing
 assets/hash mismatch/container mismatch before first inference are precondition failures that
-may be corrected without consuming seeds only if no outcome was produced or inspected. Any
+may be corrected without consuming seeds only if no outcome was produced or inspected and no
+inference began. Any
 post-tag estimator, renderer, query grid, geometry adaptation, metric, bootstrap, dependency,
 weight, thread or container change means the run is not this registered measurement.
 
@@ -242,11 +265,15 @@ licence decision are explicit owner/legal inputs and are not resolved here.
 **Artifact and publication.** One atomic `results/flow_gain_prior_methods.json` write after
 completion. The artifact must record seeds, renderers, geometry, exact asset hashes/revisions,
 licence-attestation identifiers without embedding legal advice, package versions, container
-marker/digest provenance available to the runner, CPU/runtime controls and probe manifests,
-freeze ref/tag object/target commit/release evidence, recursive tracked-seed scan manifest,
-wall-clock/monotonic and resource readbacks, per-arm scientific abstention counts/reasons,
+marker/digest provenance available to the runner, exact canonical contract/thread/determinism
+readbacks, CPU/runtime controls and exact probe schema/hashes,
+freeze ref/tag object/target commit/release evidence, recursive tracked-seed scan manifest
+and ontology, wall-clock/monotonic and resource readbacks, per-arm scientific abstention counts/reasons,
 failure taxonomy, all arms, all renderers, all rows, all abstentions, all negative outcomes,
-floor rows, and completion status together. No selective omission. The exact-negative README
+floor rows, and completion status together. Its checker must bind row-level seed identity,
+translation identity/order, required fields, gain/abstention shape, exact negative-control
+rows, all renderer comparisons and decisions recomputed from rows, explicit geometry
+provenance, and the failed-attempt governance boundary. No selective omission. The exact-negative README
 sentences remain: “GMFlow does not move the half-crossing materially on this harness.”,
 “CoTracker3 does not rescue sparse tracking on this harness.”, and “The learned methods do
 not separate from the trivial background floor here.” These are negative outcomes, not reasons
