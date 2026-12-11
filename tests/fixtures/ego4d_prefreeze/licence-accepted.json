@@ -1,0 +1,8 @@
+{
+ "accepted": true,
+ "attestation_sha256": "7f0c03da2e5b61a9283c0e19ca7c321a3876dcf5c7e919b279793bb45b531553",
+ "attested_by_role": "owner",
+ "corpus": "ego4d",
+ "licence_revision": "synthetic-fixture-licence",
+ "schema": "ego4d-licence-attestation/v1"
+}

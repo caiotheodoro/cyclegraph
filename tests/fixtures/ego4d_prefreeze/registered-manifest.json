@@ -1,0 +1,29 @@
+{
+ "corpus": "ego4d",
+ "registered": true,
+ "registration": {
+  "decision_id": "D999",
+  "evidence_sha256": "9d786e3009d41a2bb9401512307e0f63960aeeb0ac4c9189f2530ca61c0c4719",
+  "seed": null,
+  "status": "registered"
+ },
+ "sample_id": "synthetic-fixture-sample",
+ "schema": "ego4d-control-manifest/v1",
+ "segments": [
+  {
+   "end_s": 2.0,
+   "fps": 30.0,
+   "height": 1080,
+   "media_relpath": "nested/synthetic.bin",
+   "media_sha256": "b4c406016513f6bbb965df0685ab429e48469d7a9477c4fb70d298f36704f487",
+   "segment_id": "fixture-segment-a",
+   "start_s": 0.0,
+   "video_uid": "fixture-video-a",
+   "width": 1920
+  }
+ ],
+ "source": {
+  "licence": "Ego4D",
+  "revision": "synthetic-fixture-revision"
+ }
+}

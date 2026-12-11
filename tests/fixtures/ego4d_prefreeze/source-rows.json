@@ -1,0 +1,17 @@
+{
+ "corpus": "ego4d",
+ "rows": [
+  {
+   "clip_end_s": 2.0,
+   "clip_start_s": 0.0,
+   "clip_uid": "fixture-segment-a",
+   "fps": 30.0,
+   "height": 1080,
+   "media_relpath": "nested/synthetic.bin",
+   "media_sha256": "b4c406016513f6bbb965df0685ab429e48469d7a9477c4fb70d298f36704f487",
+   "video_uid": "fixture-video-a",
+   "width": 1920
+  }
+ ],
+ "schema": "ego4d-control-source-rows/v1"
+}

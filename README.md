@@ -164,7 +164,7 @@ taken yet. Pilot verdicts are not corpus measurements.
 | `H3` | **UNTESTED** | the measured-draw median HAL is plausible against the pooled cohort — not tested yet. | D009, D014, D018, D020, D061, D088, D089, D092, D093 |
 | `H4` | **UNTESTED** | exposure structure is between sites, not between people — not tested yet. | D018, D053, D058, D061, D063, D064, D083, D087, D088, D089, D097 |
 | `H5` | **UNTESTED** | clip observations are not independent — not tested yet. | D017, D018, D033, D061, D083, D088, D089, D097, D098 |
-| `NC-dc` | **UNTESTED** | the pipeline separates factory work from non-factory work on duty cycle — not tested yet. | D092, D093, D094, D096, D122 |
+| `NC-dc` | **UNTESTED** | the pipeline separates factory work from non-factory work on duty cycle — not tested yet. | D092, D093, D094, D096, D122, D126 |
 | `NC-f` | **UNTESTED** | the pipeline separates factory work from kitchen work on the speed path — not tested yet. | D090, D091, D092, D093, D094, D096 |
 <!-- status:end -->
 **Pre-registration v1.7.0; rubric v1.5.0; contracts v1.6; W2 landed and reviewed (D020);

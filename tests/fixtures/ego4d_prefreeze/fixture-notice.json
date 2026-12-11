@@ -1,0 +1,9 @@
+{
+ "contains_credentials": false,
+ "contains_ego4d_bytes": false,
+ "contains_real_governance_evidence": false,
+ "contains_video": false,
+ "note": "Offline harness fixture only. D999 and all hashes bind invented local bytes; nothing here is measurement, licence acceptance, registration, or corpus evidence.",
+ "schema": "ego4d-prefreeze-synthetic-fixture/v1",
+ "synthetic": true
+}
