@@ -684,6 +684,63 @@ def test_mislabelled_shared_input_cannot_escape_disclosure(tmp_path: Path) -> No
     )
 
 
+@pytest.mark.parametrize("laundering", ["role-produced", "external"])
+def test_symmetric_producer_laundering_cannot_hide_shared_input_substitution(
+    tmp_path: Path, laundering: str,
+) -> None:
+    bundle = copy_fixture(tmp_path)
+    artifact_id = "artifact-shared-synthetic-frames"
+    original_sha = sha256_bytes(b"synthetic frame fixture bytes v0\n")
+    replacement_sha = sha256_bytes(b"laundered synthetic frame bytes\n")
+
+    def empty_shared_ids(frozen: JsonObject) -> None:
+        frozen["shared_input_artifact_ids"] = []
+
+    _rewrite_frozen(bundle, "reference", empty_shared_ids)
+    _rewrite_frozen(bundle, "candidate", empty_shared_ids)
+    for role in ("reference", "candidate"):
+        ledger_path = bundle / role / "dependency_ledger.json"
+        ledger = load_obj(ledger_path)
+        artifacts = cast(list[JsonValue], ledger["artifacts"])
+        for item in artifacts:
+            artifact = cast(JsonObject, item)
+            if cast(str, artifact["artifact_id"]).startswith("artifact-shared-"):
+                artifact["producer_role"] = "external" if laundering == "external" else role
+            if role == "reference" and artifact["artifact_id"] == artifact_id:
+                artifact["sha256"] = replacement_sha
+        edges = cast(list[JsonValue], ledger["edges"])
+        if role == "reference":
+            for item in edges:
+                edge = cast(JsonObject, item)
+                if edge.get("parent_artifact_id") == artifact_id:
+                    edge["parent_sha256"] = replacement_sha
+        write_obj(ledger_path, ledger)
+        if role == "reference":
+            def substitute_frozen_hash(frozen: JsonObject) -> None:
+                inputs = cast(list[JsonValue], frozen["input_artifacts"])
+                artifact = next(
+                    cast(JsonObject, item) for item in inputs
+                    if cast(JsonObject, item)["artifact_id"] == artifact_id
+                )
+                artifact["sha256"] = replacement_sha
+
+            _rewrite_frozen(bundle, role, substitute_frozen_hash)
+            custody_path = bundle / role / "custody_attestation.json"
+            custody = load_obj(custody_path)
+            custody["read_set_hashes"] = [
+                replacement_sha if item == original_sha else item
+                for item in cast(list[JsonValue], custody["read_set_hashes"])
+            ]
+            write_obj(custody_path, custody)
+
+    verdict = evaluate(bundle)
+    assert verdict["status"] == "INADMISSIBLE_DEPENDENCY"
+    assert any(
+        artifact_id in cast(str, reason) or "byte-identical frozen inputs" in cast(str, reason)
+        for reason in cast(list[JsonValue], verdict["reason_details"])
+    )
+
+
 def test_malformed_shared_dependency_types_fail_closed_without_crash(tmp_path: Path) -> None:
     bundle = copy_fixture(tmp_path)
 
