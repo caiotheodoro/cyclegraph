@@ -349,8 +349,8 @@ revision `bf55ea50d4390e1820a267f131cd6587240fb2c5`, CoTracker checkpoint sha256
 `2670d4562ed69326dda775a26e54883925cd11b6fc9b24cb7aa9f8078bce7834`, and the RAFT-small cached
 checkpoint sha256 `01064c6dba73b0fc9fc8edf772248560a00a3acfd62ac6677e9eeebad9680e27`.
 The comparator does not download the RAFT bytes; it reuses only canonical torch-cache bytes whose
-sha256 matches that pin before model construction, with post-construction readback. Absent files, wrong hashes, mutable branch substitution, symlinks, or unavailable licence/attribution
-attestation fail closed. The attestation is gitignored `third_party/licence-attestation.json`,
+sha256 matches that pin before model construction, with post-construction readback. Absent files, wrong hashes, mutable branch substitution, symlinks including symlinked parent
+directories, or unavailable licence/attribution attestation fail closed. The attestation is gitignored `third_party/licence-attestation.json`,
 schema `cyclegraph-comparator-licence-attestation-v2`: strict UTF-8 duplicate-rejecting JSON,
 an exact key set, nonempty `decision_id`, valid exact ISO `decision_date`, the registered
 outcome and measurement-only scope, affirmative `cotracker_noncommercial_determination`,
@@ -360,9 +360,11 @@ governed pins bind the CoTracker source licence blob `e395ca3e2cdebf48a6375a3c10
 UniMatch licence blob `ba8baa58dafba728892f4ab0ffcdd097817b1786`, and pinned Hugging Face model
 card bytes by sha256/byte count. Source execution custody rejects skip-worktree/assume-unchanged
 state and recomputes every tracked regular file as its exact Git blob object before inference.
-It is only an owner-decision envelope recorded by hash; it is neither legal advice nor proof of
-legal status. The CoTracker CC-BY-NC licence/attribution decision and the GMFlow checkpoint-byte
-licence decision are explicit owner/legal inputs and are not resolved here.
+Git object/provenance reads use Git's disabled-replacement object view so a local replace ref
+cannot make substituted payload bytes masquerade under the committed object name. The
+attestation is only an owner-decision envelope recorded by hash; it is neither legal advice
+nor proof of legal status. The CoTracker CC-BY-NC licence/attribution decision and the GMFlow
+checkpoint-byte licence decision are explicit owner/legal inputs and are not resolved here.
 
 **Artifact and publication.** One atomic write-once `results/flow_gain_prior_methods.json`
 admission after completion. The writer uses a no-replace filesystem admission primitive after
@@ -382,8 +384,11 @@ rows, all renderer comparisons and decisions recomputed from rows, explicit geom
 provenance, and the failed-attempt governance boundary. The audit recomputes the complete
 canonical tracked-result enumeration at the recorded freeze commit and compares exact paths,
 blob object IDs, content hashes, malformed entries, counts and manifest hash; it fails closed
-when the object database is unavailable or tracked JSON is malformed/duplicate-keyed. No
-selective omission. The exact-negative README
+when the object database is unavailable or tracked JSON is malformed/duplicate-keyed. Object
+enumeration and blob reads are performed with replace-object lookup disabled; a replace ref
+therefore cannot cause replacement payload bytes to be hashed under the original committed
+object name. Direct object-database mutation, graft/shallow state, and post-check host mutation
+remain residuals outside this local proof. No selective omission. The exact-negative README
 sentences remain: “GMFlow does not move the half-crossing materially on this harness.”,
 “CoTracker3 does not rescue sparse tracking on this harness.”, and “The learned methods do
 not separate from the trivial background floor here.” These are negative outcomes, not reasons

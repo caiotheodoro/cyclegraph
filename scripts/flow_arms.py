@@ -86,7 +86,7 @@ class GmflowFlow:
         """Construct and load the model before inference; failures are precondition failures."""
         if self._model is not None:
             return self._model
-        actual, _ = sha256_file(self._checkpoint)
+        actual, _ = sha256_file(self._checkpoint, symlink_boundary=self._root.parent)
         if actual != GMFLOW_CHECKPOINT_SHA256:
             raise RuntimeError(
                 f"GMFlow checkpoint sha256 is {actual}, not {GMFLOW_CHECKPOINT_SHA256}")
@@ -243,7 +243,7 @@ class CoTrackerPair:
         This deliberately avoids torch.hub's mutable URL download path. The HF revision is
         registered in the artifact manifest and the bytes are hash-checked before construction.
         """
-        actual, _ = sha256_file(checkpoint)
+        actual, _ = sha256_file(checkpoint, symlink_boundary=cotracker_root.parent)
         if actual != COTRACKER_CHECKPOINT_SHA256:
             raise RuntimeError(
                 f"CoTracker checkpoint sha256 is {actual}, not {COTRACKER_CHECKPOINT_SHA256}")

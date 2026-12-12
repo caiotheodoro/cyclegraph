@@ -291,9 +291,21 @@ def _sha256_hex(value: Any) -> bool:
             and all(character in "0123456789abcdef" for character in value))
 
 
+def _git_object_command(*args: str) -> list[str]:
+    """A Git command that cannot silently read replace-object payloads.
+
+    Git replace refs are a local object-database substitution mechanism. Without this global
+    option, `cat-file` can return replacement bytes while the caller records the original object
+    name, breaking exact object-identity custody. All object/provenance reads in this module use
+    the disabled-replacement view. This is not proof against direct object-database mutation,
+    graft/shallow state, or post-check host mutation; those remain explicit residuals.
+    """
+    return ["git", "--no-replace-objects", *args]
+
+
 def git_head_commit(root: Path = ROOT) -> str:
     """The runner worktree's exact HEAD commit, or a loud failure when unauditable."""
-    result = subprocess.run(["git", "rev-parse", "--verify", "HEAD"],
+    result = subprocess.run(_git_object_command("rev-parse", "--verify", "HEAD"),
                             cwd=root, capture_output=True, check=False, text=True)
     head = result.stdout.strip()
     if result.returncode != 0 or not _object_name(head):
@@ -340,13 +352,13 @@ def heldout_freeze_tag(root: Path = ROOT) -> dict[str, str] | None:
     implementation under measurement. The returned object name is recorded in the
     outcome so the measured freeze object can be audited byte-for-byte after the run.
     """
-    tag = subprocess.run(["git", "rev-parse", "--verify", "--quiet",
-                          f"{HELDOUT_TAG_REF}^{{tag}}"],
+    tag = subprocess.run(_git_object_command("rev-parse", "--verify", "--quiet",
+                                   f"{HELDOUT_TAG_REF}^{{tag}}"),
                          cwd=root, capture_output=True, check=False, text=True)
     object_sha = tag.stdout.strip()
     if tag.returncode != 0 or not _object_name(object_sha):
         return None
-    raw = subprocess.run(["git", "cat-file", "-p", object_sha],
+    raw = subprocess.run(_git_object_command("cat-file", "-p", object_sha),
                          cwd=root, capture_output=True, check=False)
     if raw.returncode != 0:
         return None
@@ -358,11 +370,11 @@ def heldout_freeze_tag(root: Path = ROOT) -> dict[str, str] | None:
         return None
     # Cross-check Git's own peel of the exact tag object. Parsing the bytes ourselves is not
     # enough if the object database peels a malformed header differently.
-    peeled = subprocess.run(["git", "rev-parse", "--verify", "--quiet", f"{object_sha}^{{commit}}"],
+    peeled = subprocess.run(_git_object_command("rev-parse", "--verify", "--quiet", f"{object_sha}^{{commit}}"),
                             cwd=root, capture_output=True, check=False, text=True)
     if peeled.returncode != 0 or peeled.stdout.strip() != target:
         return None
-    ancestor = subprocess.run(["git", "merge-base", "--is-ancestor", target, "HEAD"],
+    ancestor = subprocess.run(_git_object_command("merge-base", "--is-ancestor", target, "HEAD"),
                               cwd=root, capture_output=True, check=False)
     if ancestor.returncode != 0:
         return None
@@ -421,7 +433,7 @@ def tracked_seed_scan(root: Path = ROOT, treeish: str = "HEAD") -> dict[str, Any
     byte hashes, seed-value counts and a manifest hash, but deliberately not the seed values
     themselves. A missing/unparseable JSON is counted as malformed rather than silently clean.
     """
-    listed = subprocess.run(["git", "ls-tree", "-r", "-z", treeish, "--", "results"],
+    listed = subprocess.run(_git_object_command("ls-tree", "-r", "-z", treeish, "--", "results"),
                             cwd=root, capture_output=True, check=False)
     if listed.returncode != 0:
         raise RuntimeError("tracked-result seed scan cannot enumerate the freeze tree")
@@ -450,7 +462,7 @@ def tracked_seed_scan(root: Path = ROOT, treeish: str = "HEAD") -> dict[str, Any
             continue
         # Read by exact object identity, never by a path expression that could be reparsed or
         # substituted. The tree entry name and the blob object are bound together byte-for-byte.
-        blob = subprocess.run(["git", "cat-file", "blob", object_id],
+        blob = subprocess.run(_git_object_command("cat-file", "blob", object_id),
                               cwd=root, capture_output=True, check=False)
         if blob.returncode != 0:
             malformed.append(path)
@@ -837,8 +849,9 @@ def load_registered_estimators_with_provenance(
     # silently download them, while this measurement's asset acquisition is a preflight act.
     import torch
 
-    raft_cache = Path(torch.hub.get_dir()) / "checkpoints" / RAFT_CHECKPOINT_NAME
-    actual_raft_hash, actual_raft_bytes = sha256_file(raft_cache)
+    raft_hub = Path(torch.hub.get_dir())
+    raft_cache = raft_hub / "checkpoints" / RAFT_CHECKPOINT_NAME
+    actual_raft_hash, actual_raft_bytes = sha256_file(raft_cache, symlink_boundary=raft_hub)
     if actual_raft_hash != RAFT_CHECKPOINT_SHA256:
         raise RuntimeError(
             f"RAFT-small checkpoint sha256 is {actual_raft_hash}, not {RAFT_CHECKPOINT_SHA256}")
@@ -1768,7 +1781,7 @@ def run_measurement(estimators: Mapping[str, EstimatorLike], *,
 
 def worktree_status_lines(root: Path = ROOT) -> list[str]:
     """Tracked or untracked non-ignored worktree drift; ignored third_party assets are inputs."""
-    result = subprocess.run(["git", "status", "--porcelain=v1", "--untracked-files=all"],
+    result = subprocess.run(_git_object_command("status", "--porcelain=v1", "--untracked-files=all"),
                             cwd=root, capture_output=True, text=True, check=False)
     if result.returncode != 0:
         raise RuntimeError("git worktree status cannot be verified before measurement")
@@ -1886,7 +1899,7 @@ def _valid_execution_numeric_readbacks(execution: Mapping[str, Any]) -> list[str
 
 
 def _git_object_type(object_sha: str, root: Path) -> str | None:
-    result = subprocess.run(["git", "cat-file", "-t", object_sha], cwd=root,
+    result = subprocess.run(_git_object_command("cat-file", "-t", object_sha), cwd=root,
                             capture_output=True, text=True, check=False)
     if result.returncode != 0:
         return None
@@ -1908,25 +1921,19 @@ def _verified_freeze_repo_provenance(
     target = freeze.get("target_commit")
     if not isinstance(object_sha, str) or not isinstance(target, str):
         return ["freeze provenance is not repo-verifiable"]
-    ref = subprocess.run(["git", "rev-parse", "--verify", "--quiet",
-                          f"{HELDOUT_TAG_REF}^{{tag}}"], cwd=root,
+    ref = subprocess.run(_git_object_command("rev-parse", "--verify", "--quiet",
+                                   f"{HELDOUT_TAG_REF}^{{tag}}"), cwd=root,
                          capture_output=True, text=True, check=False)
     if ref.returncode != 0 or ref.stdout.strip() != object_sha:
         failures.append("freeze tag ref existence/object binding is not repo-verifiable")
     if _git_object_type(object_sha, root) != "tag":
         failures.append("freeze object is absent or is not an annotated tag object")
     else:
-        raw = subprocess.run(["git", "cat-file", "-p", object_sha], cwd=root,
-                             capture_output=True, text=True, check=False)
-        headers: dict[str, str] = {}
-        if raw.returncode == 0:
-            for line in raw.stdout.splitlines():
-                if not line:
-                    break
-                key, separator, value = line.partition(" ")
-                if separator:
-                    headers[key] = value
-        if raw.returncode != 0 or headers.get("type") != "commit" or headers.get("object") != target:
+        raw = subprocess.run(_git_object_command("cat-file", "-p", object_sha), cwd=root,
+                             capture_output=True, check=False)
+        headers = _parse_git_tag_headers(raw.stdout) if raw.returncode == 0 else None
+        if (raw.returncode != 0 or headers is None
+                or headers.get("type") != "commit" or headers.get("object") != target):
             failures.append("freeze tag object does not directly target the recorded commit")
     if _git_object_type(target, root) != "commit":
         failures.append("freeze target commit is absent from the repository")
@@ -2349,7 +2356,10 @@ def _raft_preconstruction_verification_failures(preconstruction: Mapping[str, An
     the artifact-recorded cache path as a regular local file.
     """
     try:
-        actual, size = sha256_file(Path(str(preconstruction["path"])))
+        checkpoint_path = Path(str(preconstruction["path"]))
+        boundary = (checkpoint_path.parent.parent
+                    if checkpoint_path.parent.name == "checkpoints" else checkpoint_path.parent)
+        actual, size = sha256_file(checkpoint_path, symlink_boundary=boundary)
     except (OSError, RuntimeError) as error:
         return [f"raft preconstruction checkpoint is not locally verifiable: {type(error).__name__}"]
     if actual != preconstruction.get("sha256") or size != preconstruction.get("bytes"):

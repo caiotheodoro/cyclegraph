@@ -5610,3 +5610,43 @@ machine-readable disclosure; or the owner/maintainer rejects this machinery befo
 freeze, in which case no measurement may cite it. D129 may be superseded only under its own
 clause and is not reopened here. A weakening after any output governed by these gates exists
 may not be applied retroactively.
+
+## D133 — Prefreeze custody correction: replace-object lookup and symlinked asset paths are fail-closed
+
+2026-12-12. **Prefreeze engineering/evidence-custody correction before any comparator
+measurement, freeze tag, checkpoint download, model inference, licence acceptance, endpoint
+spend, corpus access or outcome row.** No frozen pre-registration text, historical result,
+D129 output-admission/scoring algebra, tolerance, seed, asset byte, paper source or owner
+decision is edited or created. `results/flow_gain_prior_methods.json` remains forbidden and
+absent in this lane. This entry governs machinery only; it is not comparator performance
+evidence and not a legal determination.
+
+Independent adversarial verification of D132 demonstrated a residual Git object-identity
+substitution class: a local replace ref can cause ordinary `git cat-file` lookup of a committed
+blob name to return replacement payload bytes while the scan still records the original object
+name. That behavior would violate the exact binding between object name and payload bytes even
+though the committed tree object itself is unchanged. The governed correction is that all
+comparator freeze, seed-scan, object-type, object-content, revision-peel and source-asset Git
+provenance reads use Git's disabled-replacement object view. The artifact seed-scan regression
+fixture first demonstrates that ordinary replacement-following lookup observes a held-out-shaped
+substitute payload, then requires the governed scanner and complete tree re-verification to read
+and bind the original committed object bytes instead. Freeze-tag artifact verification now uses
+the same strict byte-level tag parser as the measurement gate rather than a looser line parser.
+Regular-file asset hashing also rejects symlinks at the caller-selected measurement-custody
+boundary and every lexical component below it, not merely at the final filename, so a symlinked
+`third_party` or checkpoint-cache parent cannot redirect the attestation or weight bytes to
+substituted storage while preserving a regular-file final shape. Host-system ancestors above the
+selected custody boundary remain environmental location facts rather than asset-custody proof.
+
+This correction does not claim that disabling replace lookup proves the host object database is
+immutable. Direct object-database mutation, graft or shallow state, ref mutation, and post-check
+host mutation remain residuals requiring the external owner/maintainer governance and exact-head
+independent verification boundaries already stated in D124-D132. It also does not alter the
+D129 output algebra, comparator schema, scientific decision rules, asset pins, licence semantics,
+semantic reproduction tolerances, or any historical result. No comparator output exists.
+
+**Reverses if:** a later dated prefreeze decision written before the first registered held-out
+comparator inference replaces this object-database custody rule with a stronger exact mechanism;
+or the owner/maintainer rejects this machinery before merge or freeze, in which case no
+measurement may cite it. A weakening after any output governed by these gates exists may not be
+applied retroactively.

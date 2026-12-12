@@ -4,11 +4,13 @@ from __future__ import annotations
 
 import builtins
 import copy
+import hashlib
 import json
 import os
 import subprocess
 import sys
 import tempfile
+import zlib
 from pathlib import Path
 from types import TracebackType
 from typing import Any, Callable, Literal, cast
@@ -551,7 +553,7 @@ def test_cotracker_local_loader_uses_pinned_checkpoint_and_offline_configuration
     checkpoint = tmp_path / "checkpoint.pth"
     checkpoint.write_bytes(b"fake checkpoint bytes")
     monkeypatch.setattr(flow_arms, "sha256_file",
-                        lambda path: (flow_arms.COTRACKER_CHECKPOINT_SHA256, 19))
+                        lambda path, **kwargs: (flow_arms.COTRACKER_CHECKPOINT_SHA256, 19))
     calls: list[dict[str, object]] = []
 
     def factory(**kwargs: object) -> _TorchlessHubModel:
@@ -833,7 +835,7 @@ def test_asset_manifest_admits_only_pinned_synthetic_layouts(
     attestation = _licence_attestation_payload()
     (tmp_path / "third_party/licence-attestation.json").write_text(json.dumps(attestation))
 
-    def fake_hash(path: Path) -> tuple[str, int]:
+    def fake_hash(path: Path, **kwargs: object) -> tuple[str, int]:
         if "gmflow" in path.name:
             return comparator_assets.GMFLOW_CHECKPOINT_SHA256, 1
         if "cotracker3" in path.name:
@@ -1025,7 +1027,7 @@ def _gmflow_fixture(monkeypatch: pytest.MonkeyPatch, tmp_path: Path,
     checkpoint = tmp_path / "gmflow-non-evidence.pth"
     checkpoint.write_bytes(b"not a checkpoint; injected runtime fixture")
     monkeypatch.setattr(flow_arms, "sha256_file",
-                        lambda path: (flow_arms.GMFLOW_CHECKPOINT_SHA256, 1))
+                        lambda path, **kwargs: (flow_arms.GMFLOW_CHECKPOINT_SHA256, 1))
     calls: dict[str, Any] = {}
 
     class Model:
@@ -1756,6 +1758,33 @@ def test_freeze_repo_provenance_verifies_real_objects_and_rejects_fabrication(
                for failure in failures)
 
 
+def test_freeze_repo_provenance_reuses_strict_duplicate_header_parser(tmp_path: Path) -> None:
+    repo = _freeze_repo(tmp_path)
+    target = _git(repo, "rev-parse", "HEAD")
+    raw = (f"object {target}\n"
+           "type commit\n"
+           "tag heldout-seeds-v1\n"
+           "tagger Offline <offline@example.invalid> 1700000000 +0000\n"
+           f"object {target}\n\n"
+           "hostile duplicate header\n")
+    raw_bytes = raw.encode("utf-8")
+    stored = f"tag {len(raw_bytes)}\0".encode("ascii") + raw_bytes
+    object_format = _git(repo, "rev-parse", "--show-object-format")
+    object_sha = hashlib.new(object_format, stored).hexdigest()
+    object_path = repo / ".git" / "objects" / object_sha[:2] / object_sha[2:]
+    object_path.parent.mkdir(exist_ok=True)
+    object_path.write_bytes(zlib.compress(stored))
+    ref_path = repo / ".git" / "refs" / "tags" / prior.HELDOUT_TAG
+    ref_path.parent.mkdir(exist_ok=True)
+    ref_path.write_text(object_sha + "\n")
+    freeze = {"ref": prior.HELDOUT_TAG_REF, "object_sha": object_sha, "target_commit": target}
+    registration = {"schema": prior.REGISTRATION_BINDING_SCHEMA, "commit": target,
+                    "runner_head_commit": target, "target_equals_runner_head": True,
+                    "rule": prior.REGISTRATION_BINDING_RULE}
+    assert prior._verified_freeze_repo_provenance(freeze, registration, repo) == [
+        "freeze tag object does not directly target the recorded commit"]
+
+
 def test_check_artifact_rejects_fabricated_git_provenance_even_when_hex_shaped() -> None:
     failures = prior.check_artifact(_schema_artifact())
     assert any("repo-verifiable" in failure or "absent" in failure for failure in failures)
@@ -1884,6 +1913,33 @@ def test_seed_scan_repo_verification_binds_blob_objects_paths_and_content(
     fabricated["files"][0]["git_object"] = "0" * 40
     failures = prior._seed_scan_repo_verification_failures(fabricated, repo)
     assert failures == ["seed scan is not the complete canonical enumeration of the recorded freeze tree"]
+
+
+def test_seed_scan_replace_object_payload_cannot_masquerade_as_the_committed_blob(
+        tmp_path: Path) -> None:
+    """Git replace refs must not let substituted bytes inherit an original object name."""
+    repo = _freeze_repo(tmp_path)
+    result = repo / "results" / "scan-fixture.json"
+    result.parent.mkdir()
+    original_text = '{"seed": 1}\n'
+    result.write_text(original_text)
+    _git(repo, "add", "results/scan-fixture.json")
+    _git(repo, "commit", "-qm", "scan fixture")
+    commit = _git(repo, "rev-parse", "HEAD")
+    original_object = _git(repo, "rev-parse", "HEAD:results/scan-fixture.json")
+    replacement_object = _git(repo, "hash-object", "-w", "--stdin", input_text='{"seed": 1000}\n')
+    _git(repo, "replace", original_object, replacement_object)
+
+    # Hostile control: ordinary Git object lookup follows the replacement and reads seed 1000.
+    assert json.loads(_git(repo, "cat-file", "blob", original_object))["seed"] == 1000
+
+    scan = prior.tracked_seed_scan(repo, commit)
+    assert scan["_seed_values"] == {1}
+    entry = scan["files"][0]
+    assert entry["git_object"] == original_object
+    assert entry["sha256"] == hashlib.sha256(original_text.encode()).hexdigest()
+    artifact_scan = prior.artifact_seed_scan(scan)
+    assert prior._seed_scan_repo_verification_failures(artifact_scan, repo) == []
 
 
 def test_seed_scanner_is_only_the_registered_strict_integer_tripwire() -> None:
@@ -2254,6 +2310,17 @@ def test_licence_attestation_v2_exact_schema_and_duplicate_rejection(tmp_path: P
         comparator_assets.licence_attestation(tmp_path)
 
 
+def test_licence_attestation_symlinked_parent_fails_closed(tmp_path: Path) -> None:
+    real_third = tmp_path / "real-third-party"
+    real_third.mkdir()
+    (real_third / "licence-attestation.json").write_text(json.dumps(_licence_attestation_payload()))
+    (tmp_path / "third_party").symlink_to(real_third, target_is_directory=True)
+    with pytest.raises(comparator_assets.AssetGovernanceError, match="symlink"):
+        comparator_assets.sha256_file(tmp_path / "third_party" / "licence-attestation.json")
+    with pytest.raises(comparator_assets.AssetGovernanceError, match="symlink"):
+        comparator_assets.licence_attestation(tmp_path)
+
+
 def test_cotracker_upstream_visibility_semantics_are_closed_as_provenance_not_algebra() -> None:
     semantics = comparator_assets.COTRACKER_UPSTREAM_SEMANTICS
     assert semantics["source"]["commit"] == comparator_assets.COTRACKER_COMMIT
@@ -2318,9 +2385,9 @@ def test_raft_preconstruction_evidence_verifies_bytes_or_fails_closed(
     assert prior._raft_preconstruction_verification_failures(evidence)
 
     monkeypatch.setattr(prior, "sha256_file",
-                        lambda path: (comparator_assets.RAFT_CHECKPOINT_SHA256,
+                        lambda path, **kwargs: (comparator_assets.RAFT_CHECKPOINT_SHA256,
                                       comparator_assets.RAFT_CHECKPOINT_BYTES))
     assert prior._raft_preconstruction_verification_failures(evidence) == []
-    monkeypatch.setattr(prior, "sha256_file", lambda path: ("0" * 64, 1))
+    monkeypatch.setattr(prior, "sha256_file", lambda path, **kwargs: ("0" * 64, 1))
     assert prior._raft_preconstruction_verification_failures(evidence) == [
         "raft preconstruction checkpoint bytes do not match the artifact evidence"]

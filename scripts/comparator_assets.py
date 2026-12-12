@@ -181,9 +181,40 @@ SOURCE_ASSETS = {
 }
 
 
-def sha256_file(path: Path) -> tuple[str, int]:
-    """sha256 and byte length of a regular non-symlink file, failing closed otherwise."""
-    if path.is_symlink() or not path.is_file():
+def _has_symlink_component_below(path: Path, boundary: Path) -> bool:
+    """True when `boundary` or a component below it down to `path` is a symlink.
+
+    The caller chooses the measurement-controlled boundary. Ancestors above that boundary are
+    host-environment location facts rather than asset custody components; this matters on
+    platforms whose temporary roots conventionally pass through a system symlink. `abspath`
+    normalizes dot segments without following symlinks, so comparison remains lexical rather
+    than a trusted resolved-path comparison.
+    """
+    root = Path(os.path.abspath(boundary))
+    lexical = Path(os.path.abspath(path))
+    try:
+        relative = lexical.relative_to(root)
+    except ValueError as exc:
+        raise AssetGovernanceError(f"asset path escapes its custody boundary: {path}") from exc
+    if root.is_symlink():
+        return True
+    current = root
+    for part in relative.parts:
+        current /= part
+        if current.is_symlink():
+            return True
+    return False
+
+
+def sha256_file(path: Path, *, symlink_boundary: Path | None = None) -> tuple[str, int]:
+    """sha256 and byte length of a regular file, with bounded symlink-component refusal.
+
+    Without an explicit boundary the immediate parent is the minimum custody boundary, so a
+    symlinked direct parent cannot substitute storage even when the final component is regular.
+    Governed asset callers pass their wider measurement-controlled roots.
+    """
+    boundary = symlink_boundary if symlink_boundary is not None else path.parent
+    if _has_symlink_component_below(path, boundary) or not path.is_file():
         raise AssetGovernanceError(f"asset is absent, a symlink, or not a regular file: {path}")
     digest = hashlib.sha256()
     size = 0
@@ -194,9 +225,20 @@ def sha256_file(path: Path) -> tuple[str, int]:
     return digest.hexdigest(), size
 
 
+def _git_object_command(*args: str) -> list[str]:
+    """A Git command in the disabled-replacement object view.
+
+    Local replace refs must never let substituted payloads masquerade under a pinned commit or
+    blob identity. The worktree byte verifier independently recomputes blob IDs; this option
+    keeps revision resolution and index/object metadata in the same exact-object view. Direct
+    object-database mutation and post-check host mutation remain documented residuals.
+    """
+    return ["git", "--no-replace-objects", *args]
+
+
 def _git_head(path: Path) -> str:
     result = subprocess.run(
-        ["git", "rev-parse", "HEAD"], cwd=path, capture_output=True, text=True, check=False
+        _git_object_command("rev-parse", "HEAD"), cwd=path, capture_output=True, text=True, check=False
     )
     revision = result.stdout.strip()
     if result.returncode != 0 or len(revision) != 40 or any(
@@ -207,7 +249,7 @@ def _git_head(path: Path) -> str:
 
 def _git_status_porcelain(path: Path) -> str | None:
     result = subprocess.run(
-        ["git", "status", "--porcelain=v1", "--untracked-files=all"],
+        _git_object_command("status", "--porcelain=v1", "--untracked-files=all"),
         cwd=path, capture_output=True, text=True, check=False
     )
     if result.returncode != 0:
@@ -216,7 +258,7 @@ def _git_status_porcelain(path: Path) -> str | None:
 
 
 def _git_object_format(path: Path) -> str:
-    result = subprocess.run(["git", "rev-parse", "--show-object-format"], cwd=path,
+    result = subprocess.run(_git_object_command("rev-parse", "--show-object-format"), cwd=path,
                             capture_output=True, text=True, check=False)
     fmt = result.stdout.strip()
     if result.returncode != 0 or fmt not in ("sha1", "sha256"):
@@ -226,7 +268,7 @@ def _git_object_format(path: Path) -> str:
 
 def _git_index_entries(path: Path) -> dict[bytes, tuple[str, str]]:
     """Tracked-index entries as `{path bytes: (mode, object id)}`, exact and duplicate-free."""
-    result = subprocess.run(["git", "ls-files", "-s", "-z"], cwd=path,
+    result = subprocess.run(_git_object_command("ls-files", "-s", "-z"), cwd=path,
                             capture_output=True, check=False)
     if result.returncode != 0:
         raise AssetGovernanceError(f"source asset index cannot be enumerated: {path}")
@@ -246,7 +288,7 @@ def _git_index_entries(path: Path) -> dict[bytes, tuple[str, str]]:
 
 def _git_index_tags(path: Path) -> dict[bytes, str]:
     """`git ls-files -v` tags; lowercase tags expose assume-unchanged state."""
-    result = subprocess.run(["git", "ls-files", "-v", "-z"], cwd=path,
+    result = subprocess.run(_git_object_command("ls-files", "-v", "-z"), cwd=path,
                             capture_output=True, check=False)
     if result.returncode != 0:
         raise AssetGovernanceError(f"source asset index tags cannot be enumerated: {path}")
@@ -334,7 +376,7 @@ def _verify_source_asset(root: Path, key: str, spec: Mapping[str, Any]) -> dict[
     evidence_key = str(spec["licence_evidence_key"])
     licence_evidence = dict(UPSTREAM_LICENSE_EVIDENCE[evidence_key])
     licence_path = path / str(licence_evidence["path"])
-    licence_sha256, licence_bytes = sha256_file(licence_path)
+    licence_sha256, licence_bytes = sha256_file(licence_path, symlink_boundary=root)
     if (licence_sha256 != licence_evidence["sha256"]
             or licence_bytes != licence_evidence["bytes"]):
         raise AssetGovernanceError(f"source asset {key} licence evidence bytes do not match the pin")
@@ -353,7 +395,7 @@ def _verify_source_asset(root: Path, key: str, spec: Mapping[str, Any]) -> dict[
 
 def verify_file_asset(root: Path, spec: FileAsset) -> dict[str, Any]:
     path = root / spec.relative_path
-    actual, size = sha256_file(path)
+    actual, size = sha256_file(path, symlink_boundary=root)
     if actual != spec.sha256:
         raise AssetGovernanceError(
             f"asset {spec.key} sha256 is {actual}, not the registered {spec.sha256}")
@@ -390,7 +432,7 @@ def licence_attestation(root: Path) -> dict[str, Any]:
     scientific conclusion.
     """
     path = root / LICENCE_ATTESTATION
-    actual, size = sha256_file(path)
+    actual, size = sha256_file(path, symlink_boundary=root)
     try:
         payload = strict_json_loads_file(path)
     except StrictJsonError as exc:
