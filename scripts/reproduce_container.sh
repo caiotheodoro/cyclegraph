@@ -42,24 +42,23 @@ case "$GIT_COMMON" in
     /*) ;;
     *) GIT_COMMON=$(CDPATH= cd -- "$ROOT/$GIT_COMMON" && pwd) ;;
 esac
-GIT_MOUNT_ARGS=
-case "$GIT_COMMON" in
-    "$ROOT"/*) ;;
-    *) GIT_MOUNT_ARGS="-v $GIT_COMMON:$GIT_COMMON:ro" ;;
-esac
+run_container() {
+    exec docker run --rm \
+        --user "$(id -u):$(id -g)" \
+        -e HOME=/tmp \
+        -e TORCH_HOME=/torch-home \
+        -e GIT_OPTIONAL_LOCKS=0 \
+        -e CYCLEGRAPH_REPRO_IMAGE_ID="$IMAGE_ID" \
+        -e CYCLEGRAPH_REPRO_IMAGE_REPO_DIGESTS="$IMAGE_REPO_DIGESTS" \
+        -v "$ROOT:/work:ro" \
+        "$@" \
+        -v "$CACHE:/torch-home" \
+        -v "$EVIDENCE:/reproduction-evidence" \
+        -w /work \
+        "$IMAGE" python scripts/reproduce.py --evidence-dir /reproduction-evidence
+}
 
-# GIT_MOUNT_ARGS is exactly either empty or three shell words (-v source:target:ro).
-# shellcheck disable=SC2086
-exec docker run --rm \
-    --user "$(id -u):$(id -g)" \
-    -e HOME=/tmp \
-    -e TORCH_HOME=/torch-home \
-    -e GIT_OPTIONAL_LOCKS=0 \
-    -e CYCLEGRAPH_REPRO_IMAGE_ID="$IMAGE_ID" \
-    -e CYCLEGRAPH_REPRO_IMAGE_REPO_DIGESTS="$IMAGE_REPO_DIGESTS" \
-    -v "$ROOT:/work:ro" \
-    $GIT_MOUNT_ARGS \
-    -v "$CACHE:/torch-home" \
-    -v "$EVIDENCE:/reproduction-evidence" \
-    -w /work \
-    "$IMAGE" python scripts/reproduce.py --evidence-dir /reproduction-evidence
+case "$GIT_COMMON" in
+    "$ROOT"/*) run_container ;;
+    *) run_container -v "$GIT_COMMON:$GIT_COMMON:ro" ;;
+esac
