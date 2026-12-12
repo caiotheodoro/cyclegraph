@@ -521,6 +521,9 @@ def test_fetch_script_is_shell_parseable_and_pins_every_external_input() -> None
     assert runner.index('clone --no-local --no-checkout') < runner.index('docker build')
     assert runner.index('audit_exact_worktree.py') < runner.index('docker build')
     assert '[ -L "$ROOT/results" ]' in runner
+    assert '-v "$ROOT/results:/comparator-outcome"' in runner
+    assert '-v "$ROOT/results:/work/results"' not in runner
+    assert '--out /comparator-outcome/flow_gain_prior_methods.json' in runner
     assert 'docker build --iidfile "$IMAGE_ID_FILE"' in runner
     assert '"$IMAGE_ID" timeout' in runner
     assert '"$IMAGE" timeout' not in runner
@@ -639,6 +642,10 @@ def test_container_runner_executes_an_exact_clone_without_ignored_payloads(tmp_p
     assert record["payload_exists"] is False
     assert record["same_as_linked"] is False
     assert "sha256:fake" in record["argv"]
+    assert any(item.endswith(':/comparator-outcome') for item in record["argv"])
+    assert not any(item.endswith(':/work/results') for item in record["argv"])
+    assert '--out' in record["argv"]
+    assert '/comparator-outcome/flow_gain_prior_methods.json' in record["argv"]
     assert "--network" in record["argv"]
     assert "none" in record["argv"]
     assert "cyclegraph-reproduce:canonical-cpu-v2" not in record["argv"]

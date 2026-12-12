@@ -80,10 +80,10 @@ run_container() {
         -e CYCLEGRAPH_REPRO_IMAGE_REPO_DIGESTS="$IMAGE_REPO_DIGESTS" \
         -v "$HARNESS:/work:ro" \
         "$@" \
-        -v "$ROOT/results:/work/results" \
+        -v "$ROOT/results:/comparator-outcome" \
         -v "$CACHE:/torch-home:ro" \
         -w /work \
-        "$IMAGE_ID" timeout --signal=TERM --kill-after=10s 12h python scripts/canonical_numeric_runtime.py python scripts/measure_flow_gain_prior_methods.py
+        "$IMAGE_ID" timeout --signal=TERM --kill-after=10s 12h python scripts/canonical_numeric_runtime.py python scripts/measure_flow_gain_prior_methods.py --out /comparator-outcome/flow_gain_prior_methods.json
 }
 
 set --
