@@ -6020,3 +6020,39 @@ with a stronger authenticated construction and updates the operator documentatio
 change; or the owner/maintainer rejects this machinery before merge, in which case no
 reproduction evidence may cite it. A weakening after evidence governed by this boundary exists
 may not be applied retroactively.
+
+## D168 — Exact audit bootstrap disables Python site processing as well as isolated path mode
+
+2026-12-12. **Engineering/evidence-custody correction before any comparator measurement,
+corpus access, licence acceptance, endpoint spend or new scientific outcome.** No frozen
+pre-registration text, historical result, tolerance, seed, artifact byte, paper source or
+owner decision is edited or created. This entry governs reproduction, semantic-replication,
+and comparator launch machinery only; it is not numerical evidence and does not alter any
+measured value.
+
+Independent verification demonstrated that `python3 -I` is not a complete audit-bootstrap
+boundary when `python3` is an ordinary virtualenv interpreter. Isolated mode ignores ambient
+`PYTHONPATH` and user-site inputs, but Python still runs site initialization. A conventional
+ignored in-checkout `.venv` can therefore execute mutable `sitecustomize.py` or `.pth` payload
+bytes before the first line of the pinned audit helper, even though the interpreter binary is
+unmodified. This is inside the mutable-checkout-payload class D159/D160 intended to exclude.
+D159 also described the helper's script directory imprecisely: under isolated script execution
+the script directory is absent from `sys.path`, not merely replaced by the private harness
+parent.
+
+The correction executes the pinned audit helper through a reduced environment as
+`python3 -I -S`, combining isolated mode with disabled site initialization and excluding
+ambient Python/loader execution variables from that bootstrap process. Regression fixtures
+create a venv-shaped ignored `.venv` in
+the mutable launcher checkout, prove `sitecustomize.py` executes under `python3 -I` and does
+not execute under `python3 -I -S`, then run each container wrapper with that venv first on
+`PATH`; the payload must not execute, while the exact harness audit and fake-Docker custody
+assertions still pass. This does not make a malicious Python/Git binary, dirty launcher shell
+text, direct object-database mutation, hostile Docker daemon, post-check mutation or host
+compromise part of the claimed boundary. It closes the demonstrated ordinary-interpreter site
+initialization channel before audit.
+
+**Reverses if:** a later dated pre-measurement decision replaces this bootstrap with a stronger
+authenticated interpreter or non-Python audit mechanism; or the owner/maintainer rejects this
+machinery before merge, in which case no reproduction evidence may cite it. A weakening after
+evidence governed by these wrappers exists may not be applied retroactively.
