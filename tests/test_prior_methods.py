@@ -2328,6 +2328,24 @@ def test_ambient_git_config_injection_cannot_execute_fsmonitor_hook(
     assert not sentinel.exists()
 
 
+def test_global_git_config_fsmonitor_hook_is_not_inherited(
+        tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    """User/system Git configuration is outside comparator measurement custody."""
+    repo = _freeze_repo(tmp_path)
+    home = tmp_path / "home"
+    home.mkdir()
+    hook = tmp_path / "global-fsmonitor-hook.sh"
+    sentinel = tmp_path / "global-fsmonitor-executed"
+    hook.write_text(f"#!/bin/sh\ntouch {sentinel}\nexit 0\n")
+    hook.chmod(0o755)
+    (home / ".gitconfig").write_text(f"[core]\n\tfsmonitor = {hook}\n")
+    monkeypatch.setenv("HOME", str(home))
+    assert comparator_assets._git_status_porcelain(repo) == ""
+    assert not sentinel.exists()
+    command = comparator_assets._git_object_command("status")
+    assert command[:4] == ["git", "--no-replace-objects", "-c", "core.fsmonitor=false"]
+
+
 def test_licence_attestation_v2_exact_schema_and_duplicate_rejection(tmp_path: Path) -> None:
     third = tmp_path / "third_party"
     third.mkdir()
