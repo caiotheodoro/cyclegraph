@@ -1,0 +1,867 @@
+{
+  "schema_version": 1,
+  "experiment": "issue38_lens_aware_parametric_egomotion_exact_synthetic",
+  "frozen_before_outcomes_by": "docs/DECISIONS.md D136",
+  "resolution": {
+    "width": 960,
+    "height": 540,
+    "scale_from_corpus": 0.5
+  },
+  "pair_interval_s": 0.03333333333333333,
+  "camera": {
+    "base": "corpus_nominal_kannala_brandt_scaled_half_resolution",
+    "calibration_cases": {
+      "nominal": {
+        "fx_scale": 1.0,
+        "fy_scale": 1.0,
+        "cx_shift_px": 0.0,
+        "cy_shift_px": 0.0,
+        "radial_scale": 1.0
+      },
+      "focal_plus": {
+        "fx_scale": 1.01,
+        "fy_scale": 1.01,
+        "cx_shift_px": 0.0,
+        "cy_shift_px": 0.0,
+        "radial_scale": 1.0
+      },
+      "principal_shift": {
+        "fx_scale": 1.0,
+        "fy_scale": 1.0,
+        "cx_shift_px": 4.0,
+        "cy_shift_px": -3.0,
+        "radial_scale": 1.0
+      },
+      "radial_plus": {
+        "fx_scale": 1.0,
+        "fy_scale": 1.0,
+        "cx_shift_px": 0.0,
+        "cy_shift_px": 0.0,
+        "radial_scale": 1.05
+      }
+    }
+  },
+  "geometry": {
+    "hand_distance_m": 0.45,
+    "background_distance_m": 2.5,
+    "hand_breadth_mm": 85.0,
+    "sloped_plane": {
+      "normal": [
+        0.25,
+        0.1,
+        1.0
+      ],
+      "distance_m": 2.5
+    },
+    "piecewise_planes": [
+      {
+        "name": "rear_wall",
+        "normal": [
+          0.0,
+          0.0,
+          1.0
+        ],
+        "distance_m": 2.7,
+        "x_range": [
+          0.34,
+          1.0
+        ],
+        "y_range": [
+          0.0,
+          1.0
+        ]
+      },
+      {
+        "name": "left_wall",
+        "normal": [
+          1.0,
+          0.0,
+          0.2
+        ],
+        "distance_m": 1.6,
+        "x_range": [
+          0.0,
+          0.34
+        ],
+        "y_range": [
+          0.0,
+          1.0
+        ]
+      },
+      {
+        "name": "table",
+        "normal": [
+          0.0,
+          -0.65,
+          1.0
+        ],
+        "distance_m": 1.35,
+        "x_range": [
+          0.34,
+          1.0
+        ],
+        "y_range": [
+          0.58,
+          1.0
+        ]
+      }
+    ],
+    "smooth_depth": {
+      "base_m": 2.2,
+      "quadratic_m": 0.5
+    }
+  },
+  "hand_poses": {
+    "centre": {
+      "x_offset_fraction": 0.0,
+      "y_offset_fraction": 0.0
+    },
+    "lower_left": {
+      "x_offset_fraction": -0.25,
+      "y_offset_fraction": 0.2
+    },
+    "lower_right": {
+      "x_offset_fraction": 0.25,
+      "y_offset_fraction": 0.2
+    }
+  },
+  "hand_motion_cases": {
+    "static": {
+      "type": "static",
+      "vector_px_per_pair": [
+        0.0,
+        0.0
+      ],
+      "shear_px_per_pair": [
+        0.0,
+        0.0
+      ]
+    },
+    "lateral": {
+      "type": "rigid",
+      "vector_px_per_pair": [
+        1.25,
+        -0.35
+      ],
+      "shear_px_per_pair": [
+        0.0,
+        0.0
+      ]
+    },
+    "adversarial_parallax": {
+      "type": "adversarial_parallax",
+      "vector_px_per_pair": [
+        0.0,
+        0.0
+      ],
+      "shear_px_per_pair": [
+        0.0,
+        0.0
+      ]
+    }
+  },
+  "mask_conditions": {
+    "exact": {
+      "operation": "exact",
+      "radius_px": 0
+    },
+    "erode2": {
+      "operation": "erode",
+      "radius_px": 2
+    },
+    "dilate2": {
+      "operation": "dilate",
+      "radius_px": 2
+    },
+    "false_positive_patch": {
+      "operation": "false_positive_patch",
+      "radius_px": 8
+    },
+    "missed_edge_strip": {
+      "operation": "missed_edge_strip",
+      "radius_px": 6
+    },
+    "full_frame": {
+      "operation": "full_frame",
+      "radius_px": 0
+    }
+  },
+  "fit": {
+    "stride_px": 8,
+    "huber_delta_px": 1.0,
+    "irls_iterations": 5,
+    "minimum_fit_pixels": 500,
+    "maximum_condition_number": 100000000.0,
+    "coefficient_order": [
+      "rot_x",
+      "rot_y",
+      "rot_z",
+      "tx_rx",
+      "tx_ry",
+      "tx_rz",
+      "ty_rx",
+      "ty_ry",
+      "ty_rz",
+      "tz_rx",
+      "tz_ry",
+      "tz_rz"
+    ],
+    "endpoint_stride_px": 4
+  },
+  "methods": [
+    {
+      "id": "scalar_median_baseline",
+      "kind": "scalar",
+      "role": "production_rule_comparator"
+    },
+    {
+      "id": "pinhole_rot3",
+      "kind": "parametric",
+      "rotation": true,
+      "translation": "none",
+      "lens": "pinhole",
+      "role": "lens_deletion"
+    },
+    {
+      "id": "kb_rot3",
+      "kind": "parametric",
+      "rotation": true,
+      "translation": "none",
+      "lens": "kannala_brandt",
+      "role": "translation_term_deletion"
+    },
+    {
+      "id": "kb_planar_only",
+      "kind": "parametric",
+      "rotation": false,
+      "translation": "planar",
+      "lens": "kannala_brandt",
+      "role": "rotation_term_deletion"
+    },
+    {
+      "id": "kb_rot3_fronto_trans",
+      "kind": "parametric",
+      "rotation": true,
+      "translation": "fronto_parallel",
+      "lens": "kannala_brandt",
+      "role": "planar_depth_deletion"
+    },
+    {
+      "id": "kb_rot3_planar_trans",
+      "kind": "parametric",
+      "rotation": true,
+      "translation": "planar",
+      "lens": "kannala_brandt",
+      "role": "primary_candidate"
+    },
+    {
+      "id": "kb_rot3_planar_trans_unweighted",
+      "kind": "parametric",
+      "rotation": true,
+      "translation": "planar",
+      "lens": "kannala_brandt",
+      "robust": false,
+      "role": "robustness_deletion"
+    },
+    {
+      "id": "kb_rot3_planar_trans_fit_with_hand",
+      "kind": "parametric",
+      "rotation": true,
+      "translation": "planar",
+      "lens": "kannala_brandt",
+      "include_hand": true,
+      "role": "mask_exclusion_deletion"
+    },
+    {
+      "id": "oracle_depth_not_deployable",
+      "kind": "oracle",
+      "role": "information_upper_bound_only"
+    }
+  ],
+  "motion_cases": [
+    {
+      "id": "zero",
+      "rotation_deg_per_s": [
+        0.0,
+        0.0,
+        0.0
+      ],
+      "translation_m_per_s": [
+        0.0,
+        0.0,
+        0.0
+      ]
+    },
+    {
+      "id": "rot_yaw_2",
+      "rotation_deg_per_s": [
+        2.0,
+        0.0,
+        0.0
+      ],
+      "translation_m_per_s": [
+        0.0,
+        0.0,
+        0.0
+      ]
+    },
+    {
+      "id": "rot_yaw_30",
+      "rotation_deg_per_s": [
+        30.0,
+        0.0,
+        0.0
+      ],
+      "translation_m_per_s": [
+        0.0,
+        0.0,
+        0.0
+      ]
+    },
+    {
+      "id": "rot_pitch_10",
+      "rotation_deg_per_s": [
+        0.0,
+        10.0,
+        0.0
+      ],
+      "translation_m_per_s": [
+        0.0,
+        0.0,
+        0.0
+      ]
+    },
+    {
+      "id": "rot_roll_10",
+      "rotation_deg_per_s": [
+        0.0,
+        0.0,
+        10.0
+      ],
+      "translation_m_per_s": [
+        0.0,
+        0.0,
+        0.0
+      ]
+    },
+    {
+      "id": "rot_diag_20",
+      "rotation_deg_per_s": [
+        12.0,
+        12.0,
+        8.0
+      ],
+      "translation_m_per_s": [
+        0.0,
+        0.0,
+        0.0
+      ]
+    },
+    {
+      "id": "trans_x_002",
+      "rotation_deg_per_s": [
+        0.0,
+        0.0,
+        0.0
+      ],
+      "translation_m_per_s": [
+        0.02,
+        0.0,
+        0.0
+      ]
+    },
+    {
+      "id": "trans_x_010",
+      "rotation_deg_per_s": [
+        0.0,
+        0.0,
+        0.0
+      ],
+      "translation_m_per_s": [
+        0.1,
+        0.0,
+        0.0
+      ]
+    },
+    {
+      "id": "trans_y_005",
+      "rotation_deg_per_s": [
+        0.0,
+        0.0,
+        0.0
+      ],
+      "translation_m_per_s": [
+        0.0,
+        0.05,
+        0.0
+      ]
+    },
+    {
+      "id": "trans_z_005",
+      "rotation_deg_per_s": [
+        0.0,
+        0.0,
+        0.0
+      ],
+      "translation_m_per_s": [
+        0.0,
+        0.0,
+        0.05
+      ]
+    },
+    {
+      "id": "trans_diag",
+      "rotation_deg_per_s": [
+        0.0,
+        0.0,
+        0.0
+      ],
+      "translation_m_per_s": [
+        0.06,
+        0.04,
+        0.02
+      ]
+    },
+    {
+      "id": "comb_yaw_trans",
+      "rotation_deg_per_s": [
+        10.0,
+        0.0,
+        0.0
+      ],
+      "translation_m_per_s": [
+        0.05,
+        0.0,
+        0.0
+      ]
+    },
+    {
+      "id": "high_corner",
+      "rotation_deg_per_s": [
+        20.0,
+        -15.0,
+        10.0
+      ],
+      "translation_m_per_s": [
+        0.1,
+        0.05,
+        0.03
+      ]
+    }
+  ],
+  "exact_rows": [
+    {
+      "experiment_id": "empty_zero_nominal",
+      "scene_family": "nominal_planar",
+      "motion_case_id": "zero",
+      "hand_pose_id": "centre",
+      "hand_motion_case": "static",
+      "mask_condition": "exact",
+      "calibration_case": "nominal"
+    },
+    {
+      "experiment_id": "nominal_rot_yaw_2",
+      "scene_family": "nominal_planar",
+      "motion_case_id": "rot_yaw_2",
+      "hand_pose_id": "centre",
+      "hand_motion_case": "static",
+      "mask_condition": "exact",
+      "calibration_case": "nominal"
+    },
+    {
+      "experiment_id": "nominal_rot_yaw_30",
+      "scene_family": "nominal_planar",
+      "motion_case_id": "rot_yaw_30",
+      "hand_pose_id": "centre",
+      "hand_motion_case": "static",
+      "mask_condition": "exact",
+      "calibration_case": "nominal"
+    },
+    {
+      "experiment_id": "nominal_rot_pitch_10",
+      "scene_family": "nominal_planar",
+      "motion_case_id": "rot_pitch_10",
+      "hand_pose_id": "centre",
+      "hand_motion_case": "static",
+      "mask_condition": "exact",
+      "calibration_case": "nominal"
+    },
+    {
+      "experiment_id": "nominal_rot_roll_10",
+      "scene_family": "nominal_planar",
+      "motion_case_id": "rot_roll_10",
+      "hand_pose_id": "centre",
+      "hand_motion_case": "static",
+      "mask_condition": "exact",
+      "calibration_case": "nominal"
+    },
+    {
+      "experiment_id": "nominal_rot_diag_20",
+      "scene_family": "nominal_planar",
+      "motion_case_id": "rot_diag_20",
+      "hand_pose_id": "centre",
+      "hand_motion_case": "static",
+      "mask_condition": "exact",
+      "calibration_case": "nominal"
+    },
+    {
+      "experiment_id": "nominal_trans_x_002",
+      "scene_family": "nominal_planar",
+      "motion_case_id": "trans_x_002",
+      "hand_pose_id": "centre",
+      "hand_motion_case": "static",
+      "mask_condition": "exact",
+      "calibration_case": "nominal"
+    },
+    {
+      "experiment_id": "nominal_trans_x_010",
+      "scene_family": "nominal_planar",
+      "motion_case_id": "trans_x_010",
+      "hand_pose_id": "centre",
+      "hand_motion_case": "static",
+      "mask_condition": "exact",
+      "calibration_case": "nominal"
+    },
+    {
+      "experiment_id": "nominal_trans_y_005",
+      "scene_family": "nominal_planar",
+      "motion_case_id": "trans_y_005",
+      "hand_pose_id": "centre",
+      "hand_motion_case": "static",
+      "mask_condition": "exact",
+      "calibration_case": "nominal"
+    },
+    {
+      "experiment_id": "nominal_trans_z_005",
+      "scene_family": "nominal_planar",
+      "motion_case_id": "trans_z_005",
+      "hand_pose_id": "centre",
+      "hand_motion_case": "static",
+      "mask_condition": "exact",
+      "calibration_case": "nominal"
+    },
+    {
+      "experiment_id": "nominal_trans_diag",
+      "scene_family": "nominal_planar",
+      "motion_case_id": "trans_diag",
+      "hand_pose_id": "centre",
+      "hand_motion_case": "static",
+      "mask_condition": "exact",
+      "calibration_case": "nominal"
+    },
+    {
+      "experiment_id": "nominal_comb_yaw_trans",
+      "scene_family": "nominal_planar",
+      "motion_case_id": "comb_yaw_trans",
+      "hand_pose_id": "centre",
+      "hand_motion_case": "static",
+      "mask_condition": "exact",
+      "calibration_case": "nominal"
+    },
+    {
+      "experiment_id": "nominal_high_corner",
+      "scene_family": "nominal_planar",
+      "motion_case_id": "high_corner",
+      "hand_pose_id": "centre",
+      "hand_motion_case": "static",
+      "mask_condition": "exact",
+      "calibration_case": "nominal"
+    },
+    {
+      "experiment_id": "lower_left_rot_diag",
+      "scene_family": "nominal_planar",
+      "motion_case_id": "rot_diag_20",
+      "hand_pose_id": "lower_left",
+      "hand_motion_case": "static",
+      "mask_condition": "exact",
+      "calibration_case": "nominal"
+    },
+    {
+      "experiment_id": "lower_left_trans_x",
+      "scene_family": "nominal_planar",
+      "motion_case_id": "trans_x_010",
+      "hand_pose_id": "lower_left",
+      "hand_motion_case": "static",
+      "mask_condition": "exact",
+      "calibration_case": "nominal"
+    },
+    {
+      "experiment_id": "lower_right_rot_diag",
+      "scene_family": "nominal_planar",
+      "motion_case_id": "rot_diag_20",
+      "hand_pose_id": "lower_right",
+      "hand_motion_case": "static",
+      "mask_condition": "exact",
+      "calibration_case": "nominal"
+    },
+    {
+      "experiment_id": "lower_right_trans_x",
+      "scene_family": "nominal_planar",
+      "motion_case_id": "trans_x_010",
+      "hand_pose_id": "lower_right",
+      "hand_motion_case": "static",
+      "mask_condition": "exact",
+      "calibration_case": "nominal"
+    },
+    {
+      "experiment_id": "sloped_trans_x",
+      "scene_family": "sloped_planar",
+      "motion_case_id": "trans_x_010",
+      "hand_pose_id": "centre",
+      "hand_motion_case": "static",
+      "mask_condition": "exact",
+      "calibration_case": "nominal"
+    },
+    {
+      "experiment_id": "sloped_trans_diag",
+      "scene_family": "sloped_planar",
+      "motion_case_id": "trans_diag",
+      "hand_pose_id": "centre",
+      "hand_motion_case": "static",
+      "mask_condition": "exact",
+      "calibration_case": "nominal"
+    },
+    {
+      "experiment_id": "sloped_comb",
+      "scene_family": "sloped_planar",
+      "motion_case_id": "comb_yaw_trans",
+      "hand_pose_id": "centre",
+      "hand_motion_case": "static",
+      "mask_condition": "exact",
+      "calibration_case": "nominal"
+    },
+    {
+      "experiment_id": "piecewise_trans_x",
+      "scene_family": "piecewise_planar",
+      "motion_case_id": "trans_x_010",
+      "hand_pose_id": "centre",
+      "hand_motion_case": "static",
+      "mask_condition": "exact",
+      "calibration_case": "nominal"
+    },
+    {
+      "experiment_id": "piecewise_comb",
+      "scene_family": "piecewise_planar",
+      "motion_case_id": "comb_yaw_trans",
+      "hand_pose_id": "centre",
+      "hand_motion_case": "static",
+      "mask_condition": "exact",
+      "calibration_case": "nominal"
+    },
+    {
+      "experiment_id": "smooth_nonplanar_trans_x",
+      "scene_family": "smooth_nonplanar",
+      "motion_case_id": "trans_x_010",
+      "hand_pose_id": "centre",
+      "hand_motion_case": "static",
+      "mask_condition": "exact",
+      "calibration_case": "nominal"
+    },
+    {
+      "experiment_id": "smooth_nonplanar_comb",
+      "scene_family": "smooth_nonplanar",
+      "motion_case_id": "comb_yaw_trans",
+      "hand_pose_id": "centre",
+      "hand_motion_case": "static",
+      "mask_condition": "exact",
+      "calibration_case": "nominal"
+    },
+    {
+      "experiment_id": "moving_hand_no_camera",
+      "scene_family": "nominal_planar",
+      "motion_case_id": "zero",
+      "hand_pose_id": "centre",
+      "hand_motion_case": "lateral",
+      "mask_condition": "exact",
+      "calibration_case": "nominal"
+    },
+    {
+      "experiment_id": "moving_hand_trans",
+      "scene_family": "nominal_planar",
+      "motion_case_id": "trans_x_010",
+      "hand_pose_id": "centre",
+      "hand_motion_case": "lateral",
+      "mask_condition": "exact",
+      "calibration_case": "nominal"
+    },
+    {
+      "experiment_id": "moving_hand_comb",
+      "scene_family": "nominal_planar",
+      "motion_case_id": "comb_yaw_trans",
+      "hand_pose_id": "centre",
+      "hand_motion_case": "lateral",
+      "mask_condition": "exact",
+      "calibration_case": "nominal"
+    },
+    {
+      "experiment_id": "mask_erode_moving",
+      "scene_family": "nominal_planar",
+      "motion_case_id": "comb_yaw_trans",
+      "hand_pose_id": "centre",
+      "hand_motion_case": "lateral",
+      "mask_condition": "erode2",
+      "calibration_case": "nominal"
+    },
+    {
+      "experiment_id": "mask_dilate_moving",
+      "scene_family": "nominal_planar",
+      "motion_case_id": "comb_yaw_trans",
+      "hand_pose_id": "centre",
+      "hand_motion_case": "lateral",
+      "mask_condition": "dilate2",
+      "calibration_case": "nominal"
+    },
+    {
+      "experiment_id": "mask_false_positive_moving",
+      "scene_family": "nominal_planar",
+      "motion_case_id": "comb_yaw_trans",
+      "hand_pose_id": "centre",
+      "hand_motion_case": "lateral",
+      "mask_condition": "false_positive_patch",
+      "calibration_case": "nominal"
+    },
+    {
+      "experiment_id": "mask_missed_strip_moving",
+      "scene_family": "nominal_planar",
+      "motion_case_id": "comb_yaw_trans",
+      "hand_pose_id": "centre",
+      "hand_motion_case": "lateral",
+      "mask_condition": "missed_edge_strip",
+      "calibration_case": "nominal"
+    },
+    {
+      "experiment_id": "mask_full_frame_moving",
+      "scene_family": "nominal_planar",
+      "motion_case_id": "comb_yaw_trans",
+      "hand_pose_id": "centre",
+      "hand_motion_case": "lateral",
+      "mask_condition": "full_frame",
+      "calibration_case": "nominal"
+    },
+    {
+      "experiment_id": "rolling_shutter_rot",
+      "scene_family": "rolling_shutter_nominal",
+      "motion_case_id": "rot_yaw_30",
+      "hand_pose_id": "centre",
+      "hand_motion_case": "static",
+      "mask_condition": "exact",
+      "calibration_case": "nominal"
+    },
+    {
+      "experiment_id": "rolling_shutter_comb",
+      "scene_family": "rolling_shutter_nominal",
+      "motion_case_id": "comb_yaw_trans",
+      "hand_pose_id": "centre",
+      "hand_motion_case": "static",
+      "mask_condition": "exact",
+      "calibration_case": "nominal"
+    },
+    {
+      "experiment_id": "calibration_focal_plus",
+      "scene_family": "nominal_planar",
+      "motion_case_id": "comb_yaw_trans",
+      "hand_pose_id": "centre",
+      "hand_motion_case": "static",
+      "mask_condition": "exact",
+      "calibration_case": "focal_plus"
+    },
+    {
+      "experiment_id": "calibration_principal_shift",
+      "scene_family": "nominal_planar",
+      "motion_case_id": "comb_yaw_trans",
+      "hand_pose_id": "centre",
+      "hand_motion_case": "static",
+      "mask_condition": "exact",
+      "calibration_case": "principal_shift"
+    },
+    {
+      "experiment_id": "calibration_radial_plus",
+      "scene_family": "nominal_planar",
+      "motion_case_id": "comb_yaw_trans",
+      "hand_pose_id": "centre",
+      "hand_motion_case": "static",
+      "mask_condition": "exact",
+      "calibration_case": "radial_plus"
+    },
+    {
+      "experiment_id": "adversarial_parallax_ambiguity",
+      "scene_family": "nominal_planar",
+      "motion_case_id": "trans_x_010",
+      "hand_pose_id": "centre",
+      "hand_motion_case": "adversarial_parallax",
+      "mask_condition": "exact",
+      "calibration_case": "nominal"
+    }
+  ],
+  "rendered_rows": [
+    {
+      "experiment_id": "rendered_nominal_rot_yaw_30",
+      "scene_family": "nominal_planar",
+      "motion_case_id": "rot_yaw_30",
+      "hand_pose_id": "centre",
+      "hand_motion_case": "static",
+      "mask_condition": "exact",
+      "calibration_case": "nominal",
+      "texture_family": "octave",
+      "texture_seed": 11
+    },
+    {
+      "experiment_id": "rendered_nominal_trans_x",
+      "scene_family": "nominal_planar",
+      "motion_case_id": "trans_x_010",
+      "hand_pose_id": "centre",
+      "hand_motion_case": "static",
+      "mask_condition": "exact",
+      "calibration_case": "nominal",
+      "texture_family": "octave",
+      "texture_seed": 12
+    },
+    {
+      "experiment_id": "rendered_nominal_comb",
+      "scene_family": "nominal_planar",
+      "motion_case_id": "comb_yaw_trans",
+      "hand_pose_id": "centre",
+      "hand_motion_case": "static",
+      "mask_condition": "exact",
+      "calibration_case": "nominal",
+      "texture_family": "pink",
+      "texture_seed": 13
+    },
+    {
+      "experiment_id": "rendered_moving_hand_comb",
+      "scene_family": "nominal_planar",
+      "motion_case_id": "comb_yaw_trans",
+      "hand_pose_id": "centre",
+      "hand_motion_case": "lateral",
+      "mask_condition": "exact",
+      "calibration_case": "nominal",
+      "texture_family": "pink",
+      "texture_seed": 14
+    }
+  ],
+  "rounding": {
+    "decimal_places": 6,
+    "ratio_places": 6
+  },
+  "comparison": {
+    "mode": "exact_after_contract_rounding",
+    "allow_extra_keys": false,
+    "allow_missing_keys": false,
+    "nan_allowed": false,
+    "reference_write_allowed": false
+  },
+  "deletion_expectations": {
+    "pinhole_rot3": "materially worse than the primary candidate on corpus-lens rotation rows",
+    "kb_rot3": "materially worse than the primary candidate on translation rows",
+    "kb_planar_only": "fails pure rotation rows because rotational flow must not masquerade as planar translation",
+    "kb_rot3_planar_trans_fit_with_hand": "is contaminated on moving-hand rows",
+    "invalid_pixel_zero_control": "unit fixture shows invalid corners fitted as zero bias the estimate",
+    "rolling_shutter_rows": "report violation magnitude without post-outcome model repair",
+    "adversarial_parallax": "demonstrates structural ambiguity rather than a defect to tune away"
+  },
+  "primary_verdict_rules": {
+    "rotation_candidate_over_scalar_max_ratio": 0.1,
+    "translation_candidate_over_irreducible_max_ratio": 1.1,
+    "note": "Design ratios fixed before outcome rows. Artifact reports rule outcomes descriptively; no scientific validation claim follows."
+  }
+}
