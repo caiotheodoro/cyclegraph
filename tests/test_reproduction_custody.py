@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import json
+import os
 import subprocess
 import sys
 from pathlib import Path
@@ -209,3 +210,60 @@ def test_semantic_report_out_refuses_tracked_input_aliases() -> None:
     before = target.read_bytes()
     assert replicate_semantic.main(["--report-out", "scripts/reproduce.py"]) == 2
     assert target.read_bytes() == before
+
+@pytest.mark.parametrize("script_name", ["reproduce_container.sh", "replicate_semantic_container.sh"])
+def test_container_wrappers_preserve_spaced_git_common_dir_as_one_argv_word(
+        tmp_path: Path, script_name: str) -> None:
+    """A linked-worktree common dir with spaces remains one exact Docker volume argument."""
+    base_parent = tmp_path / "base with spaces"
+    base_parent.mkdir()
+    repo = base_parent / "repo"
+    repo.mkdir()
+    _git(repo, "init", "-q")
+    scripts = repo / "scripts"
+    scripts.mkdir()
+    for name in ("reproduce_container.sh", "replicate_semantic_container.sh"):
+        target = scripts / name
+        target.write_text((ROOT / "scripts" / name).read_text())
+        target.chmod(0o755)
+    _commit_all(repo)
+    linked = tmp_path / ("linked-" + script_name.replace(".sh", ""))
+    _git(repo, "worktree", "add", "--detach", str(linked), "HEAD")
+
+    fakebin = tmp_path / ("fakebin-" + script_name)
+    fakebin.mkdir()
+    argv_out = tmp_path / ("docker-argv-" + script_name + ".json")
+    docker = fakebin / "docker"
+    docker.write_text(
+        "#!/usr/bin/env python3\n"
+        "import json, os, sys\n"
+        "if len(sys.argv) > 1 and sys.argv[1] == 'build':\n"
+        "    raise SystemExit(0)\n"
+        "if len(sys.argv) > 2 and sys.argv[1] == 'image' and sys.argv[2] == 'inspect':\n"
+        "    print('[]' if 'RepoDigests' in ' '.join(sys.argv) else 'sha256:fake')\n"
+        "    raise SystemExit(0)\n"
+        "if len(sys.argv) > 1 and sys.argv[1] == 'run':\n"
+        "    with open(os.environ['ARGV_OUT'], 'w') as handle:\n"
+        "        json.dump(sys.argv[1:], handle)\n"
+        "    raise SystemExit(0)\n"
+        "raise SystemExit(2)\n")
+    docker.chmod(0o755)
+
+    env = os.environ.copy()
+    env["PATH"] = str(fakebin) + os.pathsep + env["PATH"]
+    env["ARGV_OUT"] = str(argv_out)
+    env["XDG_CACHE_HOME"] = str(tmp_path / ("cache-" + script_name))
+    runner = linked / "scripts" / script_name
+    completed = subprocess.run(["/bin/sh", str(runner)], cwd=linked, env=env,
+                               capture_output=True, text=True, check=False)
+    assert completed.returncode == 0, completed.stderr
+    argv = json.loads(argv_out.read_text())
+
+    raw_common = _git(linked, "rev-parse", "--git-common-dir")
+    common_path = Path(raw_common)
+    if not common_path.is_absolute():
+        common_path = (linked / common_path).resolve()
+    volume = f"{common_path}:{common_path}:ro"
+    assert volume in argv
+    assert argv[argv.index(volume) - 1] == "-v"
+    assert not any(" " in item and item.startswith("-v ") for item in argv)
