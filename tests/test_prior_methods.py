@@ -505,6 +505,7 @@ def test_fetch_script_is_shell_parseable_and_pins_every_external_input() -> None
     subprocess.run(["bash", "-n", str(ROOT / "scripts" / "run_comparator_container.sh")],
                    check=True)
     assert "canonical_numeric_runtime.py python scripts/measure_flow_gain_prior_methods.py" in runner
+    assert "--network none" in runner
     assert "--memory=20g --memory-swap=20g" in runner
     assert "timeout --signal=TERM --kill-after=10s 12h" in runner
     assert ':/torch-home:ro' in runner
@@ -638,6 +639,8 @@ def test_container_runner_executes_an_exact_clone_without_ignored_payloads(tmp_p
     assert record["payload_exists"] is False
     assert record["same_as_linked"] is False
     assert "sha256:fake" in record["argv"]
+    assert "--network" in record["argv"]
+    assert "none" in record["argv"]
     assert "cyclegraph-reproduce:canonical-cpu-v2" not in record["argv"]
     assert not shadow_marker.exists()
     assert not site_marker.exists()

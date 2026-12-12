@@ -66,6 +66,7 @@ IMAGE_REPO_DIGESTS=$(docker image inspect --format '{{json .RepoDigests}}' "$IMA
 
 run_container() {
     docker run --rm \
+        --network none \
         --memory=20g --memory-swap=20g \
         --user "$(id -u):$(id -g)" \
         -e HOME=/tmp \

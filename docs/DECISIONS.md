@@ -7013,3 +7013,34 @@ initialization channel before audit.
 authenticated interpreter or non-Python audit mechanism; or the owner/maintainer rejects this
 machinery before merge, in which case no reproduction evidence may cite it. A weakening after
 evidence governed by these wrappers exists may not be applied retroactively.
+
+## D169 — Comparator measurement containers run without network capability
+
+2026-12-12. **Engineering/evidence-custody correction before any comparator measurement,
+corpus access, licence acceptance, endpoint spend or new scientific outcome.** No frozen
+pre-registration text, registration, schema, seed, threshold, model semantics, historical
+result, artifact byte, paper source or owner decision is edited or created. This entry governs
+the canonical comparator launch wrapper only; it is not numerical evidence and does not permit
+a comparator outcome row.
+
+Comparator asset acquisition is a preflight act with pinned source commits, licence evidence
+and checkpoint hashes. Once the audited measurement container starts, network access is an
+uncontrolled input channel rather than a requirement: upstream code, package machinery or a
+missing cache entry must not be able to substitute bytes, mutate custody state, or conceal an
+external dependency after the freeze/asset gates. The comparator harness already verifies the
+RAFT checkpoint before model construction precisely because torchvision's implicit download
+path is not measurement custody.
+
+The wrapper now launches the comparator container with Docker `--network none`. The image
+build and explicit preflight asset-fetch stages remain outside the measurement container;
+they are the only network-capable acquisition stages. Regression assertions require the
+network-disable arguments in the recorded launch argv. This does not claim protection against
+a hostile Docker daemon, host compromise, post-check mutation, direct object-database mutation,
+or network supply-chain substitution during the separately governed build/fetch stages. It
+closes network access during measurement execution itself. No comparator inference is
+authorized or created by this repair.
+
+**Reverses if:** a later dated pre-measurement decision implements a stronger network
+namespace or explicit proxy boundary; or the owner/maintainer rejects this machinery before
+merge, in which case no comparator preparation evidence may cite it. A weakening after
+evidence governed by this wrapper exists may not be applied retroactively.
