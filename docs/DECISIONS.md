@@ -7032,3 +7032,30 @@ No comparator inference is authorized or created by this repair.
 output-capability or copyback boundary; or the owner/maintainer rejects this machinery before
 merge, in which case no comparator preparation evidence may cite it. A weakening after
 evidence governed by this wrapper exists may not be applied retroactively.
+
+## D171 — LSA numeric-overflow and missing-reference failures remain typed evidence failures
+
+2026-12-12. **Engineering/evidence-custody correction to synthetic label-source
+admissibility machinery only.** No H1a measurement, corpus labels, scientific ruling,
+comparator row, frozen pre-registration text, historical result, artifact byte, owner
+decision or exposure claim is created or edited.
+
+Independent exact-head verification demonstrated that Python's JSON parser converts finite
+tokens such as `1e999` to non-finite floating-point `inf`. A hostile row could therefore pass
+parsing, then make canonical serialization raise before the evaluator returned its typed
+schema failure. That violated the documented profile that hostile input exceeding strict
+parser or serializer limits is a schema failure, never an evaluator crash.
+
+The strict parser now rejects overflowed floating-point literals at parse time rather than
+admitting non-finite values. Regression fixtures cover an overflowing extra row member and an
+overflowing `row_index`; both must produce a valid typed `INADMISSIBLE_SCHEMA` verdict rather
+than an exception or missing verdict. Missing top-level policy/sample-plan references are
+also reported through their fixed logical evidence slots instead of only an exception-class
+label. This is failure-shape custody repair, not a relaxation: finite wrong-type values,
+unknown fields, ordering defects, noncanonical bytes, duplicate members and schema violations
+remain fail-closed.
+
+**Reverses if:** a future dated pre-measurement decision replaces the parser with a stricter
+exact-decimal or schema-complete numeric profile; or the owner/maintainer rejects this
+machinery before merge, in which case no evidence may cite it. A weakening after verdicts
+governed by this machinery exist may not be applied retroactively.
