@@ -155,3 +155,4 @@ append-only, and the entries themselves are the authority.
 | [D165](DECISIONS.md#d165--comparator-results-custody-refuses-symbolic-host-overlays) | 2026-12-12 | Comparator results custody refuses symbolic host overlays | — | — |
 | [D167](DECISIONS.md#d167--reproduction-operator-documentation-follows-harness-clone-custody-not-direct-checkout-mounting) | 2026-12-12 | Reproduction operator documentation follows harness-clone custody, not direct-checkout mounting | — | — |
 | [D166](DECISIONS.md#d166--comparator-source-asset-custody-never-inspects-mutable-executable-git-filter-paths) | 2026-12-12 | Comparator source-asset custody never inspects mutable executable Git filter paths | — | — |
+| [D168](DECISIONS.md#d168--exact-audit-bootstrap-disables-python-site-processing-as-well-as-isolated-path-mode) | 2026-12-12 | Exact audit bootstrap disables Python site processing as well as isolated path mode | — | — |
