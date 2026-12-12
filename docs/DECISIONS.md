@@ -6305,6 +6305,35 @@ identity boundary with a stronger schema before any H1a measurement; or the owne
 rejects this synthetic machinery before merge, in which case it may not be cited as separation
 evidence. No weakening may be applied after any H1a-relevant output exists.
 
+## D151 — LSA failure-detail suppression uses the same normalized claim boundary as verdict scanning
+
+2026-12-12. **Synthetic machinery/evidence-custody correction. No human labels, corpus access,
+label production, H1a measurement, arm selection, scientific result or owner decision exists
+or is created.** No historical result, frozen pre-registration text, comparator protocol,
+tolerance or measured value is edited. This entry governs only the synthetic label-source
+admissibility verdict boundary.
+
+D149 added normalized overclaim scanning to the public verdict object, but failure-detail
+suppression still matched the unnormalized uppercase reason text. A punctuation- or
+whitespace-separated hostile string such as `H1a-holds` could therefore pass the suppression
+stage and then be caught only by the final verdict validator as an internal assertion. That
+shape did not emit a positive or laundering verdict, but it turned hostile evidence text into
+a constructor crash instead of the intended typed fail-closed inadmissibility object.
+
+The correction uses one normalization rule for both stages: non-alphanumeric characters fold
+to underscores before the closed overclaim-token screen is applied. Failure details hitting
+that screen, or the factory/worker identifier screen, are replaced by a fixed suppression
+notice before they enter the verdict. A regression fixture requires the punctuation variant
+not to reach the serialized verdict and requires the typed constructor to return rather than
+raise. This is defense in depth for the D149 digest boundary; it is not proof of independence
+and does not make policy conformance scientific evidence.
+
+**Reverses if:** a later dated pre-outcome decision replaces the public failure-detail
+boundary with a stronger structured/digest-only mechanism before any real label-source
+admissibility use; or the owner/maintainer rejects this machinery before merge, in which case
+no measurement may cite it. No weakening may apply retroactively after output governed by this
+boundary exists.
+
 ## D136 — Prefreeze synthetic lens-aware parametric ego-motion machinery for issue 38
 
 2026-12-12. **Prefreeze machinery decision made before the issue-38 experiment artifact exists.** No frozen pre-registration text, rubric text, production speed rule, corpus artifact, historical measured value, licence posture, or exposure claim is edited or created. This is post hoc synthetic machinery evidence only; nothing registered is changed.

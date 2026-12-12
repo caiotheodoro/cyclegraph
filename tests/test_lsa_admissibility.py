@@ -925,6 +925,15 @@ def test_positive_verdict_digests_freeform_identifiers_and_claim_text(tmp_path: 
     assert re.fullmatch(r"[0-9a-f]{64}", cast(str, verdict["policy_id_sha256"]))
 
 
+def test_failure_reason_suppression_uses_the_same_normalized_overclaim_boundary() -> None:
+    verdict = __import__("cyclegraph.lsa", fromlist=["_failure_verdict"])._failure_verdict(
+        "INADMISSIBLE_SCHEMA", ["hostile text H1a-holds must not reach a verdict"],
+        "2026-01-01T00:05:00Z")
+    flattened = json.dumps(verdict)
+    assert "H1a-holds" not in flattened
+    assert "detail suppressed" in flattened
+
+
 def test_overclaim_scanner_normalizes_whitespace_and_punctuation() -> None:
     defects = verdict_overclaim_defects("H1a holds")
     assert any("H1A_HOLDS" in defect for defect in defects)
