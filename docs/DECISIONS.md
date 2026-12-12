@@ -6061,6 +6061,52 @@ mechanism; or the owner/maintainer rejects this machinery before merge or freeze
 no measurement may cite it. A weakening after any output governed by these gates exists may not
 be applied retroactively.
 
+## D150 — Comparator Git custody uses scrubbed child environments and one binding-mode constant
+
+2026-12-12. **Prefreeze engineering/evidence-custody correction before any comparator
+measurement, freeze tag, checkpoint download, model inference, licence acceptance, endpoint
+spend, corpus access or outcome row.** No frozen pre-registration text, historical result,
+D129 output-admission/scoring algebra, tolerance, seed, asset byte, paper source or owner
+decision is edited or created. `results/flow_gain_prior_methods.json` remains forbidden and
+absent in this lane. This entry governs machinery only; it is not comparator performance
+evidence and not a legal determination.
+
+Independent exact-head verification of D148 demonstrated two remaining merge-blocking
+machinery defects. First, the asset-manifest producer emitted the new pinned-commit-tree
+binding wording while the post-run artifact checker still required the retired mutable-index
+wording; the stale positive fixture masked the mismatch, so a valid postfreeze run would spend
+inference and then fail admission before write. Second, comparator Git subprocesses inherited
+ambient `GIT_*` configuration. Using only `GIT_CONFIG_COUNT`, `GIT_CONFIG_KEY_0=core.fsmonitor`
+and `GIT_CONFIG_VALUE_0=<hook>`, genuine Git executed an external hook in the exact status path;
+the same injection executed at the real measurement entrypoint in a disposable tagged clone
+before the run failed later for missing release evidence. No inference ran and no outcome row
+was written.
+
+The correction makes the worktree-object binding wording a single exported constant used by
+the producer, checker and positive schema fixture, so the D148 mechanism cannot drift back into
+a producer/checker mismatch without an explicit edit to that one contract. Every comparator
+Git read in `scripts/comparator_assets.py` and `scripts/measure_flow_gain_prior_methods.py`
+now receives a child environment with every ambient `GIT_*` variable removed; only
+`GIT_OPTIONAL_LOCKS=0` and `GIT_NO_REPLACE_OBJECTS=1` are deliberately set, matching the
+reproduction lane's custody boundary. The host-side comparator fetch and container-runner
+scripts use the same scrubbed Git boundary for their own Git invocations. A regression fixture
+installs an ambient fsmonitor hook through `GIT_CONFIG_*` and requires both source-status and
+freeze-tag reads to leave it unexecuted. The canonical Docker invocation already did not
+forward arbitrary host `GIT_*` variables into the measurement container; this correction closes
+the direct-module and host-script paths rather than relying on that invocation detail.
+
+This does not make Git execution safe on a hostile host. Malicious executables, direct
+object-database mutation, graft/shallow boundary state, post-check mutation and hostile
+in-process harness mutation remain explicit residuals. Scrubbing ambient configuration is a
+custody boundary for ordinary inherited process state, not proof of independence, licence
+permission, comparator performance, corpus validity or scientific effect.
+
+**Reverses if:** a later dated prefreeze decision written before the first registered held-out
+comparator inference replaces this child-environment and contract-constant mechanism with a
+stronger exact mechanism; or the owner/maintainer rejects this machinery before merge or
+freeze, in which case no measurement may cite it. A weakening after any output governed by
+these gates exists may not be applied retroactively.
+
 ## D135 — Synthetic label-source admissibility is separation-policy machinery, never independence proof or an H1a outcome
 
 2026-12-12. **Pre-measurement machinery decision. No frozen pre-registration text,

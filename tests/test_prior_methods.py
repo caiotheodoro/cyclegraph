@@ -134,9 +134,7 @@ def _schema_source_entry(source_key: str) -> dict[str, Any]:
         "observed_revision": spec["commit"],
         "licence_status": spec["licence_status"],
         "worktree_object_binding": {
-            "mode": ("every tracked regular file recomputed as its exact Git blob object; "
-                     "H-only index tags; no untracked or ignored execution-visible payload "
-                     "anywhere in the source tree"),
+            "mode": comparator_assets.WORKTREE_OBJECT_BINDING_MODE,
             "tracked_files": 1,
             "tracked_bytes": 1,
         },
@@ -2311,6 +2309,23 @@ def test_staged_existing_pinned_object_cannot_impersonate_another_tree_path(tmp_
         comparator_assets._verify_source_worktree_bytes(repo)
     with pytest.raises(comparator_assets.AssetGovernanceError, match="pinned-tree object identity"):
         comparator_assets.copy_tracked_source_to_measurement_custody(repo)
+
+
+def test_ambient_git_config_injection_cannot_execute_fsmonitor_hook(
+        tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    """Measurement Git reads do not inherit ambient repository/config control variables."""
+    repo = _freeze_repo(tmp_path)
+    hook = tmp_path / "fsmonitor-hook.sh"
+    sentinel = tmp_path / "fsmonitor-executed"
+    hook.write_text(f"#!/bin/sh\ntouch {sentinel}\nexit 0\n")
+    hook.chmod(0o755)
+    monkeypatch.setenv("GIT_CONFIG_COUNT", "1")
+    monkeypatch.setenv("GIT_CONFIG_KEY_0", "core.fsmonitor")
+    monkeypatch.setenv("GIT_CONFIG_VALUE_0", str(hook))
+    assert comparator_assets._git_status_porcelain(repo) == ""
+    assert not sentinel.exists()
+    assert prior.heldout_freeze_tag(repo) is None
+    assert not sentinel.exists()
 
 
 def test_licence_attestation_v2_exact_schema_and_duplicate_rejection(tmp_path: Path) -> None:

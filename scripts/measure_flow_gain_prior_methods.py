@@ -58,6 +58,8 @@ from comparator_assets import (  # noqa: E402
     UPSTREAM_LICENSE_EVIDENCE,
     sha256_file,
     validate_comparator_assets,
+    git_environment,
+    WORKTREE_OBJECT_BINDING_MODE,
 )
 from flow_arms import (  # noqa: E402
     COTRACKER_MIN_VISIBLE_POINTS,
@@ -311,7 +313,8 @@ def _git_object_command(*args: str) -> list[str]:
 def git_head_commit(root: Path = ROOT) -> str:
     """The runner worktree's exact HEAD commit, or a loud failure when unauditable."""
     result = subprocess.run(_git_object_command("rev-parse", "--verify", "HEAD"),
-                            cwd=root, capture_output=True, check=False, text=True)
+                            cwd=root, capture_output=True, check=False, text=True,
+                            env=git_environment())
     head = result.stdout.strip()
     if result.returncode != 0 or not _object_name(head):
         raise RuntimeError("runner HEAD commit cannot be verified")
@@ -359,12 +362,14 @@ def heldout_freeze_tag(root: Path = ROOT) -> dict[str, str] | None:
     """
     tag = subprocess.run(_git_object_command("rev-parse", "--verify", "--quiet",
                                    f"{HELDOUT_TAG_REF}^{{tag}}"),
-                         cwd=root, capture_output=True, check=False, text=True)
+                         cwd=root, capture_output=True, check=False, text=True,
+                         env=git_environment())
     object_sha = tag.stdout.strip()
     if tag.returncode != 0 or not _object_name(object_sha):
         return None
     raw = subprocess.run(_git_object_command("cat-file", "-p", object_sha),
-                         cwd=root, capture_output=True, check=False)
+                         cwd=root, capture_output=True, check=False,
+                         env=git_environment())
     if raw.returncode != 0:
         return None
     headers = _parse_git_tag_headers(raw.stdout)
@@ -376,11 +381,13 @@ def heldout_freeze_tag(root: Path = ROOT) -> dict[str, str] | None:
     # Cross-check Git's own peel of the exact tag object. Parsing the bytes ourselves is not
     # enough if the object database peels a malformed header differently.
     peeled = subprocess.run(_git_object_command("rev-parse", "--verify", "--quiet", f"{object_sha}^{{commit}}"),
-                            cwd=root, capture_output=True, check=False, text=True)
+                            cwd=root, capture_output=True, check=False, text=True,
+                            env=git_environment())
     if peeled.returncode != 0 or peeled.stdout.strip() != target:
         return None
     ancestor = subprocess.run(_git_object_command("merge-base", "--is-ancestor", target, "HEAD"),
-                              cwd=root, capture_output=True, check=False)
+                              cwd=root, capture_output=True, check=False,
+                              env=git_environment())
     if ancestor.returncode != 0:
         return None
     try:
@@ -439,7 +446,8 @@ def tracked_seed_scan(root: Path = ROOT, treeish: str = "HEAD") -> dict[str, Any
     themselves. A missing/unparseable JSON is counted as malformed rather than silently clean.
     """
     listed = subprocess.run(_git_object_command("ls-tree", "-r", "-z", treeish, "--", "results"),
-                            cwd=root, capture_output=True, check=False)
+                            cwd=root, capture_output=True, check=False,
+                            env=git_environment())
     if listed.returncode != 0:
         raise RuntimeError("tracked-result seed scan cannot enumerate the freeze tree")
     files: list[dict[str, Any]] = []
@@ -466,7 +474,8 @@ def tracked_seed_scan(root: Path = ROOT, treeish: str = "HEAD") -> dict[str, Any
         # Read by exact object identity, never by a path expression that could be reparsed or
         # substituted. The tree entry name and the blob object are bound together byte-for-byte.
         blob = subprocess.run(_git_object_command("cat-file", "blob", object_id),
-                              cwd=root, capture_output=True, check=False)
+                              cwd=root, capture_output=True, check=False,
+                              env=git_environment())
         if blob.returncode != 0:
             malformed.append(path)
             continue
@@ -1800,7 +1809,8 @@ def run_measurement(estimators: Mapping[str, EstimatorLike], *,
 def worktree_status_lines(root: Path = ROOT) -> list[str]:
     """Tracked or untracked non-ignored worktree drift; ignored third_party assets are inputs."""
     result = subprocess.run(_git_object_command("status", "--porcelain=v1", "--untracked-files=all"),
-                            cwd=root, capture_output=True, text=True, check=False)
+                            cwd=root, capture_output=True, text=True, check=False,
+                            env=git_environment())
     if result.returncode != 0:
         raise RuntimeError("git worktree status cannot be verified before measurement")
     return [line for line in result.stdout.splitlines() if line]
@@ -1918,7 +1928,8 @@ def _valid_execution_numeric_readbacks(execution: Mapping[str, Any]) -> list[str
 
 def _git_object_type(object_sha: str, root: Path) -> str | None:
     result = subprocess.run(_git_object_command("cat-file", "-t", object_sha), cwd=root,
-                            capture_output=True, text=True, check=False)
+                            capture_output=True, text=True, check=False,
+                            env=git_environment())
     if result.returncode != 0:
         return None
     return result.stdout.strip()
@@ -1941,14 +1952,16 @@ def _verified_freeze_repo_provenance(
         return ["freeze provenance is not repo-verifiable"]
     ref = subprocess.run(_git_object_command("rev-parse", "--verify", "--quiet",
                                    f"{HELDOUT_TAG_REF}^{{tag}}"), cwd=root,
-                         capture_output=True, text=True, check=False)
+                         capture_output=True, text=True, check=False,
+                         env=git_environment())
     if ref.returncode != 0 or ref.stdout.strip() != object_sha:
         failures.append("freeze tag ref existence/object binding is not repo-verifiable")
     if _git_object_type(object_sha, root) != "tag":
         failures.append("freeze object is absent or is not an annotated tag object")
     else:
         raw = subprocess.run(_git_object_command("cat-file", "-p", object_sha), cwd=root,
-                             capture_output=True, check=False)
+                             capture_output=True, check=False,
+                             env=git_environment())
         headers = _parse_git_tag_headers(raw.stdout) if raw.returncode == 0 else None
         if (raw.returncode != 0 or headers is None
                 or headers.get("type") != "commit" or headers.get("object") != target):
@@ -2332,10 +2345,7 @@ def _valid_asset_manifest_schema(assets: Any) -> bool:
         binding = entry.get("worktree_object_binding")
         if (not isinstance(binding, dict)
                 or set(binding) != {"mode", "tracked_files", "tracked_bytes"}
-                or binding["mode"] != (
-                    "every tracked regular file recomputed as its exact Git blob object; "
-                    "H-only index tags; no untracked or ignored execution-visible payload "
-                    "anywhere in the source tree")
+                or binding["mode"] != WORKTREE_OBJECT_BINDING_MODE
                 or not isinstance(binding["tracked_files"], int) or binding["tracked_files"] <= 0
                 or not isinstance(binding["tracked_bytes"], int) or binding["tracked_bytes"] <= 0):
             return False
