@@ -202,12 +202,12 @@ ROW_KEYS = ("row_index", "clip_id", "sample_index", "t_s", "manipulation")
 
 VERDICT_KEYS = (
     "object_type", "schema_rev", "verdict_id", "status", "reason_codes", "reason_details",
-    "policy_id", "policy_sha256", "reference", "candidate", "object_validation_counts", "proof_class",
+    "policy_id_sha256", "policy_sha256", "reference", "candidate", "object_validation_counts", "proof_class",
     "scientific_effect", "arm_selection_effect", "owner_decision_required", "limitation",
     "created_utc",
 )
 VERDICT_ROLE_KEYS = (
-    "role_id", "source_instance_id", "role_declaration_sha256",
+    "role_id", "source_instance_id_sha256", "role_declaration_sha256",
     "frozen_input_manifest_sha256", "production_run_manifest_sha256",
     "label_rows_sha256", "label_batch_manifest_sha256", "dependency_ledger_sha256",
     "custody_attestation_sha256s", "attestation_classes",
@@ -286,6 +286,11 @@ def canonical_json_bytes(value: JsonValue) -> bytes:
     """Canonical compact UTF-8 JSON bytes with object insertion order preserved."""
     text = json.dumps(value, ensure_ascii=False, allow_nan=False, separators=(",", ":"))
     return (text + "\n").encode("utf-8")
+
+
+def _opaque_identifier_digest(value: str) -> str:
+    """Hash a free-form evidence identifier so it cannot become verdict prose."""
+    return sha256_bytes(canonical_json_bytes(cast(JsonValue, value)))
 
 
 def _is_hash(value: JsonValue) -> bool:
@@ -1006,9 +1011,9 @@ def verdict_overclaim_defects(value: JsonValue) -> list[str]:
     while stack:
         item, path = stack.pop()
         if isinstance(item, str):
-            upper = item.upper()
+            normalized = re.sub(r"[^A-Z0-9]+", "_", item.upper())
             for token in OVERCLAIM_TOKENS:
-                if token in upper:
+                if token in normalized:
                     defects.append(f"{path}: forbidden overclaim token {token}")
         elif isinstance(item, list):
             for index in range(len(item) - 1, -1, -1):
@@ -1050,7 +1055,7 @@ def validate_verdict_object(obj: JsonObject) -> list[str]:
         schema_errors.append("verdict: reason_codes contain a value outside the closed enum")
     if not _string_list(obj.get("reason_details"), nonempty=False):
         schema_errors.append("verdict: reason_details invalid")
-    if not _nonempty_string(obj.get("policy_id")) or not _is_hash(obj.get("policy_sha256")):
+    if not _is_hash(obj.get("policy_id_sha256")) or not _is_hash(obj.get("policy_sha256")):
         schema_errors.append("verdict: policy binding invalid")
     for role in ROLES:
         role_obj = _as_object(obj.get(role))
@@ -1060,8 +1065,8 @@ def validate_verdict_object(obj: JsonObject) -> list[str]:
             _check_keys(role_obj, VERDICT_ROLE_KEYS, f"verdict:{role}", schema_errors, order_errors)
             if role_obj.get("role_id") != role:
                 schema_errors.append(f"verdict:{role}: role_id mismatch")
-            if not _nonempty_string(role_obj.get("source_instance_id")):
-                schema_errors.append(f"verdict:{role}: source_instance_id invalid")
+            if not _is_hash(role_obj.get("source_instance_id_sha256")):
+                schema_errors.append(f"verdict:{role}: source_instance_id_sha256 invalid")
             if any(
                 not _is_hash(role_obj.get(key))
                 for key in (
@@ -1510,7 +1515,8 @@ def evaluate_bundle_dir(bundle_dir: Path, *, created_utc: str) -> JsonObject:
 def _role_summary(role: str, evidence: RoleEvidence) -> JsonObject:
     return {
         "role_id": role,
-        "source_instance_id": cast(str, evidence.declaration.value["source_instance_id"]),
+        "source_instance_id_sha256": _opaque_identifier_digest(
+            cast(str, evidence.declaration.value["source_instance_id"])),
         "role_declaration_sha256": evidence.declaration.sha256,
         "frozen_input_manifest_sha256": evidence.frozen.sha256,
         "production_run_manifest_sha256": evidence.production.sha256,
@@ -1546,7 +1552,7 @@ def _make_verdict(
         "status": status,
         "reason_codes": cast(JsonValue, list(reasons)),
         "reason_details": cast(JsonValue, list(reasons)),
-        "policy_id": cast(str, policy.value["policy_id"]),
+        "policy_id_sha256": _opaque_identifier_digest(cast(str, policy.value["policy_id"])),
         "policy_sha256": policy.sha256,
         "reference": _role_summary("reference", roles["reference"]),
         "candidate": _role_summary("candidate", roles["candidate"]),
@@ -1590,7 +1596,7 @@ def _failure_verdict(status: str, reasons: list[str], created_utc: str) -> JsonO
     def empty_role(role: str) -> JsonObject:
         return {
             "role_id": role,
-            "source_instance_id": "unavailable",
+            "source_instance_id_sha256": zero,
             "role_declaration_sha256": zero,
             "frozen_input_manifest_sha256": zero,
             "production_run_manifest_sha256": zero,
@@ -1612,7 +1618,7 @@ def _failure_verdict(status: str, reasons: list[str], created_utc: str) -> JsonO
         "status": status,
         "reason_codes": [REASON_CODE_BY_STATUS.get(status, "schema_invalid")],
         "reason_details": cast(JsonValue, list(safe_reasons)),
-        "policy_id": "unavailable",
+        "policy_id_sha256": zero,
         "policy_sha256": zero,
         "reference": empty_role("reference"),
         "candidate": empty_role("candidate"),

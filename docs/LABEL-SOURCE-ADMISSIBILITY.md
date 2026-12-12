@@ -45,11 +45,13 @@ reference and candidate roles:
 - canonical JSONL label rows
 
 The only output is a `PairwiseAdmissibilityVerdict`. It carries label-row, batch-manifest,
-dependency-ledger and custody-object hashes, counts, source-instance
-and role identities, attestation classes, closed machine-readable reason codes beside human
-review details, `proof_class` fixed to
+dependency-ledger and custody-object hashes, counts, digests of free-form source-instance
+and policy identifiers, role identities, attestation classes, closed machine-readable reason
+codes beside human review details, `proof_class` fixed to
 `policy_conformance_not_independence`, `scientific_effect: none`,
-`arm_selection_effect: none`, and `owner_decision_required: true`. It does not carry label
+`arm_selection_effect: none`, and `owner_decision_required: true`. Raw free-form evidence
+identifiers are not copied into the verdict, because provenance strings must not become a
+channel for scientific claim prose. It does not carry label
 rows, per-sample values, agreement statistics, H1a verdict words, or arm-selection outcomes.
 
 ## Canonical byte and schema profile

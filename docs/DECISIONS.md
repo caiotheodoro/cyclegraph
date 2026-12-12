@@ -6218,3 +6218,43 @@ in the production-source closure or its regression fixtures is demonstrated and 
 a new dated entry; or a future governed schema revision replaces this custody evidence model.
 No reversal may retroactively convert `SEPARATION_POLICY_SATISFIED` into independence proof, an
 H1a verdict, or arm selection.
+
+## D149 — LSA verdicts bind free-form provenance identifiers by digest, never as prose
+
+2026-12-12. **Synthetic evidence-custody machinery correction before any H1a measurement,
+corpus access, human labeling, comparator inference, licence acceptance, endpoint spend or
+owner decision.** No frozen pre-registration text, historical result, label row, scientific
+outcome, tolerance or paper source is edited or created. This entry governs only the synthetic
+admissibility evidence object boundary; it is not H1a evidence and does not select an arm.
+
+Independent exact-head verification demonstrated that attacker-controlled free-form provenance
+metadata was copied verbatim into a positive `PairwiseAdmissibilityVerdict`. Changing the
+synthetic candidate `source_instance_id` to the exact prose `H1a holds` still produced exit
+status zero and `SEPARATION_POLICY_SATISFIED`; the emitted machine-readable object literally
+carried those H1a verdict words even though `proof_class` remained
+`policy_conformance_not_independence` and `scientific_effect` remained `none`. The overclaim
+scanner matched underscore-shaped machine tokens and missed case/whitespace/punctuation
+variants. That contradicted the lane's positive-status boundary.
+
+The correction removes raw free-form evidence identifiers from verdicts. The public object now
+carries `policy_id_sha256` and per-role `source_instance_id_sha256`, each a digest of the
+canonical JSON string identifier, while retaining the evidence-file hashes already present.
+The input evidence schema still requires the original identifiers so lineage and collision
+checks can compare exact declared identities inside the evidence bundle; they simply do not
+become verdict prose. The anti-overclaim scanner additionally normalizes case, whitespace,
+underscores and punctuation before matching forbidden verdict tokens, defense in depth rather
+than the primary boundary. Regression fixtures cover the verifier's exact `H1a holds` byte
+mutation, absence of raw fixture policy/source identifiers in positive verdicts, distinct
+per-role identifier digests, and normalized punctuation/whitespace matching.
+
+This does not claim to prove semantic independence or detect false-but-internally-consistent
+provenance. Undeclared copying, paraphrase, memory, shared pretraining and correlated errors
+remain outside the machine oracle, as already documented. Failure-review details may still
+summarize machine-generated defect classes; any future verdict field that copies evidence
+text must be digest-bound, suppressed, or governed by a dated pre-measurement correction before
+use.
+
+**Reverses if:** a later dated pre-measurement decision replaces this digest-only public
+identity boundary with a stronger schema before any H1a measurement; or the owner/maintainer
+rejects this synthetic machinery before merge, in which case it may not be cited as separation
+evidence. No weakening may be applied after any H1a-relevant output exists.
