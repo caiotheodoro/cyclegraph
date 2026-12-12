@@ -179,6 +179,9 @@ def test_reproduce_is_container_scoped_and_cache_is_explicit() -> None:
     assert 'cat-file blob "$HEAD_COMMIT:scripts/audit_exact_worktree.py"' in wrapper
     assert 'python3 -I "$AUDIT_SCRIPT"' in wrapper
     assert 'python3 "$ROOT/scripts/audit_exact_worktree.py"' not in wrapper
+    assert 'docker build --iidfile "$IMAGE_ID_FILE"' in wrapper
+    assert '"$IMAGE_ID" python scripts/' in wrapper
+    assert '"$IMAGE" python scripts/' not in wrapper
     assert 'audit_exact_worktree.py' in wrapper
     assert '-v "$HARNESS:/work:ro"' in wrapper
     assert '-v "$ROOT:/work:ro"' not in wrapper
