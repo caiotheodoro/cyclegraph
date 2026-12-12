@@ -160,6 +160,46 @@ def atomic_write_bytes(target: Path, data: bytes) -> None:
         handle.write(data)
 
 
+class StrictJsonError(ValueError):
+    """JSON input is not strict UTF-8 or contains a duplicate object key."""
+
+
+def strict_json_loads_bytes(raw: bytes) -> Any:
+    """Parse JSON bytes while rejecting duplicate object keys at every depth.
+
+    Python's default parser silently keeps the last duplicate key. That is an object-binding
+    hazard for custody evidence because a parser-visible value can differ from the value an
+    auditor believes the bytes carried. This loader is deliberately small and total: decoding
+    is strict UTF-8, duplicate keys are rejected recursively by `object_pairs_hook`, and the
+    caller receives a typed failure instead of a parser-dependent shadowing result.
+    """
+    def object_hook(pairs: list[tuple[str, Any]]) -> dict[str, Any]:
+        result: dict[str, Any] = {}
+        for key, value in pairs:
+            if key in result:
+                raise StrictJsonError(f"duplicate JSON object key: {key!r}")
+            result[key] = value
+        return result
+
+    try:
+        text = raw.decode("utf-8", errors="strict")
+    except UnicodeDecodeError as exc:
+        raise StrictJsonError(f"JSON input is not strict UTF-8: {exc}") from exc
+    try:
+        return json.loads(text, object_pairs_hook=object_hook)
+    except json.JSONDecodeError as exc:
+        raise StrictJsonError(f"JSON input cannot be parsed: {exc}") from exc
+
+
+def strict_json_loads_file(path: Path) -> Any:
+    """Read and parse `path` with `strict_json_loads_bytes`."""
+    try:
+        raw = path.read_bytes()
+    except OSError as exc:
+        raise StrictJsonError(f"JSON input cannot be read: {exc}") from exc
+    return strict_json_loads_bytes(raw)
+
+
 class MalformedJsonlError(ValueError):
     """A nonblank JSONL row that automatic resume cannot attribute to a unit of work."""
 

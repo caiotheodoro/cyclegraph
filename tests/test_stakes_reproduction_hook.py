@@ -169,6 +169,9 @@ def _fake_semantic_driver(monkeypatch: pytest.MonkeyPatch) -> list[list[str]]:
             path = workspace / relative
             path.parent.mkdir(parents=True, exist_ok=True)
             path.write_text("isolated negative-control placeholder\n")
+        contract = workspace / "scripts" / "semantic_reproduction_contract.json"
+        contract.parent.mkdir(parents=True, exist_ok=True)
+        contract.write_bytes((ROOT / "scripts" / "semantic_reproduction_contract.json").read_bytes())
 
     monkeypatch.setattr(reproduce, "copy_tracked_tree", fake_copy_tracked_tree)
     valid_record = {

@@ -31,6 +31,8 @@ fi
 
 mkdir -p "$CACHE" "$EVIDENCE"
 docker build -f "$ROOT/Dockerfile.reproduce" -t "$IMAGE" "$ROOT"
+IMAGE_ID=$(docker image inspect --format '{{.Id}}' "$IMAGE")
+IMAGE_REPO_DIGESTS=$(docker image inspect --format '{{json .RepoDigests}}' "$IMAGE")
 
 # A linked worktree's `.git` file points outside the mounted tree. Mount the common git
 # directory at its unchanged absolute path in that case; an ordinary clone already carries
@@ -53,6 +55,8 @@ exec docker run --rm \
     -e HOME=/tmp \
     -e TORCH_HOME=/torch-home \
     -e GIT_OPTIONAL_LOCKS=0 \
+    -e CYCLEGRAPH_REPRO_IMAGE_ID="$IMAGE_ID" \
+    -e CYCLEGRAPH_REPRO_IMAGE_REPO_DIGESTS="$IMAGE_REPO_DIGESTS" \
     -v "$ROOT:/work:ro" \
     $GIT_MOUNT_ARGS \
     -v "$CACHE:/torch-home" \

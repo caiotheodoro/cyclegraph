@@ -35,7 +35,7 @@ ROOT = Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(ROOT / "src"))
 sys.path.insert(0, str(ROOT / "scripts"))
 
-from artifact_io import atomic_write_text_once  # noqa: E402
+from artifact_io import StrictJsonError, atomic_write_text_once, strict_json_loads_bytes, strict_json_loads_file  # noqa: E402
 from canonical_numeric_probes import expected_probe_manifest  # noqa: E402
 from canonical_numeric_runtime import (  # noqa: E402
     CANONICAL_CONTAINER,
@@ -47,10 +47,15 @@ from canonical_numeric_runtime import (  # noqa: E402
 )
 from comparator_assets import (  # noqa: E402
     COTRACKER_CHECKPOINT,
+    COTRACKER_UPSTREAM_SEMANTICS,
     FILE_ASSETS,
+    LICENCE_OUTCOME,
+    LICENCE_SCOPE,
+    RAFT_CHECKPOINT_BYTES,
     RAFT_CHECKPOINT_NAME,
     RAFT_CHECKPOINT_SHA256,
     SOURCE_ASSETS,
+    UPSTREAM_LICENSE_EVIDENCE,
     sha256_file,
     validate_comparator_assets,
 )
@@ -95,6 +100,11 @@ from cyclegraph.signal.synthetic import (  # noqa: E402
 
 HELDOUT_TAG = "heldout-seeds-v1"
 HELDOUT_TAG_REF = f"refs/tags/{HELDOUT_TAG}"
+SEED_SCAN_FILE_SELECTION_RULE = (
+    "every tracked results/ blob is enumerated and hash-recorded; strict "
+    "JSON parse attempted on every blob; parse failure is malformed when "
+    "the lowercase path ends '.json' or the bytes open with '{' or '[', "
+    "otherwise the blob is recorded as not_json without seed scanning")
 HELDOUT_SEEDS = tuple(range(1000, 1020))
 OUT = ROOT / "results" / "flow_gain_prior_methods.json"
 WIDTH = 960
@@ -194,6 +204,7 @@ REGISTERED_CONFIGURATION = {
         "visibility_contract": "exact plain numpy array with exact bool dtype and shape (2,400); subclasses, probabilities, integer masks, object arrays and nonzero casts are invalid",
         "auxiliary_metric_contract": "exact plain numpy arrays at the central boundary after explicit adapter conversion; raw coordinate-finite counts plus finite endpoint reductions over numerically reducible tracks only; count zero is absence, never NaN/Infinity",
         "internal_geometry": "upstream predictor resizing/interpolation semantics",
+        "upstream_semantics": COTRACKER_UPSTREAM_SEMANTICS,
         "input_layout": "[1,2,3,H,W] RGB; grey harness input replicated to three channels",
         "input_intensity": "float32 conversion of unnormalized uint8 range; no additional normalization",
     },
@@ -285,14 +296,55 @@ def _sha256_hex(value: Any) -> bool:
             and all(character in "0123456789abcdef" for character in value))
 
 
+def _git_object_command(*args: str) -> list[str]:
+    """A Git command that cannot silently read replace-object payloads.
+
+    Git replace refs are a local object-database substitution mechanism. Without this global
+    option, `cat-file` can return replacement bytes while the caller records the original object
+    name, breaking exact object-identity custody. All object/provenance reads in this module use
+    the disabled-replacement view. This is not proof against direct object-database mutation,
+    graft/shallow state, or post-check host mutation; those remain explicit residuals.
+    """
+    return ["git", "--no-replace-objects", *args]
+
+
 def git_head_commit(root: Path = ROOT) -> str:
     """The runner worktree's exact HEAD commit, or a loud failure when unauditable."""
-    result = subprocess.run(["git", "rev-parse", "--verify", "HEAD"],
+    result = subprocess.run(_git_object_command("rev-parse", "--verify", "HEAD"),
                             cwd=root, capture_output=True, check=False, text=True)
     head = result.stdout.strip()
     if result.returncode != 0 or not _object_name(head):
         raise RuntimeError("runner HEAD commit cannot be verified")
     return head
+
+
+def _parse_git_tag_headers(raw: bytes) -> dict[str, str] | None:
+    """Strict byte-level annotated-tag headers, or None for hostile/malformed bytes.
+
+    Git tag headers are a small exact syntax. Duplicate headers are rejected rather than
+    silently shadowed, continuation lines are outside this object's accepted shape, and both
+    names and values must be strict UTF-8. This is custody parsing of one tag object, not a
+    general Git object parser.
+    """
+    header_bytes, separator, _message = raw.partition(b"\n\n")
+    if not separator or not header_bytes:
+        return None
+    headers: dict[str, str] = {}
+    for line in header_bytes.split(b"\n"):
+        if not line or line[:1] in (b" ", b"\t"):
+            return None
+        key_raw, space, value_raw = line.partition(b" ")
+        if not space or not key_raw or b" " in key_raw:
+            return None
+        try:
+            key = key_raw.decode("ascii", errors="strict")
+            value = value_raw.decode("utf-8", errors="strict")
+        except UnicodeDecodeError:
+            return None
+        if key in headers:
+            return None
+        headers[key] = value
+    return headers
 
 
 def heldout_freeze_tag(root: Path = ROOT) -> dict[str, str] | None:
@@ -305,31 +357,29 @@ def heldout_freeze_tag(root: Path = ROOT) -> dict[str, str] | None:
     implementation under measurement. The returned object name is recorded in the
     outcome so the measured freeze object can be audited byte-for-byte after the run.
     """
-    tag = subprocess.run(["git", "rev-parse", "--verify", "--quiet",
-                          f"{HELDOUT_TAG_REF}^{{tag}}"],
+    tag = subprocess.run(_git_object_command("rev-parse", "--verify", "--quiet",
+                                   f"{HELDOUT_TAG_REF}^{{tag}}"),
                          cwd=root, capture_output=True, check=False, text=True)
     object_sha = tag.stdout.strip()
     if tag.returncode != 0 or not _object_name(object_sha):
         return None
-    raw = subprocess.run(["git", "cat-file", "-p", object_sha],
-                         cwd=root, capture_output=True, check=False, text=True)
+    raw = subprocess.run(_git_object_command("cat-file", "-p", object_sha),
+                         cwd=root, capture_output=True, check=False)
     if raw.returncode != 0:
         return None
-    headers: dict[str, str] = {}
-    for line in raw.stdout.splitlines():
-        if not line:
-            break
-        key, separator, value = line.partition(" ")
-        if separator:
-            headers[key] = value
+    headers = _parse_git_tag_headers(raw.stdout)
+    if headers is None:
+        return None
     target = headers.get("object", "")
     if headers.get("type") != "commit" or not _object_name(target):
         return None
-    commit = subprocess.run(["git", "cat-file", "-e", f"{target}^{{commit}}"],
-                            cwd=root, capture_output=True, check=False)
-    if commit.returncode != 0:
+    # Cross-check Git's own peel of the exact tag object. Parsing the bytes ourselves is not
+    # enough if the object database peels a malformed header differently.
+    peeled = subprocess.run(_git_object_command("rev-parse", "--verify", "--quiet", f"{object_sha}^{{commit}}"),
+                            cwd=root, capture_output=True, check=False, text=True)
+    if peeled.returncode != 0 or peeled.stdout.strip() != target:
         return None
-    ancestor = subprocess.run(["git", "merge-base", "--is-ancestor", target, "HEAD"],
+    ancestor = subprocess.run(_git_object_command("merge-base", "--is-ancestor", target, "HEAD"),
                               cwd=root, capture_output=True, check=False)
     if ancestor.returncode != 0:
         return None
@@ -388,13 +438,14 @@ def tracked_seed_scan(root: Path = ROOT, treeish: str = "HEAD") -> dict[str, Any
     byte hashes, seed-value counts and a manifest hash, but deliberately not the seed values
     themselves. A missing/unparseable JSON is counted as malformed rather than silently clean.
     """
-    listed = subprocess.run(["git", "ls-tree", "-r", "-z", treeish, "--", "results"],
+    listed = subprocess.run(_git_object_command("ls-tree", "-r", "-z", treeish, "--", "results"),
                             cwd=root, capture_output=True, check=False)
     if listed.returncode != 0:
         raise RuntimeError("tracked-result seed scan cannot enumerate the freeze tree")
     files: list[dict[str, Any]] = []
     seeds: set[int] = set()
     malformed: list[str] = []
+    seen_paths: set[str] = set()
     for entry in listed.stdout.split(b"\0"):
         if not entry:
             continue
@@ -405,30 +456,52 @@ def tracked_seed_scan(root: Path = ROOT, treeish: str = "HEAD") -> dict[str, Any
         if len(parts) < 3 or parts[1] != "blob":
             continue
         path = raw_path.decode("utf-8", errors="surrogateescape")
-        if not path.endswith(".json"):
+        if path in seen_paths:
+            raise RuntimeError("tracked-result seed scan tree contains a duplicate path")
+        seen_paths.add(path)
+        object_id = parts[2]
+        if not _object_name(object_id):
+            malformed.append(path)
             continue
-        blob = subprocess.run(["git", "show", f"{treeish}:{path}"],
+        # Read by exact object identity, never by a path expression that could be reparsed or
+        # substituted. The tree entry name and the blob object are bound together byte-for-byte.
+        blob = subprocess.run(_git_object_command("cat-file", "blob", object_id),
                               cwd=root, capture_output=True, check=False)
         if blob.returncode != 0:
             malformed.append(path)
             continue
         content_sha = hashlib.sha256(blob.stdout).hexdigest()
         seed_count = 0
+        # Every tracked blob is enumerated and hash-recorded; no file is invisible to the
+        # scan. Strict JSON parsing is attempted on every blob rather than only on a
+        # filename-selected subset, so case variants (`upper.JSON`) and JSON bytes under any
+        # other filename are still scanned. A parse failure fails closed whenever the bytes
+        # are JSON-shaped by name (case-insensitive `.json` suffix) or by content (opening
+        # brace/bracket); empty or binary blobs that make no JSON claim are recorded as
+        # non-JSON without failing the tripwire.
         try:
-            payload = json.loads(blob.stdout.decode("utf-8"))
+            payload = strict_json_loads_bytes(blob.stdout)
+        except StrictJsonError:
+            looks_json = blob.stdout.lstrip()[:1] in (b"{", b"[")
+            if path.lower().endswith(".json") or looks_json:
+                status = "malformed"
+                malformed.append(path)
+            else:
+                status = "not_json"
+        else:
             found = set(_walk_seedlike_values(payload))
             seeds.update(found)
             seed_count = len(found)
-        except (UnicodeDecodeError, json.JSONDecodeError):
-            malformed.append(path)
-        files.append({"path": path, "git_object": parts[2], "sha256": content_sha,
-                      "seed_value_count": seed_count})
+            status = "parsed"
+        files.append({"path": path, "git_object": object_id, "sha256": content_sha,
+                      "seed_value_count": seed_count, "json_status": status})
     files.sort(key=lambda item: str(item["path"]))
     manifest_material = {"treeish": treeish, "files": files, "malformed": sorted(malformed)}
     manifest_sha = hashlib.sha256(json.dumps(
         manifest_material, sort_keys=True, separators=(",", ":")).encode()).hexdigest()
     return {"treeish": treeish, "schema": "cyclegraph-heldout-seed-scan-v1",
             "seed_key_rule": "case-insensitive ASCII key contains 'seed'; recursive JSON objects/lists",
+            "file_selection_rule": SEED_SCAN_FILE_SELECTION_RULE,
             "files": files, "malformed_json": sorted(malformed),
             "distinct_seed_value_count": len(seeds), "manifest_sha256": manifest_sha,
             "_seed_values": seeds}
@@ -437,6 +510,8 @@ def tracked_seed_scan(root: Path = ROOT, treeish: str = "HEAD") -> dict[str, Any
 def committed_seed_values(root: Path = ROOT, treeish: str = "HEAD") -> set[int]:
     """Seed-like integers in recursively tracked result JSONs, for the disjointness gate."""
     scan = tracked_seed_scan(root, treeish)
+    if scan.get("malformed_json"):
+        raise RuntimeError("tracked-result seed scan is malformed at the audited tree")
     values = scan.pop("_seed_values")
     if not isinstance(values, set):
         raise RuntimeError("tracked-result seed scan produced no seed set")
@@ -510,7 +585,7 @@ def load_farneback_reference(root: Path = ROOT) -> list[float]:
         raise RuntimeError(
             f"Farneback replication reference sha256 is {actual}, not the registered "
             f"{FARNEBACK_REFERENCE_SHA256}")
-    payload = json.loads(path.read_text())
+    payload = strict_json_loads_file(path)
     per_seed = payload["farneback_by_width"]["960"]["per_seed"]
     values = [float(row["half_crossing_px"]) for row in per_seed
               if row.get("half_crossing_px") is not None]
@@ -792,12 +867,20 @@ def load_registered_estimators_with_provenance(
     # silently download them, while this measurement's asset acquisition is a preflight act.
     import torch
 
-    raft_cache = Path(torch.hub.get_dir()) / "checkpoints" / RAFT_CHECKPOINT_NAME
-    actual_raft_hash, _ = sha256_file(raft_cache)
+    raft_hub = Path(torch.hub.get_dir())
+    raft_cache = raft_hub / "checkpoints" / RAFT_CHECKPOINT_NAME
+    actual_raft_hash, actual_raft_bytes = sha256_file(raft_cache, symlink_boundary=raft_hub)
     if actual_raft_hash != RAFT_CHECKPOINT_SHA256:
         raise RuntimeError(
             f"RAFT-small checkpoint sha256 is {actual_raft_hash}, not {RAFT_CHECKPOINT_SHA256}")
+    preconstruction_checkpoint = {
+        "path": str(raft_cache),
+        "sha256": actual_raft_hash,
+        "bytes": actual_raft_bytes,
+        "verified_before_model_construction": True,
+    }
     raft, raft_provenance = _load_raft_cpu()
+    raft_provenance["preconstruction_checkpoint"] = preconstruction_checkpoint
     if raft_provenance.get("weights_sha256") != RAFT_CHECKPOINT_SHA256:
         raise RuntimeError(
             "RAFT-small cached checkpoint sha256 does not match the registered bytes")
@@ -1716,7 +1799,7 @@ def run_measurement(estimators: Mapping[str, EstimatorLike], *,
 
 def worktree_status_lines(root: Path = ROOT) -> list[str]:
     """Tracked or untracked non-ignored worktree drift; ignored third_party assets are inputs."""
-    result = subprocess.run(["git", "status", "--porcelain=v1", "--untracked-files=all"],
+    result = subprocess.run(_git_object_command("status", "--porcelain=v1", "--untracked-files=all"),
                             cwd=root, capture_output=True, text=True, check=False)
     if result.returncode != 0:
         raise RuntimeError("git worktree status cannot be verified before measurement")
@@ -1834,7 +1917,7 @@ def _valid_execution_numeric_readbacks(execution: Mapping[str, Any]) -> list[str
 
 
 def _git_object_type(object_sha: str, root: Path) -> str | None:
-    result = subprocess.run(["git", "cat-file", "-t", object_sha], cwd=root,
+    result = subprocess.run(_git_object_command("cat-file", "-t", object_sha), cwd=root,
                             capture_output=True, text=True, check=False)
     if result.returncode != 0:
         return None
@@ -1856,25 +1939,19 @@ def _verified_freeze_repo_provenance(
     target = freeze.get("target_commit")
     if not isinstance(object_sha, str) or not isinstance(target, str):
         return ["freeze provenance is not repo-verifiable"]
-    ref = subprocess.run(["git", "rev-parse", "--verify", "--quiet",
-                          f"{HELDOUT_TAG_REF}^{{tag}}"], cwd=root,
+    ref = subprocess.run(_git_object_command("rev-parse", "--verify", "--quiet",
+                                   f"{HELDOUT_TAG_REF}^{{tag}}"), cwd=root,
                          capture_output=True, text=True, check=False)
     if ref.returncode != 0 or ref.stdout.strip() != object_sha:
         failures.append("freeze tag ref existence/object binding is not repo-verifiable")
     if _git_object_type(object_sha, root) != "tag":
         failures.append("freeze object is absent or is not an annotated tag object")
     else:
-        raw = subprocess.run(["git", "cat-file", "-p", object_sha], cwd=root,
-                             capture_output=True, text=True, check=False)
-        headers: dict[str, str] = {}
-        if raw.returncode == 0:
-            for line in raw.stdout.splitlines():
-                if not line:
-                    break
-                key, separator, value = line.partition(" ")
-                if separator:
-                    headers[key] = value
-        if raw.returncode != 0 or headers.get("type") != "commit" or headers.get("object") != target:
+        raw = subprocess.run(_git_object_command("cat-file", "-p", object_sha), cwd=root,
+                             capture_output=True, check=False)
+        headers = _parse_git_tag_headers(raw.stdout) if raw.returncode == 0 else None
+        if (raw.returncode != 0 or headers is None
+                or headers.get("type") != "commit" or headers.get("object") != target):
             failures.append("freeze tag object does not directly target the recorded commit")
     if _git_object_type(target, root) != "commit":
         failures.append("freeze target commit is absent from the repository")
@@ -2118,7 +2195,9 @@ def _valid_seed_scan_manifest(scan: Mapping[str, Any]) -> bool:
     if (scan.get("schema") != "cyclegraph-heldout-seed-scan-v1"
             or scan.get("seed_key_rule") != (
                 "case-insensitive ASCII key contains 'seed'; recursive JSON objects/lists")
-            or set(scan) != {"treeish", "schema", "seed_key_rule", "files", "malformed_json",
+            or scan.get("file_selection_rule") != SEED_SCAN_FILE_SELECTION_RULE
+            or set(scan) != {"treeish", "schema", "seed_key_rule", "file_selection_rule",
+                             "files", "malformed_json",
                              "distinct_seed_value_count", "manifest_sha256"}
             or not isinstance(scan.get("distinct_seed_value_count"), int)
             or int(scan.get("distinct_seed_value_count", -1)) < 0
@@ -2131,10 +2210,11 @@ def _valid_seed_scan_manifest(scan: Mapping[str, Any]) -> bool:
     for entry in files:
         if not isinstance(entry, dict):
             return False
-        if set(entry) != {"path", "git_object", "sha256", "seed_value_count"}:
+        if set(entry) != {"path", "git_object", "sha256", "seed_value_count", "json_status"}:
             return False
-        if (not isinstance(entry["path"], str) or not entry["path"].startswith("results/")
-                or not entry["path"].endswith(".json")):
+        if not isinstance(entry["path"], str) or not entry["path"].startswith("results/"):
+            return False
+        if entry["json_status"] not in ("parsed", "malformed", "not_json"):
             return False
         if not _object_name(str(entry["git_object"])) or not _sha256_hex(str(entry["sha256"])):
             return False
@@ -2151,39 +2231,28 @@ def _valid_seed_scan_manifest(scan: Mapping[str, Any]) -> bool:
 
 
 def _seed_scan_repo_verification_failures(scan: Mapping[str, Any], root: Path = ROOT) -> list[str]:
-    """Verify scan blob object IDs against the recorded Git tree, never accepting hex shape."""
+    """Recompute the complete tracked scan and compare exact object-bound entries.
+
+    Verifying only the entries supplied by an artifact permits omission or duplication. The
+    audit therefore independently enumerates the recorded commit, reads each blob by its exact
+    object identity, and requires canonical equality of paths, object IDs, byte hashes,
+    malformed entries, counts and manifest hash. A malformed scan is failure evidence, never a
+    clean tripwire.
+    """
     treeish = scan.get("treeish")
-    files = scan.get("files")
-    if not isinstance(treeish, str) or not isinstance(files, list):
-        return ["seed scan provenance is not repo-verifiable"]
+    if not isinstance(treeish, str):
+        return ["seed scan treeish is absent or is not a commit"]
     if _git_object_type(treeish, root) != "commit":
         return ["seed scan treeish is absent or is not a commit"]
-    failures: list[str] = []
-    for entry in files:
-        if not isinstance(entry, dict):
-            failures.append("seed scan file entry is not repo-verifiable")
-            continue
-        path = entry.get("path")
-        object_sha = entry.get("git_object")
-        expected_sha256 = entry.get("sha256")
-        if not isinstance(path, str) or not isinstance(object_sha, str):
-            failures.append("seed scan file entry is not repo-verifiable")
-            continue
-        listed = subprocess.run(["git", "ls-tree", "-z", treeish, "--", path], cwd=root,
-                                capture_output=True, check=False)
-        if listed.returncode != 0 or not listed.stdout:
-            failures.append(f"seed scan path is absent from the recorded tree: {path}")
-            continue
-        meta, separator, _ = listed.stdout.rstrip(b"\0").partition(b"\t")
-        parts = meta.decode("ascii", errors="replace").split() if separator else []
-        if len(parts) < 3 or parts[1] != "blob" or parts[2] != object_sha:
-            failures.append(f"seed scan blob binding does not match the recorded tree: {path}")
-            continue
-        blob = subprocess.run(["git", "cat-file", "blob", object_sha], cwd=root,
-                              capture_output=True, check=False)
-        if blob.returncode != 0 or hashlib.sha256(blob.stdout).hexdigest() != expected_sha256:
-            failures.append(f"seed scan blob content hash is not repo-verifiable: {path}")
-    return failures
+    try:
+        recomputed = artifact_seed_scan(tracked_seed_scan(root, treeish))
+    except (RuntimeError, OSError, TypeError, ValueError) as error:
+        return [f"seed scan cannot be recomputed from the object database: {type(error).__name__}"]
+    if recomputed != dict(scan):
+        return ["seed scan is not the complete canonical enumeration of the recorded freeze tree"]
+    if recomputed.get("malformed_json"):
+        return ["seed scan contains malformed tracked JSON and fails closed"]
+    return []
 
 
 def _valid_release_evidence_schema(release: Any) -> bool:
@@ -2227,7 +2296,7 @@ def _valid_asset_manifest_schema(assets: Any) -> bool:
     if (not isinstance(assets, dict)
             or set(assets) != {"schema", "fail_closed", "files", "sources",
                                "licence_attestation", "raft_checkpoint"}
-            or assets.get("schema") != "cyclegraph-comparator-assets-v1"
+            or assets.get("schema") != "cyclegraph-comparator-assets-v2"
             or assets.get("fail_closed") is not True):
         return False
     files = assets.get("files")
@@ -2250,25 +2319,47 @@ def _valid_asset_manifest_schema(assets: Any) -> bool:
         return False
     for key, source_spec in SOURCE_ASSETS.items():
         entry = sources.get(key)
+        evidence_key = str(source_spec["licence_evidence_key"])
         if (not isinstance(entry, dict)
-                or set(entry) != {"path", "pinned_revision", "observed_revision", "licence_status"}
+                or set(entry) != {"path", "pinned_revision", "observed_revision", "licence_status",
+                                  "worktree_object_binding", "licence_evidence"}
                 or entry["path"] != str(source_spec["path"])
                 or entry["pinned_revision"] != source_spec["commit"]
                 or entry["observed_revision"] != source_spec["commit"]
-                or entry["licence_status"] != source_spec["licence_status"]):
+                or entry["licence_status"] != source_spec["licence_status"]
+                or entry["licence_evidence"] != UPSTREAM_LICENSE_EVIDENCE[evidence_key]):
+            return False
+        binding = entry.get("worktree_object_binding")
+        if (not isinstance(binding, dict)
+                or set(binding) != {"mode", "tracked_files", "tracked_bytes"}
+                or binding["mode"] != (
+                    "every tracked regular file recomputed as its exact Git blob object; "
+                    "H-only index tags; no untracked or ignored execution-visible payload "
+                    "anywhere in the source tree")
+                or not isinstance(binding["tracked_files"], int) or binding["tracked_files"] <= 0
+                or not isinstance(binding["tracked_bytes"], int) or binding["tracked_bytes"] <= 0):
             return False
     attestation = assets.get("licence_attestation")
     if (not isinstance(attestation, dict)
             or set(attestation) != {"path", "sha256", "bytes", "schema", "decision_id",
-                                    "decision_date", "legal_status"}
+                                    "decision_date", "outcome", "scope", "evidence_hashes",
+                                    "upstream_evidence", "legal_status"}
             or attestation["path"] != "third_party/licence-attestation.json"
             or not _sha256_hex(str(attestation["sha256"]))
             or not isinstance(attestation["bytes"], int) or attestation["bytes"] <= 0
-            or attestation["schema"] != "cyclegraph-comparator-licence-attestation-v1"
+            or attestation["schema"] != "cyclegraph-comparator-licence-attestation-v2"
             or not isinstance(attestation["decision_id"], str) or not attestation["decision_id"]
             or not isinstance(attestation["decision_date"], str) or not attestation["decision_date"]
+            or attestation["outcome"] != LICENCE_OUTCOME
+            or attestation["scope"] != LICENCE_SCOPE
+            or attestation["upstream_evidence"] != UPSTREAM_LICENSE_EVIDENCE
             or attestation["legal_status"] != (
                 "owner attestation envelope only; legal status is not resolved by the harness")):
+        return False
+    evidence_hashes = attestation.get("evidence_hashes")
+    if (not isinstance(evidence_hashes, dict)
+            or set(evidence_hashes) != {"decision_evidence_sha256", "attribution_evidence_sha256"}
+            or not all(_sha256_hex(value) for value in evidence_hashes.values())):
         return False
     raft = assets.get("raft_checkpoint")
     return (isinstance(raft, dict)
@@ -2276,7 +2367,27 @@ def _valid_asset_manifest_schema(assets: Any) -> bool:
             and raft["name"] == RAFT_CHECKPOINT_NAME
             and raft["registered_sha256"] == RAFT_CHECKPOINT_SHA256
             and raft["verification"] == (
-                "after torchvision construction, against the local cache bytes"))
+                "before torchvision construction, against the local cache bytes, with post-construction readback"))
+
+
+def _raft_preconstruction_verification_failures(preconstruction: Mapping[str, Any]) -> list[str]:
+    """Verify the artifact's pre-construction RAFT checkpoint object when shape already passed.
+
+    The audit is intentionally fail-closed when the exact local cache bytes are unavailable:
+    a static registered-hash stanza is not evidence that the bytes used before model
+    construction still exist for inspection. This helper does not import torch; it verifies
+    the artifact-recorded cache path as a regular local file.
+    """
+    try:
+        checkpoint_path = Path(str(preconstruction["path"]))
+        boundary = (checkpoint_path.parent.parent
+                    if checkpoint_path.parent.name == "checkpoints" else checkpoint_path.parent)
+        actual, size = sha256_file(checkpoint_path, symlink_boundary=boundary)
+    except (OSError, RuntimeError) as error:
+        return [f"raft preconstruction checkpoint is not locally verifiable: {type(error).__name__}"]
+    if actual != preconstruction.get("sha256") or size != preconstruction.get("bytes"):
+        return ["raft preconstruction checkpoint bytes do not match the artifact evidence"]
+    return []
 
 
 def _valid_registration_binding(registration: Any) -> bool:
@@ -2506,7 +2617,7 @@ def check_artifact(payload: Mapping[str, Any]) -> list[str]:
             expected_raft_keys = {
                 "torch_version", "weights_sha256", "torch_num_threads",
                 "torch_num_interop_threads", "torch_deterministic_algorithms",
-                "numeric_probe_torch"}
+                "numeric_probe_torch", "preconstruction_checkpoint"}
             if not isinstance(raft, dict) or set(raft) != expected_raft_keys:
                 failures.append("raft provenance keys")
             elif raft.get("weights_sha256") != RAFT_CHECKPOINT_SHA256:
@@ -2518,6 +2629,18 @@ def check_artifact(payload: Mapping[str, Any]) -> list[str]:
                     or raft.get("torch_deterministic_algorithms") is not True):
                 failures.append("raft runtime readback")
             else:
+                preconstruction = raft.get("preconstruction_checkpoint")
+                if (not isinstance(preconstruction, dict)
+                        or set(preconstruction) != {"path", "sha256", "bytes",
+                                                    "verified_before_model_construction"}
+                        or not isinstance(preconstruction["path"], str)
+                        or Path(str(preconstruction["path"])).name != RAFT_CHECKPOINT_NAME
+                        or preconstruction["sha256"] != RAFT_CHECKPOINT_SHA256
+                        or preconstruction["bytes"] != RAFT_CHECKPOINT_BYTES
+                        or preconstruction["verified_before_model_construction"] is not True):
+                    failures.append("raft preconstruction checkpoint evidence")
+                else:
+                    failures.extend(_raft_preconstruction_verification_failures(preconstruction))
                 try:
                     if raft.get("numeric_probe_torch") != expected_probe_manifest(
                             ROOT, torch_only=True):
@@ -2557,7 +2680,12 @@ def main(argv: list[str] | None = None) -> int:
             print(f"REFUSING: no artifact at {out}; preparation branches carry none",
                   file=sys.stderr)
             return 2
-        failures = check_artifact(json.loads(out.read_text()))
+        try:
+            artifact_payload = strict_json_loads_file(out)
+        except StrictJsonError as error:
+            print(f"REFUSING: artifact is not strict duplicate-free JSON: {error}", file=sys.stderr)
+            return 1
+        failures = check_artifact(artifact_payload)
         if failures:
             print(f"REFUSING: artifact fails schema fields: {', '.join(failures)}",
                   file=sys.stderr)
@@ -2580,6 +2708,10 @@ def main(argv: list[str] | None = None) -> int:
     budget = RunBudget(ROOT)
     try:
         scan = tracked_seed_scan(treeish=freeze["target_commit"])
+        if scan.get("malformed_json"):
+            print("REFUSING: tracked-result JSON at the freeze target is malformed, duplicate-keyed, "
+                  "or unreadable; the contamination tripwire fails closed", file=sys.stderr)
+            return 2
         scan_values = scan.get("_seed_values", set())
         overlap = scan_values & set(HELDOUT_SEEDS) if isinstance(scan_values, set) else set()
         if overlap:
