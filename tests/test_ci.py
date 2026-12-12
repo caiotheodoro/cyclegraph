@@ -40,6 +40,7 @@ def test_semantic_replication_lane_never_claims_arbitrary_host_byte_reproduction
     assert "run: make reproduce" not in section
     assert "actions/upload-artifact@v4" in section
     assert "semantic_replication_report.json" in section
+    assert "replication/semantic/*/semantic_replication_report.json" in section
     assert "if: always()" in section
     assert "byte equality is recorded" in CI or "byte-equality" in CI
     assert "continue-on-error" not in CI

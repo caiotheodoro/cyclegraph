@@ -5699,6 +5699,447 @@ decision support and the owner-disposition question proceeds without it; or the 
 chooses one of the two disposition branches, in which case that later ruling supersedes only
 the unmade status here and never rewrites this entry or the terminal VISOR artifact.
 
+
+## D134 — Post-PR41 reproduction custody hardening binds object identity, machine identity, and derived-output admission
+
+2026-12-12. **Post hoc evidence-custody machinery correction. No frozen pre-registration text,
+protocol estimand, comparator algebra, measurement input, historical result artifact, measured
+value, corpus frame, licence state, human label, hosted external copy or scientific claim is
+edited or created.** This entry strengthens the synthetic reproduction machinery governed by
+D130 and D131; it is not a new measurement execution record and claims no corrected-driver
+end-to-end numerical lane execution.
+
+D131 closed editable-working-tree copying as an input lane but left four custody residuals.
+First, `git archive HEAD` was not yet bound to replacement-ref-disabled commit/tree/blob object
+identity, nor were archive transformations such as export-ignore or export-subst refused by
+object verification. Second, the byte execution record and semantic report did not carry a
+complete explicit source/image/canonical-environment identity family. Third, direct measurement
+and figure writers whose historical defaults name protected reference artifacts could still
+overwrite those artifacts outside the isolated regeneration boundary. Fourth, derived reports
+and evidence objects were not uniformly write-once or refused when their operator-selected paths
+aliased protected artifacts or tracked inputs.
+
+The corrected rule is as follows. Git custody commands scrub ambient `GIT_*` selection and
+configuration variables and disable replacement objects both in the environment and at the
+command boundary. The extraction resolves the exact commit, tree and object format, enumerates
+regular-file blob entries from that tree, and verifies every archive member's path, executable
+class, byte length and re-computed git blob object id. Tar encoding permission bits are not
+treated as committed identity because git stores only the executable class. Missing, extra,
+duplicate, nonregular, unsafe, transformed or object-mismatched entries fail closed. The git
+executable, object database, host tar/filesystem behavior and operator-controlled mounts remain
+trusted machinery residuals; this is an accident/contamination boundary, not a hostile-operator
+security boundary.
+
+Both lane reports carry exact source commit/tree/object-format identity, sanitized host,
+declared/local container-image and canonical numerical environment identity. Local image identity is machine-local custody provenance, not independent
+proof of image construction or registry identity. No ambient environment mapping, hostname,
+account, network identity, cloud instance identity, machine-id or secret-bearing state is
+recorded. The semantic comparison contract is read from the immutable committed-input
+extraction rather than reread from mutable checkout bytes after the clean-tree check.
+
+Protected-output custody is centralized. Direct writers for the protected seeds, interval and
+figure artifacts refuse exact, traversal, resolvable symlinked-parent, final-symlink and
+existing-hard-link aliases of protected reference bytes unless a fresh random file-plus-
+environment capability has been installed inside the reproduction driver's temporary isolated
+tree. The capability is explicitly an accident/contamination boundary and not a security
+boundary against a deliberate operator. Development regeneration uses explicit non-protected
+outputs. Byte evidence directories must be outside the repository input tree; byte execution
+records and semantic reports use no-replace write-once emission, refuse protected/tracked-input
+aliases both before the lane and again at write time, and the semantic container wrapper uses a
+fresh per-run report directory. A refusal report is still derived output and never becomes a
+rewrite target for inputs or immutable evidence.
+
+The pre-existing exactness contract is unchanged: seed sets, exact byte comparison, semantic
+tolerances, protected historical bytes, the carry-over exclusion and the machine-class scope
+are all unchanged. Focused synthetic negative controls cover archive transformation refusal,
+blob identity binding, protected writer refusal, symlink/hard-link aliases, evidence/report
+alias refusal, write-once behavior, contract extraction source and identity keys. No scientific,
+corpus, exposure, comparator or arbitrary-host reproduction claim is created.
+
+**Reverses if:** independent exact-head verification shows that mutable input bytes, archive
+transformations, replacement objects or protected/tracked-output aliases still cross the
+governed boundary, in which case the defective mechanism is repaired or the claim narrowed
+under a new dated entry; or the owner/maintainer rejects this custody design before merge, in
+which case it is superseded without effect on historical artifacts or measured values. A future
+owner-approved stronger supply-chain or hardware boundary may supersede the mechanism but does
+not reopen immutable historical evidence.
+
+## D132 — Prefreeze comparator custody closure: upstream visibility semantics, exact object binding, licence evidence, and parser hardening
+
+2026-12-12. **Prefreeze engineering/evidence-custody decision before any comparator
+measurement, freeze tag, checkpoint download, model inference, licence acceptance, endpoint
+spend, corpus access or outcome row.** No frozen pre-registration text, historical result,
+D129 output-admission/scoring algebra, tolerance, seed, asset byte, paper source or owner
+decision is edited or created. `results/flow_gain_prior_methods.json` remains forbidden and
+absent in this lane. This entry governs machinery only; it is not comparator performance
+evidence and not a legal determination.
+
+The static pinned-upstream CoTracker inspection is closed into the registration without
+reopening D129. At CoTracker source commit
+`82e02e8029753ad4ef13cf06be7f4fc5facdda4d`, the registered adapter uses
+`CoTrackerPredictor` with `offline=True`, `v2=False` and window length 60. The raw offline
+model emits learned sigmoid visibility predictions (`cotracker3_offline.py` lines 204-216 and
+233); the public predictor thresholds them at 0.9 and then forces query-frame visibility true
+(`cotracker/predictor.py` lines 170-185). Registered queries all have frame index zero, so
+frame-zero visibility is tautological and the two-frame conjunction is operationally the
+frame-one thresholded prediction. Visibility is a predicted model bit, never independent
+physical occlusion truth. The pinned source also uses 384×512 internal model resolution,
+bilinear interpolation with `align_corners=True`, six refinement iterations, and an implicit
+zero-frame 6×6 support grid stripped before return. Exact source blob identities are carried
+in `COTRACKER_UPSTREAM_SEMANTICS`: predictor blob
+`da7e7aba1c4ad988a111c2c81bb492de966a375e`, offline-model blob
+`01990373612a7440ac6147acf5efd7f24e4dd5e2`, and online/base blob
+`8748a4f7eb59b63e717914cc2d1b54af0ad891ae`. D129's exact plain-array shape/dtype/admission
+and scoring rules are unchanged.
+
+Comparator provenance is strengthened at object boundaries. Freeze-tag parsing is byte-level
+and rejects duplicate headers and malformed/non-UTF8 headers, with Git's own peel of the exact
+tag object cross-checked. The recursive seed scan reads blobs by exact object identity rather
+than reparsed path expressions, uses strict UTF-8 duplicate-key-rejecting JSON parsing, treats
+malformed tracked JSON as a fail-closed tripwire state, and artifact verification recomputes
+the complete canonical enumeration so omissions, additions, duplicates, substituted object IDs
+or content hashes cannot pass as a selective well-formed subset. This remains a tracked-result
+tripwire, not proof that no operator ever saw a held-out seed.
+
+Upstream source execution custody is strengthened without vendoring or redistribution:
+porcelain cleanliness is no longer sufficient. Validation rejects skip-worktree,
+assume-unchanged, unmerged, duplicate, symlink, submodule and non-regular tracked payloads and
+recomputes every regular tracked file as its exact Git blob object before inference. This is a
+pre-execution custody gate, not proof against all post-check host mutation.
+
+The licence-attestation envelope is replaced pre-use by exact schema
+`cyclegraph-comparator-licence-attestation-v2`: strict duplicate-free UTF-8 JSON, an exact key
+set, valid ISO decision date, explicit registered outcome and measurement-only scope,
+affirmative determinations, decision/attribution evidence sha256 bindings, and exact upstream
+licence-evidence pins. Governed evidence constants bind the CoTracker source licence blob
+`e395ca3e2cdebf48a6375a3c1022d10caabba7db`, the UniMatch source licence blob
+`ba8baa58dafba728892f4ab0ffcdd097817b1786`, their byte sha256/length readbacks, the pinned
+CoTracker Hugging Face model-card sha256/byte count, CoTracker README blob
+`d7e05175054166c16aeaac5ddf937c5ffcc0f1b2`, UniMatch `MODEL_ZOO.md` blob
+`0872cd5a59231d0cd66893313d5ccfd5179704ca`, and torchvision `raft.py` blob
+`644adc2dc5c67c3517b697e2c0a3f0e273ea7277` with corresponding sha256/byte-count pins. The
+attestation remains only evidence
+that an owner/legal envelope was present. It does not prove legal permission, attribution
+sufficiency, noncommercial scope, owner intent, or scientific validity.
+
+RAFT-small comparator provenance now records the exact local checkpoint path, sha256 and byte
+length verified before torchvision model construction, in addition to the existing
+post-construction cache readback. No checkpoint bytes are downloaded in this lane.
+
+The semantic reproduction contract is custody-pinned at sha256
+`a19c07b93d365a918fbd0bea30684628b0950896166dc958d6eea05f96f42d4c`. Duplicate object keys are
+rejected in contract and compared artifacts, duplicate rule patterns are rejected, overlapping
+one-segment-star rule patterns are rejected rather than first-match shadowed, and any future
+contract-byte change requires a dated pre-outcome decision delta together with the pin update.
+This pin hardens custody of an already existing reproduction contract; it does not alter any
+tolerance or retroactively change a reported reproduction outcome.
+
+**Reverses if:** a later dated prefreeze decision written before the first registered held-out
+comparator inference corrects these source semantics, schema pins or custody gates with exact
+machine-readable disclosure; or the owner/maintainer rejects this machinery before merge or
+freeze, in which case no measurement may cite it. D129 may be superseded only under its own
+clause and is not reopened here. A weakening after any output governed by these gates exists
+may not be applied retroactively.
+
+## D133 — Prefreeze custody correction: replace-object lookup and symlinked asset paths are fail-closed
+
+2026-12-12. **Prefreeze engineering/evidence-custody correction before any comparator
+measurement, freeze tag, checkpoint download, model inference, licence acceptance, endpoint
+spend, corpus access or outcome row.** No frozen pre-registration text, historical result,
+D129 output-admission/scoring algebra, tolerance, seed, asset byte, paper source or owner
+decision is edited or created. `results/flow_gain_prior_methods.json` remains forbidden and
+absent in this lane. This entry governs machinery only; it is not comparator performance
+evidence and not a legal determination.
+
+Independent adversarial verification of D132 demonstrated a residual Git object-identity
+substitution class: a local replace ref can cause ordinary `git cat-file` lookup of a committed
+blob name to return replacement payload bytes while the scan still records the original object
+name. That behavior would violate the exact binding between object name and payload bytes even
+though the committed tree object itself is unchanged. The governed correction is that all
+comparator freeze, seed-scan, object-type, object-content, revision-peel and source-asset Git
+provenance reads use Git's disabled-replacement object view. The artifact seed-scan regression
+fixture first demonstrates that ordinary replacement-following lookup observes a held-out-shaped
+substitute payload, then requires the governed scanner and complete tree re-verification to read
+and bind the original committed object bytes instead. Freeze-tag artifact verification now uses
+the same strict byte-level tag parser as the measurement gate rather than a looser line parser.
+Regular-file asset hashing also rejects symlinks at the caller-selected measurement-custody
+boundary and every lexical component below it, not merely at the final filename, so a symlinked
+`third_party` or checkpoint-cache parent cannot redirect the attestation or weight bytes to
+substituted storage while preserving a regular-file final shape. Host-system ancestors above the
+selected custody boundary remain environmental location facts rather than asset-custody proof.
+
+This correction does not claim that disabling replace lookup proves the host object database is
+immutable. Direct object-database mutation, graft or shallow state, ref mutation, and post-check
+host mutation remain residuals requiring the external owner/maintainer governance and exact-head
+independent verification boundaries already stated in D124-D132. It also does not alter the
+D129 output algebra, comparator schema, scientific decision rules, asset pins, licence semantics,
+semantic reproduction tolerances, or any historical result. No comparator output exists.
+
+**Reverses if:** a later dated prefreeze decision written before the first registered held-out
+comparator inference replaces this object-database custody rule with a stronger exact mechanism;
+or the owner/maintainer rejects this machinery before merge or freeze, in which case no
+measurement may cite it. A weakening after any output governed by these gates exists may not be
+applied retroactively.
+
+## D143 — Prefreeze custody repair: ignored execution-visible payloads and seed-scan file selection close before any measurement
+
+2026-12-12. **Prefreeze engineering/evidence-custody correction before any comparator
+measurement, freeze tag, checkpoint download, model inference, licence acceptance, endpoint
+spend, corpus access or outcome row.** No frozen pre-registration text, historical result,
+D129 output-admission/scoring algebra, tolerance, seed, asset byte, paper source or owner
+decision is edited or created. `results/flow_gain_prior_methods.json` remains forbidden and
+absent in this lane. This entry governs machinery only; it is not comparator performance
+evidence and not a legal determination.
+
+Independent adversarial exact-head verification of the D132/D133 lane demonstrated two
+defects. First, merge-blocking: exact upstream source-byte binding did not bind the bytes
+Python can execute, because porcelain untracked-file reporting honors ignore rules while the
+import system does not. The verifier planted a cache-valid hostile bytecode payload under an
+ignored `__pycache__` in a copy of the real pinned UniMatch tree, restored the exact tracked
+source bytes and the cache-validation mtime, and observed source custody pass, porcelain
+empty, and a fresh interpreter execute the hostile payload. Because the payload was planted
+before validation, it was not covered by D133's post-check host-mutation residual. The
+governed repair is that source custody no longer depends on ignore semantics: every
+non-directory entry anywhere in the source tree — ignored or not — must be exactly a tracked
+regular file already recomputed as its pinned blob object, symlinked directories are refused,
+and only the top-level `.git` object-database storage entry is excluded. The upstream import
+boundary additionally disables bytecode-cache writes, so the measurement itself never writes
+execution-visible caches into the pinned trees (which would otherwise defeat later custody
+re-validation) and no cache can exist to be read at validation time. The independent attack
+was re-executed against this repair on a copy of the same pinned UniMatch clone: custody now
+fails closed naming the exact payload path, while the hostile control still demonstrates the
+substitution is exploitable when validation is bypassed. Mutation between validation and
+import, direct object-database mutation, graft/shallow state, malicious host executables and
+post-check host mutation remain residuals exactly as stated in D132/D133.
+
+Second, the seed scan parsed only lowercase `*.json` filenames, so a tracked `results/` blob
+such as `upper.JSON` was neither parsed nor recorded — an exact-registration mismatch with
+the stated recursive tracked-result JSON scan. The governed repair widens the tripwire
+without weakening it: every tracked blob under `results/` is enumerated and recorded with its
+object identity, content hash and a JSON status, so no tracked file is invisible; strict
+duplicate-rejecting JSON parsing is attempted on every blob rather than a filename-selected
+subset, so case variants and JSON bytes under extensionless or other filenames are scanned; a
+parse failure fails closed whenever the bytes are JSON-shaped by lowercase `.json` suffix or
+by an opening brace/bracket, while empty or binary blobs that make no JSON claim are recorded
+as non-JSON without seed scanning. The scan remains a tripwire, not proof of
+non-contamination: strings, floats, booleans, nonseed keys, compressed payloads, deleted
+files, notebooks, logs and operator memory remain outside it, and `docs/DESIGN-V2.md` now
+states the exact file-selection ontology.
+
+This correction does not alter the D129 output algebra, comparator schema, scientific
+decision rules, asset pins, licence semantics, semantic reproduction tolerances, the freeze
+rule, or any historical result. No comparator output exists.
+
+**Reverses if:** a later dated prefreeze decision written before the first registered held-out
+comparator inference replaces these custody or scan-selection rules with stronger exact
+mechanisms; or the owner/maintainer rejects this machinery before merge or freeze, in which
+case no measurement may cite it. A weakening after any output governed by these gates exists
+may not be applied retroactively.
+
+## D146 — Prefreeze execution custody uses an isolated exact-byte source copy, not the upstream checkout
+
+2026-12-12. **Prefreeze engineering/evidence-custody correction before any comparator
+measurement, freeze tag, checkpoint download, model inference, licence acceptance, endpoint
+spend, corpus access or outcome row.** No frozen pre-registration text, historical result,
+D129 output-admission/scoring algebra, tolerance, seed, asset byte, paper source or owner
+decision is edited or created. `results/flow_gain_prior_methods.json` remains forbidden and
+absent in this lane. This entry governs machinery only; it is not comparator performance
+evidence and not a legal determination.
+
+Independent adversarial exact-head verification of D143 demonstrated that the ignored-payload
+scan still was not a complete execution boundary. `os.walk` silently omitted the contents of
+an execute-only `__pycache__` directory because no error handler or auditability rule existed;
+Python does not need to list that directory to traverse it to a deterministic cache filename.
+A pre-planted cache-valid hostile payload therefore remained invisible to validation, while a
+fresh interpreter executed it from the upstream checkout. More generally, even a perfectly
+audited source tree is only evidence at the instant it was scanned: the code that mattered was
+still imported later from the mutable checkout.
+
+The correction has two layers. First, payload enumeration now uses explicit audited directory
+listing rather than silent `os.walk` omission. An unreadable or execute-only directory is a
+custody failure, and symlinked entries remain outside custody. Second, and more importantly,
+upstream execution no longer uses the upstream checkout as the import root. At model-load time
+the harness revalidates the pinned commit/index/worktree byte binding, copies only tracked
+regular files whose bytes recompute as their pinned Git blob objects, writes them into a fresh
+private temporary tree, verifies exact post-write readback, purges preloaded same-name Python
+modules, and imports from that copy. Untracked and ignored payloads — including every planted
+`__pycache__` file — are not copied regardless of ignore rules or directory permissions. The
+import boundary still suppresses bytecode-cache writes in the private copy. Regression fixtures
+cover execute-only audit failure, isolation of the hostile ignored bytecode payload even under
+a simulated scan miss, clean source execution from the copy, and replacement of preloaded
+same-name module state.
+
+This correction does not alter the D129 output algebra, comparator schema, scientific decision
+rules, asset pins, licence semantics, semantic reproduction tolerances, the freeze rule, or any
+historical result. No comparator output exists. Mutation of the private copy by the host after
+readback, direct object-database mutation, graft/shallow state, malicious host executables and
+hostile in-process harness mutation remain residuals; they are not scientific or licence
+assumptions.
+
+**Reverses if:** a later dated prefreeze decision written before the first registered held-out
+comparator inference replaces this execution-custody mechanism with a stronger exact mechanism;
+or the owner/maintainer rejects this machinery before merge or freeze, in which case no
+measurement may cite it. A weakening after any output governed by these gates exists may not be
+applied retroactively.
+
+## D135 — Synthetic label-source admissibility is separation-policy machinery, never independence proof or an H1a outcome
+
+2026-12-12. **Pre-measurement machinery decision. No frozen pre-registration text,
+measurement contract, result artifact, corpus input, pilot value, human label, comparator
+outcome, licence representation, external hosted write, owner decision, or scientific outcome
+is edited or created.** This entry governs only synthetic evidence-custody machinery.
+
+H1a remains exactly the registered label-source agreement gate and arm selector. Nothing here
+recomputes, narrows, satisfies, fails, or replaces it. D038's training lineage remains terminal
+for the existing probe/judge pair under the independent-source reading: the manipulation head
+was fitted on stored judge responses, so agreement on that line cannot be independent-source
+agreement merely because inference, file custody, row order, or output directories are later
+separated. No implementation in this lane repairs that pair.
+
+The implemented `lsa/v0-synthetic` object family in `src/cyclegraph/lsa.py`, documented in
+`docs/LABEL-SOURCE-ADMISSIBILITY.md`, is a separate schema family from the D129 comparator
+output-object algebra and does not reuse comparator outcome rows, comparator-arm trust,
+adapter trust, or masked-output semantics. It evaluates declared `AdmissibilityPolicy`,
+`FrozenSamplePlan`, `SourceRoleDeclaration`, `FrozenInputManifest`, `DependencyLedger`,
+`CustodyAttestation`, `ProductionRunManifest`, `LabelBatchManifest`, and canonical label-row
+evidence. The strongest positive verdict is `SEPARATION_POLICY_SATISFIED` with proof class
+`policy_conformance_not_independence`, `scientific_effect: none`,
+`arm_selection_effect: none`, and `owner_decision_required: true`.
+
+The machinery is fail-closed over exact bytes and declared lineage: recursive duplicate-key
+rejection, strict UTF-8/canonical serialization, exact object-member and row order, strict
+types, exact sample-plan coverage, object identity collision rejection, hash continuity,
+dependency cycles, mutable frozen inputs, shared-input substitution, cross-lane reads, shared
+custody, agreement feedback, and transitive teacher-response contamination are adversarially
+tested in `tests/test_lsa_admissibility.py` using the deterministic synthetic fixture bundle
+in `tests/fixtures/lsa/valid_separation/` generated by
+`scripts/build_lsa_synthetic_fixtures.py`. Teacher-student rejection includes direct,
+transformed/transitive, threshold-selected, reverse, and weights-only lineage. The verdict is
+not a label file and cannot be consumed by `scripts/compare_label_sources.py` as one;
+admissibility remains upstream of and separate from any future authorized comparison.
+
+A positive verdict is not proof of statistical, semantic, causal, physical, or epistemic
+independence. Undeclared copying, paraphrased teacher judgments, memory, shared pretraining,
+construct non-equivalence, correlated errors, and self-attestation limits remain. The owner
+decision between independent-source agreement and narrowed teacher-student substitution
+semantics is unchanged and still required. Direct rubric gain is zero until that ruling and a
+real authorized measurement path exist.
+
+**Reverses if:** the owner or maintainer rejects this machinery before merge; a defect in its
+parser, schema, dependency, custody, or fixture logic is demonstrated and corrected under a
+new dated entry; or a future owner/scientific ruling redefines the admissibility question, in
+which case this machinery is evaluated against that ruling rather than silently reinterpreted.
+No future correction may retroactively convert `SEPARATION_POLICY_SATISFIED` into independence
+proof, an H1a verdict, or arm selection.
+
+## D139 — Dependency and verdict scans are iterative so hostile depth cannot crash admissibility evaluation
+
+2026-12-12. **Machinery defect correction under D135. No frozen pre-registration text,
+measurement contract, result artifact, corpus input, pilot value, human label, comparator
+outcome, licence representation, external hosted write, owner decision, or scientific outcome
+is edited or created.** H1a remains `UNTESTED`, and the owner decision about independent-source
+versus teacher-student substitution semantics remains unchanged and required.
+
+Independent adversarial verification demonstrated that D135's dependency-cycle detector used
+recursive graph traversal. A schema-conformant synthetic dependency chain deeper than Python's
+recursion ceiling could therefore terminate evaluation with an uncaught recursion error instead
+of a verdict. That violated the lane's fail-closed evidence-custody contract even though no
+scientific evidence or real label production was involved.
+
+The correction replaces recursive dependency cycle detection with iterative white/grey/black
+depth-first traversal and makes the verdict-overclaim tree scan iterative. The deterministic
+synthetic fixture generator's complete files also now pass through the repository's atomic
+single-file write boundary rather than direct path writes; regeneration remains allowed for
+these synthetic fixtures and is byte-identical. Regression fixtures in
+`tests/test_lsa_admissibility.py` now cover a schema-conformant synthetic candidate
+dependency chain at 1,500 inserted artifacts through the real CLI, a same-depth cyclic chain
+that must return `INADMISSIBLE_DEPENDENCY`, and a same-depth nested hostile verdict object for
+the anti-overclaim scan. These fixtures remain synthetic machinery evidence only. They do not
+make separation statistically independent, repair D038's terminal probe/judge training lineage,
+compute agreement, select an arm, or alter any measured or terminal artifact.
+
+**Reverses if:** the owner or maintainer rejects this defect correction before merge; a defect
+in the iterative traversal or its regression fixtures is demonstrated and corrected under a new
+dated entry; or a future governed schema revision replaces the dependency evidence model. No
+reversal may retroactively convert `SEPARATION_POLICY_SATISFIED` into independence proof, an
+H1a verdict, or arm selection.
+
+## D142 — Shared-input identity and production chronology are machine-checkable admissibility requirements
+
+2026-12-12. **Machinery defect correction under D135. No frozen pre-registration text,
+measurement contract, result artifact, corpus input, pilot value, human label, comparator
+outcome, licence representation, external hosted write, owner decision, or scientific outcome
+is edited or created.** H1a remains `UNTESTED`, and the owner decision about independent-source
+versus teacher-student substitution semantics remains unchanged and required.
+
+Independent adversarial verification demonstrated two fail-closed custody defects in the D135
+oracle. First, both roles could name the same shared input artifact while binding it to
+different byte hashes, and a shared dependency could be omitted from `shared_input_artifact_ids`
+while remaining in the dependency closure. Second, production could start before its frozen
+inputs were sealed, or a label batch could be sealed before production ended. Those are
+machine-checkable contradictions in declared custody evidence; admitting them under
+`SEPARATION_POLICY_SATISFIED` overstated only policy conformance, never independence, but even
+that limited conformance was false.
+
+The correction requires the shared dependency closure disclosed in each role ledger to match
+that role's frozen shared-input set exactly, requires the reference and candidate shared-input
+artifact identity/hash maps to agree, reconciles same-named shared/external dependency artifact
+hashes across roles, treats common or byte-identical frozen inputs as machine-detectable shared
+inputs even if hostile evidence mislabels their producer role, and rejects the two impossible
+production chronologies above. Positive
+verdict role summaries now also hash-bind the role declaration, frozen-input manifest, and
+production-run manifest objects they rely on; failure verdicts use explicit zero digests as
+before. Regression fixtures in `tests/test_lsa_admissibility.py` cover exact cross-role shared
+hash substitution, omitted shared-input disclosure, both chronology contradictions, and the
+expanded positive hash binding. These are synthetic machinery corrections only. They do not
+repair D038's terminal probe/judge lineage, prove source independence, compute agreement,
+select an arm, alter measured or terminal artifacts, or create any scientific outcome.
+
+**Reverses if:** the owner or maintainer rejects this defect correction before merge; a defect
+in the shared-input reconciliation, chronology checks, or regression fixtures is demonstrated
+and corrected under a new dated entry; or a future governed schema revision replaces this
+custody evidence model. No reversal may retroactively convert `SEPARATION_POLICY_SATISFIED`
+into independence proof, an H1a verdict, or arm selection.
+
+## D145 — Production source artifacts cannot bypass the frozen-input boundary through ledger-only raw inputs
+
+2026-12-12. **Machinery defect correction under D135. No frozen pre-registration text,
+measurement contract, result artifact, corpus input, pilot value, human label, comparator
+outcome, licence representation, external hosted write, owner decision, or scientific outcome
+is edited or created.** H1a remains `UNTESTED`, and the owner decision about independent-source
+versus teacher-student substitution semantics remains unchanged and required.
+
+Independent adversarial verification of the D142 repair demonstrated a scoped-reconciliation
+bypass: a schema-conformant ledger could connect an unfrozen `synthetic_frames` artifact to the
+sealed rows through a `raw_input` edge while omitting that artifact from the frozen input
+manifest and custody read set. Because the artifact could be labelled role-produced, neither
+the shared/external frozen-input consistency rule nor the cross-role frozen-input
+reconciliation ruled it out. Both roles could therefore declare the same artifact identifier
+with different hashes, or byte-identical inputs under divergent identifiers, and still obtain
+`SEPARATION_POLICY_SATISFIED`; even a one-role unfrozen raw input was admitted. That was false
+policy conformance over machine-readable evidence, not merely the unavoidable residual that a
+ledger cannot prove undeclared copying.
+
+The correction defines every terminal-ancestry artifact with no declared parent as a
+production source. Such a source must be present in the same role's frozen input manifest with
+the same artifact identity and hash. Once inside the frozen manifest, D142's common-identity
+and byte-identity reconciliation applies across roles, and the custody read-set rule covers its
+hash. A ledger-only raw input can no longer bypass freezing by self-labelling as role-produced.
+Regression fixtures cover a one-role unfrozen raw input and the cross-role ledger-only
+same-identity/different-hash attack; contamination fixtures now declare their teacher or copied
+source artifacts as frozen/custody-read inputs where necessary so the contamination tests
+continue to isolate the lineage defect rather than the freeze omission. These are synthetic
+machinery corrections only. They do not repair D038's terminal probe/judge lineage, prove
+source independence, detect an input misrepresented as derived from a frozen parent, compute
+agreement, select an arm, alter measured or terminal artifacts, or create any scientific
+outcome.
+
+**Reverses if:** the owner or maintainer rejects this defect correction before merge; a defect
+in the production-source closure or its regression fixtures is demonstrated and corrected under
+a new dated entry; or a future governed schema revision replaces this custody evidence model.
+No reversal may retroactively convert `SEPARATION_POLICY_SATISFIED` into independence proof, an
+H1a verdict, or arm selection.
+
 ## D136 — Prefreeze synthetic lens-aware parametric ego-motion machinery for issue 38
 
 2026-12-12. **Prefreeze machinery decision made before the issue-38 experiment artifact exists.** No frozen pre-registration text, rubric text, production speed rule, corpus artifact, historical measured value, licence posture, or exposure claim is edited or created. This is post hoc synthetic machinery evidence only; nothing registered is changed.

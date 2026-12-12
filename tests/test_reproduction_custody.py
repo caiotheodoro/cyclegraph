@@ -1,0 +1,207 @@
+"""Adversarial custody controls layered on the issue-16 reproduction machinery."""
+
+from __future__ import annotations
+
+import json
+import subprocess
+import sys
+from pathlib import Path
+
+import pytest
+
+ROOT = Path(__file__).resolve().parent.parent
+sys.path.insert(0, str(ROOT / "scripts"))
+
+from compare_flow_gain_semantic import load_semantic_contract as real_load_contract  # noqa: E402
+import make_readme_figure as figure_script  # noqa: E402
+import measure_flow_gain_seeds as seeds_script  # noqa: E402
+import replicate_semantic  # noqa: E402
+import reproduce  # noqa: E402
+import summarise_seed_intervals as intervals_script  # noqa: E402
+from protected_outputs import (  # noqa: E402
+    ProtectedOutputError,
+    install_isolated_capability,
+    protected_output_alias,
+    require_output_admission,
+)
+
+
+def _git(cwd: Path, *args: str) -> str:
+    result = subprocess.run(["git", *args], cwd=cwd, check=True, capture_output=True)
+    return result.stdout.decode().strip()
+
+
+def _commit_all(path: Path) -> str:
+    _git(path, "add", ".")
+    _git(path, "-c", "user.name=test", "-c", "user.email=test@example.invalid",
+         "commit", "-qm", "commit")
+    return _git(path, "rev-parse", "HEAD")
+
+
+def _input_repo(path: Path) -> None:
+    path.mkdir()
+    _git(path, "init", "-q")
+    for relative in reproduce.PROTECTED:
+        target = path / relative
+        target.parent.mkdir(parents=True, exist_ok=True)
+        target.write_text("reference\n")
+    (path / "input.py").write_text("clean\n")
+    _commit_all(path)
+
+
+def test_direct_protected_writer_entrypoints_refuse_before_measurement(
+        capsys: pytest.CaptureFixture[str]) -> None:
+    """F6 negative control: historical defaults cannot overwrite reference evidence directly."""
+    assert seeds_script.main(["--seeds", "0", "--raft-seeds", "0"]) == 2
+    assert intervals_script.main([]) == 2
+    assert figure_script.main([]) == 2
+    err = capsys.readouterr().err
+    assert err.count("output aliases protected reference artifact") == 3
+
+
+def test_protected_output_alias_and_isolated_capability(tmp_path: Path) -> None:
+    protected = tmp_path / "results" / "flow_gain_seeds.json"
+    protected.parent.mkdir(parents=True)
+    protected.write_text("reference\n")
+    assert protected_output_alias(tmp_path, Path("results/../results/flow_gain_seeds.json")) == (
+        "results/flow_gain_seeds.json")
+    hardlink = tmp_path / "hardlink.json"
+    hardlink.hardlink_to(protected)
+    assert protected_output_alias(tmp_path, hardlink) == "results/flow_gain_seeds.json"
+
+    target = Path("results/flow_gain_seed_intervals.json")
+    with pytest.raises(ProtectedOutputError, match="protected reference artifact"):
+        require_output_admission(tmp_path, target, {})
+    env: dict[str, str] = {}
+    install_isolated_capability(tmp_path, env)
+    assert require_output_admission(tmp_path, target, env) == tmp_path / target
+
+
+def test_archive_export_transformations_fail_blob_object_verification(
+        tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    """Archive-time substitution or omission cannot masquerade as committed input bytes."""
+    repo = tmp_path / "repo"
+    repo.mkdir()
+    _git(repo, "init", "-q")
+    (repo / ".gitattributes").write_text("x export-subst\n")
+    (repo / "x").write_text("$Format:%H$\n")
+    _commit_all(repo)
+    monkeypatch.setattr(reproduce, "ROOT", repo)
+    extraction = tmp_path / "extract"
+    extraction.mkdir()
+    with pytest.raises(reproduce.ProtectedArtifactError, match="do not verify as committed blob"):
+        reproduce.copy_tracked_tree(extraction)
+
+    ignored = tmp_path / "ignored-repo"
+    ignored.mkdir()
+    _git(ignored, "init", "-q")
+    (ignored / ".gitattributes").write_text("x export-ignore\n")
+    (ignored / "x").write_text("input\n")
+    (ignored / "y").write_text("input\n")
+    _commit_all(ignored)
+    monkeypatch.setattr(reproduce, "ROOT", ignored)
+    second = tmp_path / "extract-ignored"
+    second.mkdir()
+    with pytest.raises(reproduce.ProtectedArtifactError, match="does not equal"):
+        reproduce.copy_tracked_tree(second)
+
+
+def test_committed_blob_object_identity_is_recorded_and_verified(
+        tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    repo = tmp_path / "repo"
+    _input_repo(repo)
+    monkeypatch.setattr(reproduce, "ROOT", repo)
+    extraction = tmp_path / "extract"
+    extraction.mkdir()
+    custody = reproduce.copy_tracked_tree(extraction)
+    assert custody["replacement_objects_disabled"] is True
+    assert custody["blob_object_hashes_verified"] is True
+    assert len(str(custody["head_tree"])) == 40
+    entries = custody["entries"]
+    assert isinstance(entries, list)
+    entry = next(row for row in entries if row["path"] == "input.py")
+    assert entry["git_object_id"] == _git(repo, "rev-parse", "HEAD:input.py")
+    assert entry["object_hash_verified"] is True
+
+
+def test_byte_evidence_directory_refuses_repository_and_input_aliases(
+        tmp_path: Path, monkeypatch: pytest.MonkeyPatch,
+        capsys: pytest.CaptureFixture[str]) -> None:
+    repo = tmp_path / "repo"
+    _input_repo(repo)
+    monkeypatch.setattr(reproduce, "ROOT", repo)
+
+    inside = repo / "evidence"
+    assert reproduce.main(["--evidence-dir", str(inside)]) == 2
+    assert not inside.exists()
+    assert "inside the repository input tree" in capsys.readouterr().err
+
+    protected = repo / "results" / "flow_gain_seeds.json"
+    outside_hardlink = tmp_path / "outside-evidence"
+    outside_hardlink.hardlink_to(protected)
+    assert reproduce.main(["--evidence-dir", str(outside_hardlink)]) == 2
+    assert "aliases protected reference artifact" in capsys.readouterr().err
+
+    tracked = repo / "input.py"
+    tracked_hardlink = tmp_path / "tracked-evidence"
+    tracked_hardlink.hardlink_to(tracked)
+    assert reproduce.main(["--evidence-dir", str(tracked_hardlink)]) == 2
+    assert "aliases tracked input" in capsys.readouterr().err
+
+
+def test_semantic_contract_is_loaded_from_committed_input_extraction(
+        tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    """The mutable checkout contract is not reread after the clean-tree time-of-check."""
+    monkeypatch.setattr(reproduce, "git_tree_problems", lambda: [])
+    monkeypatch.setattr(reproduce, "git_diff_quiet", lambda *paths: True)
+    monkeypatch.setattr(reproduce, "fingerprint_protected", lambda root: {})
+    monkeypatch.setattr(reproduce, "runtime_refusals", lambda *args: [])
+    monkeypatch.setattr(reproduce, "declared_numeric_runtime_refusals", lambda root: [])
+    monkeypatch.setattr(reproduce, "raft_checkpoint_preflight", lambda root: ([], {}))
+    monkeypatch.setattr(replicate_semantic, "canonical_container_mismatches", lambda: [])
+    monkeypatch.setattr(replicate_semantic, "canonical_cpu_mismatches", lambda: [])
+
+    def copy_minimal(workspace: Path) -> dict[str, object]:
+        contract = workspace / "scripts" / "semantic_reproduction_contract.json"
+        contract.parent.mkdir(parents=True)
+        contract.write_text("not-json")
+        return {"entries": []}
+
+    seen: list[Path] = []
+    def observe(path: Path) -> tuple[dict[str, object], str]:
+        seen.append(path)
+        return real_load_contract(path)
+
+    monkeypatch.setattr(reproduce, "copy_tracked_tree", copy_minimal)
+    monkeypatch.setattr("replicate_semantic.load_semantic_contract", observe)
+    report = tmp_path / "report.json"
+    assert replicate_semantic.main(["--report-out", str(report)]) == 2
+    assert seen and str(seen[0]).startswith("/tmp/cyclegraph-replicate-")
+    payload = json.loads(report.read_text())
+    assert "semantic contract error" in payload["failures"][0]
+
+
+def test_semantic_report_identity_and_write_once(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    """F2/report custody: identity keys are present and an older report is not replaced."""
+    monkeypatch.setattr(reproduce, "git_tree_problems", lambda: ["forced early refusal"])
+    report = tmp_path / "semantic-report.json"
+    assert replicate_semantic.main(["--report-out", str(report)]) == 2
+    before = report.read_bytes()
+    payload = json.loads(before)
+    assert len(payload["source_identity"]["commit"]) == 40
+    assert len(payload["source_identity"]["tree"]) == 40
+    assert payload["source_identity"]["replacement_objects_disabled"] is True
+    assert "declared_base_image" in payload["image_identity"]
+    assert "local_image_id" in payload["image_identity"]
+    assert "canonical_env_sha256" in payload["environment_identity"]
+    assert payload["environment_identity"]["ambient_environment_recorded"] is False
+
+    assert replicate_semantic.main(["--report-out", str(report)]) == 1
+    assert report.read_bytes() == before
+
+
+def test_semantic_report_out_refuses_tracked_input_aliases() -> None:
+    target = ROOT / "scripts" / "reproduce.py"
+    before = target.read_bytes()
+    assert replicate_semantic.main(["--report-out", "scripts/reproduce.py"]) == 2
+    assert target.read_bytes() == before

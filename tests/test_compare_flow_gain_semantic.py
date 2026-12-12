@@ -202,14 +202,14 @@ def test_contract_rejects_tolerant_or_absent_default(tmp_path: Path) -> None:
     target = tmp_path / "bad.json"
     target.write_text(json.dumps(payload))
     with pytest.raises(compare.SemanticContractError):
-        compare.load_semantic_contract(target)
+        compare.load_semantic_contract(target, expected_sha256=None)
 
     payload = json.loads(CONTRACT.read_text())
     for artifact in payload["artifacts"].values():
         del artifact["default_rule"]
     target.write_text(json.dumps(payload))
     with pytest.raises(compare.SemanticContractError):
-        compare.load_semantic_contract(target)
+        compare.load_semantic_contract(target, expected_sha256=None)
 
     payload = json.loads(CONTRACT.read_text())
     for artifact in payload["artifacts"].values():
@@ -220,7 +220,7 @@ def test_contract_rejects_tolerant_or_absent_default(tmp_path: Path) -> None:
         break
     target.write_text(json.dumps(payload))
     with pytest.raises(compare.SemanticContractError):
-        compare.load_semantic_contract(target)
+        compare.load_semantic_contract(target, expected_sha256=None)
 
 
 def test_knee_spread_uses_the_underlying_quantum(
@@ -355,10 +355,68 @@ def test_diagnostic_rule_kind_is_confined_to_fixed_probe_output_hashes(
     weakened = copy.deepcopy(contract[0])
     rules = weakened["artifacts"]["results/flow_gain_seeds.json"]["rules"]
     measurement_rule = copy.deepcopy(rules[0])
-    measurement_rule["pattern"] = "/farneback_by_width/*/by_displacement/*/hand_displacement_px"
+    measurement_rule["pattern"] = "/farneback_by_width/*/by_displacement/*/hand_displacement_px/diagnostic_shadow"
     measurement_rule["rule"] = "diagnostic"
     rules.append(measurement_rule)
     path = tmp_path / "weakened-contract.json"
     path.write_text(json.dumps(weakened))
     with pytest.raises(compare.SemanticContractError, match="not a fixed numerical-probe"):
-        compare.load_semantic_contract(path)
+        compare.load_semantic_contract(path, expected_sha256=None)
+
+
+def test_governed_contract_hash_is_pinned_and_duplicate_keys_fail(tmp_path: Path) -> None:
+    contract, digest = compare.load_semantic_contract(CONTRACT)
+    assert digest == compare.SEMANTIC_CONTRACT_SHA256
+    assert contract["schema_version"] == 2
+    mutated = tmp_path / "semantic-contract-shadow-fixture.json"
+    try:
+        mutated.write_bytes(CONTRACT.read_bytes().replace(b'"schema_version": 2', b'"schema_version": 3', 1))
+        with pytest.raises(compare.SemanticContractError, match="hash"):
+            compare.load_semantic_contract(mutated)
+    finally:
+        mutated.unlink(missing_ok=True)
+
+    duplicate = tmp_path / "semantic-contract-duplicate-fixture.json"
+    try:
+        duplicate.write_bytes(b'{"schema_version": 2, "schema_version": 2, "artifacts": {}}')
+        with pytest.raises(compare.SemanticContractError, match="duplicate JSON object key"):
+            compare.load_semantic_contract(duplicate, expected_sha256=None)
+    finally:
+        duplicate.unlink(missing_ok=True)
+
+
+def test_contract_rejects_duplicate_and_overlapping_rule_patterns(tmp_path: Path) -> None:
+    base = json.loads(CONTRACT.read_text())
+    artifact = "results/flow_gain_seeds.json"
+    original_rules = base["artifacts"][artifact]["rules"]
+
+    duplicate = copy.deepcopy(base)
+    duplicate["artifacts"][artifact]["rules"] = [copy.deepcopy(original_rules[0]),
+                                                 copy.deepcopy(original_rules[0])]
+    target = tmp_path / "duplicate-rule.json"
+    target.write_text(json.dumps(duplicate))
+    with pytest.raises(compare.SemanticContractError, match="duplicate rule pattern"):
+        compare.load_semantic_contract(target, expected_sha256=None)
+
+    overlap = copy.deepcopy(base)
+    first = copy.deepcopy(original_rules[0])
+    second = copy.deepcopy(original_rules[0])
+    first["pattern"] = "/a/*/c"
+    second["pattern"] = "/a/b/*"
+    first["rule"] = second["rule"] = "exact"
+    first.pop("tolerance", None)
+    second.pop("tolerance", None)
+    overlap["artifacts"][artifact]["rules"] = [first, second]
+    target.write_text(json.dumps(overlap))
+    with pytest.raises(compare.SemanticContractError, match="overlapping rule patterns"):
+        compare.load_semantic_contract(target, expected_sha256=None)
+
+
+def test_semantic_artifact_duplicate_keys_fail_before_comparison(tmp_path: Path) -> None:
+    spec = compare.spec_for_artifact(
+        compare.load_semantic_contract(CONTRACT)[0], "results/flow_gain_seeds.json")
+    duplicate = tmp_path / "duplicate-artifact.json"
+    duplicate.write_bytes(b'{"seeds": [0], "seeds": [1]}')
+    report = compare.compare_artifact_files(duplicate, duplicate, spec)
+    assert report["verdict"] == "fail"
+    assert any("duplicate JSON object key" in failure for failure in report["failures"])

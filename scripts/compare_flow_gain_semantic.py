@@ -47,10 +47,14 @@ from decimal import Decimal, InvalidOperation
 from pathlib import Path
 from typing import Any
 
-from artifact_io import atomic_write_text
+from artifact_io import StrictJsonError, atomic_write_text, strict_json_loads_bytes
 
 ROOT = Path(__file__).resolve().parent.parent
 CONTRACT_RELATIVE_PATH = "scripts/semantic_reproduction_contract.json"
+# D132 hash-pins the governed contract bytes. Changing the contract and this constant in the
+# same commit is not circular when the commit carries a dated pre-outcome decision delta; any
+# other mutation fails closed before adjudication.
+SEMANTIC_CONTRACT_SHA256 = "a19c07b93d365a918fbd0bea30684628b0950896166dc958d6eea05f96f42d4c"
 
 
 class SemanticContractError(RuntimeError):
@@ -61,12 +65,17 @@ def _sha256_bytes(raw: bytes) -> str:
     return hashlib.sha256(raw).hexdigest()
 
 
-def load_semantic_contract(path: Path) -> tuple[dict[str, Any], str]:
+def load_semantic_contract(path: Path, *, expected_sha256: str | None = SEMANTIC_CONTRACT_SHA256
+                           ) -> tuple[dict[str, Any], str]:
     try:
         raw = path.read_bytes()
-        contract = json.loads(raw)
-    except (OSError, json.JSONDecodeError) as exc:
+        contract = strict_json_loads_bytes(raw)
+    except (OSError, StrictJsonError) as exc:
         raise SemanticContractError(f"semantic reproduction contract cannot be parsed: {exc}") from exc
+    digest = _sha256_bytes(raw)
+    if expected_sha256 is not None and digest != expected_sha256:
+        raise SemanticContractError(
+            "semantic reproduction contract hash is not the governed pinned bytes")
     if not isinstance(contract, dict):
         raise SemanticContractError("semantic reproduction contract is not a JSON object")
     if contract.get("schema_version") != 2:
@@ -83,9 +92,20 @@ def load_semantic_contract(path: Path) -> tuple[dict[str, Any], str]:
             raise SemanticContractError(
                 f"artifact {name}: default_rule must be present and exact; an absent or "
                 "tolerant default is not a fail-closed contract")
-        for rule in rules:
+        seen_patterns: set[str] = set()
+        for index, rule in enumerate(rules):
             if not isinstance(rule, dict) or not isinstance(rule.get("pattern"), str):
                 raise SemanticContractError(f"artifact {name}: rule without a pattern")
+            pattern = rule["pattern"]
+            if pattern in seen_patterns:
+                raise SemanticContractError(f"artifact {name}: duplicate rule pattern {pattern!r}")
+            seen_patterns.add(pattern)
+            for prior in rules[:index]:
+                prior_pattern = prior.get("pattern") if isinstance(prior, dict) else None
+                if (isinstance(prior_pattern, str)
+                        and _patterns_overlap(prior_pattern, pattern)):
+                    raise SemanticContractError(
+                        f"artifact {name}: overlapping rule patterns {prior_pattern!r} and {pattern!r}")
             kind = rule.get("rule")
             if kind not in ("exact", "quantized", "diagnostic"):
                 raise SemanticContractError(f"artifact {name}: unknown rule kind {kind!r}")
@@ -110,7 +130,16 @@ def load_semantic_contract(path: Path) -> tuple[dict[str, Any], str]:
                 if not isinstance(rule.get("justification"), str) or not rule["justification"]:
                     raise SemanticContractError(
                         f"artifact {name}: quantized rule {rule['pattern']!r} carries no justification")
-    return contract, _sha256_bytes(raw)
+    return contract, digest
+
+
+def _patterns_overlap(left: str, right: str) -> bool:
+    """Whether two one-segment-star patterns can both match one concrete leaf path."""
+    left_parts = left.split("/")
+    right_parts = right.split("/")
+    return (len(left_parts) == len(right_parts)
+            and all(a == b or a == "*" or b == "*"
+                    for a, b in zip(left_parts, right_parts, strict=True)))
 
 
 def _matches(pattern: str, path: str) -> bool:
@@ -406,9 +435,9 @@ def compare_artifact_files(
     report["reference_sha256"] = _sha256_bytes(reference_raw)
     report["regenerated_sha256"] = _sha256_bytes(regenerated_raw)
     try:
-        reference = json.loads(reference_raw)
-        regenerated = json.loads(regenerated_raw)
-    except json.JSONDecodeError as exc:
+        reference = strict_json_loads_bytes(reference_raw)
+        regenerated = strict_json_loads_bytes(regenerated_raw)
+    except StrictJsonError as exc:
         report.update({"verdict": "fail", "failures": [f"artifact cannot be parsed: {exc}"],
                        "movements": [], "diagnostics": []})
         return report
