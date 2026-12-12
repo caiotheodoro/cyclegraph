@@ -165,3 +165,4 @@ append-only, and the entries themselves are the authority.
 | [D163](DECISIONS.md#d163--lsa-failure-detail-custody-binds-every-evidence-controlled-prose-channel) | 2026-12-12 | LSA failure-detail custody binds every evidence-controlled prose channel | H1a | — |
 | [D168](DECISIONS.md#d168--exact-audit-bootstrap-disables-python-site-processing-as-well-as-isolated-path-mode) | 2026-12-12 | Exact audit bootstrap disables Python site processing as well as isolated path mode | — | — |
 | [D169](DECISIONS.md#d169--comparator-measurement-containers-run-without-network-capability) | 2026-12-12 | Comparator measurement containers run without network capability | — | — |
+| [D170](DECISIONS.md#d170--comparator-reference-inputs-and-outcome-admission-use-separate-mounts) | 2026-12-12 | Comparator reference inputs and outcome admission use separate mounts | — | — |
