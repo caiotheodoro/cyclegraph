@@ -91,7 +91,7 @@ def ratio(numerator: float | None, denominator: float | None, places: int) -> fl
     return round(float(numerator / denominator), places)
 
 
-def vector_list(values: list[float] | tuple[float, ...], places: int = 10) -> list[float]:
+def vector_list(values: list[float] | tuple[float, ...], places: int) -> list[float]:
     return [round(float(v), places) for v in values]
 
 
@@ -261,7 +261,7 @@ def _method_metrics(
         if estimate.coefficients is None:
             predicted = np.full_like(total_flow, np.nan, dtype=np.float32)
         else:
-            coefficients = vector_list(estimate.coefficients)
+            coefficients = vector_list(estimate.coefficients, places)
             from cyclegraph.signal.egomotion_parametric import predict_flow_on_mask  # noqa: PLC0415
             predicted = predict_flow_on_mask(
                 scene.fitting_camera, spec, estimate.coefficients, evaluation_support
@@ -351,8 +351,8 @@ def _evaluate_row(contract: JsonObject, row: JsonObject, layer: str) -> JsonObje
         "layer": layer,
         "scene_family": str(row["scene_family"]),
         "motion_case_id": str(row["motion_case_id"]),
-        "rotation_rad_per_pair": vector_list(rotation),
-        "translation_m_per_pair": vector_list(translation),
+        "rotation_rad_per_pair": vector_list(rotation, places),
+        "translation_m_per_pair": vector_list(translation, places),
         "hand_motion_case": str(row["hand_motion_case"]),
         "hand_pose_id": str(row["hand_pose_id"]),
         "mask_condition": str(row["mask_condition"]),
@@ -461,7 +461,7 @@ def build_payload(contract_path: Path) -> JsonObject:
         "aggregates": _aggregate(rows),
         "deletion_tests": contract["deletion_expectations"],
         "limitations": [
-            "translation parallax is structurally irreducible to a depth-unaware method",
+            "within this fixed depth-unaware parametric model class, translation parallax cannot be driven exactly to zero when depth varies; the measured floor is model-class evidence, not a universal impossibility proof",
             "planar coefficients are algebraic full-rank reparameterisations with exact projective redundancies removed, never metric translation or plane-normal parameters",
             "oracle-depth cancellation is an information upper bound, never deployable machinery",
             "planar synthetic scenes are not factory scenes",
@@ -512,6 +512,11 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument("--contract", default="scripts/egomotion_parametric_contract.json")
     parser.add_argument("--out", default="results/egomotion_parametric.json")
     parser.add_argument("--compare", default=None)
+    parser.add_argument(
+        "--overwrite-reference",
+        action="store_true",
+        help="permit replacing an existing output artifact; comparison regeneration never needs it",
+    )
     args = parser.parse_args(argv)
 
     contract_path = ROOT / args.contract
@@ -521,6 +526,13 @@ def main(argv: list[str] | None = None) -> int:
         if compare_path.resolve() == out.resolve():
             print("REFUSING: comparison output must not overwrite the reference artifact", file=sys.stderr)
             return 2
+    if args.compare is None and out.exists() and not args.overwrite_reference:
+        print(
+            "REFUSING: output artifact exists; use --compare for reproduction or "
+            "--overwrite-reference for an explicitly governed replacement",
+            file=sys.stderr,
+        )
+        return 2
     payload = build_payload(contract_path)
     text = canonical_json(payload)
 

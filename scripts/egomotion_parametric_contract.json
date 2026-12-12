@@ -295,8 +295,8 @@
     {
       "id": "rot_yaw_2",
       "rotation_deg_per_s": [
-        2.0,
         0.0,
+        2.0,
         0.0
       ],
       "translation_m_per_s": [
@@ -308,8 +308,8 @@
     {
       "id": "rot_yaw_30",
       "rotation_deg_per_s": [
-        30.0,
         0.0,
+        30.0,
         0.0
       ],
       "translation_m_per_s": [
@@ -321,8 +321,8 @@
     {
       "id": "rot_pitch_10",
       "rotation_deg_per_s": [
-        0.0,
         10.0,
+        0.0,
         0.0
       ],
       "translation_m_per_s": [

@@ -113,3 +113,31 @@ def test_compare_mode_refuses_to_alias_the_reference_before_regeneration() -> No
     )
     assert result.returncode == 2
     assert "must not overwrite the reference artifact" in result.stderr
+
+
+def test_writer_refuses_unmarked_replacement_of_an_existing_artifact(tmp_path: Path) -> None:
+    out = tmp_path / "existing.json"
+    out.write_text("{}\n", encoding="utf-8")
+    result = subprocess.run(
+        [
+            sys.executable,
+            "scripts/measure_egomotion_parametric.py",
+            "--out", str(out),
+        ],
+        cwd=ROOT,
+        capture_output=True,
+        text=True,
+        check=False,
+        timeout=20,
+    )
+    assert result.returncode == 2
+    assert "REFUSING: output artifact exists" in result.stderr
+    assert out.read_text(encoding="utf-8") == "{}\n"
+
+
+def test_contract_rotation_labels_match_axis_components() -> None:
+    contract = load_json_strict(CONTRACT)
+    motions = {row["id"]: row["rotation_deg_per_s"] for row in contract["motion_cases"]}
+    assert motions["rot_yaw_2"][0] == 0.0 and motions["rot_yaw_2"][1] == 2.0
+    assert motions["rot_yaw_30"][0] == 0.0 and motions["rot_yaw_30"][1] == 30.0
+    assert motions["rot_pitch_10"][0] == 10.0 and motions["rot_pitch_10"][1] == 0.0

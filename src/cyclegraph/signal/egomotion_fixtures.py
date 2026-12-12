@@ -137,7 +137,7 @@ def background_depth(
             normal /= float(np.linalg.norm(normal))
             denom = rays @ normal
             with np.errstate(divide="ignore", invalid="ignore"):
-                depth = sloped_distance_m / denom
+                depth = sloped_distance_m * rays[..., 2] / denom
         else:
             depth.fill(np.nan)
             for plane in piecewise_planes:
@@ -145,7 +145,7 @@ def background_depth(
                 normal /= float(np.linalg.norm(normal))
                 denom = rays @ normal
                 with np.errstate(divide="ignore", invalid="ignore"):
-                    plane_depth = plane.distance_m / denom
+                    plane_depth = plane.distance_m * rays[..., 2] / denom
                 region = (
                     (xnorm >= plane.x_range[0]) & (xnorm <= plane.x_range[1])
                     & (ynorm >= plane.y_range[0]) & (ynorm <= plane.y_range[1])

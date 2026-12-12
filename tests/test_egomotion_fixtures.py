@@ -6,6 +6,8 @@ from typing import Literal
 
 import numpy as np
 
+from cyclegraph.signal.synthetic import Scene, analytic_flow, unproject
+
 from cyclegraph.signal.egomotion_fixtures import (
     PlaneSpec,
     SyntheticSceneFixture,
@@ -90,6 +92,33 @@ def test_rolling_shutter_fixture_is_row_dependent() -> None:
     assert np.isfinite(top).all() and np.isfinite(bottom).all() and np.isfinite(centre).all()
     assert not np.allclose(top, bottom)
     assert not np.allclose(rolling, global_flow)
+
+
+def test_sloped_plane_depth_is_the_exact_plane_in_camera_coordinates() -> None:
+    fixture = _fixture(family="sloped_planar")
+    normal = np.asarray((0.25, 0.1, 1.0), dtype=np.float64)
+    normal /= float(np.linalg.norm(normal))
+    ys, xs = np.mgrid[0:fixture.camera.height, 0:fixture.camera.width].astype(np.float64)
+    pixels = np.stack([xs, ys], axis=-1)
+    rays = unproject(fixture.camera, pixels)
+    finite = np.isfinite(fixture.background_depth_m)
+    points = rays * (fixture.background_depth_m / rays[..., 2])[..., None]
+    violation = np.abs((points @ normal) - 2.5)[finite]
+    assert float(np.max(violation)) < 1e-10
+
+
+def test_rotation_vector_components_match_the_repository_yaw_pitch_roll_semantics() -> None:
+    fixture = _fixture()
+    cases: tuple[tuple[Literal["yaw", "pitch", "roll"], list[float]], ...] = (
+        ("yaw", [0.0, 0.013, 0.0]),
+        ("pitch", [0.013, 0.0, 0.0]),
+        ("roll", [0.0, 0.0, 0.013]),
+    )
+    for axis, vector in cases:
+        expected = analytic_flow(Scene(fixture.camera, fixture.hand_box), rotation_rad=0.013, axis=axis)
+        got = exact_camera_flow(fixture.camera, fixture.depth_m, vector, [0.0, 0.0, 0.0])
+        finite = np.isfinite(expected).all(axis=-1) & np.isfinite(got).all(axis=-1)
+        np.testing.assert_allclose(got[finite], expected[finite], rtol=0.0, atol=2e-6)
 
 
 def test_rotation_matrix_deterministic_identity_and_axis_angle() -> None:
