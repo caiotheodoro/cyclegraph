@@ -656,6 +656,23 @@ def test_shared_dependency_must_be_disclosed_as_shared_input(tmp_path: Path) -> 
     )
 
 
+def test_malformed_shared_dependency_types_fail_closed_without_crash(tmp_path: Path) -> None:
+    bundle = copy_fixture(tmp_path)
+
+    def malformed_shared_ids(frozen: JsonObject) -> None:
+        shared = cast(list[JsonValue], frozen["shared_input_artifact_ids"])
+        shared.append(cast(JsonValue, []))
+
+    mutate_obj(bundle / "candidate" / "frozen_input_manifest.json", malformed_shared_ids)
+
+    def malformed_artifact_id(ledger: JsonObject) -> None:
+        artifacts = cast(list[JsonValue], ledger["artifacts"])
+        cast(JsonObject, artifacts[0])["artifact_id"] = cast(JsonValue, [])
+
+    mutate_obj(bundle / "candidate" / "dependency_ledger.json", malformed_artifact_id)
+    assert status(bundle) == "INADMISSIBLE_SCHEMA"
+
+
 def test_production_cannot_start_before_frozen_inputs_are_sealed(tmp_path: Path) -> None:
     bundle = copy_fixture(tmp_path)
 

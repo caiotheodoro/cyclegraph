@@ -1285,13 +1285,16 @@ def evaluate_bundle_dir(bundle_dir: Path, *, created_utc: str) -> JsonObject:
         if any(item not in frozen_by_id for item in shared_ids):
             dependency_errors.append(f"{role}: shared input reference is outside the frozen input manifest")
         ledger_artifacts = cast(list[JsonValue], evidence.ledger.value["artifacts"])
-        shared_id_set = {cast(str, item) for item in shared_ids}
-        if len(shared_id_set) != len(shared_ids):
+        shared_id_values = [item for item in shared_ids if isinstance(item, str)]
+        shared_id_set = set(shared_id_values)
+        if len(shared_id_set) != len(shared_id_values):
             dependency_errors.append(f"{role}: shared input artifact identifiers contain duplicates")
         shared_ledger_ids = {
-            cast(str, cast(JsonObject, artifact).get("artifact_id"))
+            artifact_id
             for artifact in ledger_artifacts
-            if cast(JsonObject, artifact).get("producer_role") == "shared"
+            if isinstance(artifact, dict)
+            for artifact_id in [artifact.get("artifact_id")]
+            if isinstance(artifact_id, str) and artifact.get("producer_role") == "shared"
         }
         if shared_ledger_ids != shared_id_set:
             dependency_errors.append(
@@ -1363,16 +1366,22 @@ def evaluate_bundle_dir(bundle_dir: Path, *, created_utc: str) -> JsonObject:
         }
         shared_ids = cast(list[JsonValue], frozen["shared_input_artifact_ids"])
         shared_maps[role] = {
-            cast(str, artifact_id): cast(str, frozen_by_id[cast(str, artifact_id)].get("sha256"))
+            artifact_id: cast(str, frozen_by_id[artifact_id].get("sha256"))
             for artifact_id in shared_ids
-            if cast(str, artifact_id) in frozen_by_id
+            if isinstance(artifact_id, str) and artifact_id in frozen_by_id
         }
         ledger_artifacts = cast(list[JsonValue], evidence.ledger.value["artifacts"])
         dependency_maps[role] = {
-            cast(str, cast(JsonObject, artifact).get("artifact_id")): cast(
-                str, cast(JsonObject, artifact).get("sha256"))
+            artifact_id: artifact_sha
             for artifact in ledger_artifacts
-            if cast(JsonObject, artifact).get("producer_role") in {"shared", "external"}
+            if isinstance(artifact, dict)
+            for artifact_id in [artifact.get("artifact_id")]
+            for artifact_sha in [artifact.get("sha256")]
+            if (
+                isinstance(artifact_id, str)
+                and isinstance(artifact_sha, str)
+                and artifact.get("producer_role") in {"shared", "external"}
+            )
         }
     if shared_maps["reference"] != shared_maps["candidate"]:
         dependency_errors.append(
