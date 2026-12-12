@@ -50,7 +50,10 @@ python3 -I "$AUDIT_SCRIPT" "$HARNESS" "$HEAD_COMMIT"
 
 # Build from the audited harness rather than the mutable launcher checkout. Image content is
 # therefore governed by the same exact committed-byte boundary as the executed harness.
-docker build -f "$HARNESS/Dockerfile.reproduce" -t "$IMAGE" "$HARNESS"
+IMAGE_ID_FILE="$HARNESS_PARENT/image.id"
+docker build --iidfile "$IMAGE_ID_FILE" -f "$HARNESS/Dockerfile.reproduce" -t "$IMAGE" "$HARNESS"
+IMAGE_ID=$(cat "$IMAGE_ID_FILE")
+IMAGE_REPO_DIGESTS=$(docker image inspect --format '{{json .RepoDigests}}' "$IMAGE_ID")
 
 run_container() {
     docker run --rm \
@@ -63,12 +66,14 @@ run_container() {
         -e CYCLEGRAPH_HELDOUT_RELEASE_ID \
         -e CYCLEGRAPH_HELDOUT_RELEASE_URL \
         -e CYCLEGRAPH_HELDOUT_RELEASE_CREATED_AT \
+        -e CYCLEGRAPH_REPRO_IMAGE_ID="$IMAGE_ID" \
+        -e CYCLEGRAPH_REPRO_IMAGE_REPO_DIGESTS="$IMAGE_REPO_DIGESTS" \
         -v "$HARNESS:/work:ro" \
         "$@" \
         -v "$ROOT/results:/work/results" \
         -v "$CACHE:/torch-home:ro" \
         -w /work \
-        "$IMAGE" timeout --signal=TERM --kill-after=10s 12h python scripts/canonical_numeric_runtime.py python scripts/measure_flow_gain_prior_methods.py
+        "$IMAGE_ID" timeout --signal=TERM --kill-after=10s 12h python scripts/canonical_numeric_runtime.py python scripts/measure_flow_gain_prior_methods.py
 }
 
 set --

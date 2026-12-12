@@ -482,6 +482,9 @@ def test_fetch_script_is_shell_parseable_and_pins_every_external_input() -> None
     assert '"$ROOT/Dockerfile.reproduce"' not in runner
     assert runner.index('clone --no-local --no-checkout') < runner.index('docker build')
     assert runner.index('audit_exact_worktree.py') < runner.index('docker build')
+    assert 'docker build --iidfile "$IMAGE_ID_FILE"' in runner
+    assert '"$IMAGE_ID" timeout' in runner
+    assert '"$IMAGE" timeout' not in runner
 
 
 def test_container_runner_executes_an_exact_clone_without_ignored_payloads(tmp_path: Path) -> None:
@@ -529,6 +532,8 @@ def test_container_runner_executes_an_exact_clone_without_ignored_payloads(tmp_p
         "#!/usr/bin/env python3\n"
         "import json, os, sys\n"
         "if len(sys.argv) > 1 and sys.argv[1] == 'build':\n"
+        "    iid = sys.argv[sys.argv.index('--iidfile') + 1]\n"
+        "    open(iid, 'w').write('sha256:fake\\n')\n"
         "    raise SystemExit(0)\n"
         "if len(sys.argv) > 2 and sys.argv[1] == 'image' and sys.argv[2] == 'inspect':\n"
         "    print('[]' if 'RepoDigests' in ' '.join(sys.argv) else 'sha256:fake')\n"
@@ -570,6 +575,8 @@ def test_container_runner_executes_an_exact_clone_without_ignored_payloads(tmp_p
     assert record["audit_exists"] is True
     assert record["payload_exists"] is False
     assert record["same_as_linked"] is False
+    assert "sha256:fake" in record["argv"]
+    assert "cyclegraph-reproduce:canonical-cpu-v2" not in record["argv"]
     assert not shadow_marker.exists()
     assert f"{linked}:/work:ro" not in record["argv"]
 

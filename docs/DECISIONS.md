@@ -6575,6 +6575,37 @@ cleanliness check without executable mutable conversion paths; or the owner/main
 this machinery before merge, in which case no reproduction evidence may cite it. A weakening
 after evidence governed by these wrappers exists may not be applied retroactively.
 
+## D164 — Numerical launches run the build's immutable image identity, not a mutable tag
+
+2026-12-12. **Engineering/evidence-custody correction before any comparator measurement,
+corpus access, licence acceptance, endpoint spend or new scientific outcome.** No frozen
+pre-registration text, historical result, tolerance, seed, artifact byte, paper source or
+owner decision is edited or created. This entry governs reproduction and semantic-replication
+launch machinery only; it is not numerical evidence and does not alter any measured value.
+
+The exact-harness repair made committed source bytes explicit, but the container launch still
+resolved the mutable image tag a second time. After `docker build`, the wrapper inspected the
+tag and later passed the same tag to `docker run`. A concurrent launcher could retag that name
+between build, identity capture and run, so the evidence could describe the image produced by
+one build while the container executed another image under the same mutable name. That is an
+operational race in custody, not a claim that Docker or the host is adversary-proof.
+
+The correction keeps the stable tag only as a build/cache convenience while binding execution
+to the build result itself. Each wrapper asks Docker to write the build's image ID to a private
+harness-side `--iidfile`, reads that immutable image reference, inspects repository digests by
+that ID, and passes the ID—not the tag—to `docker run`. The fake-Docker custody regression now
+records the launched image reference and requires the immutable ID rather than the mutable tag.
+
+This does not extend the boundary to a hostile Docker daemon, post-audit harness mutation,
+host compromise or a malicious installed `docker` binary. It removes same-user accidental or
+opportunistic tag substitution between the audited build and measured launch. Image identity
+and repository digest fields remain operational evidence for the machine-class-scoped run.
+
+**Reverses if:** a later dated pre-measurement decision replaces `--iidfile` plus immutable-ID
+launch with a stronger build/launch identity mechanism; or the owner/maintainer rejects this
+machinery before merge, in which case no reproduction evidence may cite it. A weakening after
+evidence governed by these wrappers exists may not be applied retroactively.
+
 ## D142 — Shared-input identity and production chronology are machine-checkable admissibility requirements
 
 2026-12-12. **Machinery defect correction under D135. No frozen pre-registration text,
