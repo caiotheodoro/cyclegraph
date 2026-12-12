@@ -1102,3 +1102,74 @@ def test_cli_writes_once_and_never_overwrites(tmp_path: Path) -> None:
     second = subprocess.run(command, cwd=ROOT, capture_output=True, text=True, check=False)
     assert second.returncode == 2
     assert "already exists" in second.stderr
+
+def test_hostile_extra_object_key_is_digest_bound(tmp_path: Path) -> None:
+    bundle = copy_fixture(tmp_path)
+    hostile = "H1a ho-lds"
+
+    def extra_key(obj: JsonObject) -> None:
+        obj[hostile] = True
+
+    mutate_obj(bundle / "candidate" / "role_declaration.json", extra_key)
+    verdict = evaluate(bundle)
+    assert verdict["status"] == "INADMISSIBLE_SCHEMA"
+    assert validate_verdict_object(verdict) == []
+    flattened = json.dumps(verdict)
+    assert hostile not in flattened
+    expected = opaque_identifier_digest(hostile)
+    assert f"extra_digests=['{expected}']" in flattened
+
+
+def test_hostile_duplicate_json_member_is_digest_bound(tmp_path: Path) -> None:
+    bundle = copy_fixture(tmp_path)
+    hostile = "H1a ho-lds"
+    path = bundle / "candidate" / "role_declaration.json"
+    path.write_text(
+        "{" + json.dumps(hostile) + ":true," + json.dumps(hostile) + ":false,"
+        + path.read_text().lstrip("{"),
+        encoding="utf-8")
+    verdict = evaluate(bundle)
+    assert verdict["status"] == "INADMISSIBLE_DUPLICATE_KEY"
+    assert validate_verdict_object(verdict) == []
+    flattened = json.dumps(verdict)
+    assert hostile not in flattened
+    expected = opaque_identifier_digest(hostile)
+    assert f"duplicate object member digest {expected}" in flattened
+
+
+def test_hostile_missing_evidence_path_cannot_enter_failure_detail(tmp_path: Path) -> None:
+    bundle = copy_fixture(tmp_path)
+    hostile = "H1a ho-lds.json"
+
+    def hostile_path(bundle_obj: JsonObject) -> None:
+        candidate = cast(JsonObject, bundle_obj["candidate"])
+        candidate["role_declaration"] = hostile
+
+    mutate_obj(bundle / "bundle.json", hostile_path)
+    verdict = evaluate(bundle)
+    assert verdict["status"] == "INCOMPLETE_EVIDENCE"
+    assert validate_verdict_object(verdict) == []
+    flattened = json.dumps(verdict)
+    assert hostile not in flattened
+    assert "missing evidence slot: candidate:role_declaration" in flattened
+
+
+def test_hostile_duplicate_object_identity_is_digest_bound(tmp_path: Path) -> None:
+    bundle = copy_fixture(tmp_path)
+    hostile = "H1a ho-lds"
+
+    def hostile_policy(obj: JsonObject) -> None:
+        obj["policy_id"] = hostile
+
+    def hostile_batch(obj: JsonObject) -> None:
+        obj["batch_id"] = hostile
+
+    mutate_obj(bundle / "policy.json", hostile_policy)
+    mutate_obj(bundle / "candidate" / "label_batch_manifest.json", hostile_batch)
+    verdict = evaluate(bundle)
+    assert verdict["status"] == "INADMISSIBLE_SCHEMA"
+    assert validate_verdict_object(verdict) == []
+    flattened = json.dumps(verdict)
+    assert hostile not in flattened
+    expected = opaque_identifier_digest(hostile)
+    assert f"duplicate object identity digest {expected}" in flattened
