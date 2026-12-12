@@ -2449,6 +2449,73 @@ def test_source_tree_ignored_pycache_bytecode_substitution_fails_closed(tmp_path
         comparator_assets._verify_source_worktree_bytes(repo)
 
 
+def test_execute_only_pycache_directory_cannot_hide_payload_from_audit(tmp_path: Path) -> None:
+    """Execute-only cache directories are audit failures, not silently skipped payloads."""
+    repo = _freeze_repo(tmp_path)
+    module, _original = _pycache_attack_fixture(repo)
+    cache = module.parent / "__pycache__"
+    cache.chmod(0o111)
+    try:
+        with pytest.raises(comparator_assets.AssetGovernanceError,
+                           match="entries cannot be audited"):
+            comparator_assets._verify_source_worktree_bytes(repo)
+        with pytest.raises(comparator_assets.AssetGovernanceError,
+                           match="entries cannot be audited"):
+            comparator_assets.copy_tracked_source_to_measurement_custody(repo)
+    finally:
+        cache.chmod(0o755)
+
+
+def test_measurement_custody_copy_excludes_ignored_payloads_even_if_scan_misses(
+        tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    """The execution root is a copy of exact tracked bytes, never the upstream tree itself."""
+    repo = _freeze_repo(tmp_path)
+    module, _original = _pycache_attack_fixture(repo)
+    monkeypatch.setattr(
+        comparator_assets, "_verify_source_worktree_bytes",
+        lambda path: {"tracked_files": 0, "tracked_bytes": 0})
+    custody_root, evidence = comparator_assets.copy_tracked_source_to_measurement_custody(repo)
+    assert evidence["tracked_files"] >= 1
+    assert not (custody_root / "pkg" / "__pycache__").exists()
+    imported = subprocess.run(
+        [sys.executable, "-c",
+         "import sys; sys.path.insert(0, sys.argv[1]); import pkg.mod; print(pkg.mod.VALUE)",
+         str(custody_root)],
+        capture_output=True, text=True, timeout=30)
+    assert imported.returncode == 0
+    assert "HOSTILE_BYTECODE_EXECUTED" not in imported.stdout
+    assert imported.stdout.strip() == "clean"
+
+
+def test_fresh_upstream_import_root_replaces_preloaded_module_state(tmp_path: Path) -> None:
+    """A preloaded in-memory module cannot bypass the pinned copied source bytes."""
+    repo = _freeze_repo(tmp_path)
+    module = repo / "pkg" / "mod.py"
+    package = repo / "pkg"
+    package.mkdir()
+    (package / "__init__.py").write_bytes(b"")
+    module.write_bytes(b"VALUE = 'pinned'\n")
+    _git(repo, "add", "pkg")
+    _git(repo, "commit", "-qm", "pinned package")
+    sys.modules["pkg"] = type(sys)("pkg")
+    sys.modules["pkg.mod"] = type(sys)("pkg.mod")
+    cast(Any, sys.modules["pkg.mod"]).VALUE = "preloaded-hostile"
+    try:
+        custody_root, _custody = flow_arms._fresh_upstream_import_root(
+            repo, _git(repo, "rev-parse", "HEAD"), "pkg")
+        assert str(custody_root) not in sys.path
+        sys.path.insert(0, str(custody_root))
+        try:
+            import pkg.mod  # type: ignore[import-not-found]  # noqa: F401
+        finally:
+            sys.path.remove(str(custody_root))
+        assert sys.modules["pkg.mod"].VALUE == "pinned"
+    finally:
+        for name in list(sys.modules):
+            if name == "pkg" or name.startswith("pkg."):
+                sys.modules.pop(name, None)
+
+
 def test_source_tree_extra_ignored_untracked_and_symlink_payloads_fail_closed(
         tmp_path: Path) -> None:
     repo = _freeze_repo(tmp_path)
@@ -2488,7 +2555,7 @@ def test_source_import_guard_writes_no_bytecode_cache(tmp_path: Path) -> None:
     # Control: an unguarded import writes an execution-visible cache.
     sys.path.insert(0, str(module_dir))
     try:
-        import controlmod  # noqa: F401
+        import controlmod  # type: ignore[import-not-found]  # noqa: F401
     finally:
         sys.path.remove(str(module_dir))
         sys.modules.pop("controlmod", None)
@@ -2501,7 +2568,7 @@ def test_source_import_guard_writes_no_bytecode_cache(tmp_path: Path) -> None:
         assert sys.dont_write_bytecode
         sys.path.insert(0, str(module_dir))
         try:
-            import guardedmod  # noqa: F401
+            import guardedmod  # type: ignore[import-not-found]  # noqa: F401
         finally:
             sys.path.remove(str(module_dir))
             sys.modules.pop("guardedmod", None)

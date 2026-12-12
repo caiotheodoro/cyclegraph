@@ -7,10 +7,13 @@ recorded a decision elsewhere, while the licence question remains an owner/legal
 
 from __future__ import annotations
 
+import atexit
 import hashlib
 import os
+import shutil
 import stat
 import subprocess
+import tempfile
 from dataclasses import dataclass
 from datetime import date
 from pathlib import Path
@@ -316,34 +319,149 @@ def _verify_no_extra_execution_payloads(path: Path, tracked: set[bytes]) -> None
     cache or any other ignored extra module is invisible to porcelain while remaining visible
     to the Python import system. Source custody therefore cannot depend on ignore semantics:
     every non-directory entry under the tree — ignored or not — must be exactly a tracked
-    regular file already recomputed as its pinned blob object. Symlinked directories redirect
-    module resolution and are refused even when empty. The top-level `.git` entry (directory
-    or worktree pointer file) is object-database storage rather than source payload and is the
-    only exclusion; a `.git` name at any deeper level is not special-cased, so its contents
-    are ordinary extra payloads. Empty directories carry no executable bytes and are inert.
+    regular file already recomputed as its pinned blob object. Enumeration itself must be
+    auditable: unlike `os.walk` without `onerror`, this scan does not silently skip a directory
+    whose entries cannot be listed. An execute-only cache directory is therefore a custody
+    failure even though Python could still traverse it to a deterministic cache filename.
+    Symlinked entries redirect module resolution and are refused even when empty. The
+    top-level `.git` entry (directory or worktree pointer file) is object-database storage
+    rather than source payload and is the only exclusion; a `.git` name at any deeper level is
+    not special-cased, so its contents are ordinary extra payloads. Empty directories carry no
+    executable bytes and are inert.
     """
     root = os.fsencode(path)
-    for current, dirnames, filenames in os.walk(root):
+    stack = [root]
+    while stack:
+        current = stack.pop()
         at_root = current == root
-        kept: list[bytes] = []
-        for dirname in dirnames:
-            full = os.path.join(current, dirname)
-            if at_root and dirname == b".git":
+        try:
+            entries = list(os.scandir(current))
+        except OSError as exc:
+            raise AssetGovernanceError(
+                "source asset contains a directory whose execution-visible entries cannot "
+                f"be audited: {os.fsdecode(current)}") from exc
+        for entry in entries:
+            name = os.fsencode(entry.name) if isinstance(entry.name, str) else entry.name
+            full = os.path.join(current, name)
+            if at_root and name == b".git":
                 continue
-            if os.path.islink(full):
+            try:
+                if entry.is_symlink():
+                    symlink_kind = "symlinked directory" if entry.is_dir() else "symlink"
+                    raise AssetGovernanceError(
+                        f"source asset contains a {symlink_kind} outside measurement custody: "
+                        f"{os.fsdecode(os.path.relpath(full, root))}")
+                if entry.is_dir(follow_symlinks=False):
+                    stack.append(full)
+                    continue
+            except OSError as exc:
                 raise AssetGovernanceError(
-                    "source asset contains a symlinked directory outside measurement custody")
-            kept.append(dirname)
-        dirnames[:] = kept
-        for filename in filenames:
-            if at_root and filename == b".git":
-                continue
-            full = os.path.join(current, filename)
+                    "source asset entry type cannot be audited: "
+                    f"{os.fsdecode(os.path.relpath(full, root))}") from exc
             relative = os.path.relpath(full, root)
             if relative not in tracked:
                 raise AssetGovernanceError(
                     "source asset contains an untracked or ignored execution-visible payload "
                     f"outside the pinned upstream byte binding: {os.fsdecode(relative)}")
+
+
+def _custody_relative_parts(name: bytes) -> list[str]:
+    """Validate a Git index path as a relative path and return filesystem components."""
+    if not name or b"\0" in name:
+        raise AssetGovernanceError("source asset index contains a malformed custody path")
+    raw_parts = name.split(b"/")
+    if any(part in (b"", b".", b"..") for part in raw_parts):
+        raise AssetGovernanceError("source asset index path escapes measurement custody")
+    return [os.fsdecode(part) for part in raw_parts]
+
+
+def copy_tracked_source_to_measurement_custody(
+        path: Path, *, expected_commit: str | None = None,
+        custody_parent: Path | None = None) -> tuple[Path, dict[str, Any]]:
+    """Copy exact pinned tracked source bytes into a fresh private execution directory.
+
+    Scanning the upstream checkout can establish that no payload is visible at one instant,
+    but the import that matters happens later. This routine therefore treats the upstream
+    checkout only as evidence input: it revalidates the index/worktree byte binding, copies
+    only tracked regular files whose bytes recompute as their pinned Git blob objects, writes
+    them into a fresh private temporary tree, verifies exact readback bytes, and returns that
+    tree as the only import root. Ignored or untracked files — including every planted
+    `__pycache__` payload — are simply never copied, regardless of directory permission or
+    ignore-rule tricks. The cleanup is process-lifetime deferred so lazy upstream imports can
+    still resolve during inference. Mutation of the private copy by the host after readback
+    remains the documented post-check hostile-host residual.
+    """
+    if expected_commit is not None and _git_head(path) != expected_commit:
+        raise AssetGovernanceError(
+            f"source asset is not at the registered commit {expected_commit}: {path}")
+    _verify_source_worktree_bytes(path)
+    object_format = _git_object_format(path)
+    entries = _git_index_entries(path)
+    destination = Path(tempfile.mkdtemp(
+        prefix="cyclegraph-source-custody-",
+        dir=str(custody_parent) if custody_parent is not None else None))
+    try:
+        os.chmod(destination, 0o700)
+        copied: list[dict[str, Any]] = []
+        total_bytes = 0
+        for name, (mode, object_id) in sorted(entries.items()):
+            if mode not in ("100644", "100755"):
+                raise AssetGovernanceError(
+                    "source asset contains a symlink or non-regular tracked object")
+            parts = _custody_relative_parts(name)
+            source = path.joinpath(*parts)
+            try:
+                data = source.read_bytes()
+            except OSError as exc:
+                raise AssetGovernanceError(
+                    f"tracked source payload is unreadable during custody copy: {os.fsdecode(name)}") from exc
+            if _git_blob_digest(data, object_format) != object_id:
+                raise AssetGovernanceError(
+                    "tracked source payload changed or no longer matches its Git object "
+                    f"identity during custody copy: {os.fsdecode(name)}")
+            target = destination.joinpath(*parts)
+            target.parent.mkdir(parents=True, exist_ok=True)
+            flags = os.O_WRONLY | os.O_CREAT | os.O_EXCL | getattr(os, "O_NOFOLLOW", 0)
+            descriptor = os.open(target, flags, 0o444)
+            with os.fdopen(descriptor, "wb") as handle:
+                handle.write(data)
+            try:
+                readback = target.read_bytes()
+            except OSError as exc:
+                raise AssetGovernanceError(
+                    f"custody copy is unreadable after write: {os.fsdecode(name)}") from exc
+            if readback != data:
+                raise AssetGovernanceError(
+                    f"custody copy readback differs from pinned source bytes: {os.fsdecode(name)}")
+            total_bytes += len(data)
+            copied.append({
+                "path": os.fsdecode(name),
+                "bytes": len(data),
+                "sha256": hashlib.sha256(data).hexdigest(),
+                "git_object": object_id,
+            })
+        _verify_no_extra_execution_payloads(destination, set(entries))
+    except BaseException:
+        shutil.rmtree(destination, ignore_errors=True)
+        raise
+
+    def cleanup_custody_copy(target: Path = destination) -> None:
+        shutil.rmtree(target, ignore_errors=True)
+
+    atexit.register(cleanup_custody_copy)
+    return destination, {
+        "mode": ("fresh private copy of exact pinned tracked regular-file bytes; untracked "
+                 "and ignored source-tree payloads are not copied; copy bytes are Git-object "
+                 "validated before write and byte-compared after readback"),
+        "tracked_files": len(copied),
+        "tracked_bytes": total_bytes,
+        "object_format": object_format,
+        "pinned_commit": expected_commit,
+        "copied_files_sha256": hashlib.sha256(b"".join(
+            os.fsencode(str(item["path"])) + b"\0" + str(item["sha256"]).encode("ascii") + b"\0"
+            for item in copied
+        )).hexdigest(),
+    }
 
 
 def _verify_source_worktree_bytes(path: Path) -> dict[str, int]:

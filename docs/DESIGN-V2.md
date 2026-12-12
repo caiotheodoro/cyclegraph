@@ -369,13 +369,17 @@ card bytes by sha256/byte count. Source execution custody rejects skip-worktree/
 state and recomputes every tracked regular file as its exact Git blob object before inference.
 Because Git's untracked-file reporting honors ignore rules while the Python import system does
 not, custody additionally refuses any untracked or ignored non-directory payload anywhere in the
-source tree — including ignored `__pycache__` bytecode caches — and any symlinked directory;
-only the top-level `.git` object-database storage entry is excluded, and empty directories are
-inert. The upstream import boundary also disables bytecode-cache writes so the measurement
-itself never writes execution-visible caches into the pinned trees and no cache can exist to be
-read at validation time; mutation between validation and import remains a documented post-check
-host-mutation residual. Git object/provenance reads use Git's disabled-replacement object view
-so a local replace ref cannot make substituted payload bytes masquerade under the committed object name. The
+source tree — including ignored `__pycache__` bytecode caches — and any symlinked entry. The
+scan does not silently skip unreadable or execute-only directories: an enumeration failure is a
+custody failure. Only the top-level `.git` object-database storage entry is excluded, and empty
+directories are inert. The execution boundary is stronger than that point-in-time scan: upstream
+imports use a fresh private copy containing only exact tracked regular-file bytes, revalidated
+as pinned Git blob objects before write and byte-compared after readback. Ignored or untracked
+payloads are never copied, preloaded same-name Python modules are purged before import, and the
+import boundary disables bytecode-cache writes in the private copy. Mutation of that private
+copy by the host after readback remains a documented hostile-host residual. Git object/provenance
+reads use Git's disabled-replacement object view so a local replace ref cannot make substituted
+payload bytes masquerade under the committed object name. The
 attestation is only an owner-decision envelope recorded by hash; it is neither legal advice
 nor proof of legal status. The CoTracker CC-BY-NC licence/attribution decision and the GMFlow
 checkpoint-byte licence decision are explicit owner/legal inputs and are not resolved here.

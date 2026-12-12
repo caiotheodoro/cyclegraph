@@ -5796,3 +5796,49 @@ comparator inference replaces these custody or scan-selection rules with stronge
 mechanisms; or the owner/maintainer rejects this machinery before merge or freeze, in which
 case no measurement may cite it. A weakening after any output governed by these gates exists
 may not be applied retroactively.
+
+## D146 — Prefreeze execution custody uses an isolated exact-byte source copy, not the upstream checkout
+
+2026-12-12. **Prefreeze engineering/evidence-custody correction before any comparator
+measurement, freeze tag, checkpoint download, model inference, licence acceptance, endpoint
+spend, corpus access or outcome row.** No frozen pre-registration text, historical result,
+D129 output-admission/scoring algebra, tolerance, seed, asset byte, paper source or owner
+decision is edited or created. `results/flow_gain_prior_methods.json` remains forbidden and
+absent in this lane. This entry governs machinery only; it is not comparator performance
+evidence and not a legal determination.
+
+Independent adversarial exact-head verification of D143 demonstrated that the ignored-payload
+scan still was not a complete execution boundary. `os.walk` silently omitted the contents of
+an execute-only `__pycache__` directory because no error handler or auditability rule existed;
+Python does not need to list that directory to traverse it to a deterministic cache filename.
+A pre-planted cache-valid hostile payload therefore remained invisible to validation, while a
+fresh interpreter executed it from the upstream checkout. More generally, even a perfectly
+audited source tree is only evidence at the instant it was scanned: the code that mattered was
+still imported later from the mutable checkout.
+
+The correction has two layers. First, payload enumeration now uses explicit audited directory
+listing rather than silent `os.walk` omission. An unreadable or execute-only directory is a
+custody failure, and symlinked entries remain outside custody. Second, and more importantly,
+upstream execution no longer uses the upstream checkout as the import root. At model-load time
+the harness revalidates the pinned commit/index/worktree byte binding, copies only tracked
+regular files whose bytes recompute as their pinned Git blob objects, writes them into a fresh
+private temporary tree, verifies exact post-write readback, purges preloaded same-name Python
+modules, and imports from that copy. Untracked and ignored payloads — including every planted
+`__pycache__` file — are not copied regardless of ignore rules or directory permissions. The
+import boundary still suppresses bytecode-cache writes in the private copy. Regression fixtures
+cover execute-only audit failure, isolation of the hostile ignored bytecode payload even under
+a simulated scan miss, clean source execution from the copy, and replacement of preloaded
+same-name module state.
+
+This correction does not alter the D129 output algebra, comparator schema, scientific decision
+rules, asset pins, licence semantics, semantic reproduction tolerances, the freeze rule, or any
+historical result. No comparator output exists. Mutation of the private copy by the host after
+readback, direct object-database mutation, graft/shallow state, malicious host executables and
+hostile in-process harness mutation remain residuals; they are not scientific or licence
+assumptions.
+
+**Reverses if:** a later dated prefreeze decision written before the first registered held-out
+comparator inference replaces this execution-custody mechanism with a stronger exact mechanism;
+or the owner/maintainer rejects this machinery before merge or freeze, in which case no
+measurement may cite it. A weakening after any output governed by these gates exists may not be
+applied retroactively.
