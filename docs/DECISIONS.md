@@ -5989,3 +5989,34 @@ and repository digest fields remain operational evidence for the machine-class-s
 launch with a stronger build/launch identity mechanism; or the owner/maintainer rejects this
 machinery before merge, in which case no reproduction evidence may cite it. A weakening after
 evidence governed by these wrappers exists may not be applied retroactively.
+
+## D167 — Reproduction operator documentation follows harness-clone custody, not direct-checkout mounting
+
+2026-12-12. **Documentation/evidence-custody correction before any comparator measurement,
+corpus access, licence acceptance, endpoint spend or new scientific outcome.** No frozen
+pre-registration text, historical result, tolerance, seed, artifact byte, paper source or
+owner decision is edited or created. This entry reconciles operator-facing reproduction
+documentation with already implemented D161/D164 machinery; it is not numerical evidence and
+does not alter any measured value.
+
+Independent verification found that `docs/REPRODUCTION.md` still described the pre-D161
+operator boundary: direct repository read-only mounts, linked-worktree common-git mounts, and
+launcher clean-tree preflight refusal before image build. Those statements contradicted the
+harness actually launched after D161/D164. The wrapper now clones exact `HEAD` into a private
+harness, authenticates the audit helper as pinned blob bytes, executes it in isolated Python,
+audits the fresh clone before build, builds only from that harness, mounts only that harness,
+and launches the immutable image ID emitted by `docker build --iidfile`. Launcher-checkout
+dirt is non-input rather than something inspected through executable Git status/diff filter
+paths.
+
+The reproduction documentation now states that boundary directly. It continues to document
+the separate in-container closed-world check over the fresh audited harness and the immutable
+`git archive HEAD` extraction used by both measurement drivers. This correction creates no new
+end-to-end pass claim. It removes a governance mismatch that could have led an operator or
+reviewer to audit the wrong custody boundary.
+
+**Reverses if:** a later dated pre-measurement decision replaces the harness-clone boundary
+with a stronger authenticated construction and updates the operator documentation in the same
+change; or the owner/maintainer rejects this machinery before merge, in which case no
+reproduction evidence may cite it. A weakening after evidence governed by this boundary exists
+may not be applied retroactively.

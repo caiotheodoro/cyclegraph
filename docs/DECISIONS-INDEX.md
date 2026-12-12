@@ -140,3 +140,4 @@ append-only, and the entries themselves are the authority.
 | [D159](DECISIONS.md#d159--exact-audit-helpers-execute-as-pinned-blob-bytes-outside-every-mutable-import-path) | 2026-12-12 | Exact audit helpers execute as pinned blob bytes outside every mutable import path | — | — |
 | [D161](DECISIONS.md#d161--launcher-checkout-dirt-is-non-input-never-inspected-by-executable-git-filter-paths) | 2026-12-12 | Launcher-checkout dirt is non-input, never inspected by executable Git filter paths | — | — |
 | [D164](DECISIONS.md#d164--numerical-launches-run-the-builds-immutable-image-identity-not-a-mutable-tag) | 2026-12-12 | Numerical launches run the build's immutable image identity, not a mutable tag | — | — |
+| [D167](DECISIONS.md#d167--reproduction-operator-documentation-follows-harness-clone-custody-not-direct-checkout-mounting) | 2026-12-12 | Reproduction operator documentation follows harness-clone custody, not direct-checkout mounting | — | — |
