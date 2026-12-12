@@ -1577,8 +1577,9 @@ def _safe_reason_details(reasons: list[str]) -> list[str]:
     """Keep failure review detail useful without letting hostile evidence write claims."""
     safe: list[str] = []
     for reason in reasons:
-        upper = reason.upper()
-        if any(token in upper for token in OVERCLAIM_TOKENS) or IDENTIFIER_RE.search(reason):
+        normalized = re.sub(r"[^A-Z0-9]+", "_", reason.upper())
+        if (any(token in normalized for token in OVERCLAIM_TOKENS)
+                or IDENTIFIER_RE.search(reason)):
             safe.append("detail suppressed because hostile evidence text hit the anti-overclaim or identifier screen")
         else:
             safe.append(reason)
