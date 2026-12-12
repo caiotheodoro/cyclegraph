@@ -233,7 +233,7 @@ def _git_object_command(*args: str) -> list[str]:
 
     Local replace refs must never let substituted payloads masquerade under a pinned commit or
     blob identity. The worktree byte verifier independently recomputes blob IDs; this option
-    keeps revision resolution and index/object metadata in the same exact-object view. Direct
+    keeps revision resolution and tree/object metadata in the same exact-object view. Direct
     object-database mutation and post-check host mutation remain documented residuals.
     """
     return ["git", "--no-replace-objects", *args]
@@ -269,40 +269,45 @@ def _git_object_format(path: Path) -> str:
     return fmt
 
 
-def _git_index_entries(path: Path) -> dict[bytes, tuple[str, str]]:
-    """Tracked-index entries as `{path bytes: (mode, object id)}`, exact and duplicate-free."""
-    result = subprocess.run(_git_object_command("ls-files", "-s", "-z"), cwd=path,
-                            capture_output=True, check=False)
+def _git_commit_tree_entries(path: Path, commit: str) -> dict[bytes, tuple[str, str]]:
+    """Regular-file entries in the exact pinned commit tree as `{path: (mode, object id)}`.
+
+    The mutable index is not measurement authority: staging can make a substituted worktree
+    byte string self-consistent while `HEAD` still names the registered commit. Custody must
+    therefore enumerate paths, modes and blob object IDs from the pinned commit tree itself.
+    """
+    result = subprocess.run(
+        _git_object_command("ls-tree", "-r", "--full-tree", "-z", commit), cwd=path,
+        capture_output=True, check=False)
     if result.returncode != 0:
-        raise AssetGovernanceError(f"source asset index cannot be enumerated: {path}")
+        raise AssetGovernanceError(
+            f"source asset pinned commit tree cannot be enumerated: {path}")
     entries: dict[bytes, tuple[str, str]] = {}
     for record in result.stdout.split(b"\0"):
         if not record:
             continue
         meta, separator, name = record.partition(b"\t")
         parts = meta.split()
-        if not separator or len(parts) != 3 or parts[2] != b"0":
-            raise AssetGovernanceError(f"source asset index has a malformed or unmerged entry: {path}")
+        if not separator or len(parts) != 3:
+            raise AssetGovernanceError("source asset commit tree has a malformed entry")
+        mode_raw, object_type, object_id_raw = parts
+        try:
+            mode = mode_raw.decode("ascii")
+            object_type_text = object_type.decode("ascii")
+            object_id = object_id_raw.decode("ascii")
+        except UnicodeDecodeError as exc:
+            raise AssetGovernanceError("source asset commit tree object metadata is malformed") from exc
+        if object_type_text == "commit" or mode == "160000":
+            raise AssetGovernanceError("source asset submodules are outside measurement custody")
+        if object_type_text != "blob" or mode not in ("100644", "100755"):
+            raise AssetGovernanceError(
+                "source asset contains a symlink or non-regular tracked object")
         if name in entries:
-            raise AssetGovernanceError(f"source asset index has a duplicate path entry: {path}")
-        entries[name] = (parts[0].decode("ascii"), parts[1].decode("ascii"))
+            raise AssetGovernanceError("source asset commit tree has a duplicate path entry")
+        entries[name] = (mode, object_id)
+    if not entries:
+        raise AssetGovernanceError("source asset pinned commit tree contains no regular files")
     return entries
-
-
-def _git_index_tags(path: Path) -> dict[bytes, str]:
-    """`git ls-files -v` tags; lowercase tags expose assume-unchanged state."""
-    result = subprocess.run(_git_object_command("ls-files", "-v", "-z"), cwd=path,
-                            capture_output=True, check=False)
-    if result.returncode != 0:
-        raise AssetGovernanceError(f"source asset index tags cannot be enumerated: {path}")
-    tags: dict[bytes, str] = {}
-    for record in result.stdout.split(b"\0"):
-        if not record:
-            continue
-        if len(record) < 3 or record[1:2] != b" ":
-            raise AssetGovernanceError(f"source asset index tag record is malformed: {path}")
-        tags[record[2:]] = record[:1].decode("ascii")
-    return tags
 
 
 def _git_blob_digest(data: bytes, object_format: str) -> str:
@@ -366,12 +371,12 @@ def _verify_no_extra_execution_payloads(path: Path, tracked: set[bytes]) -> None
 
 
 def _custody_relative_parts(name: bytes) -> list[str]:
-    """Validate a Git index path as a relative path and return filesystem components."""
+    """Validate a pinned-tree path as a relative path and return filesystem components."""
     if not name or b"\0" in name:
-        raise AssetGovernanceError("source asset index contains a malformed custody path")
+        raise AssetGovernanceError("source asset pinned tree contains a malformed custody path")
     raw_parts = name.split(b"/")
     if any(part in (b"", b".", b"..") for part in raw_parts):
-        raise AssetGovernanceError("source asset index path escapes measurement custody")
+        raise AssetGovernanceError("source asset pinned-tree path escapes measurement custody")
     return [os.fsdecode(part) for part in raw_parts]
 
 
@@ -382,7 +387,7 @@ def copy_tracked_source_to_measurement_custody(
 
     Scanning the upstream checkout can establish that no payload is visible at one instant,
     but the import that matters happens later. This routine therefore treats the upstream
-    checkout only as evidence input: it revalidates the index/worktree byte binding, copies
+    checkout only as evidence input: it revalidates worktree bytes against the pinned commit tree, copies
     only tracked regular files whose bytes recompute as their pinned Git blob objects, writes
     them into a fresh private temporary tree, verifies exact readback bytes, and returns that
     tree as the only import root. Ignored or untracked files — including every planted
@@ -391,10 +396,11 @@ def copy_tracked_source_to_measurement_custody(
     still resolve during inference. Mutation of the private copy by the host after readback
     remains the documented post-check hostile-host residual.
     """
-    if expected_commit is not None and _git_head(path) != expected_commit:
+    head = _git_head(path)
+    if expected_commit is not None and head != expected_commit:
         raise AssetGovernanceError(
             f"source asset is not at the registered commit {expected_commit}: {path}")
-    entries, object_format, _binding = _validated_source_index(path)
+    entries, object_format, _binding = _validated_source_tree(path, head)
     _verify_no_extra_execution_payloads(path, set(entries))
     destination = Path(tempfile.mkdtemp(
         prefix="cyclegraph-source-custody-",
@@ -457,7 +463,7 @@ def copy_tracked_source_to_measurement_custody(
         "tracked_files": len(copied),
         "tracked_bytes": total_bytes,
         "object_format": object_format,
-        "pinned_commit": expected_commit,
+        "pinned_commit": head,
         "copied_files_sha256": hashlib.sha256(b"".join(
             os.fsencode(str(item["path"])) + b"\0" + str(item["sha256"]).encode("ascii") + b"\0"
             for item in copied
@@ -465,53 +471,45 @@ def copy_tracked_source_to_measurement_custody(
     }
 
 
-def _validated_source_index(
-        path: Path) -> tuple[dict[bytes, tuple[str, str]], str, dict[str, int]]:
-    """One consistent validated index/worktree snapshot for scan and custody-copy users.
+def _validated_source_tree(
+        path: Path, commit: str) -> tuple[dict[bytes, tuple[str, str]], str, dict[str, int]]:
+    """One validated pinned-tree/worktree snapshot for scan and custody-copy users.
 
-    Porcelain cleanliness alone is not payload provenance: skip-worktree or assume-unchanged
-    can hide a substituted source payload behind the pinned commit name, and ignored files are
-    invisible to porcelain while remaining execution-visible. This verifier refuses those
-    index states, unmerged/duplicate paths, submodules, symlinks and non-regular files,
-    recomputes every blob object ID from the bytes that would be executed/imported, and then
-    refuses any untracked or ignored non-directory payload anywhere in the source tree.
+    The authority is the exact commit tree, never the mutable index. Every pinned regular-file
+    path must exist as a regular worktree file whose bytes recompute as that path's pinned blob
+    object. This makes skip-worktree/assume-unchanged irrelevant as smuggling mechanisms and
+    rejects staged-index/worktree substitution even when the staged object already exists at a
+    different path in the same pinned tree. Ignored or untracked execution-visible payloads are
+    refused separately by the explicit filesystem scan.
     """
     object_format = _git_object_format(path)
     expected_length = 40 if object_format == "sha1" else 64
-    entries = _git_index_entries(path)
-    tags = _git_index_tags(path)
-    if set(entries) != set(tags):
-        raise AssetGovernanceError(f"source asset index/tag enumeration is inconsistent: {path}")
+    entries = _git_commit_tree_entries(path, commit)
     count = 0
     total_bytes = 0
     for name, (mode, object_id) in sorted(entries.items()):
-        tag = tags[name]
-        if tag != "H":
-            raise AssetGovernanceError(
-                f"source asset index uses mutable hide state {tag!r}; skip-worktree or "
-                "assume-unchanged is outside measurement custody")
         if len(object_id) != expected_length or any(
                 character not in "0123456789abcdef" for character in object_id):
-            raise AssetGovernanceError("source asset index object name is malformed")
-        if mode == "160000":
-            raise AssetGovernanceError("source asset submodules are outside measurement custody")
-        if mode not in ("100644", "100755"):
-            raise AssetGovernanceError("source asset contains a symlink or non-regular tracked object")
+            raise AssetGovernanceError("source asset pinned-tree object name is malformed")
         relative = os.fsdecode(name)
-        candidate = path / relative
+        candidate = path.joinpath(*_custody_relative_parts(name))
         try:
             stat_result = candidate.lstat()
         except OSError as exc:
             raise AssetGovernanceError(f"tracked source payload is unreadable: {relative}") from exc
         if not stat.S_ISREG(stat_result.st_mode) or stat.S_ISLNK(stat_result.st_mode):
             raise AssetGovernanceError(f"tracked source payload is not a regular file: {relative}")
+        executable_bit = bool(stat_result.st_mode & 0o111)
+        if (mode == "100755") != executable_bit:
+            raise AssetGovernanceError(
+                f"tracked source payload mode does not match its pinned tree mode: {relative}")
         try:
             data = candidate.read_bytes()
         except OSError as exc:
             raise AssetGovernanceError(f"tracked source payload is unreadable: {relative}") from exc
         if _git_blob_digest(data, object_format) != object_id:
             raise AssetGovernanceError(
-                f"tracked source payload bytes do not match their Git object identity: {relative}")
+                f"tracked source payload bytes do not match their pinned-tree object identity: {relative}")
         count += 1
         total_bytes += len(data)
     return entries, object_format, {"tracked_files": count, "tracked_bytes": total_bytes}
@@ -519,7 +517,7 @@ def _validated_source_index(
 
 def _verify_source_worktree_bytes(path: Path) -> dict[str, int]:
     """Bind every tracked worktree byte and refuse execution-visible extra payloads."""
-    entries, _object_format, binding = _validated_source_index(path)
+    entries, _object_format, binding = _validated_source_tree(path, _git_head(path))
     _verify_no_extra_execution_payloads(path, set(entries))
     return binding
 
@@ -553,8 +551,8 @@ def _verify_source_asset(root: Path, key: str, spec: Mapping[str, Any]) -> dict[
         "licence_status": spec["licence_status"],
         "worktree_object_binding": {
             "mode": ("every tracked regular file recomputed as its exact Git blob object; "
-                     "H-only index tags; no untracked or ignored execution-visible payload "
-                     "anywhere in the source tree"),
+                     "pinned commit tree paths/modes/blob objects; no untracked or ignored "
+                     "execution-visible payload anywhere in the source tree"),
             **byte_binding,
         },
         "licence_evidence": licence_evidence,

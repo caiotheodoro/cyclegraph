@@ -374,9 +374,10 @@ scan does not silently skip unreadable or execute-only directories: an enumerati
 custody failure. Only the top-level `.git` object-database storage entry is excluded, and empty
 directories are inert. The execution boundary is stronger than that point-in-time scan: upstream
 imports use a fresh private copy containing only exact tracked regular-file bytes, revalidated
-as pinned Git blob objects from one consistent index snapshot before write, copied with their
-tracked executable/non-executable mode class, and byte-compared after readback. Ignored or untracked
-payloads are never copied, preloaded same-name Python modules are purged before import, and the
+against the pinned commit tree's exact paths, modes and blob objects before write, copied with
+their executable/non-executable mode class, and byte-compared after readback. The mutable index
+is never measurement authority. Ignored or untracked payloads are never copied, preloaded
+same-name Python modules are purged before import, and the
 import boundary disables bytecode-cache writes in the private copy. Mutation of that private
 copy by the host after readback remains a documented hostile-host residual. Git object/provenance
 reads use Git's disabled-replacement object view so a local replace ref cannot make substituted
