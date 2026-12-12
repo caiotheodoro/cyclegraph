@@ -5874,3 +5874,46 @@ still performs immutable committed-byte extraction and exact protected-output co
 with a stronger exact mechanism; or the owner/maintainer rejects this machinery before merge,
 in which case no reproduction evidence may cite it. A weakening after evidence governed by these
 wrappers exists may not be applied retroactively.
+
+## D159 — Exact audit helpers execute as pinned blob bytes outside every mutable import path
+
+2026-12-12. **Engineering/evidence-custody correction before any comparator measurement,
+corpus access, licence acceptance, endpoint spend or new scientific outcome.** No frozen
+pre-registration text, historical result, tolerance, seed, artifact byte, paper source or
+owner decision is edited or created. This entry governs reproduction and semantic-replication
+launch machinery only; it is not numerical evidence and does not alter any measured value.
+
+D155/D157 correctly moved the harness and numerical-image build inputs into audited exact-HEAD
+clones, but the audit bootstrap itself was still executable-custody wrong. The wrappers invoked
+`python3 "$ROOT/scripts/audit_exact_worktree.py"` directly from the mutable launcher checkout.
+Python therefore put the mutable `scripts/` directory at the front of `sys.path` before any
+audit logic ran. A sourceless legacy bytecode file shadowing a stdlib module beside the audit
+helper could execute, execute pre-audit, alter audit behavior or otherwise contaminate the harness
+while Git status stayed clean because `*.pyc` is ignored. Executing a script by path does not
+use that script's own `__pycache__`; the defect is import-path custody for its imports, not
+bytecode caching of the audit file itself. A dirty tracked audit helper is the same mutable-
+launcher-code class and is not separately trusted.
+
+The correction authenticates the bootstrap before executing it. Each wrapper reads the exact
+`scripts/audit_exact_worktree.py` blob for the already resolved `HEAD` with sanitized
+`git cat-file blob`, writes it into the fresh private harness parent directory, and executes it
+with `python3 -I`. The executed helper's `sys.path[0]` is therefore the private harness parent,
+not the mutable checkout's `scripts/` directory; isolated mode also ignores ambient Python
+path/user-site inputs. Missing pinned audit bytes fail closed. The audit still independently
+validates the cloned harness file set, regular-file types, executable classes and recomputed
+Git blob object IDs before image construction or harness execution. Regression fixtures prove
+the planted sourceless stdlib-shadowing bytecode is executable in an ordinary mutable-import
+probe, then prove it neither executes nor enters the harness when the wrappers run; fake Docker
+records argv/filesystem state and no image, container or measurement is created.
+
+This does not make a malicious Python/Git binary, dirty launcher shell text, direct object-
+database mutation, hostile Docker daemon, post-check mutation or host compromise part of the
+claimed boundary. It closes the narrower demonstrated class: execution-visible payload in the
+mutable launcher checkout becoming audit code or audit import code before exact-harness
+verification. The in-container reproduction driver still performs immutable committed-byte
+extraction and exact protected-output comparison.
+
+**Reverses if:** a later dated pre-measurement decision replaces this bootstrap with a stronger
+exact mechanism; or the owner/maintainer rejects this machinery before merge, in which case no
+reproduction evidence may cite it. A weakening after evidence governed by these wrappers exists
+may not be applied retroactively.
