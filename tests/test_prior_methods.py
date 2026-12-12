@@ -509,7 +509,8 @@ def test_fetch_script_is_shell_parseable_and_pins_every_external_input() -> None
     assert "timeout --signal=TERM --kill-after=10s 12h" in runner
     assert ':/torch-home:ro' in runner
     assert 'cat-file blob "$HEAD_COMMIT:scripts/audit_exact_worktree.py"' in runner
-    assert 'python3 -I "$AUDIT_SCRIPT"' in runner
+    assert 'python3 -I -S "$AUDIT_SCRIPT"' in runner
+    assert 'python3 -I "$AUDIT_SCRIPT"' not in runner
     assert 'python3 "$ROOT/scripts/audit_exact_worktree.py"' not in runner
     assert 'audit_exact_worktree.py' in runner
     assert '-v "$HARNESS:/work:ro"' in runner
@@ -535,7 +536,7 @@ def test_container_runner_executes_an_exact_clone_without_ignored_payloads(tmp_p
         target = scripts / name
         target.write_text((ROOT / "scripts" / name).read_text())
         target.chmod(0o755)
-    (repo / ".gitignore").write_text("__pycache__/\n*.py[cod]\n")
+    (repo / ".gitignore").write_text("__pycache__/\n*.py[cod]\n.venv/\n")
     _git(repo, "add", ".")
     _git(repo, "commit", "-qm", "runner")
     linked = tmp_path / "linked with spaces"
@@ -561,12 +562,35 @@ def test_container_runner_executes_an_exact_clone_without_ignored_payloads(tmp_p
     shadow_marker.unlink()
     assert _git(linked, "status", "--porcelain=v1", "--untracked-files=all") == ""
 
+    venv = linked / ".venv"
+    venv_bin = venv / "bin"
+    venv_bin.mkdir(parents=True)
+    python_link = venv_bin / "python3"
+    python_link.symlink_to(Path(sys.executable).resolve())
+    (venv / "pyvenv.cfg").write_text("home = test\n")
+    site_packages = (
+        venv / "lib" / f"python{sys.version_info.major}.{sys.version_info.minor}" /
+        "site-packages")
+    site_packages.mkdir(parents=True)
+    site_marker = tmp_path / "site-marker"
+    (site_packages / "sitecustomize.py").write_text(
+        "import os\n"
+        "from pathlib import Path\n"
+        "Path(os.environ['SITE_MARKER']).write_text('executed')\n")
+    site_env = os.environ.copy()
+    site_env["SITE_MARKER"] = str(site_marker)
+    subprocess.run([str(python_link), "-I", "-c", "pass"], env=site_env, check=True)
+    assert site_marker.read_text() == "executed"
+    site_marker.unlink()
+    subprocess.run([str(python_link), "-I", "-S", "-c", "pass"], env=site_env, check=True)
+    assert not site_marker.exists()
+
     fakebin = tmp_path / "fakebin"
     fakebin.mkdir()
     record_out = tmp_path / "docker-record.json"
     docker = fakebin / "docker"
     docker.write_text(
-        "#!/usr/bin/env python3\n"
+        f"#!{Path(sys.executable).resolve()}\n"
         "import json, os, sys\n"
         "if len(sys.argv) > 1 and sys.argv[1] == 'build':\n"
         "    iid = sys.argv[sys.argv.index('--iidfile') + 1]\n"
@@ -598,10 +622,11 @@ def test_container_runner_executes_an_exact_clone_without_ignored_payloads(tmp_p
     docker.chmod(0o755)
 
     env = os.environ.copy()
-    env["PATH"] = str(fakebin) + os.pathsep + env["PATH"]
+    env["PATH"] = str(venv_bin) + os.pathsep + str(fakebin) + os.pathsep + env["PATH"]
     env["RECORD_OUT"] = str(record_out)
     env["LINKED"] = str(linked)
     env["SHADOW_MARKER"] = str(shadow_marker)
+    env["SITE_MARKER"] = str(site_marker)
     env["XDG_CACHE_HOME"] = str(tmp_path / "cache")
     runner = linked / "scripts" / "run_comparator_container.sh"
     completed = subprocess.run(["/bin/sh", str(runner)], cwd=linked, env=env,
@@ -615,6 +640,7 @@ def test_container_runner_executes_an_exact_clone_without_ignored_payloads(tmp_p
     assert "sha256:fake" in record["argv"]
     assert "cyclegraph-reproduce:canonical-cpu-v2" not in record["argv"]
     assert not shadow_marker.exists()
+    assert not site_marker.exists()
     assert f"{linked}:/work:ro" not in record["argv"]
 
 

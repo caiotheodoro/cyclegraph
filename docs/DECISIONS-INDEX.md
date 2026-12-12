@@ -163,3 +163,4 @@ append-only, and the entries themselves are the authority.
 | [D151](DECISIONS.md#d151--lsa-failure-detail-suppression-uses-the-same-normalized-claim-boundary-as-verdict-scanning) | 2026-12-12 | LSA failure-detail suppression uses the same normalized claim boundary as verdict scanning | H1a | — |
 | [D162](DECISIONS.md#d162--lsa-failure-details-digest-bind-artifact-identifiers-instead-of-matching-hostile-prose) | 2026-12-12 | LSA failure details digest-bind artifact identifiers instead of matching hostile prose | H1a | — |
 | [D163](DECISIONS.md#d163--lsa-failure-detail-custody-binds-every-evidence-controlled-prose-channel) | 2026-12-12 | LSA failure-detail custody binds every evidence-controlled prose channel | H1a | — |
+| [D168](DECISIONS.md#d168--exact-audit-bootstrap-disables-python-site-processing-as-well-as-isolated-path-mode) | 2026-12-12 | Exact audit bootstrap disables Python site processing as well as isolated path mode | — | — |

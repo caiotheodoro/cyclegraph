@@ -121,8 +121,8 @@ portability claim (D119).
 Both drivers first resolve the exact `HEAD` commit in the launcher checkout, create a fresh
 private `--no-local` clone of that commit, check it out detached, and audit every committed
 regular-file byte, mode and path before any harness execution or image build. The audit helper
-is itself read as pinned blob bytes from the exact commit and executed with isolated Python
-outside every mutable import path. The launcher checkout's dirty, staged, ignored or untracked
+is itself read as pinned blob bytes from the exact commit and executed with isolated Python, site processing disabled and a reduced
+bootstrap environment outside every mutable import path. The launcher checkout's dirty, staged, ignored or untracked
 content is therefore non-input by construction. There is deliberately no host-side `git
 status`/`git diff` clean-tree preflight: repository-local filter configuration can execute
 during ordinary content inspection, so executable status machinery is not part of launcher
