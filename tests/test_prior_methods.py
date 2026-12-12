@@ -363,6 +363,42 @@ def _freeze_repo(tmp_path: Path) -> Path:
     return repo
 
 
+def test_source_asset_custody_never_inspects_mutable_git_filters(tmp_path: Path) -> None:
+    """Pinned-tree byte audit, not executable status inspection, rejects dirty upstream assets."""
+    third = tmp_path / "third_party"
+    third.mkdir()
+    repo = _freeze_repo(third)
+    head = _git(repo, "rev-parse", "HEAD")
+    marker = tmp_path / "filter-executed"
+    filter_exec = tmp_path / "filter.sh"
+    filter_exec.write_text(
+        "#!/bin/sh\n"
+        f"echo executed > {marker}\n"
+        "cat\n")
+    filter_exec.chmod(0o755)
+    with (repo / ".git" / "config").open("a") as handle:
+        handle.write(f'[filter "evil"]\n\tclean={filter_exec}\n')
+    info = repo / ".git" / "info"
+    info.mkdir(exist_ok=True)
+    (info / "attributes").write_text("file.txt filter=evil\n")
+    (repo / "file.txt").write_text("evil\n")
+
+    subprocess.run(["git", "status", "--porcelain=v1"], cwd=repo,
+                   capture_output=True, check=True)
+    assert marker.read_text() == "executed\n"
+    marker.unlink()
+
+    spec = {
+        "path": Path("third_party/repo"),
+        "commit": head,
+        "licence_evidence_key": "unimatch_source_license",
+    }
+    with pytest.raises(comparator_assets.AssetGovernanceError,
+                       match="pinned-tree object identity"):
+        comparator_assets._verify_source_asset(tmp_path, "unimatch", spec)
+    assert not marker.exists()
+
+
 def test_freeze_gate_accepts_the_exact_annotated_tag_object(tmp_path: Path) -> None:
     repo = _freeze_repo(tmp_path)
     target = _git(repo, "rev-parse", "HEAD")
@@ -990,7 +1026,6 @@ def test_asset_manifest_admits_only_pinned_synthetic_layouts(
 
     monkeypatch.setattr(comparator_assets, "sha256_file", fake_hash)
     monkeypatch.setattr(comparator_assets, "_git_head", fake_head)
-    monkeypatch.setattr(comparator_assets, "_git_status_porcelain", lambda path: "")
     monkeypatch.setattr(comparator_assets, "_verify_source_worktree_bytes",
                         lambda path: {"tracked_files": 1, "tracked_bytes": 1})
     manifest = comparator_assets.validate_comparator_assets(tmp_path)
@@ -2457,7 +2492,7 @@ def test_ambient_git_config_injection_cannot_execute_fsmonitor_hook(
     monkeypatch.setenv("GIT_CONFIG_COUNT", "1")
     monkeypatch.setenv("GIT_CONFIG_KEY_0", "core.fsmonitor")
     monkeypatch.setenv("GIT_CONFIG_VALUE_0", str(hook))
-    assert comparator_assets._git_status_porcelain(repo) == ""
+    assert comparator_assets._verify_source_worktree_bytes(repo)["tracked_files"] >= 1
     assert not sentinel.exists()
     assert prior.heldout_freeze_tag(repo) is None
     assert not sentinel.exists()
@@ -2475,7 +2510,7 @@ def test_global_git_config_fsmonitor_hook_is_not_inherited(
     hook.chmod(0o755)
     (home / ".gitconfig").write_text(f"[core]\n\tfsmonitor = {hook}\n")
     monkeypatch.setenv("HOME", str(home))
-    assert comparator_assets._git_status_porcelain(repo) == ""
+    assert comparator_assets._verify_source_worktree_bytes(repo)["tracked_files"] >= 1
     assert not sentinel.exists()
     command = comparator_assets._git_object_command("status")
     assert command[:4] == ["git", "--no-replace-objects", "-c", "core.fsmonitor=false"]
@@ -2622,9 +2657,9 @@ def test_source_tree_ignored_pycache_bytecode_substitution_fails_closed(tmp_path
 
     # Hostile control: porcelain is blind to the ignored payload, and a fresh interpreter
     # really executes it in place of the byte-exact tracked source.
-    assert not comparator_assets._git_status_porcelain(repo)
     cache = module.parent / "__pycache__"
     assert cache.is_dir()
+    assert any(cache.iterdir())
     control = subprocess.run(
         [sys.executable, "-c",
          "import sys; sys.path.insert(0, sys.argv[1]); import pkg.mod", str(repo)],
