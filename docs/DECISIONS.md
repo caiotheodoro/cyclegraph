@@ -6140,6 +6140,40 @@ or the owner/maintainer rejects this machinery before merge or freeze, in which 
 measurement may cite it. A weakening after any output governed by these gates exists may not
 be applied retroactively.
 
+## D153 — Comparator container runner preserves spaced Git-common-dir mount arguments
+
+2026-12-12. **Prefreeze engineering/evidence-custody correction before any comparator
+measurement, freeze tag, checkpoint download, model inference, licence acceptance, endpoint
+spend, corpus access or outcome row.** No frozen pre-registration text, historical result,
+D129 output-admission/scoring algebra, tolerance, seed, asset byte, paper source or owner
+decision is edited or created. `results/flow_gain_prior_methods.json` remains forbidden and
+absent in this lane. This entry governs machinery only; it is not comparator performance
+evidence and not a legal determination.
+
+D152 closed ambient Git configuration execution, but independent exact-head verification
+then demonstrated a separate container-runner defect. The runner intentionally supports a
+linked worktree whose Git common directory is outside the mounted source root. It packed
+that optional bind mount into a whitespace-expanded shell variable. When the ordinary common
+path contained spaces, Docker received truncated or unrelated argv words rather than the
+intended read-only mount specification. The defect was demonstrated with an argv recorder
+only; no image build, container execution, asset download or measurement occurred.
+
+The correction removes the packed shell variable entirely. The runner now calls one
+`run_container` shell function either with no extra argument or with the two arguments
+`-v` and the exact `$GIT_COMMON:$GIT_COMMON:ro` string. Shell positional-parameter expansion
+preserves spaces inside that single volume specification. A regression fixture creates a
+real linked worktree whose common directory path contains spaces, substitutes an argv-only
+fake Docker executable, and requires the exact volume string to arrive as one argv word after
+a separate `-v` word. The comparator remains prefreeze and unexecuted; this is launch-custody
+portability machinery only. Paths containing Docker volume-syntax delimiters, hostile hosts,
+malicious Docker executables and post-launch mutation remain outside this correction.
+
+**Reverses if:** a later dated prefreeze decision written before the first registered held-out
+comparator inference replaces this argv construction with a stronger exact mechanism; or the
+owner/maintainer rejects this machinery before merge or freeze, in which case no measurement
+may cite it. A weakening after any output governed by these gates exists may not be applied
+retroactively.
+
 ## D135 — Synthetic label-source admissibility is separation-policy machinery, never independence proof or an H1a outcome
 
 2026-12-12. **Pre-measurement machinery decision. No frozen pre-registration text,
