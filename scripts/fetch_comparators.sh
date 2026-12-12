@@ -45,10 +45,10 @@ from comparator_assets import licence_attestation
 licence_attestation(Path(sys.argv[1]))
 PY
 
-if [ ! -d "$THIRD/unimatch/.git" ]; then
-  rm -rf "$THIRD/unimatch"
-  git_clean clone --filter=blob:none https://github.com/autonomousvision/unimatch.git "$THIRD/unimatch"
-fi
+# Never reuse an existing ignored upstream checkout: its local Git metadata is unauthenticated
+# and ordinary fetch/checkout could execute mutable conversion or hook configuration.
+rm -rf "$THIRD/unimatch"
+git_clean clone --filter=blob:none https://github.com/autonomousvision/unimatch.git "$THIRD/unimatch"
 git_clean -C "$THIRD/unimatch" fetch --depth 1 origin "$UNIMATCH_COMMIT"
 git_clean -C "$THIRD/unimatch" checkout --detach "$UNIMATCH_COMMIT"
 if [ "$(git_clean -C "$THIRD/unimatch" rev-parse HEAD)" != "$UNIMATCH_COMMIT" ]; then
@@ -56,10 +56,8 @@ if [ "$(git_clean -C "$THIRD/unimatch" rev-parse HEAD)" != "$UNIMATCH_COMMIT" ];
   exit 1
 fi
 
-if [ ! -d "$THIRD/cotracker/.git" ]; then
-  rm -rf "$THIRD/cotracker"
-  git_clean clone --filter=blob:none https://github.com/facebookresearch/co-tracker.git "$THIRD/cotracker"
-fi
+rm -rf "$THIRD/cotracker"
+git_clean clone --filter=blob:none https://github.com/facebookresearch/co-tracker.git "$THIRD/cotracker"
 git_clean -C "$THIRD/cotracker" fetch --depth 1 origin "$COTRACKER_COMMIT"
 git_clean -C "$THIRD/cotracker" checkout --detach "$COTRACKER_COMMIT"
 if [ "$(git_clean -C "$THIRD/cotracker" rev-parse HEAD)" != "$COTRACKER_COMMIT" ]; then
