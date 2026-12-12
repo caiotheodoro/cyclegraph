@@ -5795,3 +5795,46 @@ and post-launch mutation remain outside this correction.
 a stronger exact mechanism; or the owner/maintainer rejects this machinery before merge, in
 which case no reproduction evidence may cite it. A weakening after evidence governed by these
 wrappers exists may not be applied retroactively.
+
+## D155 — Reproduction drivers execute an audited exact-HEAD harness clone, not the mutable checkout
+
+2026-12-12. **Engineering/evidence-custody correction before any comparator measurement,
+corpus access, licence acceptance, endpoint spend or new scientific outcome.** No frozen
+pre-registration text, historical result, tolerance, seed, artifact byte, paper source or
+owner decision is edited or created. This entry governs reproduction and semantic-replication
+launch machinery only; it is not numerical evidence and does not alter any measured value.
+
+D154 repaired whitespace splitting in the optional linked-worktree mount arguments, but the
+deeper harness-custody boundary was still wrong: both container wrappers bind-mounted and
+executed the source checkout in place. Python import machinery can execute ignored bytecode or
+extension payload in that checkout before the driver's own clean-tree and immutable-extraction
+checks run. `PYTHONDONTWRITEBYTECODE=1` suppresses writes but does not make an already planted
+cache unreadable, so it is not an input-custody boundary. An untracked non-ignored payload is
+also visible before the later status check if it shadows an import. The attack class is
+ordinary filesystem state in an exact-byte tracked tree, not direct object-database mutation,
+a malicious Git executable or post-check mutation.
+
+The correction changes the launch boundary rather than only scanning harder. Each wrapper
+resolves exact `HEAD`, creates a fresh temporary clone with `--no-local`, checks out that
+commit detached, and runs a stdlib-only `scripts/audit_exact_worktree.py` main program before
+container execution. The audit independently enumerates the commit tree and requires the
+clone's file set, regular-file types, executable classes and recomputed Git blob object IDs to
+match exactly; nested metadata, symlinks, missing files and every extra file fail closed. Only
+that audited clone is mounted at `/work:ro`. The mutable checkout is never mounted as harness
+code. Ambient Git variables, system/global config and fsmonitor execution are explicitly
+neutralized in launcher Git children. Regression fixtures plant ignored bytecode in a real
+linked source worktree, run the wrappers with an argv/filesystem-recording fake Docker
+executable, and require the executed harness clone both to differ from the source checkout and
+to omit the payload. No image build, container execution or measurement occurs in those tests.
+
+This does not make a malicious launcher binary, dirty launcher shell text, direct object-database
+mutation, hostile Docker daemon, post-check mutation or host compromise part of the claimed
+boundary. It closes the narrower demonstrated class: ignored or untracked execution-visible
+payload in the source checkout becoming harness code before the gates that would otherwise
+detect it. The in-container reproduction driver still performs its own immutable committed-byte
+extraction and exact protected-output comparison; that layer is additive rather than redundant.
+
+**Reverses if:** a later dated pre-measurement decision replaces this harness isolation with a
+stronger exact mechanism; or the owner/maintainer rejects this machinery before merge, in which
+case no reproduction evidence may cite it. A weakening after evidence governed by these wrappers
+exists may not be applied retroactively.
