@@ -176,7 +176,11 @@ def test_semantic_contract_is_loaded_from_committed_input_extraction(
     monkeypatch.setattr("replicate_semantic.load_semantic_contract", observe)
     report = tmp_path / "report.json"
     assert replicate_semantic.main(["--report-out", str(report)]) == 2
-    assert seen and str(seen[0]).startswith("/tmp/cyclegraph-replicate-")
+    assert seen
+    contract_path = seen[0]
+    assert contract_path.name == "semantic_reproduction_contract.json"
+    assert contract_path.parent.name == "scripts"
+    assert contract_path.parent.parent.name.startswith("cyclegraph-replicate-")
     payload = json.loads(report.read_text())
     assert "semantic contract error" in payload["failures"][0]
 
