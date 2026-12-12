@@ -181,6 +181,21 @@ correction, and any future pass remains machine-class-scoped repeatability evide
 arbitrary-host byte equality, not macOS evidence, and not a scientific, exposure or corpus
 measurement claim.
 
+**Custody hardening, 2026-12-12 (D134):** the D131 extraction is additionally bound to exact
+replacement-ref-disabled commit/tree/blob identity: every regular archive file must verify as
+the committed git blob object, and export-ignore/export-subst transformations fail closed.
+Both lane reports carry exact source commit/tree/object-format, declared/local container-image
+and canonical-environment identity in addition to the sanitized host fingerprint; local image identity is machine-local provenance,
+not independent image-construction proof. The semantic comparison contract is read from the
+committed-input extraction rather than mutable checkout bytes. Direct protected seeds, interval
+and figure writers refuse protected-output aliases outside the isolated capability boundary;
+byte evidence stays outside the repository input tree; semantic reports and byte execution
+records use no-replace write-once emission and refuse protected/tracked-input aliases; and the
+semantic wrapper writes in a fresh per-run report directory. These are machinery controls
+validated by focused synthetic negative controls only. No corrected-custody end-to-end byte or
+semantic lane execution is claimed here, no historical artifact or measured value is edited,
+and the trusted-entrypoint/host-git/Docker/object-database residual remains explicit.
+
 **Execution status, 2026-12-10 D117 correction:** the D116 execution record is
 historical evidence for the pre-glibc-probe boundary only; it does not adjudicate the corrected
 boundary. Under D117 the first corrected-container measurement execution failed closed before
