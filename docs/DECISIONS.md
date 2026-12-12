@@ -7059,3 +7059,30 @@ remain fail-closed.
 exact-decimal or schema-complete numeric profile; or the owner/maintainer rejects this
 machinery before merge, in which case no evidence may cite it. A weakening after verdicts
 governed by this machinery exist may not be applied retroactively.
+
+## D172 — LSA closed-enum validation is type-safe before set membership
+
+2026-12-12. **Engineering/evidence-custody correction to synthetic label-source
+admissibility machinery only.** No H1a measurement, corpus labels, scientific ruling,
+comparator row, frozen pre-registration text, historical result, artifact byte, owner
+decision or exposure claim is created or edited.
+
+Independent exact-head reverification demonstrated that hostile unhashable wrong types such
+as `[]` or `{}` in closed-enum evidence fields could raise `TypeError` during Python set
+membership validation. A malformed dependency artifact, frozen-input artifact, dependency
+edge or custody attestation could therefore deny the typed failure object, contrary to the
+canonical profile's requirement that wrong types are schema failures rather than evaluator
+crashes.
+
+Closed-enum admission now requires an exact string before set membership. The same type-safe
+rule applies to verdict-object validation for status, reason codes and attestation classes.
+Regression fixtures cover unhashable wrong types in frozen-input kind, dependency producer
+role, dependency artifact kind, dependency edge type and custody attestation class through
+the evaluator, plus malformed verdict enum fields through the public verdict validator. This
+does not relax any schema boundary: those inputs remain `INADMISSIBLE_SCHEMA` or verdict
+validation defects; valid string enum membership is unchanged.
+
+**Reverses if:** a future dated pre-measurement decision replaces the schema layer with a
+complete generated validator having equal or stronger typed-failure guarantees; or the
+owner/maintainer rejects this machinery before merge, in which case no evidence may cite it.
+A weakening after verdicts governed by this machinery exist may not be applied retroactively.
