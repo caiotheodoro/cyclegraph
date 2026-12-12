@@ -17,7 +17,8 @@ import sys
 
 
 def git_environment() -> dict[str, str]:
-    env = {key: value for key, value in os.environ.items() if not key.startswith("GIT_")}
+    env = {key: os.environ[key] for key in ("PATH", "HOME", "TMPDIR", "TEMP", "TMP")
+           if key in os.environ}
     env["GIT_OPTIONAL_LOCKS"] = "0"
     env["GIT_NO_REPLACE_OBJECTS"] = "1"
     env["GIT_CONFIG_NOSYSTEM"] = "1"
@@ -87,9 +88,14 @@ def committed_entries(root: Path, commit: str, object_format: str) -> dict[str, 
     return entries
 
 
+def raise_walk_error(error: OSError) -> None:
+    raise RuntimeError(f"harness directory cannot be enumerated: {error}") from error
+
+
 def worktree_files(root: Path) -> dict[str, Path]:
     files: dict[str, Path] = {}
-    for directory, dirnames, filenames in os.walk(root, followlinks=False):
+    for directory, dirnames, filenames in os.walk(
+            root, followlinks=False, onerror=raise_walk_error):
         current = Path(directory)
         for dirname in list(dirnames):
             candidate = current / dirname
