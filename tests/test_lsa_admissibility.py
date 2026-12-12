@@ -7,6 +7,7 @@ never treat separation-policy conformance as independence proof.
 from __future__ import annotations
 
 import json
+import os
 import re
 import shutil
 import subprocess
@@ -609,6 +610,87 @@ def _insert_linear_dependency_chain(bundle: Path, role: str, depth: int) -> None
         parent = artifact
     edges.append(cast(JsonValue, _edge(parent, terminal, "raw_input", lane)))
     write_obj(path, ledger)
+
+
+def _insert_ledger_only_raw_inputs(bundle: Path, role: str, suffixes: tuple[str, ...]) -> None:
+    path = bundle / role / "dependency_ledger.json"
+    ledger = load_obj(path)
+    artifacts = cast(list[JsonValue], ledger["artifacts"])
+    edges = cast(list[JsonValue], ledger["edges"])
+    by_id = {
+        cast(str, cast(JsonObject, artifact)["artifact_id"]): cast(JsonObject, artifact)
+        for artifact in artifacts
+    }
+    terminal = by_id[f"artifact-{role}-label-rows"]
+    lane = f"lane-{role}-synthetic"
+    for suffix in suffixes:
+        artifact = _artifact(
+            f"artifact-{role}-ledger-only-{suffix}",
+            sha256_bytes(f"{role}-{suffix}".encode()),
+            role,
+            False,
+            "synthetic_frames",
+        )
+        artifacts.append(cast(JsonValue, artifact))
+        edges.append(cast(JsonValue, _edge(artifact, terminal, "raw_input", lane)))
+    write_obj(path, ledger)
+
+
+def _cli_verdict_bytes_with_hash_seed(bundle: Path, out: Path, hash_seed: str) -> bytes:
+    env = dict(os.environ, PYTHONHASHSEED=hash_seed)
+    result = subprocess.run(
+        [
+            sys.executable, str(ROOT / "scripts" / "admit_label_sources.py"), str(bundle),
+            "--out", str(out), "--created-utc", CREATED,
+        ],
+        cwd=ROOT,
+        capture_output=True,
+        text=True,
+        check=False,
+        env=env,
+        timeout=30,
+    )
+    assert result.returncode in {0, 1}, result.stderr
+    assert out.exists(), result.stderr
+    return out.read_bytes()
+
+
+def test_multi_defect_failure_verdict_is_deterministic_across_hash_seeds(tmp_path: Path) -> None:
+    bundle = copy_fixture(tmp_path)
+    _insert_ledger_only_raw_inputs(bundle, "candidate", ("alpha", "beta", "gamma", "delta"))
+    outputs = [
+        _cli_verdict_bytes_with_hash_seed(bundle, tmp_path / f"verdict-{seed}.json", seed)
+        for seed in ("1", "2", "3")
+    ]
+    assert len(set(outputs)) == 1
+    verdict = load_obj(tmp_path / "verdict-1.json")
+    assert verdict["status"] == "INADMISSIBLE_DEPENDENCY"
+    assert validate_verdict_object(verdict) == []
+
+
+def test_shared_hash_mismatch_failure_verdict_is_deterministic_across_hash_seeds(tmp_path: Path) -> None:
+    bundle = copy_fixture(tmp_path)
+    for role in ("reference", "candidate"):
+        path = bundle / role / "dependency_ledger.json"
+        ledger = load_obj(path)
+        artifacts = cast(list[JsonValue], ledger["artifacts"])
+        for suffix in ("alpha", "beta", "gamma", "delta"):
+            artifacts.append(cast(JsonValue, _artifact(
+                f"artifact-shared-mismatch-{suffix}",
+                sha256_bytes(f"{role}-{suffix}".encode()),
+                "shared",
+                False,
+                "synthetic_frames",
+            )))
+        write_obj(path, ledger)
+    outputs = [
+        _cli_verdict_bytes_with_hash_seed(bundle, tmp_path / f"shared-verdict-{seed}.json", seed)
+        for seed in ("1", "2", "3")
+    ]
+    assert len(set(outputs)) == 1
+    verdict = load_obj(tmp_path / "shared-verdict-1.json")
+    assert verdict["status"] == "INADMISSIBLE_DEPENDENCY"
+    assert validate_verdict_object(verdict) == []
 
 
 def test_deep_dependency_chain_cli_completes_without_recursion_crash(tmp_path: Path) -> None:

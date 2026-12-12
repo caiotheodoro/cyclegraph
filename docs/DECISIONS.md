@@ -7086,3 +7086,35 @@ validation defects; valid string enum membership is unchanged.
 complete generated validator having equal or stronger typed-failure guarantees; or the
 owner/maintainer rejects this machinery before merge, in which case no evidence may cite it.
 A weakening after verdicts governed by this machinery exist may not be applied retroactively.
+
+## D173 — LSA failure-detail ordering is deterministic across processes
+
+2026-12-12. **Engineering/evidence-custody correction to synthetic label-source
+admissibility machinery only.** No H1a measurement, corpus labels, scientific ruling,
+comparator row, frozen pre-registration text, historical result, artifact byte, owner
+decision or exposure claim is created or edited.
+
+Independent exact-head reverification demonstrated that the evaluator's fixed-input
+determinism guarantee was false for multi-defect dependency failures. Ancestor closure and
+shared/external identifier intersections were iterated as hash-randomized Python sets. The
+typed status remained correct, but ordered failure details—and therefore canonical verdict
+bytes and digest-derived verdict identifiers—could differ across otherwise identical CLI
+processes. Negative verdicts are evidence objects, so that process-dependent byte identity is
+a custody defect even when no scientific claim exists.
+
+Dependency failure detail emission now sorts closure members before appending digest-bound
+details, and shared/external cross-role artifact mismatches are emitted in sorted identifier
+order. Multi-token overclaim scanner diagnostics also use sorted token order. Regression
+coverage mutates fixed synthetic bundles and compares complete CLI verdict bytes across
+multiple explicit `PYTHONHASHSEED` values for both ledger-only multi-source failures and
+shared-hash mismatch failures; the orchestrator's independent reproduction of the verifier's
+five-seed ledger-only probe now yields one verdict byte hash and one verdict identifier. This
+does not canonicalize or accept malformed evidence, does not suppress any defect, and does
+not change valid positive evidence semantics; it only fixes deterministic emission order for
+details already produced.
+
+**Reverses if:** a future dated pre-measurement decision replaces the failure schema with a
+canonical multiset/digest representation having equal or stronger deterministic custody; or
+the owner/maintainer rejects this machinery before merge, in which case no evidence may cite
+it. Any weakening after verdicts governed by this machinery exist may not be applied
+retroactively.

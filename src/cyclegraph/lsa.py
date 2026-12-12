@@ -1016,7 +1016,7 @@ def _graph_defects(
     for artifact_id in frozen_inputs:
         if artifact_id not in ancestors:
             dependency.append(f"{role}: frozen input does not reach the production output closure")
-    for artifact_id in ancestors:
+    for artifact_id in sorted(ancestors):
         artifact = artifacts[artifact_id]
         artifact_digest = _opaque_identifier_digest(artifact_id)
         if not reverse.get(artifact_id):
@@ -1045,7 +1045,7 @@ def verdict_overclaim_defects(value: JsonValue) -> list[str]:
         item, path = stack.pop()
         if isinstance(item, str):
             normalized = re.sub(r"[^A-Z0-9]+", "_", item.upper())
-            for token in OVERCLAIM_TOKENS:
+            for token in sorted(OVERCLAIM_TOKENS):
                 if token in normalized:
                     defects.append(f"{path}: forbidden overclaim token {token}")
         elif isinstance(item, list):
@@ -1476,7 +1476,8 @@ def evaluate_bundle_dir(bundle_dir: Path, *, created_utc: str) -> JsonObject:
         if artifact_id not in shared_maps["reference"] or artifact_id not in shared_maps["candidate"]:
             dependency_errors.append(
                 f"byte-identical frozen input artifact digest {artifact_digest} is not disclosed as shared")
-    for artifact_id in dependency_maps["reference"].keys() & dependency_maps["candidate"].keys():
+    common_dependency_ids = dependency_maps["reference"].keys() & dependency_maps["candidate"].keys()
+    for artifact_id in sorted(common_dependency_ids):
         if dependency_maps["reference"][artifact_id] != dependency_maps["candidate"][artifact_id]:
             artifact_digest = _opaque_identifier_digest(artifact_id)
             dependency_errors.append(

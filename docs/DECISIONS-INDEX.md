@@ -168,3 +168,4 @@ append-only, and the entries themselves are the authority.
 | [D170](DECISIONS.md#d170--comparator-reference-inputs-and-outcome-admission-use-separate-mounts) | 2026-12-12 | Comparator reference inputs and outcome admission use separate mounts | — | — |
 | [D171](DECISIONS.md#d171--lsa-numeric-overflow-and-missing-reference-failures-remain-typed-evidence-failures) | 2026-12-12 | LSA numeric-overflow and missing-reference failures remain typed evidence failures | H1a | — |
 | [D172](DECISIONS.md#d172--lsa-closed-enum-validation-is-type-safe-before-set-membership) | 2026-12-12 | LSA closed-enum validation is type-safe before set membership | H1a | — |
+| [D173](DECISIONS.md#d173--lsa-failure-detail-ordering-is-deterministic-across-processes) | 2026-12-12 | LSA failure-detail ordering is deterministic across processes | H1a | — |
