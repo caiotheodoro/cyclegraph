@@ -5579,3 +5579,48 @@ machine-class byte-reproduction boundary. It also reverses if the owner or maint
 this pre-execution governance before merge, in which case no result from this lane may cite
 it. A reproduction failure does not reverse the exactness rule; it is evidence to record and
 investigate.
+
+
+## D131 — Pre-repair input custody and execution-audit governance for issue-16 reproduction machinery
+
+2026-12-12. **Pre-repair reproduction governance, written before corrected custody
+implementation bytes or any corrected full regeneration outcome are admitted.** No frozen
+pre-registration text, registered claim, measurement value, seed, protected artifact byte,
+paper number, comparator outcome, corpus object or external asset is edited or created by this
+entry. It does not reopen or weaken D112 through D121 or D130, and it does not accuse any prior
+lane of fabrication.
+
+**Input custody rule.** Reproduction input means immutable committed bytes, not editable
+working-tree bytes. The byte and semantic reproduction drivers must refuse before measurement
+when the non-ignored source tree is not exactly `HEAD`, including any dirty tracked file,
+staged change, relevant untracked input, unmerged state, unreadable status, or other git status
+anomaly. The isolated measurement workspace must be constructed from immutable `HEAD` bytes
+through an audited extraction such as `git archive HEAD`, never by copying editable
+working-tree source. Container wrappers should make the same refusal before spending even an
+image build where feasible. A failure of this custody rule is harness-invalid reproduction
+evidence, not a numerical mismatch and not a reproduction pass.
+
+**Execution audit rule.** A governed full-run byte-equality claim requires preserved raw
+stdout/stderr logs or an equivalently auditable machine-readable execution record binding the
+input revision and input-manifest custody, command exit codes, protected before/after
+fingerprints, log hashes and byte lengths, durations, verdict, and machine-class scope. Such a
+record remains implementation-generated execution evidence unless independently controlled or
+inspected; targeted regeneration of individual cells is not full-grid evidence. No arbitrary
+heterogeneous-host, macOS, scientific, exposure, or corpus claim follows from a byte pass.
+
+**Cheap checkpoint preflight.** When the pinned RAFT checkpoint is already present in the
+local torch cache, its sha256 must be compared with the committed artifact before the sweep. A
+mismatch is a cheap pre-measurement refusal. An absent cache entry remains the governed
+first-run download case; the measurement still hashes the exact checkpoint actually loaded.
+
+**Evidentiary treatment of prior machinery.** A full equality pass produced while the driver
+copied editable working-tree bytes and refused only protected-output dirt may be described as
+implementation-reported and corroborating, but it is not independently auditable governed
+full-run evidence unless its raw execution evidence independently satisfies this entry. This
+entry changes no measurement artifact, tolerance, seed, scientific comparison, or claim.
+
+**Reverses if:** the owner or maintainer rejects this pre-repair governance before merge, in
+which case no corrected run may cite it; or a later dated pre-execution decision replaces this
+custody and audit contract with a stronger explicit input provenance boundary before any run
+governed here. A reproduction failure does not reverse the exactness or custody rules; it is
+evidence to record and investigate.
