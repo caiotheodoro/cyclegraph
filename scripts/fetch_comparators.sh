@@ -24,7 +24,7 @@ git_clean() {
     for variable in $(compgen -A variable GIT_); do
       unset "$variable"
     done
-    GIT_OPTIONAL_LOCKS=0 GIT_NO_REPLACE_OBJECTS=1 command git "$@"
+    GIT_OPTIONAL_LOCKS=0 GIT_NO_REPLACE_OBJECTS=1 GIT_CONFIG_NOSYSTEM=1 GIT_CONFIG_GLOBAL=/dev/null command git --no-replace-objects -c core.fsmonitor=false "$@"
   )
 }
 

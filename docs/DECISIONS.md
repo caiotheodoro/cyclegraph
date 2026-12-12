@@ -6107,6 +6107,39 @@ stronger exact mechanism; or the owner/maintainer rejects this machinery before 
 freeze, in which case no measurement may cite it. A weakening after any output governed by
 these gates exists may not be applied retroactively.
 
+## D152 — Comparator Git custody excludes ambient config files and fsmonitor execution
+
+2026-12-12. **Prefreeze engineering/evidence-custody correction before any comparator
+measurement, freeze tag, checkpoint download, model inference, licence acceptance, endpoint
+spend, corpus access or outcome row.** No frozen pre-registration text, historical result,
+D129 output-admission/scoring algebra, tolerance, seed, asset byte, paper source or owner
+decision is edited or created. `results/flow_gain_prior_methods.json` remains forbidden and
+absent in this lane. This entry governs machinery only; it is not comparator performance
+evidence and not a legal determination.
+
+D150 removed ambient `GIT_*` process variables, but environment variables are not the only
+ambient Git configuration channel. A user or system Git config can also set `core.fsmonitor`
+to an executable hook. Because measurement custody uses genuine Git for read-only object and
+status facts, inheriting `$HOME` or system configuration could execute that hook even when no
+`GIT_CONFIG_*` variable is present. This is ordinary inherited process state, not a malicious
+Git binary or direct object-database attack.
+
+The correction makes comparator Git children explicitly neutralize that channel: system
+config is disabled, the global config path is `/dev/null`, and every measurement Git command
+carries command-line `core.fsmonitor=false` in addition to disabled replace objects. The
+host-side fetch and container-runner Git invocations use the same boundary. Regression fixtures
+cover both `GIT_CONFIG_*` injection and a `$HOME/.gitconfig` fsmonitor hook; neither may leave
+an execution marker. Local repository configuration remains part of the host/object-database
+trust boundary, but the demonstrated executable fsmonitor key is dominated by the explicit
+command-line value. Malicious executables, direct object-database mutation, graft/shallow
+state, post-check mutation and hostile in-process harness mutation remain residuals.
+
+**Reverses if:** a later dated prefreeze decision written before the first registered held-out
+comparator inference replaces this Git configuration boundary with a stronger exact mechanism;
+or the owner/maintainer rejects this machinery before merge or freeze, in which case no
+measurement may cite it. A weakening after any output governed by these gates exists may not
+be applied retroactively.
+
 ## D135 — Synthetic label-source admissibility is separation-policy machinery, never independence proof or an H1a outcome
 
 2026-12-12. **Pre-measurement machinery decision. No frozen pre-registration text,
