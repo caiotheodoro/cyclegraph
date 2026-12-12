@@ -6692,3 +6692,35 @@ authorized or created by this repair.
 namespace or explicit proxy boundary; or the owner/maintainer rejects this machinery before
 merge, in which case no comparator preparation evidence may cite it. A weakening after
 evidence governed by this wrapper exists may not be applied retroactively.
+
+## D170 — Comparator reference inputs and outcome admission use separate mounts
+
+2026-12-12. **Engineering/evidence-custody correction before any comparator measurement,
+corpus access, licence acceptance, endpoint spend or new scientific outcome.** No frozen
+pre-registration text, registration, schema, seed, threshold, model semantics, historical
+result, artifact byte, paper source or owner decision is edited or created. This entry governs
+the canonical comparator launch wrapper only; it is not numerical evidence and does not permit
+a comparator outcome row.
+
+D165 correctly refused symbolic host `results/` overlays, but the remaining design still
+mounted the mutable launcher checkout's `results/` directory over `/work/results`. That made
+the mutable directory both the supposed source of protected reference bytes and the outcome
+destination. Hash pinning reduced accidental substitution but did not make the overlay exact
+harness input, and it left a time-of-check/time-of-use mutation seam that the exact-clone
+boundary otherwise excludes.
+
+The wrapper now leaves the audited harness's own committed `results/` bytes untouched at
+`/work/results` and mounts the launcher checkout's `results/` directory only at the distinct
+`/comparator-outcome` destination. The measurement writes `/comparator-outcome/
+flow_gain_prior_methods.json`, which lands at the stable host outcome path without making
+mutable host result bytes readable as measurement reference input. Regression assertions
+require the separate output mount, forbid the old `/work/results` overlay, and require the
+explicit output argument in recorded launch argv. This does not claim protection against a
+post-check same-user race, hostile Docker daemon, host compromise, direct mount-namespace
+manipulation, or malicious harness code; it closes the ordinary mutable-results input overlay.
+No comparator inference is authorized or created by this repair.
+
+**Reverses if:** a later dated pre-measurement decision implements a stronger write-once
+output-capability or copyback boundary; or the owner/maintainer rejects this machinery before
+merge, in which case no comparator preparation evidence may cite it. A weakening after
+evidence governed by this wrapper exists may not be applied retroactively.

@@ -157,3 +157,4 @@ append-only, and the entries themselves are the authority.
 | [D166](DECISIONS.md#d166--comparator-source-asset-custody-never-inspects-mutable-executable-git-filter-paths) | 2026-12-12 | Comparator source-asset custody never inspects mutable executable Git filter paths | — | — |
 | [D168](DECISIONS.md#d168--exact-audit-bootstrap-disables-python-site-processing-as-well-as-isolated-path-mode) | 2026-12-12 | Exact audit bootstrap disables Python site processing as well as isolated path mode | — | — |
 | [D169](DECISIONS.md#d169--comparator-measurement-containers-run-without-network-capability) | 2026-12-12 | Comparator measurement containers run without network capability | — | — |
+| [D170](DECISIONS.md#d170--comparator-reference-inputs-and-outcome-admission-use-separate-mounts) | 2026-12-12 | Comparator reference inputs and outcome admission use separate mounts | — | — |
