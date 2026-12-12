@@ -255,6 +255,7 @@ MEASUREMENT_ARTIFACT_SCRIPTS = (
     "scripts/measure_flow_gain_v2.py",
     "scripts/measure_h1a_null.py",
     "scripts/measure_manual_reference.py",
+    "scripts/measure_visor_alignment_power.py",
     "scripts/power_controls.py",
     "scripts/probe_access.py",
     "scripts/probe_decode.py",
