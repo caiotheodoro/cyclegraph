@@ -57,9 +57,10 @@ python3 -I "$AUDIT_SCRIPT" "$HARNESS" "$HEAD_COMMIT"
 
 # Build from the audited harness rather than the mutable launcher checkout. Image content is
 # therefore governed by the same exact committed-byte boundary as the executed harness.
-docker build -f "$HARNESS/Dockerfile.reproduce" -t "$IMAGE" "$HARNESS"
-IMAGE_ID=$(docker image inspect --format '{{.Id}}' "$IMAGE")
-IMAGE_REPO_DIGESTS=$(docker image inspect --format '{{json .RepoDigests}}' "$IMAGE")
+IMAGE_ID_FILE="$HARNESS_PARENT/image.id"
+docker build --iidfile "$IMAGE_ID_FILE" -f "$HARNESS/Dockerfile.reproduce" -t "$IMAGE" "$HARNESS"
+IMAGE_ID=$(cat "$IMAGE_ID_FILE")
+IMAGE_REPO_DIGESTS=$(docker image inspect --format '{{json .RepoDigests}}' "$IMAGE_ID")
 
 echo "semantic replication evidence directory: $OUT" >&2
 run_container() {
@@ -75,7 +76,7 @@ run_container() {
         -v "$CACHE:/torch-home" \
         -v "$OUT:/out" \
         -w /work \
-        "$IMAGE" python scripts/replicate_semantic.py --report-out /out/semantic_replication_report.json
+        "$IMAGE_ID" python scripts/replicate_semantic.py --report-out /out/semantic_replication_report.json
 }
 
 if run_container; then

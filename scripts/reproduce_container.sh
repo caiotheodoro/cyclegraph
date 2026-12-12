@@ -51,9 +51,10 @@ python3 -I "$AUDIT_SCRIPT" "$HARNESS" "$HEAD_COMMIT"
 
 # Build from the audited harness rather than the mutable launcher checkout. Image content is
 # therefore governed by the same exact committed-byte boundary as the executed harness.
-docker build -f "$HARNESS/Dockerfile.reproduce" -t "$IMAGE" "$HARNESS"
-IMAGE_ID=$(docker image inspect --format '{{.Id}}' "$IMAGE")
-IMAGE_REPO_DIGESTS=$(docker image inspect --format '{{json .RepoDigests}}' "$IMAGE")
+IMAGE_ID_FILE="$HARNESS_PARENT/image.id"
+docker build --iidfile "$IMAGE_ID_FILE" -f "$HARNESS/Dockerfile.reproduce" -t "$IMAGE" "$HARNESS"
+IMAGE_ID=$(cat "$IMAGE_ID_FILE")
+IMAGE_REPO_DIGESTS=$(docker image inspect --format '{{json .RepoDigests}}' "$IMAGE_ID")
 
 run_container() {
     docker run --rm \
@@ -68,7 +69,7 @@ run_container() {
         -v "$CACHE:/torch-home" \
         -v "$EVIDENCE:/reproduction-evidence" \
         -w /work \
-        "$IMAGE" python scripts/reproduce.py --evidence-dir /reproduction-evidence
+        "$IMAGE_ID" python scripts/reproduce.py --evidence-dir /reproduction-evidence
 }
 
 if run_container; then
