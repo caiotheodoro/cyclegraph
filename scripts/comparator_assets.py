@@ -309,13 +309,52 @@ def _git_blob_digest(data: bytes, object_format: str) -> str:
     return digest.hexdigest()
 
 
+def _verify_no_extra_execution_payloads(path: Path, tracked: set[bytes]) -> None:
+    """Refuse any execution-visible filesystem entry that is not an exact tracked source file.
+
+    Git's untracked-file reporting honors ignore rules, so an ignored `__pycache__` bytecode
+    cache or any other ignored extra module is invisible to porcelain while remaining visible
+    to the Python import system. Source custody therefore cannot depend on ignore semantics:
+    every non-directory entry under the tree — ignored or not — must be exactly a tracked
+    regular file already recomputed as its pinned blob object. Symlinked directories redirect
+    module resolution and are refused even when empty. The top-level `.git` entry (directory
+    or worktree pointer file) is object-database storage rather than source payload and is the
+    only exclusion; a `.git` name at any deeper level is not special-cased, so its contents
+    are ordinary extra payloads. Empty directories carry no executable bytes and are inert.
+    """
+    root = os.fsencode(path)
+    for current, dirnames, filenames in os.walk(root):
+        at_root = current == root
+        kept: list[bytes] = []
+        for dirname in dirnames:
+            full = os.path.join(current, dirname)
+            if at_root and dirname == b".git":
+                continue
+            if os.path.islink(full):
+                raise AssetGovernanceError(
+                    "source asset contains a symlinked directory outside measurement custody")
+            kept.append(dirname)
+        dirnames[:] = kept
+        for filename in filenames:
+            if at_root and filename == b".git":
+                continue
+            full = os.path.join(current, filename)
+            relative = os.path.relpath(full, root)
+            if relative not in tracked:
+                raise AssetGovernanceError(
+                    "source asset contains an untracked or ignored execution-visible payload "
+                    f"outside the pinned upstream byte binding: {os.fsdecode(relative)}")
+
+
 def _verify_source_worktree_bytes(path: Path) -> dict[str, int]:
     """Bind every tracked worktree byte to its exact Git index blob object.
 
     Porcelain cleanliness alone is not payload provenance: skip-worktree or assume-unchanged
-    can hide a substituted source payload behind the pinned commit name. This verifier refuses
-    those index states, unmerged/duplicate paths, submodules, symlinks and non-regular files,
-    then recomputes every blob object ID from the bytes that would be executed/imported.
+    can hide a substituted source payload behind the pinned commit name, and ignored files are
+    invisible to porcelain while remaining execution-visible. This verifier refuses those
+    index states, unmerged/duplicate paths, submodules, symlinks and non-regular files,
+    recomputes every blob object ID from the bytes that would be executed/imported, and then
+    refuses any untracked or ignored non-directory payload anywhere in the source tree.
     """
     object_format = _git_object_format(path)
     expected_length = 40 if object_format == "sha1" else 64
@@ -355,6 +394,7 @@ def _verify_source_worktree_bytes(path: Path) -> dict[str, int]:
                 f"tracked source payload bytes do not match their Git object identity: {relative}")
         count += 1
         total_bytes += len(data)
+    _verify_no_extra_execution_payloads(path, set(entries))
     return {"tracked_files": count, "tracked_bytes": total_bytes}
 
 
@@ -386,7 +426,9 @@ def _verify_source_asset(root: Path, key: str, spec: Mapping[str, Any]) -> dict[
         "observed_revision": head,
         "licence_status": spec["licence_status"],
         "worktree_object_binding": {
-            "mode": "every tracked regular file recomputed as its exact Git blob object; H-only index tags",
+            "mode": ("every tracked regular file recomputed as its exact Git blob object; "
+                     "H-only index tags; no untracked or ignored execution-visible payload "
+                     "anywhere in the source tree"),
             **byte_binding,
         },
         "licence_evidence": licence_evidence,

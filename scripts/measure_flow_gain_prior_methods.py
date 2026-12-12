@@ -100,6 +100,11 @@ from cyclegraph.signal.synthetic import (  # noqa: E402
 
 HELDOUT_TAG = "heldout-seeds-v1"
 HELDOUT_TAG_REF = f"refs/tags/{HELDOUT_TAG}"
+SEED_SCAN_FILE_SELECTION_RULE = (
+    "every tracked results/ blob is enumerated and hash-recorded; strict "
+    "JSON parse attempted on every blob; parse failure is malformed when "
+    "the lowercase path ends '.json' or the bytes open with '{' or '[', "
+    "otherwise the blob is recorded as not_json without seed scanning")
 HELDOUT_SEEDS = tuple(range(1000, 1020))
 OUT = ROOT / "results" / "flow_gain_prior_methods.json"
 WIDTH = 960
@@ -454,8 +459,6 @@ def tracked_seed_scan(root: Path = ROOT, treeish: str = "HEAD") -> dict[str, Any
         if path in seen_paths:
             raise RuntimeError("tracked-result seed scan tree contains a duplicate path")
         seen_paths.add(path)
-        if not path.endswith(".json"):
-            continue
         object_id = parts[2]
         if not _object_name(object_id):
             malformed.append(path)
@@ -469,21 +472,36 @@ def tracked_seed_scan(root: Path = ROOT, treeish: str = "HEAD") -> dict[str, Any
             continue
         content_sha = hashlib.sha256(blob.stdout).hexdigest()
         seed_count = 0
+        # Every tracked blob is enumerated and hash-recorded; no file is invisible to the
+        # scan. Strict JSON parsing is attempted on every blob rather than only on a
+        # filename-selected subset, so case variants (`upper.JSON`) and JSON bytes under any
+        # other filename are still scanned. A parse failure fails closed whenever the bytes
+        # are JSON-shaped by name (case-insensitive `.json` suffix) or by content (opening
+        # brace/bracket); empty or binary blobs that make no JSON claim are recorded as
+        # non-JSON without failing the tripwire.
         try:
             payload = strict_json_loads_bytes(blob.stdout)
+        except StrictJsonError:
+            looks_json = blob.stdout.lstrip()[:1] in (b"{", b"[")
+            if path.lower().endswith(".json") or looks_json:
+                status = "malformed"
+                malformed.append(path)
+            else:
+                status = "not_json"
+        else:
             found = set(_walk_seedlike_values(payload))
             seeds.update(found)
             seed_count = len(found)
-        except StrictJsonError:
-            malformed.append(path)
-        files.append({"path": path, "git_object": parts[2], "sha256": content_sha,
-                      "seed_value_count": seed_count})
+            status = "parsed"
+        files.append({"path": path, "git_object": object_id, "sha256": content_sha,
+                      "seed_value_count": seed_count, "json_status": status})
     files.sort(key=lambda item: str(item["path"]))
     manifest_material = {"treeish": treeish, "files": files, "malformed": sorted(malformed)}
     manifest_sha = hashlib.sha256(json.dumps(
         manifest_material, sort_keys=True, separators=(",", ":")).encode()).hexdigest()
     return {"treeish": treeish, "schema": "cyclegraph-heldout-seed-scan-v1",
             "seed_key_rule": "case-insensitive ASCII key contains 'seed'; recursive JSON objects/lists",
+            "file_selection_rule": SEED_SCAN_FILE_SELECTION_RULE,
             "files": files, "malformed_json": sorted(malformed),
             "distinct_seed_value_count": len(seeds), "manifest_sha256": manifest_sha,
             "_seed_values": seeds}
@@ -2177,7 +2195,9 @@ def _valid_seed_scan_manifest(scan: Mapping[str, Any]) -> bool:
     if (scan.get("schema") != "cyclegraph-heldout-seed-scan-v1"
             or scan.get("seed_key_rule") != (
                 "case-insensitive ASCII key contains 'seed'; recursive JSON objects/lists")
-            or set(scan) != {"treeish", "schema", "seed_key_rule", "files", "malformed_json",
+            or scan.get("file_selection_rule") != SEED_SCAN_FILE_SELECTION_RULE
+            or set(scan) != {"treeish", "schema", "seed_key_rule", "file_selection_rule",
+                             "files", "malformed_json",
                              "distinct_seed_value_count", "manifest_sha256"}
             or not isinstance(scan.get("distinct_seed_value_count"), int)
             or int(scan.get("distinct_seed_value_count", -1)) < 0
@@ -2190,10 +2210,11 @@ def _valid_seed_scan_manifest(scan: Mapping[str, Any]) -> bool:
     for entry in files:
         if not isinstance(entry, dict):
             return False
-        if set(entry) != {"path", "git_object", "sha256", "seed_value_count"}:
+        if set(entry) != {"path", "git_object", "sha256", "seed_value_count", "json_status"}:
             return False
-        if (not isinstance(entry["path"], str) or not entry["path"].startswith("results/")
-                or not entry["path"].endswith(".json")):
+        if not isinstance(entry["path"], str) or not entry["path"].startswith("results/"):
+            return False
+        if entry["json_status"] not in ("parsed", "malformed", "not_json"):
             return False
         if not _object_name(str(entry["git_object"])) or not _sha256_hex(str(entry["sha256"])):
             return False
@@ -2312,7 +2333,9 @@ def _valid_asset_manifest_schema(assets: Any) -> bool:
         if (not isinstance(binding, dict)
                 or set(binding) != {"mode", "tracked_files", "tracked_bytes"}
                 or binding["mode"] != (
-                    "every tracked regular file recomputed as its exact Git blob object; H-only index tags")
+                    "every tracked regular file recomputed as its exact Git blob object; "
+                    "H-only index tags; no untracked or ignored execution-visible payload "
+                    "anywhere in the source tree")
                 or not isinstance(binding["tracked_files"], int) or binding["tracked_files"] <= 0
                 or not isinstance(binding["tracked_bytes"], int) or binding["tracked_bytes"] <= 0):
             return False

@@ -8,8 +8,9 @@ outside the registered input contract remains loud in the measurement driver.
 
 from __future__ import annotations
 
+import contextlib
 import sys
-from collections.abc import Callable, Iterable
+from collections.abc import Callable, Iterable, Iterator
 from pathlib import Path
 from typing import Any, cast
 
@@ -48,6 +49,27 @@ REGISTERED_COMPARATOR_COMMITS = {
     "unimatch": UNIMATCH_COMMIT,
     "cotracker": COTRACKER_COMMIT,
 }
+
+
+@contextlib.contextmanager
+def _source_import_without_bytecode_cache_writes() -> Iterator[None]:
+    """Import pinned upstream sources without writing unbound bytecode into their trees.
+
+    Source custody validation refuses any pre-existing extra payload, so no bytecode cache
+    may exist inside a validated tree at validation time and none can be read. This guard
+    keeps the import system from writing new `__pycache__` caches into the pinned source
+    trees during the measurement itself: harness-written caches would be execution-visible
+    files outside the upstream byte binding, and they would make any later custody
+    re-validation fail closed. `-B`/`sys.dont_write_bytecode` never prevents reading a
+    planted cache, which is exactly why existence is refused at validation instead; mutation
+    between validation and import remains the documented post-check host-mutation residual.
+    """
+    previous = sys.dont_write_bytecode
+    sys.dont_write_bytecode = True
+    try:
+        yield
+    finally:
+        sys.dont_write_bytecode = previous
 
 
 def _as_rgb(frame: npt.NDArray[np.uint8]) -> npt.NDArray[np.uint8]:
@@ -97,8 +119,9 @@ class GmflowFlow:
             torch = torch_runtime
         factory = self._model_factory
         if factory is None:
-            sys.path.insert(0, str(self._root))
-            from unimatch.unimatch import UniMatch  # type: ignore[import-not-found]
+            with _source_import_without_bytecode_cache_writes():
+                sys.path.insert(0, str(self._root))
+                from unimatch.unimatch import UniMatch  # type: ignore[import-not-found]
 
             factory = UniMatch
         model = factory(feature_channels=GMFLOW_FEATURE_CHANNELS,
@@ -252,8 +275,9 @@ class CoTrackerPair:
 
             torch_mod = torch
         if predictor_factory is None:
-            sys.path.insert(0, str(cotracker_root))
-            from cotracker.predictor import CoTrackerPredictor  # type: ignore[import-not-found]
+            with _source_import_without_bytecode_cache_writes():
+                sys.path.insert(0, str(cotracker_root))
+                from cotracker.predictor import CoTrackerPredictor  # type: ignore[import-not-found]
 
             predictor_factory = CoTrackerPredictor
         model = predictor_factory(checkpoint=str(checkpoint), offline=True,

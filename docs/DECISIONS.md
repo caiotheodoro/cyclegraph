@@ -5741,3 +5741,58 @@ comparator inference replaces this object-database custody rule with a stronger 
 or the owner/maintainer rejects this machinery before merge or freeze, in which case no
 measurement may cite it. A weakening after any output governed by these gates exists may not be
 applied retroactively.
+
+## D143 — Prefreeze custody repair: ignored execution-visible payloads and seed-scan file selection close before any measurement
+
+2026-12-12. **Prefreeze engineering/evidence-custody correction before any comparator
+measurement, freeze tag, checkpoint download, model inference, licence acceptance, endpoint
+spend, corpus access or outcome row.** No frozen pre-registration text, historical result,
+D129 output-admission/scoring algebra, tolerance, seed, asset byte, paper source or owner
+decision is edited or created. `results/flow_gain_prior_methods.json` remains forbidden and
+absent in this lane. This entry governs machinery only; it is not comparator performance
+evidence and not a legal determination.
+
+Independent adversarial exact-head verification of the D132/D133 lane demonstrated two
+defects. First, merge-blocking: exact upstream source-byte binding did not bind the bytes
+Python can execute, because porcelain untracked-file reporting honors ignore rules while the
+import system does not. The verifier planted a cache-valid hostile bytecode payload under an
+ignored `__pycache__` in a copy of the real pinned UniMatch tree, restored the exact tracked
+source bytes and the cache-validation mtime, and observed source custody pass, porcelain
+empty, and a fresh interpreter execute the hostile payload. Because the payload was planted
+before validation, it was not covered by D133's post-check host-mutation residual. The
+governed repair is that source custody no longer depends on ignore semantics: every
+non-directory entry anywhere in the source tree — ignored or not — must be exactly a tracked
+regular file already recomputed as its pinned blob object, symlinked directories are refused,
+and only the top-level `.git` object-database storage entry is excluded. The upstream import
+boundary additionally disables bytecode-cache writes, so the measurement itself never writes
+execution-visible caches into the pinned trees (which would otherwise defeat later custody
+re-validation) and no cache can exist to be read at validation time. The independent attack
+was re-executed against this repair on a copy of the same pinned UniMatch clone: custody now
+fails closed naming the exact payload path, while the hostile control still demonstrates the
+substitution is exploitable when validation is bypassed. Mutation between validation and
+import, direct object-database mutation, graft/shallow state, malicious host executables and
+post-check host mutation remain residuals exactly as stated in D132/D133.
+
+Second, the seed scan parsed only lowercase `*.json` filenames, so a tracked `results/` blob
+such as `upper.JSON` was neither parsed nor recorded — an exact-registration mismatch with
+the stated recursive tracked-result JSON scan. The governed repair widens the tripwire
+without weakening it: every tracked blob under `results/` is enumerated and recorded with its
+object identity, content hash and a JSON status, so no tracked file is invisible; strict
+duplicate-rejecting JSON parsing is attempted on every blob rather than a filename-selected
+subset, so case variants and JSON bytes under extensionless or other filenames are scanned; a
+parse failure fails closed whenever the bytes are JSON-shaped by lowercase `.json` suffix or
+by an opening brace/bracket, while empty or binary blobs that make no JSON claim are recorded
+as non-JSON without seed scanning. The scan remains a tripwire, not proof of
+non-contamination: strings, floats, booleans, nonseed keys, compressed payloads, deleted
+files, notebooks, logs and operator memory remain outside it, and `docs/DESIGN-V2.md` now
+states the exact file-selection ontology.
+
+This correction does not alter the D129 output algebra, comparator schema, scientific
+decision rules, asset pins, licence semantics, semantic reproduction tolerances, the freeze
+rule, or any historical result. No comparator output exists.
+
+**Reverses if:** a later dated prefreeze decision written before the first registered held-out
+comparator inference replaces these custody or scan-selection rules with stronger exact
+mechanisms; or the owner/maintainer rejects this machinery before merge or freeze, in which
+case no measurement may cite it. A weakening after any output governed by these gates exists
+may not be applied retroactively.

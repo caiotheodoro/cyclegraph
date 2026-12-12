@@ -127,7 +127,14 @@ does not decide them.
 **Seeds.** 1000--1019 inclusive. They are disjoint from every integer in a seed-like field in
 tracked result JSON at the preparation base as a tripwire, not proof of non-contamination.
 Strings, floats, booleans, compressed payloads, values under nonseed key names, deleted files,
-notebooks, logs and operator memory escape this tripwire. The recursive scan ontology is exact: a JSON object key is seed-like when its lowercase ASCII
+notebooks, logs and operator memory escape this tripwire. The scan's file-selection ontology is
+exact: every tracked blob under `results/` is enumerated and recorded with its object identity
+and content hash, so no tracked file is invisible to the scan; strict duplicate-rejecting JSON
+parsing is attempted on every blob rather than on a filename-selected subset, so case variants
+such as `upper.JSON` and JSON bytes under extensionless or other filenames are still scanned. A
+parse failure is malformed and fails closed whenever the bytes are JSON-shaped — the lowercase
+path ends `.json` or the bytes open with `{` or `[` — while empty or binary blobs that make no
+JSON claim are recorded as non-JSON without seed scanning. The recursive scan ontology is exact: a JSON object key is seed-like when its lowercase ASCII
 form contains the substring `seed`; integer scalar values and integer items in lists under such
 a key are scanned recursively through JSON objects and lists. This includes `seed_values` and
 `seed_indices`. Development smoke tests, if any, may use seeds 0--19 only and are never written as results.
@@ -360,8 +367,15 @@ governed pins bind the CoTracker source licence blob `e395ca3e2cdebf48a6375a3c10
 UniMatch licence blob `ba8baa58dafba728892f4ab0ffcdd097817b1786`, and pinned Hugging Face model
 card bytes by sha256/byte count. Source execution custody rejects skip-worktree/assume-unchanged
 state and recomputes every tracked regular file as its exact Git blob object before inference.
-Git object/provenance reads use Git's disabled-replacement object view so a local replace ref
-cannot make substituted payload bytes masquerade under the committed object name. The
+Because Git's untracked-file reporting honors ignore rules while the Python import system does
+not, custody additionally refuses any untracked or ignored non-directory payload anywhere in the
+source tree — including ignored `__pycache__` bytecode caches — and any symlinked directory;
+only the top-level `.git` object-database storage entry is excluded, and empty directories are
+inert. The upstream import boundary also disables bytecode-cache writes so the measurement
+itself never writes execution-visible caches into the pinned trees and no cache can exist to be
+read at validation time; mutation between validation and import remains a documented post-check
+host-mutation residual. Git object/provenance reads use Git's disabled-replacement object view
+so a local replace ref cannot make substituted payload bytes masquerade under the committed object name. The
 attestation is only an owner-decision envelope recorded by hash; it is neither legal advice
 nor proof of legal status. The CoTracker CC-BY-NC licence/attribution decision and the GMFlow
 checkpoint-byte licence decision are explicit owner/legal inputs and are not resolved here.

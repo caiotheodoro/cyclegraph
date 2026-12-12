@@ -100,6 +100,7 @@ def _scan_details(seeds: set[int] | None = None) -> dict[str, Any]:
             "malformed_json": material["malformed"],
             "schema": "cyclegraph-heldout-seed-scan-v1",
             "seed_key_rule": "case-insensitive ASCII key contains 'seed'; recursive JSON objects/lists",
+            "file_selection_rule": prior.SEED_SCAN_FILE_SELECTION_RULE,
             "distinct_seed_value_count": len(seeds or set()),
             "manifest_sha256": manifest, "_seed_values": seeds or set()}
 
@@ -133,7 +134,9 @@ def _schema_source_entry(source_key: str) -> dict[str, Any]:
         "observed_revision": spec["commit"],
         "licence_status": spec["licence_status"],
         "worktree_object_binding": {
-            "mode": "every tracked regular file recomputed as its exact Git blob object; H-only index tags",
+            "mode": ("every tracked regular file recomputed as its exact Git blob object; "
+                     "H-only index tags; no untracked or ignored execution-visible payload "
+                     "anywhere in the source tree"),
             "tracked_files": 1,
             "tracked_bytes": 1,
         },
@@ -2391,3 +2394,168 @@ def test_raft_preconstruction_evidence_verifies_bytes_or_fails_closed(
     monkeypatch.setattr(prior, "sha256_file", lambda path, **kwargs: ("0" * 64, 1))
     assert prior._raft_preconstruction_verification_failures(evidence) == [
         "raft preconstruction checkpoint bytes do not match the artifact evidence"]
+
+
+def _pycache_attack_fixture(repo: Path) -> tuple[Path, bytes]:
+    """A pinned-shape package tree carrying a cache-valid hostile bytecode payload.
+
+    This replicates the independent issue-36 verification attack: hostile source padded to
+    exactly the tracked byte length is compiled, then the exact tracked source bytes and the
+    cache-validation mtime are restored. Porcelain cannot see the ignored cache, yet a fresh
+    interpreter imports the hostile bytecode.
+    """
+    package = repo / "pkg"
+    package.mkdir()
+    (package / "__init__.py").write_bytes(b"")
+    module = package / "mod.py"
+    original = b"VALUE = 'clean'\n" + b"#" * 78 + b"\n"
+    module.write_bytes(original)
+    (repo / ".gitignore").write_text("__pycache__/\n*.py[cod]\n")
+    _git(repo, "add", ".")
+    _git(repo, "commit", "-qm", "package fixture")
+    prefix = b'print("HOSTILE_BYTECODE_EXECUTED")\n#'
+    hostile = prefix + b"A" * (len(original) - len(prefix) - 1) + b"\n"
+    assert len(hostile) == len(original)
+    import py_compile
+
+    module.write_bytes(hostile)
+    cache_time = 1_700_000_000
+    os.utime(module, (cache_time, cache_time))
+    py_compile.compile(str(module), doraise=True)
+    module.write_bytes(original)
+    os.utime(module, (cache_time, cache_time))
+    return module, original
+
+
+def test_source_tree_ignored_pycache_bytecode_substitution_fails_closed(tmp_path: Path) -> None:
+    """The demonstrated pre-inference execution-custody bypass is now refused."""
+    repo = _freeze_repo(tmp_path)
+    assert comparator_assets._verify_source_worktree_bytes(repo)["tracked_files"] >= 1
+    module, _original = _pycache_attack_fixture(repo)
+
+    # Hostile control: porcelain is blind to the ignored payload, and a fresh interpreter
+    # really executes it in place of the byte-exact tracked source.
+    assert not comparator_assets._git_status_porcelain(repo)
+    cache = module.parent / "__pycache__"
+    assert cache.is_dir()
+    control = subprocess.run(
+        [sys.executable, "-c",
+         "import sys; sys.path.insert(0, sys.argv[1]); import pkg.mod", str(repo)],
+        capture_output=True, text=True, timeout=30)
+    assert control.stdout.strip().startswith("HOSTILE_BYTECODE_EXECUTED")
+
+    with pytest.raises(comparator_assets.AssetGovernanceError,
+                       match="execution-visible payload"):
+        comparator_assets._verify_source_worktree_bytes(repo)
+
+
+def test_source_tree_extra_ignored_untracked_and_symlink_payloads_fail_closed(
+        tmp_path: Path) -> None:
+    repo = _freeze_repo(tmp_path)
+    (repo / ".gitignore").write_text("ignored.txt\n")
+    _git(repo, "add", ".gitignore")
+    _git(repo, "commit", "-qm", "ignore rules")
+    assert comparator_assets._verify_source_worktree_bytes(repo)["tracked_files"] >= 1
+
+    # An empty extra directory carries no executable bytes and is inert.
+    (repo / "empty-dir").mkdir()
+    assert comparator_assets._verify_source_worktree_bytes(repo)["tracked_files"] >= 1
+
+    for relative in ("ignored.txt", "untracked.py", "sub/nested/.git/payload.py"):
+        candidate = repo / relative
+        candidate.parent.mkdir(parents=True, exist_ok=True)
+        candidate.write_text("payload")
+        with pytest.raises(comparator_assets.AssetGovernanceError,
+                           match="execution-visible payload"):
+            comparator_assets._verify_source_worktree_bytes(repo)
+        candidate.unlink()
+
+    symlinked = repo / "redirected"
+    target = tmp_path / "elsewhere"
+    target.mkdir()
+    symlinked.symlink_to(target, target_is_directory=True)
+    with pytest.raises(comparator_assets.AssetGovernanceError, match="symlinked directory"):
+        comparator_assets._verify_source_worktree_bytes(repo)
+
+
+def test_source_import_guard_writes_no_bytecode_cache(tmp_path: Path) -> None:
+    """The import boundary never writes unbound bytecode into a pinned source tree."""
+    module_dir = tmp_path / "guarded"
+    module_dir.mkdir()
+    (module_dir / "controlmod.py").write_text("VALUE = 1\n")
+    (module_dir / "guardedmod.py").write_text("VALUE = 2\n")
+
+    # Control: an unguarded import writes an execution-visible cache.
+    sys.path.insert(0, str(module_dir))
+    try:
+        import controlmod  # noqa: F401
+    finally:
+        sys.path.remove(str(module_dir))
+        sys.modules.pop("controlmod", None)
+    assert (module_dir / "__pycache__").is_dir()
+    for cached in (module_dir / "__pycache__").iterdir():
+        cached.unlink()
+    (module_dir / "__pycache__").rmdir()
+
+    with flow_arms._source_import_without_bytecode_cache_writes():
+        assert sys.dont_write_bytecode
+        sys.path.insert(0, str(module_dir))
+        try:
+            import guardedmod  # noqa: F401
+        finally:
+            sys.path.remove(str(module_dir))
+            sys.modules.pop("guardedmod", None)
+    assert not sys.dont_write_bytecode
+    assert not (module_dir / "__pycache__").exists()
+
+
+def test_seed_scan_enumerates_case_variant_extensionless_and_nonjson_blobs(
+        tmp_path: Path) -> None:
+    """No tracked results blob is invisible: case variants and extensionless JSON scan."""
+    repo = _freeze_repo(tmp_path)
+    results = repo / "results"
+    results.mkdir()
+    (results / "upper.JSON").write_text(json.dumps({"seed": 1001}))
+    (results / "extensionless").write_text(json.dumps({"outer": {"data_seeds": [1002]}}))
+    (results / "table.json").write_text(json.dumps({"seed": 3}))
+    (results / "binary.bin").write_bytes(b"\x80\x04\x95binary-not-json")
+    (results / ".gitkeep").write_bytes(b"")
+    _git(repo, "add", "results")
+    _git(repo, "commit", "-qm", "scan fixtures")
+    scan = prior.tracked_seed_scan(repo, "HEAD")
+    assert scan["_seed_values"] == {3, 1001, 1002}
+    assert scan["malformed_json"] == []
+    statuses = {entry["path"]: entry["json_status"] for entry in scan["files"]}
+    assert statuses["results/upper.JSON"] == "parsed"
+    assert statuses["results/extensionless"] == "parsed"
+    assert statuses["results/binary.bin"] == "not_json"
+    assert statuses["results/.gitkeep"] == "not_json"
+    # Every enumerated blob is hash-recorded, including the non-JSON ones.
+    assert all(len(entry["sha256"]) == 64 and entry["git_object"] for entry in scan["files"])
+    commit = _git(repo, "rev-parse", "HEAD")
+    artifact_scan = prior.artifact_seed_scan(prior.tracked_seed_scan(repo, commit))
+    assert prior._seed_scan_repo_verification_failures(artifact_scan, repo) == []
+    assert prior._valid_seed_scan_manifest(artifact_scan)
+
+
+def test_seed_scan_json_shaped_nonjson_suffix_parse_failure_fails_closed(tmp_path: Path) -> None:
+    """JSON-shaped but unparseable bytes fail closed regardless of the filename."""
+    repo = _freeze_repo(tmp_path)
+    results = repo / "results"
+    results.mkdir()
+    (results / "upper.JSON").write_bytes(b'{"seed": 1001, "seed": 1001}')
+    _git(repo, "add", "results")
+    _git(repo, "commit", "-qm", "duplicate key fixture")
+    scan = prior.tracked_seed_scan(repo, "HEAD")
+    assert scan["malformed_json"] == ["results/upper.JSON"]
+    with pytest.raises(RuntimeError, match="malformed"):
+        prior.committed_seed_values(repo, "HEAD")
+
+    (results / "upper.JSON").write_bytes(b'{"seed": 3}')
+    (results / "extensionless").write_bytes(b'{"seed": 1000, "seed": 1000}')
+    _git(repo, "add", "results")
+    _git(repo, "commit", "-qm", "extensionless duplicate key fixture")
+    scan = prior.tracked_seed_scan(repo, "HEAD")
+    assert scan["malformed_json"] == ["results/extensionless"]
+    with pytest.raises(RuntimeError, match="malformed"):
+        prior.committed_seed_values(repo, "HEAD")
