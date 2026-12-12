@@ -2290,8 +2290,27 @@ def test_source_worktree_payload_substitution_and_skip_worktree_fail_closed(tmp_
 
     source.write_bytes(original)
     _git(repo, "update-index", "--skip-worktree", "file.txt")
-    with pytest.raises(comparator_assets.AssetGovernanceError, match="mutable hide state"):
+    source.write_bytes(b"SKIP-WORKTREE-HIDDEN PAYLOAD\n")
+    with pytest.raises(comparator_assets.AssetGovernanceError, match="pinned-tree object identity"):
         comparator_assets._verify_source_worktree_bytes(repo)
+
+
+def test_staged_existing_pinned_object_cannot_impersonate_another_tree_path(tmp_path: Path) -> None:
+    """The mutable index is never the authority for pinned execution bytes."""
+    repo = _freeze_repo(tmp_path)
+    donor = repo / "donor.txt"
+    donor.write_text("donor pinned bytes\n")
+    _git(repo, "add", "donor.txt")
+    _git(repo, "commit", "-qm", "donor")
+    donor_object = _git(repo, "rev-parse", "HEAD:donor.txt")
+
+    source = repo / "file.txt"
+    source.write_bytes(donor.read_bytes())
+    _git(repo, "update-index", "--cacheinfo", f"100644,{donor_object},file.txt")
+    with pytest.raises(comparator_assets.AssetGovernanceError, match="pinned-tree object identity"):
+        comparator_assets._verify_source_worktree_bytes(repo)
+    with pytest.raises(comparator_assets.AssetGovernanceError, match="pinned-tree object identity"):
+        comparator_assets.copy_tracked_source_to_measurement_custody(repo)
 
 
 def test_licence_attestation_v2_exact_schema_and_duplicate_rejection(tmp_path: Path) -> None:
