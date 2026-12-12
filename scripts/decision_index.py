@@ -27,7 +27,7 @@ CLAIM_SUPPRESSIONS: dict[str, set[str]] = {
     "D129": {"H1", "H2"},
     "D136": {"H1a", "NC-dc", "NC-f"},
     "D137": {"H1a", "NC-dc", "NC-f"},
-    "D138": {"H1a", "NC-dc", "NC-f"},
+    "D140": {"H1a", "NC-dc", "NC-f"},
 }
 RESULT = re.compile(r"`(results/[\w./-]+\.json)`")
 DATE = re.compile(r"^(\d{4}-\d{2}-\d{2})\.", re.M)
