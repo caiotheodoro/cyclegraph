@@ -482,6 +482,7 @@ def test_fetch_script_is_shell_parseable_and_pins_every_external_input() -> None
     assert '"$ROOT/Dockerfile.reproduce"' not in runner
     assert runner.index('clone --no-local --no-checkout') < runner.index('docker build')
     assert runner.index('audit_exact_worktree.py') < runner.index('docker build')
+    assert '[ -L "$ROOT/results" ]' in runner
     assert 'docker build --iidfile "$IMAGE_ID_FILE"' in runner
     assert '"$IMAGE_ID" timeout' in runner
     assert '"$IMAGE" timeout' not in runner
@@ -579,6 +580,32 @@ def test_container_runner_executes_an_exact_clone_without_ignored_payloads(tmp_p
     assert "cyclegraph-reproduce:canonical-cpu-v2" not in record["argv"]
     assert not shadow_marker.exists()
     assert f"{linked}:/work:ro" not in record["argv"]
+
+
+def test_container_runner_refuses_symbolic_results_mount(tmp_path: Path) -> None:
+    """The results overlay is a custody path, not an alias into arbitrary host state."""
+    repo = _freeze_repo(tmp_path)
+    scripts = repo / "scripts"
+    scripts.mkdir()
+    for name in ("run_comparator_container.sh", "audit_exact_worktree.py"):
+        target = scripts / name
+        target.write_text((ROOT / "scripts" / name).read_text())
+        target.chmod(0o755)
+    _git(repo, "add", ".")
+    _git(repo, "commit", "-qm", "runner")
+    outside = tmp_path / "outside-results"
+    outside.mkdir()
+    (repo / "results").symlink_to(outside, target_is_directory=True)
+    completed = subprocess.run(
+        ["/bin/sh", str(repo / "scripts" / "run_comparator_container.sh")],
+        cwd=repo,
+        env={**os.environ, "XDG_CACHE_HOME": str(tmp_path / "cache")},
+        capture_output=True,
+        text=True,
+        check=False,
+    )
+    assert completed.returncode == 2
+    assert "results custody path is symbolic" in completed.stderr
 
 
 class _TorchlessTensor:
