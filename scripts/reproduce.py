@@ -42,17 +42,24 @@ operating-system boundary.
 
 from __future__ import annotations
 
+import argparse
 import hashlib
+import io
 import json
 import os
 import platform
-import shutil
 import subprocess
 import sys
+import tarfile
 import tempfile
+import time
+from datetime import datetime, timezone
 from pathlib import Path
 
+from artifact_io import atomic_write_bytes, atomic_write_text
+
 from diff_flow_gain_scalars import scalar_delta
+from host_fingerprint import host_fingerprint
 from canonical_numeric_probes import (
     ProbeContractError,
     expected_probe_manifest,
@@ -87,13 +94,171 @@ class ProtectedArtifactError(RuntimeError):
     """A protected artifact or the isolated tracked-tree copy is not exactly auditable."""
 
 
-def run(argv: list[str], cwd: Path, env: dict[str, str] | None = None) -> None:
+def run(argv: list[str], cwd: Path, env: dict[str, str] | None = None,
+        evidence_dir: Path | None = None, step_name: str = "command") -> dict[str, object] | None:
+    """Run one regeneration command, preserving raw output when evidence collection is on.
+
+    Raw stdout and stderr are complete byte logs, not summaries. The machine-readable record
+    stores their hashes and byte lengths beside the command, duration and exit status. No
+    environment mapping is recorded: reproduction inputs must be auditable without copying
+    secret-bearing process state into evidence.
+    """
     print("+ " + " ".join(argv), flush=True)
-    subprocess.run(argv, cwd=cwd, check=True, env=env)
+    if evidence_dir is None:
+        subprocess.run(argv, cwd=cwd, check=True, env=env)
+        return None
+    started_monotonic = time.monotonic()
+    started_at = datetime.now(timezone.utc).isoformat().replace("+00:00", "Z")
+    completed = subprocess.run(argv, cwd=cwd, check=False, env=env, capture_output=True)
+    duration = time.monotonic() - started_monotonic
+    stdout_name = f"{step_name}.stdout.log"
+    stderr_name = f"{step_name}.stderr.log"
+    atomic_write_bytes(evidence_dir / stdout_name, completed.stdout)
+    atomic_write_bytes(evidence_dir / stderr_name, completed.stderr)
+    if completed.stdout:
+        sys.stdout.write(completed.stdout.decode("utf-8", "replace"))
+        sys.stdout.flush()
+    if completed.stderr:
+        sys.stderr.write(completed.stderr.decode("utf-8", "replace"))
+        sys.stderr.flush()
+    record: dict[str, object] = {
+        "argv": argv,
+        "cwd": str(cwd),
+        "started_at_utc": started_at,
+        "duration_seconds": duration,
+        "exit_code": completed.returncode,
+        "stdout_log": {
+            "path": stdout_name,
+            "sha256": hashlib.sha256(completed.stdout).hexdigest(),
+            "bytes": len(completed.stdout),
+        },
+        "stderr_log": {
+            "path": stderr_name,
+            "sha256": hashlib.sha256(completed.stderr).hexdigest(),
+            "bytes": len(completed.stderr),
+        },
+        "environment_recorded": False,
+        "environment_not_recorded_reason": "process environments can carry secrets; canonical inputs are declared separately",
+    }
+    return record
+
+
+def prepare_evidence_dir(base: Path) -> Path:
+    """Create a unique preserved evidence directory for one driver execution."""
+    stamp = datetime.now(timezone.utc).strftime("%Y%m%dT%H%M%SZ")
+    path = base / f"byte-reproduction-{stamp}-{os.getpid()}-{time.time_ns()}"
+    path.mkdir(parents=True, exist_ok=False)
+    return path
+
+
+def declared_raft_weights_sha256(root: Path) -> str | None:
+    """The checkpoint hash committed in the protected artifact, when present."""
+    try:
+        payload = json.loads((root / FLOW_GAIN_SEEDS).read_text())
+    except (OSError, json.JSONDecodeError):
+        return None
+    if not isinstance(payload, dict) or not isinstance(payload.get("raft"), dict):
+        return None
+    value = payload["raft"].get("weights_sha256")
+    return value if isinstance(value, str) and value else None
+
+
+# This filename is the checkpoint selected by `Raft_Small_Weights.DEFAULT` in the pinned
+# torchvision line. It is only a cheap cache-preflight lookup: the measurement still hashes
+# the exact checkpoint torch actually loaded and byte equality remains the final gate.
+RAFT_SMALL_CHECKPOINT_NAME = "raft_small_C_T_V2-01064c6d.pth"
+
+
+def raft_checkpoint_preflight(root: Path) -> tuple[list[str], dict[str, object]]:
+    """Cheaply reject wrong cached RAFT bytes before the sweep when a cache entry exists.
+
+    An absent checkpoint is not a refusal because the pinned first run may download it. A
+    present checkpoint with bytes differing from the committed artifact can never regenerate
+    the declared provenance or measurement evidence, so waiting tens of minutes for the byte
+    comparison would waste the sweep.
+    """
+    expected = declared_raft_weights_sha256(root)
+    torch_home = Path(os.environ.get("TORCH_HOME", str(Path.home() / ".cache" / "torch")))
+    checkpoint = torch_home / "hub" / "checkpoints" / RAFT_SMALL_CHECKPOINT_NAME
+    record: dict[str, object] = {
+        "checkpoint_name": RAFT_SMALL_CHECKPOINT_NAME,
+        "checkpoint_location": "TORCH_HOME/hub/checkpoints",
+        "expected_artifact_sha256": expected,
+    }
+    refusals: list[str] = []
+    if expected is None:
+        refusals.append(
+            f"the protected artifact {FLOW_GAIN_SEEDS} declares no raft.weights_sha256; "
+            "the checkpoint preflight has no committed reference")
+        record["status"] = "no-reference"
+        return refusals, record
+    if not checkpoint.exists():
+        record["status"] = "absent-download-required"
+        return refusals, record
+    if checkpoint.is_symlink() or not checkpoint.is_file():
+        refusals.append(
+            "the cached RAFT checkpoint is absent as a regular file or is a symlink; "
+            "wrong cache bytes are refused before measurement")
+        record["status"] = "not-regular-file"
+        return refusals, record
+    data = checkpoint.read_bytes()
+    actual = hashlib.sha256(data).hexdigest()
+    record.update({
+        "status": "pass" if actual == expected else "mismatch",
+        "actual_cached_sha256": actual,
+        "actual_cached_bytes": len(data),
+    })
+    if actual != expected:
+        refusals.append(
+            f"cached RAFT checkpoint sha256 {actual} does not match the committed artifact "
+            f"weights_sha256 {expected}; remove or replace the wrong cache bytes before "
+            "spending the reproduction sweep")
+    return refusals, record
 
 
 def _completed(argv: list[str]) -> subprocess.CompletedProcess[bytes]:
     return subprocess.run(argv, cwd=ROOT, check=False, capture_output=True)
+
+
+def git_tree_problems() -> list[str]:
+    """Every reason the source tree is not exactly `HEAD`, including relevant untracked input.
+
+    Reproduction evidence must mean committed bytes, not whichever editable source snapshot
+    happened to be mounted. Porcelain status is the closed-world gate: any tracked mutation,
+    staged change, unmerged state, nonstandard index state, or non-ignored untracked path is a
+    refusal. The diff checks are redundant defense for tracked content because status output is
+    not a substitute for content comparison in every racy-index shape. Any git error is dirty.
+    """
+    problems: list[str] = []
+    status = _completed(["git", "status", "--porcelain=v1", "--untracked-files=all"])
+    if status.returncode != 0:
+        detail = status.stderr.decode("utf-8", "replace").strip()
+        problems.append(f"git status failed before reproduction: {detail or 'unknown git error'}")
+    elif status.stdout.strip():
+        lines = status.stdout.decode("utf-8", "replace").splitlines()
+        shown = "; ".join(lines[:8])
+        if len(lines) > 8:
+            shown += f"; ... ({len(lines)} status entries total)"
+        problems.append("git status is not clean; every non-ignored tracked or untracked "
+                        f"path is reproduction input until proven otherwise: {shown}")
+    flags = _completed(["git", "ls-files", "-v"])
+    if flags.returncode != 0:
+        problems.append("git ls-files -v failed; index custody flags cannot be audited")
+    else:
+        anomalous = [line.decode("utf-8", "replace") for line in flags.stdout.splitlines()
+                     if line and not line.startswith(b"H ")]
+        if anomalous:
+            problems.append("git index custody flags are anomalous (for example assume-unchanged "
+                            "or skip-worktree): " + "; ".join(anomalous[:8]))
+    for label, command in (
+            ("working tree", ["git", "diff", "--quiet", "HEAD", "--"]),
+            ("index", ["git", "diff", "--cached", "--quiet", "HEAD", "--"])):
+        result = _completed(command)
+        if result.returncode != 0:
+            detail = result.stderr.decode("utf-8", "replace").strip()
+            suffix = f": {detail}" if detail else ""
+            problems.append(f"the {label} differs from HEAD or git could not compare it{suffix}")
+    return problems
 
 
 def git_diff_quiet(*paths: str) -> bool:
@@ -264,32 +429,115 @@ def fingerprint_protected(root: Path) -> dict[str, Fingerprint]:
     return {relative: sha256_file(root / relative) for relative in PROTECTED}
 
 
-def _tracked_files() -> list[str]:
-    result = _completed(["git", "ls-files", "-z"])
-    if result.returncode != 0:
-        raise ProtectedArtifactError("git ls-files failed; the tracked tree cannot be copied")
-    names = []
-    for raw in result.stdout.split(b"\0"):
-        if not raw:
+def git_head_revision() -> str:
+    """The immutable revision whose bytes are the reproduction input."""
+    result = _completed(["git", "rev-parse", "--verify", "HEAD"])
+    revision = result.stdout.decode("ascii", "replace").strip()
+    if result.returncode != 0 or not revision:
+        raise ProtectedArtifactError("git rev-parse HEAD failed; immutable input bytes cannot be named")
+    return revision
+
+
+def copy_tracked_tree(destination: Path) -> dict[str, object]:
+    """Extract immutable `HEAD` bytes into `destination` and return their custody manifest.
+
+    This deliberately does not copy working-tree files. `git archive HEAD` is the input boundary:
+    dirty editable source, staged corruption and untracked files cannot cross into the isolated
+    measurement workspace even if a caller bypasses the strict preflight refusal. Extraction is
+    audited member by member: regular files only, no archive path traversal, links, devices or
+    duplicate paths. The repository currently tracks no symlinks; if one is introduced, exact
+    reproduction must fail closed until its custody semantics are explicitly designed.
+    """
+    if not destination.is_dir() or any(destination.iterdir()):
+        raise ProtectedArtifactError(
+            "isolated measurement destination must already exist and be empty; refusing to "
+            "overlay immutable HEAD input onto preexisting bytes")
+    revision = git_head_revision()
+    index_entries = _completed(["git", "ls-files", "-s", "-z"])
+    if index_entries.returncode != 0:
+        raise ProtectedArtifactError("git ls-files -s failed; immutable input modes cannot be audited")
+    regular_input_count = 0
+    for raw_entry in index_entries.stdout.split(b"\0"):
+        if not raw_entry:
             continue
-        name = os.fsdecode(raw)
-        path = Path(name)
-        if path.is_absolute() or ".." in path.parts:
-            raise ProtectedArtifactError(f"unsafe tracked path: {name!r}")
-        names.append(name)
-    return names
-
-
-def copy_tracked_tree(destination: Path) -> None:
-    """Copy tracked file bytes into `destination`; untracked private/result data is excluded."""
-    for name in _tracked_files():
-        source = ROOT / name
-        target = destination / name
-        if source.is_symlink() or not source.is_file():
-            raise ProtectedArtifactError(f"tracked path is absent or not a regular file: {name}")
-        target.parent.mkdir(parents=True, exist_ok=True)
-        shutil.copy2(source, target)
-
+        index_mode = raw_entry.split(b" ", 1)[0].decode("ascii", "replace")
+        if index_mode not in {"100644", "100755"}:
+            raise ProtectedArtifactError(
+                f"tracked input mode {index_mode} is not an ordinary regular file; exact custody refuses")
+        regular_input_count += 1
+    archive_result = subprocess.run(
+        ["git", "archive", "--format=tar", revision],
+        cwd=ROOT,
+        check=False,
+        capture_output=True,
+    )
+    if archive_result.returncode != 0:
+        detail = archive_result.stderr.decode("utf-8", "replace").strip()
+        raise ProtectedArtifactError(
+            f"git archive HEAD failed with exit {archive_result.returncode}: "
+            f"{detail or 'no stderr'}")
+    archive_bytes = archive_result.stdout
+    entries: list[dict[str, object]] = []
+    seen: set[str] = set()
+    try:
+        with tarfile.open(fileobj=io.BytesIO(archive_bytes), mode="r:") as archive:
+            for member in archive:
+                name = member.name
+                path = Path(name)
+                if (not name or name.startswith(("/", "\\")) or path.is_absolute()
+                        or ".." in path.parts or "\\" in name):
+                    raise ProtectedArtifactError(f"unsafe git archive path: {name!r}")
+                if member.isdir():
+                    (destination / name).mkdir(parents=True, exist_ok=True)
+                    continue
+                if not member.isreg():
+                    raise ProtectedArtifactError(
+                        f"git archive member is not a regular file and is refused: {name!r}")
+                if name in seen:
+                    raise ProtectedArtifactError(f"duplicate git archive member: {name!r}")
+                seen.add(name)
+                target = destination / name
+                target.parent.mkdir(parents=True, exist_ok=True)
+                source = archive.extractfile(member)
+                if source is None:
+                    raise ProtectedArtifactError(f"git archive member cannot be read: {name!r}")
+                digest = hashlib.sha256()
+                size = 0
+                with source, target.open("wb") as output:
+                    while True:
+                        chunk = source.read(1024 * 1024)
+                        if not chunk:
+                            break
+                        output.write(chunk)
+                        digest.update(chunk)
+                        size += len(chunk)
+                mode = member.mode & 0o777
+                target.chmod(mode)
+                entries.append({
+                    "path": name,
+                    "sha256": digest.hexdigest(),
+                    "size": size,
+                    "mode": format(mode, "04o"),
+                })
+    except (OSError, tarfile.TarError, ProtectedArtifactError) as exc:
+        raise ProtectedArtifactError(f"git archive HEAD extraction failed closed: {exc}") from exc
+    if len(entries) != regular_input_count:
+        raise ProtectedArtifactError(
+            f"git archive extracted {len(entries)} regular files but the index carries "
+            f"{regular_input_count}; refusing incomplete input custody")
+    entries.sort(key=lambda entry: str(entry["path"]))
+    manifest_payload = json.dumps(entries, sort_keys=True, separators=(",", ":"))
+    return {
+        "method": "git archive HEAD, audited regular-file extraction",
+        "head_revision": revision,
+        "archive_sha256": hashlib.sha256(archive_bytes).hexdigest(),
+        "archive_bytes": len(archive_bytes),
+        "tracked_file_count": len(entries),
+        "input_manifest_sha256": hashlib.sha256(manifest_payload.encode()).hexdigest(),
+        "entries": entries,
+        "working_tree_bytes_copied": False,
+        "untracked_files_copied": False,
+    }
 
 def fingerprint_mismatches(expected: dict[str, Fingerprint],
                            actual: dict[str, Fingerprint]) -> list[str]:
@@ -350,94 +598,224 @@ def flow_gain_scalar_diagnostic(expected_path: Path, actual_path: Path, *, limit
     return "; ".join(parts)
 
 
-def main() -> int:
+def main(argv: list[str] | None = None) -> int:
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument(
+        "--evidence-dir",
+        default=os.environ.get("CYCLEGRAPH_REPRODUCE_EVIDENCE_DIR",
+                               "/tmp/cyclegraph-reproduction-evidence"),
+        help="preserved output directory for raw command logs and the execution record")
+    args = parser.parse_args([] if argv is None else argv)
+
+    started_monotonic = time.monotonic()
+    started_at = datetime.now(timezone.utc).isoformat().replace("+00:00", "Z")
+    try:
+        evidence_dir = prepare_evidence_dir(Path(args.evidence_dir))
+    except OSError as exc:
+        print(f"REFUSING: reproduction evidence directory cannot be created before measurement: {exc}",
+              file=sys.stderr)
+        return 2
+
+    record: dict[str, object] = {
+        "schema_version": 1,
+        "lane": "machine-class-scoped byte reproduction",
+        "what_this_is": (
+            "Implementation-generated execution record for one byte-reproduction driver invocation. "
+            "It preserves raw command stdout/stderr byte logs, immutable HEAD input-custody metadata, "
+            "protected before/after fingerprints, command exit codes, durations and the final verdict. "
+            "It is not independent verification: an independent auditor must inspect it or regenerate "
+            "under the same declared boundary. A pass is repeatability evidence only for the machine "
+            "class and exact runtime on which it ran; it is not arbitrary-host evidence, not macOS "
+            "evidence, and not a scientific, exposure or corpus measurement claim."),
+        "independence": "implementation-generated; independent verification not implied",
+        "machine_class_scope_only": True,
+        "arbitrary_host_byte_equality_claimed": False,
+        "scientific_or_exposure_claimed": False,
+        "started_at_utc": started_at,
+        "evidence_directory": str(evidence_dir),
+        "raw_logs_preserved": True,
+        "environment_recorded": False,
+        "host_fingerprint": host_fingerprint(),
+    }
+    command_records: list[dict[str, object]] = []
+    failures: list[str] = []
+
+    def finish(verdict: str, code: int) -> int:
+        record["verdict"] = verdict
+        record["failures"] = failures
+        record["commands"] = command_records
+        record["ended_at_utc"] = datetime.now(timezone.utc).isoformat().replace("+00:00", "Z")
+        record["duration_seconds"] = time.monotonic() - started_monotonic
+        record_path = evidence_dir / "execution-record.json"
+        try:
+            atomic_write_text(record_path, json.dumps(record, indent=1, sort_keys=True) + "\n")
+        except OSError as exc:
+            print(f"REFUSING: execution record could not be written: {exc}", file=sys.stderr)
+            return 1 if code == 0 else code
+        print(f"reproduce execution evidence written to {evidence_dir}", file=sys.stderr)
+        return code
+
+    tree_problems = git_tree_problems()
+    record["input_tree_status"] = {
+        "strict_clean_tree_required": True,
+        "problems": tree_problems,
+        "untracked_nonignored_files_refused": True,
+        "staged_changes_refused": True,
+    }
+    if tree_problems:
+        failures.extend(tree_problems)
+        print("REFUSING: the reproduction source tree is not exactly HEAD; commit, restore or "
+              "remove every tracked/untracked input change first.", file=sys.stderr)
+        return finish("refused-dirty-input-tree", 2)
+
     if not git_diff_quiet(*PROTECTED):
+        failures.append("a protected headline artifact is dirty in the index or working tree")
         print("REFUSING: a protected headline artifact is dirty in the index or working tree "
               "before reproduction; commit or restore it first.", file=sys.stderr)
-        return 2
+        return finish("refused-dirty-protected-artifact", 2)
     try:
         baseline = fingerprint_protected(ROOT)
     except ProtectedArtifactError as exc:
+        failures.append(str(exc))
         print(f"REFUSING: {exc}", file=sys.stderr)
-        return 2
+        return finish("refused-protected-artifact-unreadable", 2)
+    record["baseline_protected_fingerprints"] = baseline
+
     system, machine = runtime_platform()
     refusals = runtime_refusals(system, machine, runtime_torch_version(),
                                 declared_torch_version(ROOT))
     refusals.extend(declared_numeric_runtime_refusals(ROOT))
     refusals.extend(canonical_container_mismatches())
     refusals.extend(canonical_cpu_mismatches())
+    checkpoint_refusals, checkpoint_record = raft_checkpoint_preflight(ROOT)
+    refusals.extend(checkpoint_refusals)
+    record["raft_checkpoint_preflight"] = checkpoint_record
+    record["runtime_refusals"] = refusals
     if refusals:
+        failures.extend(refusals)
         for reason in refusals:
             print(f"REFUSING: {reason}", file=sys.stderr)
-        return 2
+        return finish("refused-runtime-or-input-preflight", 2)
 
     py = sys.executable
+    step_counter = 0
+
+    def execute(command: list[str], workspace: Path, env: dict[str, str]) -> None:
+        nonlocal step_counter
+        step_counter += 1
+        script = Path(command[1]).stem if len(command) > 1 else "command"
+        outcome = run(command, workspace, env=env, evidence_dir=evidence_dir,
+                      step_name=f"{step_counter:02d}-{script}")
+        if outcome is not None:
+            command_records.append(outcome)
+            exit_code = outcome.get("exit_code")
+            if exit_code != 0:
+                raise subprocess.CalledProcessError(
+                    int(exit_code) if isinstance(exit_code, int) else 1, command)
+
     try:
         with tempfile.TemporaryDirectory(prefix="cyclegraph-reproduce-") as temporary:
             workspace = Path(temporary)
-            copy_tracked_tree(workspace)
+            custody = copy_tracked_tree(workspace)
+            record["input_custody"] = custody
             copied = fingerprint_protected(workspace)
             copy_mismatches = fingerprint_mismatches(baseline, copied)
+            record["extracted_protected_fingerprints"] = copied
             if copy_mismatches:
                 raise ProtectedArtifactError(
-                    "isolated pre-copy is not byte-identical: " + "; ".join(copy_mismatches))
+                    "isolated HEAD extraction is not byte-identical to the clean protected baseline: "
+                    + "; ".join(copy_mismatches))
             for relative in PROTECTED:
                 (workspace / relative).unlink()
 
             canonical_env = canonical_subprocess_env()
             # `src` is a layout, not a self-importing package path. Import exactly the
-            # isolated tracked copy rather than whichever source snapshot the dependency
+            # isolated immutable HEAD extraction rather than whichever source snapshot the dependency
             # image happened to install.
             canonical_env["PYTHONPATH"] = str(workspace / "src")
-            run([py, "scripts/measure_flow_gain_seeds.py", "--seeds", "20", "--raft-seeds", "10"],
-                workspace, env=canonical_env)
-            run([py, "scripts/summarise_seed_intervals.py"], workspace, env=canonical_env)
-            run([py, "scripts/make_readme_figure.py"], workspace, env=canonical_env)
-            run([py, "scripts/export_paper_tables.py", "--check"], workspace, env=canonical_env)
-            run([py, "scripts/export_zenodo_metadata.py", "--check"], workspace, env=canonical_env)
+            execute([py, "scripts/measure_flow_gain_seeds.py", "--seeds", "20", "--raft-seeds", "10"],
+                    workspace, canonical_env)
+            execute([py, "scripts/summarise_seed_intervals.py"], workspace, canonical_env)
+            execute([py, "scripts/make_readme_figure.py"], workspace, canonical_env)
+            execute([py, "scripts/export_paper_tables.py", "--check"], workspace, canonical_env)
+            execute([py, "scripts/export_zenodo_metadata.py", "--check"], workspace, canonical_env)
             # Issue #17 end-state hook: the committed stakes artifact must be exactly what
             # the reproduced measurement inputs recompute. `--check` only reads; it never
             # writes the artifact. The check runs inside the isolated copy, so it is a
             # statement about the reproduced bytes, not about whichever inputs happen to be committed.
-            run([py, "scripts/stakes.py", "--check"], workspace, env=canonical_env)
+            execute([py, "scripts/stakes.py", "--check"], workspace, canonical_env)
             # The held-out comparator outcome is never regenerated: its seeds are spent by
             # execution. When a post-freeze tracked artifact exists in the isolated copy,
             # reproduction audits its schema/provenance and otherwise leaves the prefreeze
             # absence untouched.
             if (workspace / "results" / "flow_gain_prior_methods.json").exists():
-                run([py, "scripts/measure_flow_gain_prior_methods.py", "--check"],
-                    workspace, env=canonical_env)
+                execute([py, "scripts/measure_flow_gain_prior_methods.py", "--check"],
+                        workspace, canonical_env)
             reproduced = fingerprint_protected(workspace)
+            record["reproduced_protected_fingerprints"] = reproduced
             flow_diagnostic = None
             if baseline.get(FLOW_GAIN_SEEDS) != reproduced.get(FLOW_GAIN_SEEDS):
                 flow_diagnostic = flow_gain_scalar_diagnostic(
                     ROOT / FLOW_GAIN_SEEDS, workspace / FLOW_GAIN_SEEDS)
+                record["flow_gain_scalar_diagnostic"] = flow_diagnostic
     except (OSError, ProtectedArtifactError, subprocess.CalledProcessError) as exc:
+        failures.append(f"isolated reproduction failed closed: {exc}")
         print(f"REFUSING: isolated reproduction failed closed: {exc}", file=sys.stderr)
-        return 1
+        return finish("fail-isolated-reproduction", 1)
 
     try:
         current = fingerprint_protected(ROOT)
     except ProtectedArtifactError as exc:
+        failures.append(str(exc))
         print(f"REFUSING: {exc}", file=sys.stderr)
-        return 1
+        return finish("fail-protected-artifact-postcheck", 1)
+    record["postrun_real_protected_fingerprints"] = current
+    postrun_tree_problems = git_tree_problems()
+    try:
+        postrun_head = git_head_revision()
+    except ProtectedArtifactError as exc:
+        postrun_head = None
+        postrun_tree_problems.append(str(exc))
+    input_custody_record = record.get("input_custody")
+    extraction_head = (input_custody_record.get("head_revision")
+                       if isinstance(input_custody_record, dict) else None)
+    record["postrun_input_tree_status"] = {
+        "problems": postrun_tree_problems,
+        "head_revision": postrun_head,
+        "head_matches_extracted_input": postrun_head == extraction_head,
+    }
+    if postrun_tree_problems or postrun_head != extraction_head:
+        custody_failure = (
+            "the source tree or HEAD changed during reproduction; the isolated measurement is "
+            "still immutable-input evidence for its recorded revision, but this invocation cannot "
+            "be admitted as clean reproduction of the checkout")
+        failures.append(custody_failure)
+        print(f"REFUSING: {custody_failure}", file=sys.stderr)
+        return finish("fail-input-custody-changed-during-run", 1)
     real_mismatches = fingerprint_mismatches(baseline, current)
     if real_mismatches:
+        failures.extend("real protected artifact changed: " + mismatch
+                        for mismatch in real_mismatches)
         print("REFUSING: a real protected headline artifact changed during reproduction: "
               + "; ".join(real_mismatches), file=sys.stderr)
-        return 1
+        return finish("fail-real-protected-artifact-changed", 1)
 
     mismatches = fingerprint_mismatches(baseline, reproduced)
+    record["byte_comparison"] = {
+        "protected_mismatches": mismatches,
+        "byte_equal": not mismatches,
+        "comparison": "sha256 plus exact byte length for every protected artifact",
+    }
     if mismatches:
+        failures.extend(mismatches)
         message = ("REFUSING: isolated reproduction did not reproduce every protected headline "
                    "artifact byte-for-byte: " + "; ".join(mismatches))
         if flow_diagnostic is not None:
             message += "\nscalar diagnostic: " + flow_diagnostic
         print(message, file=sys.stderr)
-        return 1
-    print("reproduce: protected headline artifacts reproduced exactly in an isolated copy.")
-    return 0
-
+        return finish("fail-byte-mismatch", 1)
+    print("reproduce: protected headline artifacts reproduced exactly in an isolated immutable-HEAD copy.")
+    return finish("pass-machine-class-scoped-byte-equality", 0)
 
 if __name__ == "__main__":
-    raise SystemExit(main())
+    raise SystemExit(main(sys.argv[1:]))

@@ -23,6 +23,7 @@ import re
 import shutil
 import subprocess
 import sys
+from datetime import datetime, timezone
 from pathlib import Path
 from typing import Any
 
@@ -38,6 +39,7 @@ PAPER = ROOT / "paper"
 TEX = PAPER / "cyclegraph.tex"
 BIB = PAPER / "refs.bib"
 PDF = PAPER / "cyclegraph.pdf"
+SOURCE_DATE_EPOCH = 1796515200  # Makefile:69; the build-pin test holds the Makefile to it
 GEN = PAPER / "generated"
 PREREG = ROOT / "docs" / "PRE-REGISTRATION.md"
 
@@ -398,7 +400,8 @@ def test_the_committed_pdf_carries_the_pinned_epoch() -> None:
                          capture_output=True, text=True, check=True)
     creation = next(line.split(":", 1)[1].strip() for line in raw.stdout.splitlines()
                     if line.startswith("CreationDate:"))
-    assert creation.startswith("D:20261206000000"), creation
+    want = datetime.fromtimestamp(SOURCE_DATE_EPOCH, tz=timezone.utc).strftime("D:%Y%m%d%H%M%S")
+    assert creation == want + "-00'00'", creation
 
     env = dict(os.environ, TZ="UTC")
     out = subprocess.run(["pdfinfo", str(PDF)], capture_output=True, text=True,

@@ -148,6 +148,17 @@ def main(argv: list[str] | None = None) -> int:
         return code
 
     failures: list[str] = []
+    tree_problems = reproduce.git_tree_problems()
+    report["input_tree_status"] = {
+        "strict_clean_tree_required": True,
+        "problems": tree_problems,
+        "untracked_nonignored_files_refused": True,
+        "staged_changes_refused": True,
+    }
+    if tree_problems:
+        return finish("fail", ["the replication source tree is not exactly HEAD; commit, restore "
+                               "or remove every tracked/untracked input change first: "
+                               + " | ".join(tree_problems)], 2)
     if not reproduce.git_diff_quiet(*reproduce.PROTECTED):
         return finish("fail", ["a protected headline artifact is dirty in the index or "
                                "working tree before replication; commit or restore it first"], 2)
@@ -161,6 +172,9 @@ def main(argv: list[str] | None = None) -> int:
     refusals.extend(reproduce.declared_numeric_runtime_refusals(ROOT))
     refusals.extend(canonical_container_mismatches())
     refusals.extend(canonical_cpu_mismatches())
+    checkpoint_refusals, checkpoint_record = reproduce.raft_checkpoint_preflight(ROOT)
+    refusals.extend(checkpoint_refusals)
+    report["raft_checkpoint_preflight"] = checkpoint_record
     if refusals:
         return finish("fail", [f"runtime refusal: {reason}" for reason in refusals], 2)
     try:
@@ -175,7 +189,9 @@ def main(argv: list[str] | None = None) -> int:
     try:
         with tempfile.TemporaryDirectory(prefix="cyclegraph-replicate-") as temporary:
             workspace = Path(temporary)
-            reproduce.copy_tracked_tree(workspace)
+            custody = reproduce.copy_tracked_tree(workspace)
+            if isinstance(custody, dict):
+                report["input_custody"] = custody
             for relative in reproduce.PROTECTED:
                 (workspace / relative).unlink()
 

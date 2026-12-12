@@ -2,12 +2,14 @@
 
 from __future__ import annotations
 
+import hashlib
 import json
 import shutil
 import subprocess
 import sys
 import types
 from pathlib import Path
+from typing import cast
 
 import pytest
 
@@ -24,6 +26,40 @@ from canonical_numeric_runtime import (  # noqa: E402
 )
 
 PROVENANCE_KEYS = ("torch_version", "weights_sha256")
+REAL_GIT_TREE_PROBLEMS = reproduce.git_tree_problems
+
+
+@pytest.fixture(autouse=True)
+def _driver_tests_assume_a_clean_tree(monkeypatch: pytest.MonkeyPatch) -> None:
+    """Driver-control tests are hermetic even while the development checkout is dirty.
+
+    The adversarial custody tests below call the real status helper directly; they do not
+    rely on this fixture bypassing the production refusal.
+    """
+    monkeypatch.setattr(reproduce, "git_tree_problems", lambda: [])
+
+
+def _init_input_repository(path: Path) -> dict[str, bytes]:
+    """Create a minimal committed input repository for custody negative controls."""
+    subprocess.run(["git", "init", "-q"], cwd=path, check=True)
+    originals: dict[str, bytes] = {}
+    inputs = [
+        *reproduce.PROTECTED,
+        "scripts/measure_flow_gain_seeds.py",
+        "scripts/make_readme_figure.py",
+        "scripts/compare_flow_gain_semantic.py",
+        "src/cyclegraph/signal/gain.py",
+    ]
+    for relative in inputs:
+        target = path / relative
+        target.parent.mkdir(parents=True, exist_ok=True)
+        data = f"committed {relative}\n".encode()
+        originals[relative] = data
+        target.write_bytes(data)
+    subprocess.run(["git", "add", "."], cwd=path, check=True)
+    subprocess.run(["git", "-c", "user.name=test", "-c", "user.email=test@example.invalid",
+                    "commit", "-qm", "init"], cwd=path, check=True)
+    return originals
 
 
 def _declared_raft_torch_version() -> str:
@@ -134,6 +170,9 @@ def test_reproduce_is_container_scoped_and_cache_is_explicit() -> None:
     assert "/work:ro" in wrapper
     assert "TORCH_HOME=/torch-home" in wrapper
     assert "GIT_OPTIONAL_LOCKS=0" in wrapper
+    assert "status --porcelain=v1 --untracked-files=all" in wrapper
+    assert "requires the tracked source tree to equal HEAD exactly" in wrapper
+    assert wrapper.index("status --porcelain=v1") < wrapper.index("docker build")
     assert "rev-parse --git-common-dir" in wrapper
     assert "$GIT_MOUNT_ARGS" in wrapper
     assert CANONICAL_CONTAINER["image"] in dockerfile
@@ -152,6 +191,12 @@ def test_reproduce_uses_the_full_raft_arm_and_never_the_carry_over_path() -> Non
     assert '"status", "--porcelain=v1"' in source
     assert "sha256_file" in source
     assert "TemporaryDirectory" in source
+    assert "git_tree_problems()" in source
+    assert '"git", "archive", "--format=tar", revision' in source
+    assert 'working_tree_bytes_copied": False' in source
+    assert 'untracked_files_copied": False' in source
+    assert 'raft_checkpoint_preflight(ROOT)' in source
+    assert 'execution-record.json' in source
 
 
 def test_staged_only_protected_corruption_is_dirty(
@@ -279,7 +324,7 @@ def test_reproduce_refuses_a_darwin_shaped_runtime_before_any_measurement(
     fake_torch = types.SimpleNamespace(__version__="2.15.0")
     monkeypatch.setitem(sys.modules, "torch", fake_torch)
     calls: list[list[str]] = []
-    monkeypatch.setattr(reproduce, "run", lambda argv, cwd, env=None: calls.append(argv))
+    monkeypatch.setattr(reproduce, "run", lambda argv, cwd, env=None, **kwargs: calls.append(argv))
     assert reproduce.main() == 2
     assert calls == []
     err = capsys.readouterr().err
@@ -295,7 +340,8 @@ def test_reproduce_command_order_isolated_copy_and_real_bytes_unchanged(
     monkeypatch.setattr(reproduce, "git_diff_quiet", lambda *paths: True)
     _pin_reproducing_runtime(monkeypatch, tmp_path)
 
-    def fake_run(argv: list[str], cwd: Path, env: dict[str, str] | None = None) -> None:
+    def fake_run(argv: list[str], cwd: Path, env: dict[str, str] | None = None,
+                 **kwargs: object) -> None:
         assert cwd != ROOT
         assert cwd.is_dir()
         commands.append(argv)
@@ -305,7 +351,8 @@ def test_reproduce_command_order_isolated_copy_and_real_bytes_unchanged(
 
     monkeypatch.setattr(reproduce, "run", fake_run)
     before = reproduce.fingerprint_protected(ROOT)
-    assert reproduce.main() == 0
+    evidence_base = tmp_path / "evidence"
+    assert reproduce.main(["--evidence-dir", str(evidence_base)]) == 0
     assert reproduce.fingerprint_protected(ROOT) == before
     assert len(set(workspaces)) == 1
     rendered = [" ".join(command) for command in commands]
@@ -319,6 +366,18 @@ def test_reproduce_command_order_isolated_copy_and_real_bytes_unchanged(
         for name, required in CANONICAL_ENV.items():
             assert env[name] == required
         assert env["GLIBC_TUNABLES"] == CANONICAL_ENV["GLIBC_TUNABLES"]
+    evidence_runs = list(evidence_base.iterdir())
+    assert len(evidence_runs) == 1
+    execution_record = json.loads((evidence_runs[0] / "execution-record.json").read_text())
+    assert execution_record["independence"] == "implementation-generated; independent verification not implied"
+    assert execution_record["machine_class_scope_only"] is True
+    assert execution_record["arbitrary_host_byte_equality_claimed"] is False
+    assert execution_record["host_fingerprint"]["schema_version"] == 1
+    assert "hostname" not in json.dumps(execution_record["host_fingerprint"]).lower()
+    assert execution_record["input_custody"]["method"].startswith("git archive HEAD")
+    assert execution_record["input_custody"]["working_tree_bytes_copied"] is False
+    assert execution_record["input_custody"]["untracked_files_copied"] is False
+    assert execution_record["input_custody"]["entries"]
     assert rendered[1].endswith("scripts/summarise_seed_intervals.py")
     assert rendered[2].endswith("scripts/make_readme_figure.py")
     assert any(command.endswith("scripts/export_paper_tables.py --check")
@@ -333,7 +392,8 @@ def test_reproduce_fails_closed_on_isolated_mutation_without_touching_real_bytes
     monkeypatch.setattr(reproduce, "git_diff_quiet", lambda *paths: True)
     _pin_reproducing_runtime(monkeypatch, tmp_path)
 
-    def fake_run(argv: list[str], cwd: Path, env: dict[str, str] | None = None) -> None:
+    def fake_run(argv: list[str], cwd: Path, env: dict[str, str] | None = None,
+                 **kwargs: object) -> None:
         _regenerate_expected_outputs(argv, cwd)
         if Path(argv[1]).name == "export_zenodo_metadata.py":
             target = cwd / "results/flow_gain_seed_intervals.json"
@@ -354,7 +414,8 @@ def test_reproduce_fails_closed_on_isolated_omission(
     monkeypatch.setattr(reproduce, "git_diff_quiet", lambda *paths: True)
     _pin_reproducing_runtime(monkeypatch, tmp_path)
 
-    def fake_run(argv: list[str], cwd: Path, env: dict[str, str] | None = None) -> None:
+    def fake_run(argv: list[str], cwd: Path, env: dict[str, str] | None = None,
+                 **kwargs: object) -> None:
         if Path(argv[1]).name != "make_readme_figure.py":
             _regenerate_expected_outputs(argv, cwd)
 
@@ -390,6 +451,197 @@ def test_flow_gain_scalar_diagnostic_classifies_counts_and_examples(tmp_path: Pa
     assert "/farneback_by_width/480/floor_gain/mean" in diagnostic
     assert "/numerical_runtime/glibc_tunables" in diagnostic
     assert "/other_added=True" in diagnostic
+
+
+@pytest.mark.parametrize("relative", [
+    "scripts/measure_flow_gain_seeds.py",
+    "scripts/make_readme_figure.py",
+    "scripts/compare_flow_gain_semantic.py",
+    "src/cyclegraph/signal/gain.py",
+])
+def test_dirty_tracked_measurement_renderer_source_and_comparator_are_refused_and_excluded(
+        tmp_path: Path, monkeypatch: pytest.MonkeyPatch, relative: str) -> None:
+    """Dirty implementation bytes are both a status refusal and impossible archive input."""
+    repository = tmp_path / "repo"
+    repository.mkdir()
+    originals = _init_input_repository(repository)
+    monkeypatch.setattr(reproduce, "ROOT", repository)
+
+    (repository / relative).write_bytes(b"dirty uncommitted implementation\n")
+    problems = REAL_GIT_TREE_PROBLEMS()
+    assert problems
+    assert any("git status is not clean" in problem for problem in problems)
+
+    extraction = tmp_path / "extract"
+    extraction.mkdir()
+    custody = reproduce.copy_tracked_tree(extraction)
+    assert (extraction / relative).read_bytes() == originals[relative]
+    assert b"dirty uncommitted implementation" not in (extraction / relative).read_bytes()
+    assert custody["working_tree_bytes_copied"] is False
+    assert custody["untracked_files_copied"] is False
+    entries = cast(list[dict[str, object]], custody["entries"])
+    entry = next(item for item in entries if item["path"] == relative)
+    assert entry["sha256"] == hashlib.sha256(originals[relative]).hexdigest()
+
+
+def test_staged_input_change_is_refused_and_head_bytes_are_extracted(
+        tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    """The index is not a side channel for uncommitted measurement implementation bytes."""
+    repository = tmp_path / "repo"
+    repository.mkdir()
+    originals = _init_input_repository(repository)
+    monkeypatch.setattr(reproduce, "ROOT", repository)
+    relative = "scripts/measure_flow_gain_seeds.py"
+    (repository / relative).write_bytes(b"staged measurement corruption\n")
+    subprocess.run(["git", "add", relative], cwd=repository, check=True)
+
+    problems = REAL_GIT_TREE_PROBLEMS()
+    assert problems
+    assert any("index differs from HEAD" in problem or "git status is not clean" in problem
+               for problem in problems)
+
+    extraction = tmp_path / "extract"
+    extraction.mkdir()
+    reproduce.copy_tracked_tree(extraction)
+    assert (extraction / relative).read_bytes() == originals[relative]
+
+
+def test_assume_unchanged_measurement_input_is_a_status_anomaly_and_not_measurement_input(
+        tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    """Index flags cannot launder dirty source past the closed-world custody audit."""
+    repository = tmp_path / "repo"
+    repository.mkdir()
+    originals = _init_input_repository(repository)
+    monkeypatch.setattr(reproduce, "ROOT", repository)
+    relative = "scripts/measure_flow_gain_seeds.py"
+    (repository / relative).write_bytes(b"hidden assume-unchanged corruption\n")
+    subprocess.run(["git", "update-index", "--assume-unchanged", relative],
+                   cwd=repository, check=True)
+
+    problems = REAL_GIT_TREE_PROBLEMS()
+    assert any("index custody flags are anomalous" in problem for problem in problems)
+
+    extraction = tmp_path / "extract"
+    extraction.mkdir()
+    reproduce.copy_tracked_tree(extraction)
+    assert (extraction / relative).read_bytes() == originals[relative]
+
+
+def test_relevant_untracked_input_is_refused_and_never_extracted(
+        tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    """An untracked Python input cannot ride into the isolated measurement workspace."""
+    repository = tmp_path / "repo"
+    repository.mkdir()
+    _init_input_repository(repository)
+    monkeypatch.setattr(reproduce, "ROOT", repository)
+    untracked = repository / "scripts" / "hostile_untracked_input.py"
+    untracked.write_text("print('must never enter measurement')\n")
+
+    problems = REAL_GIT_TREE_PROBLEMS()
+    assert problems
+    assert any("hostile_untracked_input.py" in problem for problem in problems)
+
+    extraction = tmp_path / "extract"
+    extraction.mkdir()
+    reproduce.copy_tracked_tree(extraction)
+    assert not (extraction / "scripts" / "hostile_untracked_input.py").exists()
+
+
+def test_protected_output_corruption_is_refused_and_head_bytes_are_extracted(
+        tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    """Protected-output corruption is an input-custody failure before measurement starts."""
+    repository = tmp_path / "repo"
+    repository.mkdir()
+    originals = _init_input_repository(repository)
+    monkeypatch.setattr(reproduce, "ROOT", repository)
+    relative = reproduce.PROTECTED[0]
+    (repository / relative).write_bytes(b"protected output corruption\n")
+
+    assert REAL_GIT_TREE_PROBLEMS()
+    extraction = tmp_path / "extract"
+    extraction.mkdir()
+    reproduce.copy_tracked_tree(extraction)
+    assert (extraction / relative).read_bytes() == originals[relative]
+
+
+def test_immutable_extraction_refuses_a_nonempty_measurement_destination(
+        tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    """Preexisting bytes are never admitted as part of the isolated input workspace."""
+    repository = tmp_path / "repo"
+    repository.mkdir()
+    _init_input_repository(repository)
+    monkeypatch.setattr(reproduce, "ROOT", repository)
+    extraction = tmp_path / "extract"
+    extraction.mkdir()
+    (extraction / "scripts").mkdir()
+    (extraction / "scripts" / "preexisting_input.py").write_text("hostile\n")
+    with pytest.raises(reproduce.ProtectedArtifactError, match="must already exist and be empty"):
+        reproduce.copy_tracked_tree(extraction)
+
+
+def test_driver_main_refuses_dirty_tree_before_runtime_or_measurement(
+        monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]) -> None:
+    """The production ordering is strict input refusal first; no runtime or sweep is spent."""
+    monkeypatch.setattr(reproduce, "git_tree_problems", lambda: ["dirty test input"])
+    calls: list[list[str]] = []
+    monkeypatch.setattr(reproduce, "run", lambda *args, **kwargs: calls.append(list(args)))
+    assert reproduce.main() == 2
+    assert calls == []
+    err = capsys.readouterr().err
+    assert "source tree is not exactly HEAD" in err
+    assert "torch is not importable" not in err
+
+
+def test_run_preserves_raw_stdout_stderr_logs_and_machine_record_fields(tmp_path: Path) -> None:
+    """A full-run claim has byte-identical raw command logs to audit, not only prose."""
+    outcome = reproduce.run(
+        [sys.executable, "-c",
+         "import sys; sys.stdout.write('raw stdout\\n'); sys.stderr.write('raw stderr\\n')"],
+        ROOT,
+        evidence_dir=tmp_path,
+        step_name="01-negative-control")
+    assert outcome is not None
+    assert outcome["exit_code"] == 0
+    stdout_log = (tmp_path / "01-negative-control.stdout.log").read_bytes()
+    stderr_log = (tmp_path / "01-negative-control.stderr.log").read_bytes()
+    assert stdout_log == b"raw stdout\n"
+    assert stderr_log == b"raw stderr\n"
+    stdout_record = outcome["stdout_log"]
+    stderr_record = outcome["stderr_log"]
+    assert isinstance(stdout_record, dict) and isinstance(stderr_record, dict)
+    assert stdout_record["sha256"] == hashlib.sha256(stdout_log).hexdigest()
+    assert stderr_record["sha256"] == hashlib.sha256(stderr_log).hexdigest()
+    assert stdout_record["bytes"] == len(stdout_log)
+    assert stderr_record["bytes"] == len(stderr_log)
+    assert outcome["environment_recorded"] is False
+
+
+def test_raft_checkpoint_preflight_wrong_bytes_fail_before_measurement(
+        tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    """A poisoned cache is a cheap preflight refusal, not a post-sweep byte surprise."""
+    checkpoint = (tmp_path / "hub" / "checkpoints" / reproduce.RAFT_SMALL_CHECKPOINT_NAME)
+    checkpoint.parent.mkdir(parents=True)
+    checkpoint.write_bytes(b"wrong checkpoint bytes")
+    monkeypatch.setenv("TORCH_HOME", str(tmp_path))
+    monkeypatch.setattr(reproduce, "declared_raft_weights_sha256", lambda root: "0" * 64)
+    refusals, record = reproduce.raft_checkpoint_preflight(ROOT)
+    assert refusals
+    assert "does not match" in refusals[0]
+    assert record["status"] == "mismatch"
+
+    data = b"checkpoint bytes for the positive control"
+    checkpoint.write_bytes(data)
+    digest = hashlib.sha256(data).hexdigest()
+    monkeypatch.setattr(reproduce, "declared_raft_weights_sha256", lambda root: digest)
+    refusals, record = reproduce.raft_checkpoint_preflight(ROOT)
+    assert refusals == []
+    assert record["status"] == "pass"
+    assert record["actual_cached_sha256"] == digest
+
+    checkpoint.unlink()
+    refusals, record = reproduce.raft_checkpoint_preflight(ROOT)
+    assert refusals == []
+    assert record["status"] == "absent-download-required"
 
 
 def test_canonical_numeric_runtime_covers_each_dynamic_dispatch_family() -> None:
