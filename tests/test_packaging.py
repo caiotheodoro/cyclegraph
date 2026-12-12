@@ -3,17 +3,16 @@
 from __future__ import annotations
 
 import re
+import tomllib
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent.parent
 
 
 def test_the_flow_extra_names_the_measured_torch_pins() -> None:
-    pyproject = (ROOT / "pyproject.toml").read_text()
-    match = re.search(r'^flow\s*=\s*\[(.*?)\]', pyproject, re.M)
-    assert match is not None
-    assert '"torch==2.15.0"' in match.group(1)
-    assert '"torchvision==0.29.2"' in match.group(1)
+    pyproject = tomllib.loads((ROOT / "pyproject.toml").read_text())
+    flow = pyproject["project"]["optional-dependencies"]["flow"]
+    assert flow == ["torch==2.15.0", "torchvision==0.29.2"]
 
 
 def test_the_lock_contains_cpu_flow_wheels_and_no_cuda_runtime() -> None:
@@ -25,10 +24,13 @@ def test_the_lock_contains_cpu_flow_wheels_and_no_cuda_runtime() -> None:
 
 def test_requirements_flow_is_a_pointer_not_a_second_version_source() -> None:
     text = (ROOT / "requirements-flow.txt").read_text()
+    active = [line for line in text.splitlines() if line.strip() and not line.lstrip().startswith("#")]
+    assert active == []
     assert "pyproject.toml" in text
     assert "torch==2.15.0" in text
     assert "torchvision==0.29.2" in text
     assert "The RAFT arm's runtime is declared as the `flow` extra" in text
+    assert "not a second requirements source" in text
 
 
 def test_flow_packaging_comments_do_not_restate_the_superseded_one_to_one_rule() -> None:

@@ -199,7 +199,15 @@ Linux x86_64 with Docker:
 make replicate-semantic
 ```
 
-Arbitrary heterogeneous-host byte reproduction is falsified for this stack and is not
+Both reproduction lanes build the measured runtime inside the pinned container. For direct
+script development outside the container only, the RAFT runtime is the locked `flow` extra:
+
+```
+pip install -c constraints.txt --extra-index-url https://download.pytorch.org/whl/cpu -e ".[flow]"
+```
+
+That installation is not a reproduction claim by itself. Arbitrary heterogeneous-host byte
+reproduction is falsified for this stack and is not
 claimed (D119): one completed hosted reproduction regenerated the protected artifact with
 identical length and provenance but exactly one measurement scalar moved at one displayed
 unit, and an earlier hosted run failed a small torch numerical probe before any inference.

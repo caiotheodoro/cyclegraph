@@ -229,6 +229,23 @@ pip install -c constraints.txt -e ".[dev,corpus,signal,cycles,exposure,estimatio
 make validate
 ```
 
+CI runs that validation lane on `ubuntu-latest` and `macos-latest`, each under `TZ=UTC` and
+`TZ=Asia/Tokyo`; the retired `macos-14` label is deliberately absent because a cancelled
+runner is not evidence. The hosted replication lane is the Ubuntu semantic lane described
+above. There is no hosted macOS byte-reproduce job: exact byte reproduction is Linux x86_64
+and machine-class scoped (D115, D119), so such a job could only encode a refusal or a claim
+the evidence does not support.
+
+For direct script development outside the container only, install the measured RAFT runtime
+through the locked `flow` extra:
+
+```sh
+pip install -c constraints.txt --extra-index-url https://download.pytorch.org/whl/cpu -e ".[flow]"
+```
+
+This host installation is not the reproduction lane: both reproduction lanes build the runtime
+inside the pinned container. `make validate` stays torch-free.
+
 `make validate` runs the privacy gate, the placeholder gate, the checks in
 `scripts/validate.py` (cited paths, the frozen pre-registration, the tracked-tree pilot-value
 gate among them), `scripts/refresh_card.py --check`, the test suite, `mypy --strict`, and a
@@ -318,9 +335,10 @@ python3 scripts/refresh_card.py --check                     # the card is what t
   are `UNTESTED` and say why. `python3 scripts/compare_label_sources.py` writes
   `results/pilot/h1a.json` from two label files over the pilot manifest.
 - The RAFT arms need the locked `flow` extra (torch and torchvision; CPU wheels are enough),
-  installed as shown above. D112 corrects the old reading of D022 that kept this runtime outside
-  packaging. `results/flow_gain_seeds.json` records the RAFT torch version, checkpoint sha256,
-  torch execution readbacks and torch numerical-probe readbacks. The dated execution-status
+  installed with the direct-development command above. D112 corrects the old reading of D022
+  that kept this runtime outside packaging. `results/flow_gain_seeds.json` records the RAFT
+  torch version, checkpoint sha256, torch execution readbacks and torch numerical-probe
+  readbacks. The dated execution-status
   paragraph above says when the complete protected-artifact gate last passed; these provenance
   fields are necessary inputs to that gate and are not independently a reproduction execution.
 - `python3 scripts/measure_bootstrap_coverage.py` and

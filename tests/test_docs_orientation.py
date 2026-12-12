@@ -108,3 +108,16 @@ def test_reproduction_lanes_are_not_conflated_in_orientation() -> None:
     assert "independent semantic numerical-replication lane" in AGENTS
     assert "falsified and not claimed" in AGENTS
     assert "never byte reproduction" in LLMS
+
+
+def test_reproduction_docs_bind_the_flow_install_and_ci_scope_without_overclaiming() -> None:
+    install = ('pip install -c constraints.txt --extra-index-url '
+               'https://download.pytorch.org/whl/cpu -e ".[flow]"')
+    reproduction = (ROOT / "docs" / "REPRODUCTION.md").read_text()
+    assert install in README
+    assert install in reproduction
+    assert "not a reproduction claim by itself" in README
+    assert "not the reproduction lane" in reproduction
+    assert "ubuntu-latest" in reproduction and "macos-latest" in reproduction
+    assert "TZ=UTC" in reproduction and "TZ=Asia/Tokyo" in reproduction
+    assert "no hosted macOS byte-reproduce job" in reproduction
