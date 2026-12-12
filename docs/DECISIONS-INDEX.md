@@ -138,3 +138,4 @@ append-only, and the entries themselves are the authority.
 | [D155](DECISIONS.md#d155--reproduction-drivers-execute-an-audited-exact-head-harness-clone-not-the-mutable-checkout) | 2026-12-12 | Reproduction drivers execute an audited exact-HEAD harness clone, not the mutable checkout | — | — |
 | [D157](DECISIONS.md#d157--numerical-images-build-only-from-the-audited-exact-head-harness-clone) | 2026-12-12 | Numerical images build only from the audited exact-HEAD harness clone | — | — |
 | [D159](DECISIONS.md#d159--exact-audit-helpers-execute-as-pinned-blob-bytes-outside-every-mutable-import-path) | 2026-12-12 | Exact audit helpers execute as pinned blob bytes outside every mutable import path | — | — |
+| [D161](DECISIONS.md#d161--launcher-checkout-dirt-is-non-input-never-inspected-by-executable-git-filter-paths) | 2026-12-12 | Launcher-checkout dirt is non-input, never inspected by executable Git filter paths | — | — |
