@@ -182,12 +182,18 @@ visible in both frames expanded through `_constant_field`, and abstention when f
 points are visible in both frames. For the registered two-frame input, CoTracker tracks must
 have exactly shape `(2, 400, 2)` and visibility exactly `(2, 400)`. Visibility must arrive as
 an exact plain numpy array with Boolean dtype exactly; no subclass, nonzero cast, probability
-threshold, integer mask, object array or continuous confidence value is registered. Because this prefreeze lane has not independently
-established upstream probability semantics, no threshold is invented: probabilistic or otherwise
-wrong-typed visibility is a counted comparator failure/contract blocker, never laundered into
-Boolean visibility. Until the pinned upstream visibility semantics are inspected under owner
-governance, probabilistic output is an unresolved blocker for interpreting P3 visibility, not a
-license to invent a threshold. An extra frame, missing frame, wrong query count or malformed
+threshold invented by this harness, integer mask, object array or continuous confidence value
+is registered. The pinned upstream inspection closed the type/meaning question without changing
+this admission algebra: the raw offline model emits a learned sigmoid visibility prediction
+(`cotracker3_offline.py` lines 204-216 and 233 at the pinned commit); the public
+`CoTrackerPredictor` thresholds it at 0.9 (`cotracker/predictor.py` lines 170-171), then forces
+query-frame visibility true (lines 173-185). Registered queries all have `t=0`, so frame-zero
+visibility is tautological and the registered two-frame conjunction is operationally the
+frame-one thresholded prediction. This is predicted visibility, never independent physical
+occlusion truth. The same pinned source uses internal model resolution 384×512, bilinear
+interpolation with `align_corners=True`, six refinement iterations, and an implicit zero-frame
+6×6 support grid that is stripped before return (exact source/blob references are carried in
+`COTRACKER_UPSTREAM_SEMANTICS`). An extra frame, missing frame, wrong query count or malformed
 visibility is a comparator failure row represented as `None`; it is never truncated into data
 and never coerced to a zero field. The four
 already-registered KLT sparse arms are secondary arms; zero-motion and constant-background
@@ -343,13 +349,19 @@ revision `bf55ea50d4390e1820a267f131cd6587240fb2c5`, CoTracker checkpoint sha256
 `2670d4562ed69326dda775a26e54883925cd11b6fc9b24cb7aa9f8078bce7834`, and the RAFT-small cached
 checkpoint sha256 `01064c6dba73b0fc9fc8edf772248560a00a3acfd62ac6677e9eeebad9680e27`.
 The comparator does not download the RAFT bytes; it reuses only canonical torch-cache bytes whose
-sha256 matches that pin. Absent files, wrong hashes, mutable branch substitution, symlinks, or unavailable licence/attribution
+sha256 matches that pin before model construction, with post-construction readback. Absent files, wrong hashes, mutable branch substitution, symlinks, or unavailable licence/attribution
 attestation fail closed. The attestation is gitignored `third_party/licence-attestation.json`,
-schema `cyclegraph-comparator-licence-attestation-v1`, with nonempty `decision_id` and
-`decision_date` plus true `cotracker_noncommercial_determination`,
-`cotracker_attribution_recorded`, and `gmflow_checkpoint_permission_determination` fields. It is
-only an owner-decision envelope recorded by hash; it is neither legal advice nor proof of legal
-status. The CoTracker CC-BY-NC licence/attribution decision and the GMFlow checkpoint-byte
+schema `cyclegraph-comparator-licence-attestation-v2`: strict UTF-8 duplicate-rejecting JSON,
+an exact key set, nonempty `decision_id`, valid exact ISO `decision_date`, the registered
+outcome and measurement-only scope, affirmative `cotracker_noncommercial_determination`,
+`cotracker_attribution_recorded`, and `gmflow_checkpoint_permission_determination` fields,
+decision/attribution evidence sha256 bindings, and exact upstream licence-evidence pins. The
+governed pins bind the CoTracker source licence blob `e395ca3e2cdebf48a6375a3c1022d10caabba7db`,
+UniMatch licence blob `ba8baa58dafba728892f4ab0ffcdd097817b1786`, and pinned Hugging Face model
+card bytes by sha256/byte count. Source execution custody rejects skip-worktree/assume-unchanged
+state and recomputes every tracked regular file as its exact Git blob object before inference.
+It is only an owner-decision envelope recorded by hash; it is neither legal advice nor proof of
+legal status. The CoTracker CC-BY-NC licence/attribution decision and the GMFlow checkpoint-byte
 licence decision are explicit owner/legal inputs and are not resolved here.
 
 **Artifact and publication.** One atomic write-once `results/flow_gain_prior_methods.json`
@@ -367,9 +379,11 @@ failure taxonomy, all arms, all renderers, all rows, all abstentions, all negati
 floor rows, and completion status together. Its checker must bind row-level seed identity,
 translation identity/order, required fields, gain/abstention shape, exact negative-control
 rows, all renderer comparisons and decisions recomputed from rows, explicit geometry
-provenance, and the failed-attempt governance boundary. The audit verifies recorded seed-scan
-blob object IDs, paths and content hashes against the recorded Git tree where that object
-database is available and fails closed when it is not. No selective omission. The exact-negative README
+provenance, and the failed-attempt governance boundary. The audit recomputes the complete
+canonical tracked-result enumeration at the recorded freeze commit and compares exact paths,
+blob object IDs, content hashes, malformed entries, counts and manifest hash; it fails closed
+when the object database is unavailable or tracked JSON is malformed/duplicate-keyed. No
+selective omission. The exact-negative README
 sentences remain: “GMFlow does not move the half-crossing materially on this harness.”,
 “CoTracker3 does not rescue sparse tracking on this harness.”, and “The learned methods do
 not separate from the trivial background floor here.” These are negative outcomes, not reasons

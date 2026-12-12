@@ -5533,3 +5533,80 @@ measurement replaces this object algebra with an explicitly registered richer mi
 representation and exact adapter semantics; or the owner/maintainer rejects this prefreeze
 redesign before merge or freeze, in which case no measurement may cite it. A weakening after
 any output governed by this algebra exists may not be applied retroactively.
+
+## D132 — Prefreeze comparator custody closure: upstream visibility semantics, exact object binding, licence evidence, and parser hardening
+
+2026-12-12. **Prefreeze engineering/evidence-custody decision before any comparator
+measurement, freeze tag, checkpoint download, model inference, licence acceptance, endpoint
+spend, corpus access or outcome row.** No frozen pre-registration text, historical result,
+D129 output-admission/scoring algebra, tolerance, seed, asset byte, paper source or owner
+decision is edited or created. `results/flow_gain_prior_methods.json` remains forbidden and
+absent in this lane. This entry governs machinery only; it is not comparator performance
+evidence and not a legal determination.
+
+The static pinned-upstream CoTracker inspection is closed into the registration without
+reopening D129. At CoTracker source commit
+`82e02e8029753ad4ef13cf06be7f4fc5facdda4d`, the registered adapter uses
+`CoTrackerPredictor` with `offline=True`, `v2=False` and window length 60. The raw offline
+model emits learned sigmoid visibility predictions (`cotracker3_offline.py` lines 204-216 and
+233); the public predictor thresholds them at 0.9 and then forces query-frame visibility true
+(`cotracker/predictor.py` lines 170-185). Registered queries all have frame index zero, so
+frame-zero visibility is tautological and the two-frame conjunction is operationally the
+frame-one thresholded prediction. Visibility is a predicted model bit, never independent
+physical occlusion truth. The pinned source also uses 384×512 internal model resolution,
+bilinear interpolation with `align_corners=True`, six refinement iterations, and an implicit
+zero-frame 6×6 support grid stripped before return. Exact source blob identities are carried
+in `COTRACKER_UPSTREAM_SEMANTICS`: predictor blob
+`da7e7aba1c4ad988a111c2c81bb492de966a375e`, offline-model blob
+`01990373612a7440ac6147acf5efd7f24e4dd5e2`, and online/base blob
+`8748a4f7eb59b63e717914cc2d1b54af0ad891ae`. D129's exact plain-array shape/dtype/admission
+and scoring rules are unchanged.
+
+Comparator provenance is strengthened at object boundaries. Freeze-tag parsing is byte-level
+and rejects duplicate headers and malformed/non-UTF8 headers, with Git's own peel of the exact
+tag object cross-checked. The recursive seed scan reads blobs by exact object identity rather
+than reparsed path expressions, uses strict UTF-8 duplicate-key-rejecting JSON parsing, treats
+malformed tracked JSON as a fail-closed tripwire state, and artifact verification recomputes
+the complete canonical enumeration so omissions, additions, duplicates, substituted object IDs
+or content hashes cannot pass as a selective well-formed subset. This remains a tracked-result
+tripwire, not proof that no operator ever saw a held-out seed.
+
+Upstream source execution custody is strengthened without vendoring or redistribution:
+porcelain cleanliness is no longer sufficient. Validation rejects skip-worktree,
+assume-unchanged, unmerged, duplicate, symlink, submodule and non-regular tracked payloads and
+recomputes every regular tracked file as its exact Git blob object before inference. This is a
+pre-execution custody gate, not proof against all post-check host mutation.
+
+The licence-attestation envelope is replaced pre-use by exact schema
+`cyclegraph-comparator-licence-attestation-v2`: strict duplicate-free UTF-8 JSON, an exact key
+set, valid ISO decision date, explicit registered outcome and measurement-only scope,
+affirmative determinations, decision/attribution evidence sha256 bindings, and exact upstream
+licence-evidence pins. Governed evidence constants bind the CoTracker source licence blob
+`e395ca3e2cdebf48a6375a3c1022d10caabba7db`, the UniMatch source licence blob
+`ba8baa58dafba728892f4ab0ffcdd097817b1786`, their byte sha256/length readbacks, the pinned
+CoTracker Hugging Face model-card sha256/byte count, CoTracker README blob
+`d7e05175054166c16aeaac5ddf937c5ffcc0f1b2`, UniMatch `MODEL_ZOO.md` blob
+`0872cd5a59231d0cd66893313d5ccfd5179704ca`, and torchvision `raft.py` blob
+`644adc2dc5c67c3517b697e2c0a3f0e273ea7277` with corresponding sha256/byte-count pins. The
+attestation remains only evidence
+that an owner/legal envelope was present. It does not prove legal permission, attribution
+sufficiency, noncommercial scope, owner intent, or scientific validity.
+
+RAFT-small comparator provenance now records the exact local checkpoint path, sha256 and byte
+length verified before torchvision model construction, in addition to the existing
+post-construction cache readback. No checkpoint bytes are downloaded in this lane.
+
+The semantic reproduction contract is custody-pinned at sha256
+`a19c07b93d365a918fbd0bea30684628b0950896166dc958d6eea05f96f42d4c`. Duplicate object keys are
+rejected in contract and compared artifacts, duplicate rule patterns are rejected, overlapping
+one-segment-star rule patterns are rejected rather than first-match shadowed, and any future
+contract-byte change requires a dated pre-outcome decision delta together with the pin update.
+This pin hardens custody of an already existing reproduction contract; it does not alter any
+tolerance or retroactively change a reported reproduction outcome.
+
+**Reverses if:** a later dated prefreeze decision written before the first registered held-out
+comparator inference corrects these source semantics, schema pins or custody gates with exact
+machine-readable disclosure; or the owner/maintainer rejects this machinery before merge or
+freeze, in which case no measurement may cite it. D129 may be superseded only under its own
+clause and is not reopened here. A weakening after any output governed by these gates exists
+may not be applied retroactively.

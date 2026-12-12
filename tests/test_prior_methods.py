@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import builtins
+import copy
 import json
 import os
 import subprocess
@@ -10,7 +11,7 @@ import sys
 import tempfile
 from pathlib import Path
 from types import TracebackType
-from typing import Any, Literal, cast
+from typing import Any, Callable, Literal, cast
 
 import numpy as np
 import numpy.typing as npt
@@ -19,6 +20,7 @@ import pytest
 ROOT = Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(ROOT / "scripts"))
 
+import comparator_assets  # noqa: E402
 import flow_arms  # noqa: E402
 import measure_flow_gain_prior_methods as prior  # noqa: E402
 from measure_flow_gain_sparse import KLT_ARMS  # noqa: E402
@@ -100,6 +102,57 @@ def _scan_details(seeds: set[int] | None = None) -> dict[str, Any]:
             "manifest_sha256": manifest, "_seed_values": seeds or set()}
 
 
+def _licence_attestation_payload() -> dict[str, Any]:
+    return {
+        "schema": comparator_assets.LICENCE_ATTESTATION_SCHEMA,
+        "decision_id": "owner-decision-example",
+        "decision_date": "2026-12-11",
+        "outcome": comparator_assets.LICENCE_OUTCOME,
+        "scope": dict(comparator_assets.LICENCE_SCOPE),
+        "determinations": {
+            "cotracker_noncommercial_determination": True,
+            "cotracker_attribution_recorded": True,
+            "gmflow_checkpoint_permission_determination": True,
+        },
+        "evidence_hashes": {
+            "decision_evidence_sha256": "5" * 64,
+            "attribution_evidence_sha256": "6" * 64,
+        },
+        "upstream_evidence": copy.deepcopy(comparator_assets.UPSTREAM_LICENSE_EVIDENCE),
+    }
+
+
+def _schema_source_entry(source_key: str) -> dict[str, Any]:
+    spec = comparator_assets.SOURCE_ASSETS[source_key]
+    evidence_key = str(spec["licence_evidence_key"])
+    return {
+        "path": str(spec["path"]),
+        "pinned_revision": spec["commit"],
+        "observed_revision": spec["commit"],
+        "licence_status": spec["licence_status"],
+        "worktree_object_binding": {
+            "mode": "every tracked regular file recomputed as its exact Git blob object; H-only index tags",
+            "tracked_files": 1,
+            "tracked_bytes": 1,
+        },
+        "licence_evidence": dict(comparator_assets.UPSTREAM_LICENSE_EVIDENCE[evidence_key]),
+    }
+
+
+def _schema_licence_manifest_entry() -> dict[str, Any]:
+    return {
+        "path": "third_party/licence-attestation.json", "sha256": "3" * 64,
+        "bytes": 1, "schema": comparator_assets.LICENCE_ATTESTATION_SCHEMA,
+        "decision_id": "non-evidence-fixture", "decision_date": "2026-12-11",
+        "outcome": comparator_assets.LICENCE_OUTCOME,
+        "scope": dict(comparator_assets.LICENCE_SCOPE),
+        "evidence_hashes": {"decision_evidence_sha256": "5" * 64,
+                            "attribution_evidence_sha256": "6" * 64},
+        "upstream_evidence": copy.deepcopy(comparator_assets.UPSTREAM_LICENSE_EVIDENCE),
+        "legal_status": "owner attestation envelope only; legal status is not resolved by the harness",
+    }
+
+
 def _schema_track_metrics() -> dict[str, Any]:
     keys = {str(int(delta)) for delta in prior.TRACK_DELTAS_PX}
     selected = {"count": 400, "median_endpoint_error_px": 0.0, "mean_endpoint_error_px": 0.0,
@@ -156,6 +209,12 @@ def _schema_runtime() -> dict[str, Any]:
                 "torch_num_interop_threads": CANONICAL_TORCH_THREADS,
                 "torch_deterministic_algorithms": True,
                 "numeric_probe_torch": expected_probe_manifest(ROOT, torch_only=True),
+                "preconstruction_checkpoint": {
+                    "path": "/torch/hub/checkpoints/raft_small_C_T_V2-01064c6d.pth",
+                    "sha256": comparator_assets.RAFT_CHECKPOINT_SHA256,
+                    "bytes": comparator_assets.RAFT_CHECKPOINT_BYTES,
+                    "verified_before_model_construction": True,
+                },
             },
             "models_constructed_before_inference": True,
             "package_versions": dict(prior.CANONICAL_PACKAGE_VERSIONS),
@@ -190,7 +249,7 @@ def _schema_artifact_uncached() -> dict[str, Any]:
         "arms": arms, "paired_comparisons": comparisons,
         "decisions": decisions, "decision_rules": dict(prior.DECISION_RULES),
         "asset_manifest": {
-            "schema": "cyclegraph-comparator-assets-v1", "fail_closed": True,
+            "schema": "cyclegraph-comparator-assets-v2", "fail_closed": True,
             "files": {
                 "gmflow_checkpoint": {
                     "path": "third_party/checkpoints/gmflow-scale1-things-e9887eda.pth",
@@ -206,26 +265,14 @@ def _schema_artifact_uncached() -> dict[str, Any]:
                     "licence_status": "owner-legal-blocked-cc-by-nc-4.0"},
             },
             "sources": {
-                "unimatch": {
-                    "path": "third_party/unimatch",
-                    "pinned_revision": "943a99006950ab6c84ea72a72beb147fdd03c19a",
-                    "observed_revision": "943a99006950ab6c84ea72a72beb147fdd03c19a",
-                    "licence_status": "MIT-repository-code-pinned; checkpoint bytes separately blocked"},
-                "cotracker": {
-                    "path": "third_party/cotracker",
-                    "pinned_revision": "82e02e8029753ad4ef13cf06be7f4fc5facdda4d",
-                    "observed_revision": "82e02e8029753ad4ef13cf06be7f4fc5facdda4d",
-                    "licence_status": "owner-legal-blocked-cc-by-nc-4.0-mixed-components"},
+                "unimatch": _schema_source_entry("unimatch"),
+                "cotracker": _schema_source_entry("cotracker"),
             },
-            "licence_attestation": {
-                "path": "third_party/licence-attestation.json", "sha256": "3" * 64,
-                "bytes": 1, "schema": "cyclegraph-comparator-licence-attestation-v1",
-                "decision_id": "non-evidence-fixture", "decision_date": "2026-12-11",
-                "legal_status": "owner attestation envelope only; legal status is not resolved by the harness"},
+            "licence_attestation": _schema_licence_manifest_entry(),
             "raft_checkpoint": {
                 "name": "raft_small_C_T_V2-01064c6d.pth",
                 "registered_sha256": "01064c6dba73b0fc9fc8edf772248560a00a3acfd62ac6677e9eeebad9680e27",
-                "verification": "after torchvision construction, against the local cache bytes"},
+                "verification": "before torchvision construction, against the local cache bytes, with post-construction readback"},
         },
         "numerical_runtime": _schema_runtime(),
         "execution": {"status": "complete", "partial_resume": False, "serial_process": True,
@@ -288,7 +335,7 @@ def _mock_measurement_preconditions(monkeypatch: pytest.MonkeyPatch) -> None:
     monkeypatch.setattr(prior, "finish_canonical_runtime",
                         lambda: {"post": "x"})
     monkeypatch.setattr(prior, "validate_comparator_assets",
-                        lambda root=prior.ROOT: {"schema": "cyclegraph-comparator-assets-v1"})
+                        lambda root=prior.ROOT: {"schema": "cyclegraph-comparator-assets-v2"})
     monkeypatch.setattr(prior, "worktree_status_lines", lambda root=prior.ROOT: [])
     monkeypatch.setattr(prior, "apply_process_budgets", lambda: None)
     monkeypatch.setattr(prior, "cancel_process_budget_timer", lambda: None)
@@ -381,6 +428,7 @@ def test_check_mode_accepts_a_synthetic_schema_shaped_artifact(
                         lambda assets, root: [])
     monkeypatch.setattr(prior, "_seed_scan_repo_verification_failures",
                         lambda scan, root: [])
+    monkeypatch.setattr(prior, "_raft_preconstruction_verification_failures", lambda pre: [])
     artifact = tmp_path / "synthetic.json"
     artifact.write_text(json.dumps(_schema_artifact()))
     assert prior.main(["--check", "--out", str(artifact)]) == 0
@@ -782,14 +830,7 @@ def test_asset_manifest_admits_only_pinned_synthetic_layouts(
         (tmp_path / relative).mkdir(parents=True)
     (tmp_path / "third_party/checkpoints/gmflow-scale1-things-e9887eda.pth").write_bytes(b"g")
     (tmp_path / "third_party/checkpoints/cotracker3-scaled_offline-bf55ea50.pth").write_bytes(b"c")
-    attestation = {
-        "schema": "cyclegraph-comparator-licence-attestation-v1",
-        "decision_id": "owner-decision-example",
-        "decision_date": "2026-12-11",
-        "cotracker_noncommercial_determination": True,
-        "cotracker_attribution_recorded": True,
-        "gmflow_checkpoint_permission_determination": True,
-    }
+    attestation = _licence_attestation_payload()
     (tmp_path / "third_party/licence-attestation.json").write_text(json.dumps(attestation))
 
     def fake_hash(path: Path) -> tuple[str, int]:
@@ -797,6 +838,12 @@ def test_asset_manifest_admits_only_pinned_synthetic_layouts(
             return comparator_assets.GMFLOW_CHECKPOINT_SHA256, 1
         if "cotracker3" in path.name:
             return comparator_assets.COTRACKER_CHECKPOINT_SHA256, 1
+        if path.name == "LICENSE.md":
+            evidence = comparator_assets.UPSTREAM_LICENSE_EVIDENCE["cotracker_source_license"]
+            return str(evidence["sha256"]), int(evidence["bytes"])
+        if path.name == "LICENSE":
+            evidence = comparator_assets.UPSTREAM_LICENSE_EVIDENCE["unimatch_source_license"]
+            return str(evidence["sha256"]), int(evidence["bytes"])
         return "4" * 64, 1
 
     def fake_head(path: Path) -> str:
@@ -806,6 +853,8 @@ def test_asset_manifest_admits_only_pinned_synthetic_layouts(
     monkeypatch.setattr(comparator_assets, "sha256_file", fake_hash)
     monkeypatch.setattr(comparator_assets, "_git_head", fake_head)
     monkeypatch.setattr(comparator_assets, "_git_status_porcelain", lambda path: "")
+    monkeypatch.setattr(comparator_assets, "_verify_source_worktree_bytes",
+                        lambda path: {"tracked_files": 1, "tracked_bytes": 1})
     manifest = comparator_assets.validate_comparator_assets(tmp_path)
     assert manifest["files"]["cotracker3_checkpoint"]["pinned_revision"] == (
         comparator_assets.COTRACKER_HF_REVISION)
@@ -813,7 +862,7 @@ def test_asset_manifest_admits_only_pinned_synthetic_layouts(
     assert "not resolved" in manifest["licence_attestation"]["legal_status"]
 
     bad = dict(attestation)
-    bad["gmflow_checkpoint_permission_determination"] = False
+    bad["determinations"]["gmflow_checkpoint_permission_determination"] = False
     (tmp_path / "third_party/licence-attestation.json").write_text(json.dumps(bad))
     with pytest.raises(comparator_assets.AssetGovernanceError):
         comparator_assets.validate_comparator_assets(tmp_path)
@@ -1834,8 +1883,7 @@ def test_seed_scan_repo_verification_binds_blob_objects_paths_and_content(
     fabricated = copy.deepcopy(scan)
     fabricated["files"][0]["git_object"] = "0" * 40
     failures = prior._seed_scan_repo_verification_failures(fabricated, repo)
-    assert any("blob binding" in failure or "not repo-verifiable" in failure
-               for failure in failures)
+    assert failures == ["seed scan is not the complete canonical enumeration of the recorded freeze tree"]
 
 
 def test_seed_scanner_is_only_the_registered_strict_integer_tripwire() -> None:
@@ -2109,3 +2157,170 @@ def test_consistently_malformed_auxiliary_query_count_is_not_admitted() -> None:
     assert row["abstention_reason"] == "missing_or_malformed_track_metrics"
     assert "track_metrics" not in row
     json.dumps(row, allow_nan=False)
+
+
+def test_strict_json_loader_rejects_duplicate_keys_recursively_and_non_utf8() -> None:
+    from artifact_io import StrictJsonError, strict_json_loads_bytes
+
+    assert strict_json_loads_bytes(b'{"a": {"seed": 3}}') == {"a": {"seed": 3}}
+    for raw in (b'{"seed": 1000, "seed": 3}',
+                b'{"outer": {"seed": 1000, "seed": 3}}',
+                b'{"seed": "\xff"}'):
+        with pytest.raises(StrictJsonError):
+            strict_json_loads_bytes(raw)
+
+
+def test_seed_scan_malformed_duplicate_key_json_fails_closed(tmp_path: Path) -> None:
+    repo = _freeze_repo(tmp_path)
+    result = repo / "results" / "duplicate.json"
+    result.parent.mkdir()
+    result.write_bytes(b'{"seed": 3, "seed": 1000}')
+    _git(repo, "add", "results/duplicate.json")
+    _git(repo, "commit", "-qm", "duplicate key fixture")
+    scan = prior.tracked_seed_scan(repo, "HEAD")
+    assert scan["malformed_json"] == ["results/duplicate.json"]
+    with pytest.raises(RuntimeError, match="malformed"):
+        prior.committed_seed_values(repo, "HEAD")
+
+
+def test_seed_scan_repo_verification_rejects_omission_and_duplicate_entries(tmp_path: Path) -> None:
+    repo = _freeze_repo(tmp_path)
+    results = repo / "results"
+    results.mkdir()
+    (results / "a.json").write_text('{"seed": 3}')
+    (results / "b.json").write_text('{"seed": 4}')
+    _git(repo, "add", "results/a.json", "results/b.json")
+    _git(repo, "commit", "-qm", "two scan fixtures")
+    commit = _git(repo, "rev-parse", "HEAD")
+    scan = prior.artifact_seed_scan(prior.tracked_seed_scan(repo, commit))
+    assert prior._seed_scan_repo_verification_failures(scan, repo) == []
+
+    omitted = copy.deepcopy(scan)
+    omitted["files"] = omitted["files"][:1]
+    assert prior._seed_scan_repo_verification_failures(omitted, repo)
+
+    duplicated = copy.deepcopy(scan)
+    duplicated["files"].append(dict(duplicated["files"][0]))
+    assert prior._seed_scan_repo_verification_failures(duplicated, repo)
+
+
+def test_freeze_tag_header_parser_rejects_duplicate_and_non_utf8_headers(tmp_path: Path) -> None:
+    repo = _freeze_repo(tmp_path)
+    target = _git(repo, "rev-parse", "HEAD").encode()
+    valid_tail = (b"type commit\n"
+                  b"tag heldout-seeds-v1\n"
+                  b"tagger Offline <offline@example.invalid> 1700000000 +0000\n\nfreeze\n")
+    valid = b"object " + target + b"\n" + valid_tail
+    assert prior._parse_git_tag_headers(valid) is not None
+    duplicate = (b"object " + target + b"\nobject " + target + b"\n" + valid_tail)
+    assert prior._parse_git_tag_headers(duplicate) is None
+    non_utf8 = (b"object " + target + b"\nx-note \xff\n" + valid_tail)
+    assert prior._parse_git_tag_headers(non_utf8) is None
+    assert prior._parse_git_tag_headers(valid.replace(b"type commit", b"type commit\ntype commit")) is None
+
+
+def test_source_worktree_payload_substitution_and_skip_worktree_fail_closed(tmp_path: Path) -> None:
+    repo = _freeze_repo(tmp_path)
+    source = repo / "file.txt"
+    original = source.read_bytes()
+    assert comparator_assets._verify_source_worktree_bytes(repo)["tracked_files"] == 1
+
+    source.write_bytes(b"SUBSTITUTED PAYLOAD\n")
+    with pytest.raises(comparator_assets.AssetGovernanceError, match="object identity"):
+        comparator_assets._verify_source_worktree_bytes(repo)
+
+    source.write_bytes(original)
+    _git(repo, "update-index", "--skip-worktree", "file.txt")
+    with pytest.raises(comparator_assets.AssetGovernanceError, match="mutable hide state"):
+        comparator_assets._verify_source_worktree_bytes(repo)
+
+
+def test_licence_attestation_v2_exact_schema_and_duplicate_rejection(tmp_path: Path) -> None:
+    third = tmp_path / "third_party"
+    third.mkdir()
+    target = third / "licence-attestation.json"
+    target.write_text(json.dumps(_licence_attestation_payload()))
+    entry = comparator_assets.licence_attestation(tmp_path)
+    assert entry["schema"] == comparator_assets.LICENCE_ATTESTATION_SCHEMA
+    assert entry["outcome"] == comparator_assets.LICENCE_OUTCOME
+
+    raw = target.read_bytes().replace(b'"decision_id"', b'"decision_id_dup": 1, "decision_id"', 1)
+    target.write_bytes(raw)
+    with pytest.raises(comparator_assets.AssetGovernanceError):
+        comparator_assets.licence_attestation(tmp_path)
+
+    target.write_bytes(b'{"schema": "x", "schema": "x"}')
+    with pytest.raises(comparator_assets.AssetGovernanceError, match="duplicate"):
+        comparator_assets.licence_attestation(tmp_path)
+
+
+def test_cotracker_upstream_visibility_semantics_are_closed_as_provenance_not_algebra() -> None:
+    semantics = comparator_assets.COTRACKER_UPSTREAM_SEMANTICS
+    assert semantics["source"]["commit"] == comparator_assets.COTRACKER_COMMIT
+    assert semantics["source"]["predictor_py_git_blob"] == "da7e7aba1c4ad988a111c2c81bb492de966a375e"
+    assert semantics["visibility"]["predictor_threshold"] == 0.9
+    assert "not independent physical occlusion truth" in semantics["visibility"]["raw_model_output"]
+    assert "forces visibility true" in semantics["visibility"]["query_frame_override"]
+    cotracker_config = cast(dict[str, Any], prior.REGISTERED_CONFIGURATION["cotracker3"])
+    assert cotracker_config["upstream_semantics"] == semantics
+    assert cast(str, cotracker_config["visibility_contract"]).startswith(
+        "exact plain numpy array with exact bool dtype")
+
+
+def test_measurement_refuses_malformed_seed_scan_before_inference(
+        monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]) -> None:
+    monkeypatch.setattr(prior, "heldout_freeze_tag", _freeze_details)
+    scan = _scan_details()
+    scan["malformed_json"] = ["results/hostile.json"]
+    monkeypatch.setattr(prior, "tracked_seed_scan",
+                        lambda root=prior.ROOT, treeish="HEAD": scan)
+    assert prior.main([]) == 2
+    assert "fails closed" in capsys.readouterr().err
+
+
+def test_check_mode_rejects_duplicate_keyed_artifact_before_schema(tmp_path: Path) -> None:
+    artifact = tmp_path / "duplicate-artifact.json"
+    artifact.write_bytes(b'{"seeds": [], "seeds": []}')
+    assert prior.main(["--check", "--out", str(artifact)]) == 1
+
+
+def test_licence_attestation_v2_rejects_scope_outcome_date_and_evidence_mutations(tmp_path: Path) -> None:
+    third = tmp_path / "third_party"
+    third.mkdir()
+    target = third / "licence-attestation.json"
+    base = _licence_attestation_payload()
+    mutations: tuple[Callable[[dict[str, Any]], None], ...] = (
+        lambda payload: payload.update(decision_date="not-a-date"),
+        lambda payload: payload.update(outcome="broader-use"),
+        lambda payload: cast(dict[str, Any], payload["scope"]).update(measurement="any-use"),
+        lambda payload: cast(dict[str, Any], payload["evidence_hashes"]).update(
+            decision_evidence_sha256="z" * 64),
+        lambda payload: cast(dict[str, Any], payload["upstream_evidence"])[
+            "cotracker_source_license"].update(bytes=1),
+        lambda payload: payload.update(unexpected=True),
+    )
+    for index, mutate in enumerate(mutations):
+        payload = copy.deepcopy(base)
+        mutate(payload)
+        target.write_text(json.dumps(payload))
+        with pytest.raises(comparator_assets.AssetGovernanceError):
+            comparator_assets.licence_attestation(tmp_path)
+
+
+def test_raft_preconstruction_evidence_verifies_bytes_or_fails_closed(
+        monkeypatch: pytest.MonkeyPatch, tmp_path: Path) -> None:
+    evidence = {
+        "path": str(tmp_path / "checkpoints" / comparator_assets.RAFT_CHECKPOINT_NAME),
+        "sha256": comparator_assets.RAFT_CHECKPOINT_SHA256,
+        "bytes": comparator_assets.RAFT_CHECKPOINT_BYTES,
+        "verified_before_model_construction": True,
+    }
+    assert prior._raft_preconstruction_verification_failures(evidence)
+
+    monkeypatch.setattr(prior, "sha256_file",
+                        lambda path: (comparator_assets.RAFT_CHECKPOINT_SHA256,
+                                      comparator_assets.RAFT_CHECKPOINT_BYTES))
+    assert prior._raft_preconstruction_verification_failures(evidence) == []
+    monkeypatch.setattr(prior, "sha256_file", lambda path: ("0" * 64, 1))
+    assert prior._raft_preconstruction_verification_failures(evidence) == [
+        "raft preconstruction checkpoint bytes do not match the artifact evidence"]
