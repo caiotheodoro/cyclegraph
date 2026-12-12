@@ -441,12 +441,20 @@ def test_missing_policy_reference_names_fixed_slot(tmp_path: Path) -> None:
     assert "missing evidence slot: policy" in cast(list[str], verdict["reason_details"])
 
 
+def mutate_first_list_object_field(
+    obj: JsonObject, list_key: str, field: str, value: JsonValue,
+) -> None:
+    items = cast(list[JsonValue], obj[list_key])
+    item = cast(JsonObject, items[0])
+    item[field] = value
+
+
 def test_unhashable_enum_wrong_types_are_typed_schema_failures(tmp_path: Path) -> None:
     scenarios = (
-        ("frozen-kind", "frozen_input_manifest.json", lambda obj: cast(list[JsonValue], obj["input_artifacts"])[0].__setitem__("kind", [])),
-        ("ledger-producer", "dependency_ledger.json", lambda obj: cast(list[JsonValue], obj["artifacts"])[0].__setitem__("producer_role", [])),
-        ("ledger-kind", "dependency_ledger.json", lambda obj: cast(list[JsonValue], obj["artifacts"])[0].__setitem__("kind", {})),
-        ("edge-type", "dependency_ledger.json", lambda obj: cast(list[JsonValue], obj["edges"])[0].__setitem__("edge_type", [])),
+        ("frozen-kind", "frozen_input_manifest.json", lambda obj: mutate_first_list_object_field(obj, "input_artifacts", "kind", [])),
+        ("ledger-producer", "dependency_ledger.json", lambda obj: mutate_first_list_object_field(obj, "artifacts", "producer_role", [])),
+        ("ledger-kind", "dependency_ledger.json", lambda obj: mutate_first_list_object_field(obj, "artifacts", "kind", {})),
+        ("edge-type", "dependency_ledger.json", lambda obj: mutate_first_list_object_field(obj, "edges", "edge_type", [])),
         ("attestation-class", "custody_attestation.json", lambda obj: obj.__setitem__("attestation_class", {})),
     )
     for name, filename, mutate in scenarios:
@@ -459,18 +467,19 @@ def test_unhashable_enum_wrong_types_are_typed_schema_failures(tmp_path: Path) -
 
 def test_verdict_validator_rejects_unhashable_enum_wrong_types(tmp_path: Path) -> None:
     verdict = evaluate(copy_fixture(tmp_path))
-    for key, value in (
+    mutations: tuple[tuple[str, JsonValue], ...] = (
         ("status", []),
         ("reason_codes", [[]]),
-    ):
+    )
+    for key, value in mutations:
         mutated = dict(verdict)
-        mutated[key] = cast(JsonValue, value)
-        assert validate_verdict_object(cast(JsonObject, mutated))
+        mutated[key] = value
+        assert validate_verdict_object(mutated)
     mutated = dict(verdict)
     reference = dict(cast(JsonObject, mutated["reference"]))
     reference["attestation_classes"] = cast(JsonValue, [{}])
-    mutated["reference"] = cast(JsonValue, reference)
-    assert validate_verdict_object(cast(JsonObject, mutated))
+    mutated["reference"] = reference
+    assert validate_verdict_object(mutated)
 
 
 def test_missing_evidence_file_is_incomplete_not_silent(tmp_path: Path) -> None:
