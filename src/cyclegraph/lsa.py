@@ -247,7 +247,11 @@ def _object_without_duplicates(pairs: list[tuple[str, JsonValue]]) -> JsonObject
     out: JsonObject = {}
     for key, value in pairs:
         if key in out:
-            raise StrictJsonError(f"duplicate object member {key!r}", duplicate_key=True)
+            raise StrictJsonError(
+                "duplicate object member digest "
+                + _opaque_identifier_digest(key),
+                duplicate_key=True,
+            )
         out[key] = value
     return out
 
@@ -344,7 +348,9 @@ def _check_keys(
     if set(actual) != set(expected):
         missing = sorted(set(expected) - set(actual))
         extra = sorted(set(actual) - set(expected))
-        schema_errors.append(f"{label}: exact field set violated; missing={missing} extra={extra}")
+        extra_digests = sorted(_opaque_identifier_digest(item) for item in extra)
+        schema_errors.append(
+            f"{label}: exact field set violated; missing={missing} extra_digests={extra_digests}")
     elif actual != list(expected):
         order_errors.append(f"{label}: object member order is not the schema-declared order")
 
@@ -767,6 +773,7 @@ def _contains_identifier(value: JsonValue) -> bool:
 @dataclass(frozen=True)
 class EvidenceFile:
     path: Path
+    label: str
     data: bytes
     value: JsonObject
     sha256: str
@@ -786,18 +793,19 @@ class RoleEvidence:
     rows_sha256: str
 
 
-def _load_object_file(path: Path, expected_type: str) -> EvidenceFile:
+def _load_object_file(path: Path, expected_type: str, label: str) -> EvidenceFile:
     data = path.read_bytes()
     value = parse_json_bytes(data)
     obj = _as_object(value)
     if obj is None:
-        raise BundleError("INADMISSIBLE_SCHEMA", [f"{path.name}: top-level value is not an object"])
+        raise BundleError("INADMISSIBLE_SCHEMA", [f"{label}: top-level value is not an object"])
     if obj.get("object_type") != expected_type:
         raise BundleError(
             "INADMISSIBLE_SCHEMA",
-            [f"{path.name}: object_type is not {expected_type!r}"],
+            [f"{label}: object_type is not {expected_type!r}"],
         )
-    return EvidenceFile(path=path, data=data, value=obj, sha256=sha256_bytes(data))
+    return EvidenceFile(
+        path=path, label=label, data=data, value=obj, sha256=sha256_bytes(data))
 
 
 def _evidence_path(bundle_dir: Path, relative: str, label: str) -> Path:
@@ -836,24 +844,33 @@ def _load_role(bundle_dir: Path, spec: JsonObject, role: str) -> RoleEvidence:
         _evidence_path(bundle_dir, cast(str, item), f"bundle:{role}:custody_attestations")
         for item in custody_values
     ]
-    missing = [str(path.relative_to(bundle_dir)) for path in paths.values() if not path.exists()]
+    missing = [f"{role}:{key}" for key, path in paths.items() if not path.exists()]
     missing.extend(
-        str(path.relative_to(bundle_dir)) for path in custody_paths if not path.exists())
+        f"{role}:custody_attestations[{index}]"
+        for index, path in enumerate(custody_paths)
+        if not path.exists()
+    )
     if missing:
-        raise BundleError("INCOMPLETE_EVIDENCE", [f"missing evidence file: {item}" for item in missing])
+        raise BundleError("INCOMPLETE_EVIDENCE", [f"missing evidence slot: {item}" for item in missing])
     rows_path = paths["label_rows"]
     rows_data = rows_path.read_bytes()
     rows = parse_label_rows_bytes(rows_data)
     return RoleEvidence(
-        declaration=_load_object_file(paths["role_declaration"], "SourceRoleDeclaration"),
-        frozen=_load_object_file(paths["frozen_input_manifest"], "FrozenInputManifest"),
-        ledger=_load_object_file(paths["dependency_ledger"], "DependencyLedger"),
+        declaration=_load_object_file(
+            paths["role_declaration"], "SourceRoleDeclaration", f"{role}:role_declaration"),
+        frozen=_load_object_file(
+            paths["frozen_input_manifest"], "FrozenInputManifest", f"{role}:frozen_input_manifest"),
+        ledger=_load_object_file(
+            paths["dependency_ledger"], "DependencyLedger", f"{role}:dependency_ledger"),
         custody=tuple(
-            _load_object_file(path, "CustodyAttestation")
-            for path in custody_paths
+            _load_object_file(
+                path, "CustodyAttestation", f"{role}:custody_attestations[{index}]")
+            for index, path in enumerate(custody_paths)
         ),
-        production=_load_object_file(paths["production_run_manifest"], "ProductionRunManifest"),
-        batch=_load_object_file(paths["label_batch_manifest"], "LabelBatchManifest"),
+        production=_load_object_file(
+            paths["production_run_manifest"], "ProductionRunManifest", f"{role}:production_run_manifest"),
+        batch=_load_object_file(
+            paths["label_batch_manifest"], "LabelBatchManifest", f"{role}:label_batch_manifest"),
         rows_path=rows_path,
         rows_data=rows_data,
         rows=rows,
@@ -865,9 +882,9 @@ def _validate_canonical_bytes(file: EvidenceFile) -> str | None:
     try:
         canonical = canonical_json_bytes(file.value)
     except (RecursionError, ValueError, OverflowError):
-        return f"{file.path.name}: value cannot be canonically serialized within strict numeric or nesting limits"
+        return f"{file.label}: value cannot be canonically serialized within strict numeric or nesting limits"
     if file.data != canonical:
-        return f"{file.path.name}: bytes are not canonical compact JSON plus one LF"
+        return f"{file.label}: bytes are not canonical compact JSON plus one LF"
     return None
 
 
@@ -1121,7 +1138,7 @@ def evaluate_bundle_dir(bundle_dir: Path, *, created_utc: str) -> JsonObject:
     bundle_dir = bundle_dir.resolve()
     try:
         bundle_file = _load_object_file(
-            _evidence_path(bundle_dir, "bundle.json", "bundle"), "LsaEvidenceBundle")
+            _evidence_path(bundle_dir, "bundle.json", "bundle"), "LsaEvidenceBundle", "bundle")
         bundle = bundle_file.value
         if list(bundle) != list(BUNDLE_KEYS):
             if set(bundle) == set(BUNDLE_KEYS):
@@ -1136,10 +1153,10 @@ def evaluate_bundle_dir(bundle_dir: Path, *, created_utc: str) -> JsonObject:
             raise BundleError("INADMISSIBLE_SCHEMA", ["bundle: created_utc invalid"])
         policy = _load_object_file(
             _evidence_path(bundle_dir, cast(str, bundle["policy"]), "bundle:policy"),
-            "AdmissibilityPolicy")
+            "AdmissibilityPolicy", "policy")
         sample_plan_file = _load_object_file(
             _evidence_path(bundle_dir, cast(str, bundle["sample_plan"]), "bundle:sample_plan"),
-            "FrozenSamplePlan")
+            "FrozenSamplePlan", "sample_plan")
         reference_spec = _as_object(bundle.get("reference"))
         candidate_spec = _as_object(bundle.get("candidate"))
         if reference_spec is None or candidate_spec is None:
@@ -1184,14 +1201,14 @@ def evaluate_bundle_dir(bundle_dir: Path, *, created_utc: str) -> JsonObject:
 
     for file in (policy, sample_plan_file, bundle_file):
         if _contains_identifier(file.value):
-            schema_errors.append(f"{file.path.name}: identifier-shaped string present in synthetic-only evidence")
+            schema_errors.append(f"{file.label}: identifier-shaped string present in synthetic-only evidence")
     for role, evidence in roles.items():
         for file in (
             evidence.declaration, evidence.frozen, evidence.ledger, *evidence.custody,
             evidence.production, evidence.batch,
         ):
             if _contains_identifier(file.value):
-                schema_errors.append(f"{file.path.name}: identifier-shaped string present in synthetic-only evidence")
+                schema_errors.append(f"{file.label}: identifier-shaped string present in synthetic-only evidence")
         if any(_contains_identifier(row) for row in evidence.rows):
             schema_errors.append(f"{role}: identifier-shaped string present in synthetic-only rows")
         _validate_role(evidence.declaration.value, schema_errors, order_errors)
@@ -1260,7 +1277,9 @@ def evaluate_bundle_dir(bundle_dir: Path, *, created_utc: str) -> JsonObject:
         if isinstance(value, str):
             previous = object_ids.get(value)
             if previous is not None:
-                schema_errors.append(f"duplicate object identity {value!r} across {previous} and {object_type}")
+                identity_digest = _opaque_identifier_digest(value)
+                schema_errors.append(
+                    f"duplicate object identity digest {identity_digest} across {previous} and {object_type}")
             object_ids[value] = object_type
     if schema_errors:
         return _failure_verdict("INADMISSIBLE_SCHEMA", schema_errors, created_utc)

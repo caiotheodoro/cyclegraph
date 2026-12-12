@@ -6760,3 +6760,43 @@ structural encoding of failure identifiers; or the owner/maintainer rejects this
 merge, in which case no LSA machinery evidence may cite it. Reintroducing raw free-form artifact
 identifiers into public verdicts after evidence governed by this boundary exists may not be
 applied retroactively.
+
+## D163 — LSA failure-detail custody binds every evidence-controlled prose channel
+
+2026-12-12. **Engineering/admissibility-custody correction before any corpus labels, human
+labels, comparator measurement, corpus access, licence acceptance, endpoint spend or scientific
+outcome.** No frozen pre-registration text, historical result, tolerance, seed, artifact byte,
+paper source or owner decision is edited or created. This entry governs synthetic label-source
+admissibility machinery only; it is not H1a evidence, does not select an arm and does not alter
+the positive proof-class boundary.
+
+D162 closed raw artifact identifiers in dependency failures, but completing the same custody
+boundary requires treating every evidence-controlled spelling as hostile: unexpected object
+member names, duplicate JSON member names, duplicate primary object identities, missing
+evidence-path strings and evidence filenames can all carry prose even when the machine-readable
+status remains a typed failure. Keeping any such channel and relying on a finite claim-word
+scanner would recreate the D162 bypass family in a neighboring surface.
+
+The correction therefore separates review labels from evidence-controlled bytes everywhere the
+loader can emit a failure detail. Unexpected object members are reported by canonical-JSON
+SHA-256 digest; duplicate JSON members by digest; duplicate primary object identities by digest;
+missing evidence references by fixed role/slot labels rather than bundle-controlled path text;
+and loaded evidence files carry fixed logical labels (`policy`, `sample_plan`,
+`role:field`, `role:custody_attestations[index]`) for canonicalization and identifier-screen
+failures rather than attacker-chosen filenames. Existing schema constants such as expected field
+names and closed enum names remain plain text because they are protocol vocabulary, not evidence
+input. The normalized overclaim scanner and `_safe_reason_details` remain fail-closed backstops,
+but no longer carry the boundary alone. Regression coverage injects hostile spellings into each
+of those surfaces and requires the raw spelling to be absent from the complete serialized verdict
+while the typed failure and final verdict-object validation still pass.
+
+This does not make policy conformance independent evidence, does not weaken contamination,
+chronology, shared-input, laundering or custody checks, and does not claim H1a. Hostile evidence
+may still control whether a typed failure occurs; it may not control prose inside the failure.
+Malicious implementation binaries or host compromise remain outside the boundary.
+
+**Reverses if:** a later dated pre-measurement decision replaces digest/fixed-slot binding with
+a stronger structural encoding for every failure-detail identifier; or the owner/maintainer
+rejects this machinery before merge, in which case no LSA machinery evidence may cite it.
+Reintroducing raw evidence-controlled spellings into public verdicts after evidence governed by
+this boundary exists may not be applied retroactively.
