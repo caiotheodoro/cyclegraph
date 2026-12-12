@@ -13,7 +13,9 @@ leaves displacement and gain untouched):
   fine     a fine grid across the Farneback knee at 960x540, to place the knee
   raft     RAFT-small at 960x540 on the published nine translations (needs torch; CPU)
 
-Writes `results/flow_gain_seeds.json`. No corpus, no token, no GPU. The default exact-probe
+Writes `results/flow_gain_seeds.json` inside the isolated reproduction capability boundary;
+direct use must choose a non-protected `--out` path because that default is immutable reference
+evidence in the real tree. No corpus, no token, no GPU. The default exact-probe
 path is the byte-reproduction/provenance path. `--semantic-probe-diagnostics` is only for the
 independent semantic replication driver: numerical probe output-hash mismatches become visible
 provenance while every runtime, fixed-input, shape, byte-length and pre/post stability control
@@ -37,6 +39,7 @@ sys.path.insert(0, str(ROOT / "src"))
 sys.path.insert(0, str(ROOT / "scripts"))
 
 from artifact_io import atomic_write_text  # noqa: E402
+from protected_outputs import ProtectedOutputError, require_output_admission  # noqa: E402
 from canonical_numeric_probes import (  # noqa: E402
     diagnostic_non_torch_probes,
     diagnostic_torch_probes,
@@ -260,6 +263,11 @@ def main(argv: list[str] | None = None) -> int:
                         "fixed-input, shape, byte-length and thread/capability controls still "
                         "fail closed. Never use this as byte-reproduction evidence.")
     args = p.parse_args(argv)
+    try:
+        out = require_output_admission(ROOT, Path(args.out))
+    except ProtectedOutputError as exc:
+        print(f"REFUSING: {exc}", file=sys.stderr)
+        return 2
 
     probe_pre_measurement = _require_canonical_numeric_runtime(
         semantic_probe_diagnostics=args.semantic_probe_diagnostics)
@@ -269,7 +277,7 @@ def main(argv: list[str] | None = None) -> int:
     seeds = list(range(args.seeds))
     farneback = FarnebackFlow()
     if args.only_raft:
-        payload = json.loads((ROOT / args.out).read_text())
+        payload = json.loads(out.read_text())
     else:
         payload = {
             "what_this_is": (
@@ -317,7 +325,6 @@ def main(argv: list[str] | None = None) -> int:
             raise RuntimeError(
                 "canonical torch numerical probes changed between RAFT loading and artifact "
                 "write; refusing to write measurement evidence")
-    out = ROOT / args.out
     kept = _carry_over_raft(payload, out)
     if kept:
         print(f"kept the existing raft arm in {args.out} ({kept} seeds); it was not re-measured")

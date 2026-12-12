@@ -97,5 +97,5 @@ jobs:
         uses: actions/upload-artifact@v4
         with:
           name: semantic-replication-report
-          path: ~/.cache/cyclegraph/replication/semantic_replication_report.json
+          path: ~/.cache/cyclegraph/replication/semantic/*/semantic_replication_report.json
           if-no-files-found: warn

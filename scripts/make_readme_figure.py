@@ -1,8 +1,11 @@
 #!/usr/bin/env python3
 """Draw the README figure from `results/flow_gain_seeds.json`. Standard library only.
 
-    python3 scripts/make_readme_figure.py           write both SVGs
-    python3 scripts/make_readme_figure.py --check   exit 1 if the committed SVGs are stale
+    python3 scripts/make_readme_figure.py --out-dir SCRATCH   write both SVGs outside the protected tree
+    python3 scripts/make_readme_figure.py --check             exit 1 if the committed SVGs are stale
+
+    The protected default output directory is admitted only inside the isolated reproduction
+    capability boundary; direct development writes use `--out-dir`.
 
 The figure is the flow-gain sweep at one decode width: for each hand displacement, the mean
 gain over the texture seeds with its lowest and highest seed, for Farneback and for
@@ -19,6 +22,7 @@ horizontal scale ends at the largest displacement in the file.
 
 from __future__ import annotations
 
+import argparse
 import json
 import sys
 from pathlib import Path
@@ -27,6 +31,7 @@ from typing import Any
 ROOT = Path(__file__).resolve().parent.parent
 
 from artifact_io import atomic_write_text  # noqa: E402
+from protected_outputs import ProtectedOutputError, require_output_admission  # noqa: E402
 SOURCE = ROOT / "results" / "flow_gain_seeds.json"
 OUT = ROOT / "docs" / "assets"
 WIDTH_KEY = "960"
@@ -123,19 +128,37 @@ def render(data: dict[str, Any], theme: str) -> str:
 
 
 def main(argv: list[str] | None = None) -> int:
-    args = sys.argv[1:] if argv is None else argv
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("--check", action="store_true",
+                        help="write nothing; fail if the SVGs are stale")
+    parser.add_argument("--out-dir", default="docs/assets",
+                        help="output directory; the protected default is admitted only inside "
+                             "the isolated reproduction lanes")
+    args = parser.parse_args(sys.argv[1:] if argv is None else argv)
     data: dict[str, Any] = json.loads(SOURCE.read_text())
+    out_dir = Path(args.out_dir)
+    if not out_dir.is_absolute():
+        out_dir = ROOT / out_dir
     stale: list[str] = []
     for theme in THEMES:
-        path = OUT / f"fig-flow-gain-{theme}.svg"
+        path = out_dir / f"fig-flow-gain-{theme}.svg"
         svg = render(data, theme)
-        if "--check" in args:
+        if args.check:
             if not path.exists() or path.read_text() != svg:
                 stale.append(path.name)
         else:
-            OUT.mkdir(parents=True, exist_ok=True)
-            atomic_write_text(path, svg)
-            print(f"wrote {path.relative_to(ROOT)}")
+            try:
+                admitted = require_output_admission(ROOT, path)
+            except ProtectedOutputError as exc:
+                print(f"REFUSING: {exc}", file=sys.stderr)
+                return 2
+            admitted.parent.mkdir(parents=True, exist_ok=True)
+            atomic_write_text(admitted, svg)
+            try:
+                display = path.relative_to(ROOT)
+            except ValueError:
+                display = path
+            print(f"wrote {display}")
     if stale:
         print("stale: " + ", ".join(stale) + "; run python3 scripts/make_readme_figure.py")
         return 1

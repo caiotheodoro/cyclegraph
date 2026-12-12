@@ -10,6 +10,8 @@ ROOT=$(CDPATH= cd -- "$(dirname "$0")/.." && pwd)
 IMAGE=cyclegraph-reproduce:canonical-cpu-v2
 CACHE=${XDG_CACHE_HOME:-"$HOME/.cache"}/cyclegraph/torch
 REPORTS=${XDG_CACHE_HOME:-"$HOME/.cache"}/cyclegraph/replication
+RUN_STAMP=$(date -u +%Y%m%dT%H%M%SZ)-$$
+OUT="$REPORTS/semantic/$RUN_STAMP"
 
 # Cheap host-side custody refusal before even a container build is spent. The in-container
 # driver repeats the complete check and, more importantly, extracts immutable HEAD bytes; this
@@ -33,8 +35,10 @@ if ! command -v docker >/dev/null 2>&1; then
     exit 2
 fi
 
-mkdir -p "$CACHE" "$REPORTS"
+mkdir -p "$CACHE" "$OUT"
 docker build -f "$ROOT/Dockerfile.reproduce" -t "$IMAGE" "$ROOT"
+IMAGE_ID=$(docker image inspect --format '{{.Id}}' "$IMAGE")
+IMAGE_REPO_DIGESTS=$(docker image inspect --format '{{json .RepoDigests}}' "$IMAGE")
 
 # A linked worktree's `.git` file points outside the mounted tree. Mount the common git
 # directory at its unchanged absolute path in that case; an ordinary clone already carries
@@ -52,14 +56,17 @@ esac
 
 # GIT_MOUNT_ARGS is exactly either empty or three shell words (-v source:target:ro).
 # shellcheck disable=SC2086
+echo "semantic replication evidence directory: $OUT" >&2
 exec docker run --rm \
     --user "$(id -u):$(id -g)" \
     -e HOME=/tmp \
     -e TORCH_HOME=/torch-home \
     -e GIT_OPTIONAL_LOCKS=0 \
+    -e CYCLEGRAPH_REPRO_IMAGE_ID="$IMAGE_ID" \
+    -e CYCLEGRAPH_REPRO_IMAGE_REPO_DIGESTS="$IMAGE_REPO_DIGESTS" \
     -v "$ROOT:/work:ro" \
     $GIT_MOUNT_ARGS \
     -v "$CACHE:/torch-home" \
-    -v "$REPORTS:/out" \
+    -v "$OUT:/out" \
     -w /work \
     "$IMAGE" python scripts/replicate_semantic.py --report-out /out/semantic_replication_report.json
