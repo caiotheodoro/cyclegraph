@@ -242,6 +242,8 @@ def git_environment() -> dict[str, str]:
     env = {key: value for key, value in os.environ.items() if not key.startswith("GIT_")}
     env["GIT_OPTIONAL_LOCKS"] = "0"
     env["GIT_NO_REPLACE_OBJECTS"] = "1"
+    env["GIT_CONFIG_NOSYSTEM"] = "1"
+    env["GIT_CONFIG_GLOBAL"] = "/dev/null"
     return env
 
 
@@ -253,7 +255,7 @@ def _git_object_command(*args: str) -> list[str]:
     keeps revision resolution and tree/object metadata in the same exact-object view. Direct
     object-database mutation and post-check host mutation remain documented residuals.
     """
-    return ["git", "--no-replace-objects", *args]
+    return ["git", "--no-replace-objects", "-c", "core.fsmonitor=false", *args]
 
 
 def _git_head(path: Path) -> str:

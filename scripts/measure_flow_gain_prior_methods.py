@@ -307,7 +307,7 @@ def _git_object_command(*args: str) -> list[str]:
     the disabled-replacement view. This is not proof against direct object-database mutation,
     graft/shallow state, or post-check host mutation; those remain explicit residuals.
     """
-    return ["git", "--no-replace-objects", *args]
+    return ["git", "--no-replace-objects", "-c", "core.fsmonitor=false", *args]
 
 
 def git_head_commit(root: Path = ROOT) -> str:
