@@ -153,6 +153,7 @@ append-only, and the entries themselves are the authority.
 | [D161](DECISIONS.md#d161--launcher-checkout-dirt-is-non-input-never-inspected-by-executable-git-filter-paths) | 2026-12-12 | Launcher-checkout dirt is non-input, never inspected by executable Git filter paths | — | — |
 | [D164](DECISIONS.md#d164--numerical-launches-run-the-builds-immutable-image-identity-not-a-mutable-tag) | 2026-12-12 | Numerical launches run the build's immutable image identity, not a mutable tag | — | — |
 | [D165](DECISIONS.md#d165--comparator-results-custody-refuses-symbolic-host-overlays) | 2026-12-12 | Comparator results custody refuses symbolic host overlays | — | — |
+| [D167](DECISIONS.md#d167--reproduction-operator-documentation-follows-harness-clone-custody-not-direct-checkout-mounting) | 2026-12-12 | Reproduction operator documentation follows harness-clone custody, not direct-checkout mounting | — | — |
 | [D166](DECISIONS.md#d166--comparator-source-asset-custody-never-inspects-mutable-executable-git-filter-paths) | 2026-12-12 | Comparator source-asset custody never inspects mutable executable Git filter paths | — | — |
 | [D162](DECISIONS.md#d162--lsa-failure-details-digest-bind-artifact-identifiers-instead-of-matching-hostile-prose) | 2026-12-12 | LSA failure details digest-bind artifact identifiers instead of matching hostile prose | H1a | — |
 | [D163](DECISIONS.md#d163--lsa-failure-detail-custody-binds-every-evidence-controlled-prose-channel) | 2026-12-12 | LSA failure-detail custody binds every evidence-controlled prose channel | H1a | — |

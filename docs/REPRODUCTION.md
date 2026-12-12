@@ -118,24 +118,31 @@ probe pass is never proof of full RAFT bitwise portability. Final protected-arti
 remains the ultimate gate of the machine-class byte lane only; it is not the CI gate and not a
 portability claim (D119).
 
-Both drivers build the dependency image, mount the repository read-only, disable git
-optional locks, give torch an explicit cache mount, and handle a linked worktree by mounting
-its common git directory read-only at the same absolute path. The driver imports `src` from the
-isolated immutable extraction and the image removes its build-time project snapshot, so untracked source
-cannot silently satisfy an import. The container wrappers refuse before even an image build
-is spent, and both drivers repeat the complete check before measurement: the whole
-non-ignored source tree must be exactly `HEAD`: any dirty tracked file, staged change, status
-anomaly, or non-ignored untracked path is treated as reproduction input and refused, not only
-protected-output dirt. The isolated measurement tree is then extracted member-by-member from
-immutable `git archive HEAD` bytes rather than copied from the editable working tree, so even a
-bypassed or defective status check cannot carry dirty implementation bytes into measurement.
-The byte driver records the extraction revision, archive hash, per-file input manifest hash and
-per-file hashes in its execution record. It hashes every
-protected artifact, verifies the extracted protected copies byte-for-byte against the clean
-baseline and then deletes the isolated protected copies so they must be regenerated. After
-the sweep the byte driver re-checks clean-tree status and requires `HEAD` still to be the
-recorded extraction revision, so a concurrent source or revision change cannot be admitted as
-clean checkout reproduction merely because the isolated copy itself was immutable.
+Both drivers first resolve the exact `HEAD` commit in the launcher checkout, create a fresh
+private `--no-local` clone of that commit, check it out detached, and audit every committed
+regular-file byte, mode and path before any harness execution or image build. The audit helper
+is itself read as pinned blob bytes from the exact commit and executed with isolated Python
+outside every mutable import path. The launcher checkout's dirty, staged, ignored or untracked
+content is therefore non-input by construction. There is deliberately no host-side `git
+status`/`git diff` clean-tree preflight: repository-local filter configuration can execute
+during ordinary content inspection, so executable status machinery is not part of launcher
+input custody. The image build context is the audited harness clone; the mutable launcher
+checkout is not mounted as `/work`, and no linked-worktree common-git overlay exists. Docker
+is launched by the immutable image ID written by `docker build --iidfile`, not by a mutable
+tag that can be re-resolved between build and run.
+
+Inside the container, each driver repeats its closed-world source check over the fresh audited
+harness before measurement: any dirty tracked file, staged change, status anomaly, or
+non-ignored untracked path in that harness is refused. The isolated measurement tree is then
+extracted member-by-member from immutable `git archive HEAD` bytes rather than copied from the
+editable working tree, so even a bypassed or defective status check cannot carry dirty
+implementation bytes into measurement. The byte driver records the extraction revision,
+archive hash, per-file input manifest hash and per-file hashes in its execution record. It
+hashes every protected artifact, verifies the extracted protected copies byte-for-byte against
+the clean baseline and then deletes the isolated protected copies so they must be regenerated.
+After the sweep the byte driver re-checks the harness source state and requires `HEAD` still
+to be the recorded extraction revision, so a concurrent source or revision change cannot be
+admitted as clean checkout reproduction merely because the isolated copy itself was immutable.
 The full Farneback and RAFT-small seed sweeps run there with no carry-over arm, followed by the
 seed intervals, README figures, generated paper tables and Zenodo metadata. The real
 protected artifacts are read before and after but are never rewrite targets. The byte lane
@@ -157,6 +164,7 @@ downstream-consistency check re-runs the figure, table, interval and metadata ge
 the immutable reference input bytes and requires the pure downstream outputs to regenerate
 byte-identically, so a figure difference on a numerically distinct host is exactly explained by
 an enumerated tolerated scalar movement rather than hidden or demanded away.
+
 Validation remains deliberately torch-free and container-free; the replication targets are what
 exercise the flow runtime.
 
