@@ -2,9 +2,12 @@
 
 from __future__ import annotations
 
+import builtins
 import json
+import os
 import subprocess
 import sys
+import tempfile
 from pathlib import Path
 from types import TracebackType
 from typing import Any, Literal, cast
@@ -46,6 +49,7 @@ def test_background_lock_reuses_the_constant_field_and_refuses_mismatch() -> Non
     assert np.all(field[:, :, 0] == np.float32(1.5))
     assert np.all(field[:, :, 1] == np.float32(-2.0))
     assert flow_arms.BackgroundLock((1.0, 0.0)).flow(first, first[:, :3]) is None
+    assert flow_arms.BackgroundLock((float("nan"), 0.0)).flow(first, first) is None
 
 
 def test_oracle_fields_consumes_exactly_once_and_never_repairs_a_bad_shape() -> None:
@@ -97,11 +101,14 @@ def _scan_details(seeds: set[int] | None = None) -> dict[str, Any]:
 
 
 def _schema_track_metrics() -> dict[str, Any]:
-    empty = {"count": 0}
+    keys = {str(int(delta)) for delta in prior.TRACK_DELTAS_PX}
+    selected = {"count": 400, "median_endpoint_error_px": 0.0, "mean_endpoint_error_px": 0.0,
+                "delta_accuracy": {key: 1.0 for key in keys},
+                "delta_within_counts": {key: 400 for key in keys}}
     return {"query_count": 400, "visible_count": 400, "visible_fraction": 1.0,
             "finite_track_count": 400, "visible_finite_count": 400,
             "visible_finite_fraction": 1.0,
-            "visible_finite": dict(empty), "all_finite": dict(empty)}
+            "visible_finite": dict(selected), "all_finite": dict(selected)}
 
 
 def _schema_seed_payload(seed: int, arm: str) -> dict[str, Any]:
@@ -142,24 +149,26 @@ def _schema_runtime() -> dict[str, Any]:
         "torch_deterministic_algorithms": True,
         "model_provenance": {
             "raft_small": {
+                "torch_version": "2.15.0+cpu",
                 "weights_sha256":
                 "01064c6dba73b0fc9fc8edf772248560a00a3acfd62ac6677e9eeebad9680e27",
                 "torch_num_threads": CANONICAL_TORCH_THREADS,
                 "torch_num_interop_threads": CANONICAL_TORCH_THREADS,
                 "torch_deterministic_algorithms": True,
+                "numeric_probe_torch": expected_probe_manifest(ROOT, torch_only=True),
             },
             "models_constructed_before_inference": True,
-            "package_versions": {"torch": "2.15.0+cpu", "torchvision": "0.29.2+cpu"},
+            "package_versions": dict(prior.CANONICAL_PACKAGE_VERSIONS),
         },
         "cross_host_byte_equality_claimed": False,
     }
 
 
-def _schema_artifact() -> dict[str, Any]:
+def _schema_artifact_uncached() -> dict[str, Any]:
     arms = {
         name: {
-            renderer: {"per_seed": [_schema_seed_payload(seed, name)
-                                    for seed in prior.HELDOUT_SEEDS]}
+            renderer: prior._summarise_arm([_schema_seed_payload(seed, name)
+                                            for seed in prior.HELDOUT_SEEDS])
             for renderer in prior.RENDERERS
         }
         for name in prior.EXPECTED_OUTCOME_ARMS
@@ -169,6 +178,7 @@ def _schema_artifact() -> dict[str, Any]:
     scan = _scan_details()
     scan.pop("_seed_values")
     return {
+        "what_this_is": prior.WHAT_THIS_IS,
         "heldout_tag": "heldout-seeds-v1", "seeds": list(prior.HELDOUT_SEEDS),
         "renderers": list(prior.RENDERERS),
         "frame_size": [960, 540], "translations_m": list(GAIN_TRANSLATIONS_M),
@@ -178,20 +188,44 @@ def _schema_artifact() -> dict[str, Any]:
         "bootstrap": {"B": 10000, "seed": 777, "ci_level": 0.95},
         "registered_configuration": prior.REGISTERED_CONFIGURATION,
         "arms": arms, "paired_comparisons": comparisons,
-        "decisions": decisions, "decision_rules": {"h1": "x"},
+        "decisions": decisions, "decision_rules": dict(prior.DECISION_RULES),
         "asset_manifest": {
-            "schema": "cyclegraph-comparator-assets-v1",
+            "schema": "cyclegraph-comparator-assets-v1", "fail_closed": True,
             "files": {
-                "gmflow_checkpoint": {"sha256": "e9887eda6165e0813c03f35998d6af86e265aafce2e3349af93d691a59696088"},
+                "gmflow_checkpoint": {
+                    "path": "third_party/checkpoints/gmflow-scale1-things-e9887eda.pth",
+                    "pinned_revision": "gmflow-scale1-things-e9887eda",
+                    "sha256": "e9887eda6165e0813c03f35998d6af86e265aafce2e3349af93d691a59696088",
+                    "bytes": 1,
+                    "licence_status": "owner-legal-blocked-checkpoint-byte-licence-not-explicit"},
                 "cotracker3_checkpoint": {
+                    "path": "third_party/checkpoints/cotracker3-scaled_offline-bf55ea50.pth",
+                    "pinned_revision": "bf55ea50d4390e1820a267f131cd6587240fb2c5",
                     "sha256": "2670d4562ed69326dda775a26e54883925cd11b6fc9b24cb7aa9f8078bce7834",
-                    "pinned_revision": "bf55ea50d4390e1820a267f131cd6587240fb2c5"},
+                    "bytes": 1,
+                    "licence_status": "owner-legal-blocked-cc-by-nc-4.0"},
             },
             "sources": {
-                "unimatch": {"observed_revision": "943a99006950ab6c84ea72a72beb147fdd03c19a"},
-                "cotracker": {"observed_revision": "82e02e8029753ad4ef13cf06be7f4fc5facdda4d"},
+                "unimatch": {
+                    "path": "third_party/unimatch",
+                    "pinned_revision": "943a99006950ab6c84ea72a72beb147fdd03c19a",
+                    "observed_revision": "943a99006950ab6c84ea72a72beb147fdd03c19a",
+                    "licence_status": "MIT-repository-code-pinned; checkpoint bytes separately blocked"},
+                "cotracker": {
+                    "path": "third_party/cotracker",
+                    "pinned_revision": "82e02e8029753ad4ef13cf06be7f4fc5facdda4d",
+                    "observed_revision": "82e02e8029753ad4ef13cf06be7f4fc5facdda4d",
+                    "licence_status": "owner-legal-blocked-cc-by-nc-4.0-mixed-components"},
             },
-            "licence_attestation": {"sha256": "3" * 64},
+            "licence_attestation": {
+                "path": "third_party/licence-attestation.json", "sha256": "3" * 64,
+                "bytes": 1, "schema": "cyclegraph-comparator-licence-attestation-v1",
+                "decision_id": "non-evidence-fixture", "decision_date": "2026-12-11",
+                "legal_status": "owner attestation envelope only; legal status is not resolved by the harness"},
+            "raft_checkpoint": {
+                "name": "raft_small_C_T_V2-01064c6d.pth",
+                "registered_sha256": "01064c6dba73b0fc9fc8edf772248560a00a3acfd62ac6677e9eeebad9680e27",
+                "verification": "after torchvision construction, against the local cache bytes"},
         },
         "numerical_runtime": _schema_runtime(),
         "execution": {"status": "complete", "partial_resume": False, "serial_process": True,
@@ -201,17 +235,24 @@ def _schema_artifact() -> dict[str, Any]:
                       "post_inference_failed_attempt_barrier": (
                           "owner-governance enforcement; local machinery cannot prove a failed "
                           "process never began inference"),
+                      "wall_clock_s": 0.0, "monotonic_s": 0.0, "max_rss_bytes": 1,
+                      "free_disk_bytes_start": 1, "free_disk_bytes_end": 1,
                       "budgets": {"wall_clock_s": 43200, "rss_bytes": 20 * 1024**3,
                                   "new_disk_bytes": int(1.5 * 1024**3)}},
-        "release": {"id": "1", "url": "https://example.invalid/release/1",
-                    "created_at": "2026-12-11T00:00:00Z"},
+        "registration": {
+            "schema": prior.REGISTRATION_BINDING_SCHEMA,
+            "commit": "1" * 40, "runner_head_commit": "1" * 40,
+            "target_equals_runner_head": True, "rule": prior.REGISTRATION_BINDING_RULE},
+        "release": {"id": "1", "url": "https://github.com/example/repo/releases/1",
+                    "created_at": "2026-12-11T00:00:00Z",
+                    "source": "owner-supplied environment envelope; not independent verification"},
         "seed_scan": scan,
         "negative_controls": {"oracle_tolerance": prior.ORACLE_TOLERANCE,
                                "zero_motion_exact_gain": 0.0,
                                "background_lock_ratio": prior.FLOOR_RATIO,
                                "background_lock_tolerance": prior.BACKGROUND_LOCK_TOLERANCE,
                                "passed_before_write": True},
-        "failure_taxonomy": {"scientific_abstentions": "counted"},
+        "failure_taxonomy": dict(prior.FAILURE_TAXONOMY),
         "publication_completeness": {
             "all_arms_renderers_rows_abstentions_failures_together": True,
             "selective_omission_permitted": False},
@@ -224,12 +265,24 @@ def _schema_artifact() -> dict[str, Any]:
     }
 
 
+_SCHEMA_ARTIFACT_JSON: str | None = None
+
+
+def _schema_artifact() -> dict[str, Any]:
+    """A visibly non-evidence schema fixture, serialized so mutations cannot leak across tests."""
+    global _SCHEMA_ARTIFACT_JSON
+    if _SCHEMA_ARTIFACT_JSON is None:
+        _SCHEMA_ARTIFACT_JSON = json.dumps(_schema_artifact_uncached())
+    return cast(dict[str, Any], json.loads(_SCHEMA_ARTIFACT_JSON))
+
+
 def _mock_measurement_preconditions(monkeypatch: pytest.MonkeyPatch) -> None:
     monkeypatch.setattr(prior, "tracked_seed_scan",
                         lambda root=prior.ROOT, treeish="HEAD": _scan_details())
     monkeypatch.setattr(prior, "release_evidence",
-                        lambda: {"id": "1", "url": "https://example.invalid/release/1",
-                                 "created_at": "2026-12-11T00:00:00Z"})
+                        lambda: {"id": "1", "url": "https://github.com/example/repo/releases/1",
+                                 "created_at": "2026-12-11T00:00:00Z",
+                                 "source": "owner-supplied environment envelope; not independent verification"})
     monkeypatch.setattr(prior, "prepare_canonical_runtime",
                         lambda: {"contract": "x"})
     monkeypatch.setattr(prior, "finish_canonical_runtime",
@@ -268,7 +321,7 @@ def test_freeze_gate_accepts_the_exact_annotated_tag_object(tmp_path: Path) -> N
     assert freeze["ref"] == prior.HELDOUT_TAG_REF
     assert freeze["target_commit"] == target
     assert len(freeze["object_sha"]) == 40
-    assert prior.heldout_freeze_is_ancestor(repo)
+    assert prior.heldout_freeze_is_exact_head(repo)
 
 
 def test_freeze_gate_rejects_a_branch_merely_named_heldout_seeds(tmp_path: Path) -> None:
@@ -317,7 +370,17 @@ def test_measurement_refuses_if_a_heldout_seed_already_appears(
     assert prior.main([]) == 2
 
 
-def test_check_mode_accepts_a_synthetic_schema_shaped_artifact(tmp_path: Path) -> None:
+def test_check_mode_accepts_a_synthetic_schema_shaped_artifact(
+        monkeypatch: pytest.MonkeyPatch, tmp_path: Path) -> None:
+    # This positive exercises row/schema regeneration. Repo-object provenance is tested
+    # separately against temporary Git object databases because this preparation checkout
+    # deliberately has no heldout freeze tag.
+    monkeypatch.setattr(prior, "_verified_freeze_repo_provenance",
+                        lambda freeze, registration, root: [])
+    monkeypatch.setattr(prior, "_asset_manifest_repo_verification_failures",
+                        lambda assets, root: [])
+    monkeypatch.setattr(prior, "_seed_scan_repo_verification_failures",
+                        lambda scan, root: [])
     artifact = tmp_path / "synthetic.json"
     artifact.write_text(json.dumps(_schema_artifact()))
     assert prior.main(["--check", "--out", str(artifact)]) == 0
@@ -557,6 +620,9 @@ def test_measurement_executes_after_freeze_preconditions(
                 "arms": {"zero_motion": {}}, "paired_comparisons": {}}
 
     monkeypatch.setattr(prior, "run_measurement", fake_run)
+    # This execution-path fixture is deliberately incomplete; the separate pre-admission test
+    # proves such a payload is refused. Here the write path itself is isolated.
+    monkeypatch.setattr(prior, "check_artifact", lambda payload: [])
     out = tmp_path / "outcome.json"
     assert prior.main(["--out", str(out)]) == 0
     assert json.loads(out.read_text())["heldout_tag"] == prior.HELDOUT_TAG
@@ -753,7 +819,7 @@ def test_asset_manifest_admits_only_pinned_synthetic_layouts(
         comparator_assets.validate_comparator_assets(tmp_path)
 
 
-def test_cotracker_malformed_output_is_infrastructure_failure_not_abstention() -> None:
+def test_cotracker_malformed_output_is_none_with_reason_never_zero() -> None:
     torch = _TorchlessTorch()
 
     class BadModel:
@@ -764,8 +830,10 @@ def test_cotracker_malformed_output_is_infrastructure_failure_not_abstention() -
 
     box = HandBox(x=2.0, y=2.0, width=8.0, height=8.0, score=1.0)
     tracker = flow_arms.CoTrackerPair(BadModel(), torch, grid_size=3, hand_box=box)
-    with pytest.raises(RuntimeError, match="malformed tracks"):
-        tracker.flow(np.zeros((12, 12), dtype=np.uint8), np.zeros((12, 12), dtype=np.uint8))
+    assert tracker.flow(np.zeros((12, 12), dtype=np.uint8),
+                        np.zeros((12, 12), dtype=np.uint8)) is None
+    assert tracker.last_abstention_reason is not None
+    assert tracker.last_abstention_reason.startswith("malformed_tracks_shape:")
 
 
 
@@ -787,6 +855,8 @@ def test_real_renderer_integration_controls_pass_on_development_seeds_without_ar
     payload = prior.run_measurement(
         estimators, seeds=(0, 1), translations=(0.01, 0.04, 0.06), renderers=prior.RENDERERS,
         farneback_reference=[1.0] * 20)
+    assert payload["what_this_is"] == prior.DEV_FIXTURE_WHAT_THIS_IS
+    assert "non-evidence development smoke fixture" in payload["what_this_is"]
     assert not (ROOT / "results" / "flow_gain_prior_methods.json").exists()
     for renderer in prior.RENDERERS:
         for control, expected, tolerance in (
@@ -818,7 +888,7 @@ def test_v2_continuous_geometry_truth_and_scoring_mask_edge_categories_agree() -
     assert np.isnan(case.truth[~valid]).all()
 
 
-def test_cotracker_extra_frame_output_is_infrastructure_failure_not_truncated() -> None:
+def test_cotracker_extra_frame_output_is_none_not_truncated() -> None:
     torch = _TorchlessTorch()
 
     class ExtraFrameModel:
@@ -831,14 +901,272 @@ def test_cotracker_extra_frame_output_is_infrastructure_failure_not_truncated() 
 
     box = HandBox(x=2.0, y=2.0, width=8.0, height=8.0, score=1.0)
     tracker = flow_arms.CoTrackerPair(ExtraFrameModel(), torch, grid_size=3, hand_box=box)
-    with pytest.raises(RuntimeError, match="exactly"):
-        tracker.flow(np.zeros((12, 12), dtype=np.uint8), np.zeros((12, 12), dtype=np.uint8))
+    assert tracker.flow(np.zeros((12, 12), dtype=np.uint8),
+                        np.zeros((12, 12), dtype=np.uint8)) is None
+    assert tracker.last_abstention_reason is not None
+    assert tracker.last_abstention_reason.startswith("malformed_tracks_shape:")
 
 
 def test_seedlike_scan_ontology_includes_seed_values_and_seed_indices() -> None:
     payload = {"outer": {"seed_values": [{"nested": 1001}], "seed_indices": [1002],
                          "unrelated": [1003]}}
     assert set(prior._walk_seedlike_values(payload)) == {1001, 1002}
+
+
+def test_flow_arms_module_import_does_not_import_torch() -> None:
+    code = (
+        "import sys; sys.path.insert(0, 'scripts'); import flow_arms; "
+        "print('torch' in sys.modules or 'torchvision' in sys.modules)")
+    result = subprocess.run([sys.executable, "-c", code], cwd=ROOT,
+                            capture_output=True, text=True, check=True)
+    assert result.stdout.strip() == "False"
+
+
+class _GMFlowFakeTensor:
+    """Tiny tensor surface for GMFlow adapter fixtures; it is not evidence or a model."""
+
+    def __init__(self, array: npt.NDArray[Any]) -> None:
+        self.array = np.asarray(array)
+
+    @property
+    def shape(self) -> tuple[int, ...]:
+        return tuple(self.array.shape)
+
+    def permute(self, *dims: int) -> "_GMFlowFakeTensor":
+        return _GMFlowFakeTensor(self.array.transpose(dims))
+
+    def float(self) -> "_GMFlowFakeTensor":
+        return _GMFlowFakeTensor(self.array.astype(np.float32, copy=False))
+
+    def __getitem__(self, key: Any) -> "_GMFlowFakeTensor":
+        return _GMFlowFakeTensor(np.asarray(self.array[key]))
+
+    def to(self, device: str) -> "_GMFlowFakeTensor":
+        return self
+
+    def detach(self) -> "_GMFlowFakeTensor":
+        return self
+
+    def cpu(self) -> "_GMFlowFakeTensor":
+        return self
+
+    def numpy(self) -> npt.NDArray[Any]:
+        return np.array(self.array, copy=True)
+
+    def __imul__(self, factor: builtins.float) -> "_GMFlowFakeTensor":
+        self.array *= factor
+        return self
+
+    def __setitem__(self, key: Any, value: Any) -> None:
+        self.array[key] = value.array if isinstance(value, _GMFlowFakeTensor) else value
+
+
+class _GMFlowFakeTorch:
+    def from_numpy(self, array: npt.NDArray[Any]) -> _GMFlowFakeTensor:
+        return _GMFlowFakeTensor(array)
+
+    def no_grad(self) -> _TorchlessNoGrad:
+        return _TorchlessNoGrad()
+
+
+def _gmflow_fixture(monkeypatch: pytest.MonkeyPatch, tmp_path: Path,
+                    output: npt.NDArray[Any] | None, *, raises: bool = False,
+                    ) -> tuple[flow_arms.GmflowFlow, dict[str, Any]]:
+    torch = _GMFlowFakeTorch()
+    checkpoint = tmp_path / "gmflow-non-evidence.pth"
+    checkpoint.write_bytes(b"not a checkpoint; injected runtime fixture")
+    monkeypatch.setattr(flow_arms, "sha256_file",
+                        lambda path: (flow_arms.GMFLOW_CHECKPOINT_SHA256, 1))
+    calls: dict[str, Any] = {}
+
+    class Model:
+        def load_state_dict(self, state: Any) -> None:
+            calls["state"] = state
+
+        def to(self, device: str) -> "Model":
+            calls["device"] = device
+            return self
+
+        def eval(self) -> "Model":
+            return self
+
+        def __call__(self, left: Any, right: Any, **kwargs: Any) -> dict[str, list[Any]]:
+            if raises:
+                raise RuntimeError("injected comparator runtime failure")
+            calls["input_shape"] = left.shape
+            calls["inference_kwargs"] = kwargs
+            assert output is not None
+            return {"flow_preds": [torch.from_numpy(output)]}
+
+    def factory(**kwargs: Any) -> Model:
+        calls["factory"] = kwargs
+        return Model()
+
+    def interpolate(value: _GMFlowFakeTensor, **kwargs: Any) -> _GMFlowFakeTensor:
+        size = tuple(int(part) for part in kwargs["size"])
+        calls.setdefault("interpolate_sizes", []).append(size)
+        source = value.array
+        ys = np.rint(np.linspace(0, source.shape[-2] - 1, size[0])).astype(int)
+        xs = np.rint(np.linspace(0, source.shape[-1] - 1, size[1])).astype(int)
+        return _GMFlowFakeTensor(source[:, :, ys][:, :, :, xs])
+
+    adapter = flow_arms.GmflowFlow(
+        checkpoint, tmp_path, torch_mod=torch, model_factory=factory,
+        state_loader=lambda *args, **kwargs: {"model": {"fixture": 1}},
+        interpolate=interpolate)
+    return adapter, calls
+
+
+def test_gmflow_injected_runtime_interface_and_exact_constructor_config(
+        monkeypatch: pytest.MonkeyPatch, tmp_path: Path) -> None:
+    output = np.ones((1, 2, 16, 16), dtype=np.float32)
+    adapter, calls = _gmflow_fixture(monkeypatch, tmp_path, output)
+    assert calls == {}
+    first = np.zeros((16, 16), dtype=np.uint8)
+    field = adapter.flow(first, first)
+    assert field is not None
+    assert field.shape == (16, 16, 2)
+    assert np.all(field == np.float32(1.0))
+    assert calls["input_shape"] == (1, 3, 16, 16)
+    assert calls["factory"] == {
+        "feature_channels": 128, "num_scales": 1, "upsample_factor": 8,
+        "num_head": 1, "ffn_dim_expansion": 4, "num_transformer_layers": 6,
+        "reg_refine": False, "task": "flow"}
+    assert calls["inference_kwargs"]["attn_type"] == "swin"
+    assert calls["inference_kwargs"]["num_reg_refine"] == 1
+
+
+def test_gmflow_resize_inverse_resize_and_component_scaling_are_exact(
+        monkeypatch: pytest.MonkeyPatch, tmp_path: Path) -> None:
+    output = np.ones((1, 2, 16, 32), dtype=np.float32)
+    adapter, calls = _gmflow_fixture(monkeypatch, tmp_path, output)
+    first = np.zeros((12, 20), dtype=np.uint8)
+    field = adapter.flow(first, first)
+    assert field is not None
+    assert calls["input_shape"] == (1, 3, 16, 32)
+    assert calls["interpolate_sizes"] == [(16, 32), (16, 32), (12, 20)]
+    assert np.allclose(field[:, :, 0], np.float32(20 / 32))
+    assert np.allclose(field[:, :, 1], np.float32(12 / 16))
+
+
+def test_gmflow_failures_return_none_with_reason_never_zero(
+        monkeypatch: pytest.MonkeyPatch, tmp_path: Path) -> None:
+    good = np.ones((1, 2, 16, 16), dtype=np.float32)
+    first = np.zeros((16, 16), dtype=np.uint8)
+    adapter, _ = _gmflow_fixture(monkeypatch, tmp_path, good, raises=True)
+    assert adapter.flow(first, first) is None
+    assert adapter.last_abstention_reason == "runtime_failure:RuntimeError"
+
+    nonfinite = good.copy()
+    nonfinite[0, 0, 0, 0] = np.nan
+    adapter, _ = _gmflow_fixture(monkeypatch, tmp_path, nonfinite)
+    assert adapter.flow(first, first) is None
+    assert adapter.last_abstention_reason == "nonfinite_output"
+
+    malformed = np.ones((1, 2, 8, 8), dtype=np.float32)
+    adapter, _ = _gmflow_fixture(monkeypatch, tmp_path, malformed)
+    assert adapter.flow(first, first) is None
+    assert adapter.last_abstention_reason is not None
+    assert adapter.last_abstention_reason.startswith("malformed_output_shape:")
+
+    adapter, _ = _gmflow_fixture(monkeypatch, tmp_path, good)
+    assert adapter.flow(first, np.zeros((16, 17), dtype=np.uint8)) is None
+    assert adapter.last_abstention_reason == "mismatched_or_empty_input_shape"
+
+
+def test_cotracker_runtime_failure_and_input_mismatch_return_none() -> None:
+    torch = _TorchlessTorch()
+
+    class RaisingModel:
+        def __call__(self, video: Any, queries: Any = None) -> tuple[Any, Any]:
+            raise RuntimeError("injected comparator runtime failure")
+
+    box = HandBox(x=2.0, y=2.0, width=8.0, height=8.0, score=1.0)
+    tracker = flow_arms.CoTrackerPair(RaisingModel(), torch, grid_size=3, hand_box=box)
+    first = np.zeros((12, 12), dtype=np.uint8)
+    assert tracker.flow(first, first) is None
+    assert tracker.last_abstention_reason == "runtime_failure:RuntimeError"
+    assert tracker.flow(first, np.zeros((12, 13), dtype=np.uint8)) is None
+    assert tracker.last_abstention_reason == "mismatched_or_empty_input_shape"
+
+
+def test_atomic_write_text_once_refuses_overwrite_without_replacing(tmp_path: Path) -> None:
+    from artifact_io import atomic_write_text_once
+
+    target = tmp_path / "write-once-non-evidence.json"
+    atomic_write_text_once(target, "first")
+    with pytest.raises(FileExistsError):
+        atomic_write_text_once(target, "second")
+    assert target.read_text() == "first"
+    assert not list(tmp_path.glob("*.tmp"))
+
+
+def test_freeze_gate_rejects_a_merely_ancestral_target_after_head_moves(tmp_path: Path) -> None:
+    repo = _freeze_repo(tmp_path)
+    _git(repo, "tag", "-a", "-m", "registered freeze", prior.HELDOUT_TAG)
+    (repo / "file.txt").write_text("new implementation\n")
+    _git(repo, "add", "file.txt")
+    _git(repo, "commit", "-qm", "move head")
+    assert prior.heldout_freeze_tag(repo) is None
+
+
+def test_public_surfaces_have_no_prior_methods_result_claim_or_canonical_artifact() -> None:
+    assert not (ROOT / "results" / "flow_gain_prior_methods.json").exists()
+    for relative in ("README.md", "llms.txt", "space/README.md", "space/index.html", "space/app.js"):
+        text = (ROOT / relative).read_text()
+        assert "flow_gain_prior_methods" not in text
+        assert "GMFlow does not move" not in text
+        assert "CoTracker3 does not rescue" not in text
+        assert "learned methods do not separate" not in text
+
+
+def test_cotracker_failure_row_schema_does_not_invent_visibility_metrics() -> None:
+    row: dict[str, Any] = {"translation_m_per_pair": 0.01, "hand_displacement_px": 10.0,
+           "flow_returned_none": True, "estimator_elapsed_s": 0.0,
+           "recovered_px": None, "gain": None, "endpoint_error_px": None,
+           "abstention_reason": "fewer_than_five_visible_finite_points"}
+    assert not prior._valid_outcome_row(dict(row), 0.01, "cotracker3")
+    row["abstention_reason"] = "runtime_failure:RuntimeError"
+    assert prior._valid_outcome_row(dict(row), 0.01, "cotracker3")
+    row["track_metrics"] = _schema_track_metrics()
+    assert not prior._valid_outcome_row(dict(row), 0.01, "cotracker3")
+    row["abstention_reason"] = "fewer_than_five_visible_finite_points"
+    assert not prior._valid_outcome_row(dict(row), 0.01, "cotracker3")
+    metrics = _schema_track_metrics()
+    metrics.update({"visible_count": 4, "visible_fraction": 0.01,
+                    "finite_track_count": 4, "visible_finite_count": 4,
+                    "visible_finite_fraction": 0.01})
+    for section in ("visible_finite", "all_finite"):
+        metrics[section]["count"] = 4
+        metrics[section]["delta_within_counts"] = {
+            key: 4 for key in metrics[section]["delta_within_counts"]}
+    row["track_metrics"] = metrics
+    row["track_endpoint_error_px"] = 0.0
+    assert prior._valid_outcome_row(dict(row), 0.01, "cotracker3")
+
+
+def test_release_envelope_schema_is_strict_before_measurement() -> None:
+    good = {"id": "123", "url": "https://github.com/example/repo/releases/1",
+            "created_at": "2026-12-11T00:00:00Z",
+            "source": "owner-supplied environment envelope; not independent verification"}
+    assert prior._valid_release_evidence_schema(good)
+    for key, value in (("id", "release-name"), ("url", "https://example.invalid/release/1"),
+                       ("created_at", "2026-12-11")):
+        bad = dict(good)
+        bad[key] = value
+        assert not prior._valid_release_evidence_schema(bad)
+
+
+def _retarget_seed_scan_manifest(payload: dict[str, Any]) -> None:
+    """Move the fixture scan treeish while preserving its internally valid manifest hash."""
+    import hashlib
+
+    scan = payload["seed_scan"]
+    scan["treeish"] = "2" * 40
+    material = {"treeish": scan["treeish"], "files": scan["files"],
+                "malformed": scan["malformed_json"]}
+    scan["manifest_sha256"] = hashlib.sha256(json.dumps(
+        material, sort_keys=True, separators=(",", ":")).encode()).hexdigest()
 
 
 def _mutated_artifact(mutate: Any) -> dict[str, Any]:
@@ -868,7 +1196,7 @@ def _first_row(payload: dict[str, Any], arm: str = "gmflow") -> dict[str, Any]:
     ("v2 comparison", lambda p: p["paired_comparisons"]["v2"].pop(
         "gmflow_minus_raft_small_half_crossing_analysis_px"),
      "comparisons"),
-    ("v1 decision", lambda p: p["decisions"]["v1"].pop("h3_farneback_replication"),
+    ("v1 decision", lambda p: p["decisions"]["v1"].pop("cmp_h3_farneback_replication"),
      "decisions"),
     ("canonical contract", lambda p: p["numerical_runtime"].update({"contract": "not-canonical"}),
      "canonical runtime contract"),
@@ -882,9 +1210,902 @@ def _first_row(payload: dict[str, Any], arm: str = "gmflow") -> dict[str, Any]:
      "geometry provenance"),
     ("seed scan hash", lambda p: p["seed_scan"].update({"manifest_sha256": "9" * 64}),
      "seed scan schema/manifest"),
+    ("seed scan commit mismatch", _retarget_seed_scan_manifest,
+     "seed scan-freeze commit binding"),
+    ("top-level addition", lambda p: p.update({"unexpected_result": True}),
+     "top-level schema keys"),
+    ("bootstrap seed", lambda p: p["bootstrap"].update({"seed": 778}),
+     "bootstrap registration"),
+    ("arm configuration", lambda p: p["registered_configuration"]["gmflow"].update({
+        "padding_factor": 8}), "registered configuration"),
+    ("P alias", lambda p: p["registered_configuration"]["prior_method_aliases"].update({
+        "P2": {"arm": "wrong", "family": "wrong"}}), "registered configuration"),
+    ("RAFT arm config", lambda p: p["registered_configuration"]["raft-small"].update({
+        "weights": "Raft_Small_Weights.DEFAULT?"}), "registered configuration"),
+    ("KLT arm config", lambda p: p["registered_configuration"]["klt"]["arms"][
+        "klt_w21_l4"].update({"win_size_px": 22}), "registered configuration"),
+    ("renderer registration", lambda p: p["registered_configuration"]["renderers"].update({
+        "v2": "static-camera moving-hand"}), "registered configuration"),
+    ("checkpoint hash", lambda p: p["asset_manifest"]["files"]["gmflow_checkpoint"].update({
+        "sha256": "9" * 64}), "asset manifest schema/provenance"),
+    ("library version", lambda p: p["numerical_runtime"]["model_provenance"][
+        "package_versions"].update({"torch": "2.15.0"}), "package versions"),
+    ("renderer arm missing", lambda p: p["arms"]["gmflow"].pop("v2"), "row-level"),
+    ("arm summary drift", lambda p: p["arms"]["gmflow"]["v1"]["by_displacement"][0].update({
+        "mean": 0.0}), "row-level"),
+    ("registration mismatch", lambda p: p["registration"].update({"runner_head_commit": "2" * 40}),
+     "registration commit binding"),
+    ("freeze-registration mismatch", lambda p: p["freeze"].update({"target_commit": "2" * 40}),
+     "freeze-registration target mismatch"),
+    ("decision-rule text", lambda p: p["decision_rules"].update({"cmp_h1": "changed"}),
+     "decision rules"),
+    ("failure taxonomy text", lambda p: p["failure_taxonomy"].update({
+        "scientific_abstentions": "changed"}), "failure taxonomy"),
+    ("release host", lambda p: p["release"].update({"url": "https://example.invalid/release/1"}),
+     "release evidence"),
+    ("execution addition", lambda p: p["execution"].update({"unexpected": True}),
+     "execution completion"),
+    ("runtime key addition", lambda p: p["numerical_runtime"].update({"unexpected": True}),
+     "numerical runtime keys"),
 ])
 def test_check_artifact_rejects_adversarial_false_mutations(
         label: str, mutate: Any, expected: str) -> None:
     failures = prior.check_artifact(_mutated_artifact(mutate))
     assert failures, label
     assert any(expected in failure for failure in failures), (label, failures)
+
+
+def _small_case() -> prior.RenderedCase:
+    first = np.zeros((4, 4), dtype=np.uint8)
+    second = first.copy()
+    truth = np.zeros((4, 4, 2), dtype=np.float32)
+    truth[:, :, 0] = 1.0
+    background = np.zeros((4, 4, 2), dtype=np.float32)
+    background[:, :, 0] = 0.18
+    mask = np.zeros((4, 4), dtype=np.bool_)
+    mask[1:3, 1:3] = True
+    return prior.RenderedCase("v1", 0, 0.01, first, second, truth, background, mask)
+
+
+@pytest.mark.parametrize("arm", prior.EXPECTED_OUTCOME_ARMS)
+def test_central_exception_boundary_counts_a_failure_row_for_every_arm(arm: str) -> None:
+    def raising(first: np.ndarray, second: np.ndarray) -> np.ndarray:
+        raise RuntimeError(f"injected {arm} backend failure")
+
+    row = prior.evaluate_estimator(raising, _small_case())
+    assert row["flow_returned_none"] is True
+    assert row["gain"] is None
+    assert row["abstention_reason"] == "comparator_exception:RuntimeError"
+    json.dumps(row, allow_nan=False)
+
+
+@pytest.mark.parametrize(("label", "output", "reason"), [
+    ("nan", lambda shape: np.full((*shape, 2), np.nan, dtype=np.float32),
+     "invalid_flow_output_nonfinite"),
+    ("positive infinity", lambda shape: np.full((*shape, 2), np.inf, dtype=np.float32),
+     "invalid_flow_output_nonfinite"),
+    ("integer dtype", lambda shape: np.zeros((*shape, 2), dtype=np.int32),
+     "invalid_flow_output_dtype:int32"),
+    ("float64 dtype", lambda shape: np.zeros((*shape, 2), dtype=np.float64),
+     "invalid_flow_output_dtype:float64"),
+    ("object dtype", lambda shape: np.zeros((*shape, 2), dtype=object),
+     "invalid_flow_output_dtype:object"),
+    ("boolean dtype", lambda shape: np.zeros((*shape, 2), dtype=np.bool_),
+     "invalid_flow_output_dtype:bool"),
+    ("wrong shape", lambda shape: np.zeros((*shape, 3), dtype=np.float32),
+     "invalid_flow_output_shape:"),
+    ("non-array", lambda shape: [[0.0]], "invalid_flow_output_type:list"),
+])
+def test_central_output_validation_rejects_before_scoring_arithmetic(
+        label: str, output: Any, reason: str) -> None:
+    case = _small_case()
+
+    def estimator(first: np.ndarray, second: np.ndarray) -> Any:
+        return output(first.shape)
+
+    row = prior.evaluate_estimator(estimator, case)
+    assert row["flow_returned_none"] is True, label
+    assert row["recovered_px"] is None
+    assert row["gain"] is None
+    assert row["endpoint_error_px"] is None
+    assert row["abstention_reason"].startswith(reason), (label, row)
+    json.dumps(row, allow_nan=False)
+
+
+def test_oracle_scored_support_exception_never_extends_to_comparator_nan() -> None:
+    case = _small_case()
+    oracle_field = case.truth.copy()
+    oracle_field[0, 0, 0] = np.nan  # outside the scored mask
+    oracle = flow_arms.OracleFields([oracle_field], [case.mask])
+    oracle_row = prior.evaluate_estimator(oracle, case)
+    assert oracle_row["flow_returned_none"] is False
+    assert oracle_row["gain"] == pytest.approx(1.0)
+
+    def comparator(first: np.ndarray, second: np.ndarray) -> np.ndarray:
+        return oracle_field.copy()
+
+    comparator_row = prior.evaluate_estimator(comparator, case)
+    assert comparator_row["flow_returned_none"] is True
+    assert comparator_row["abstention_reason"] == "invalid_flow_output_nonfinite"
+
+
+@pytest.mark.parametrize("mode", [
+    "ordinary finite control",
+    "maximum finite float32 dense flow",
+    "near-overflow mixed magnitudes",
+])
+def test_float64_scoring_keeps_finite_dense_outputs_finite(mode: str) -> None:
+    maximum = np.finfo(np.float32).max
+
+    def estimator(first: np.ndarray, second: np.ndarray) -> np.ndarray:
+        if mode == "ordinary finite control":
+            return np.zeros((*first.shape, 2), dtype=np.float32)
+        output = np.full((*first.shape, 2), maximum, dtype=np.float32)
+        if mode == "near-overflow mixed magnitudes":
+            output[:, :, 1] = -maximum
+            output[0, 0, 1] = np.finfo(np.float32).tiny
+        return output
+
+    row = prior.evaluate_estimator(estimator, _small_case())
+    assert row["flow_returned_none"] is False, row
+    for key in ("recovered_px", "gain", "endpoint_error_px"):
+        assert np.isfinite(float(row[key])), (mode, key, row[key])
+    assert prior._valid_outcome_row(row, 0.01, "farneback")
+    json.dumps(row, allow_nan=False)
+
+
+def test_nonfinite_derived_scoring_metric_is_a_typed_failure(
+        monkeypatch: pytest.MonkeyPatch) -> None:
+    def overflowing_mean(values: npt.NDArray[np.float64]) -> float:
+        return float("inf")
+
+    monkeypatch.setattr(prior, "_mean_nonnegative_finite", overflowing_mean)
+
+    def estimator(first: np.ndarray, second: np.ndarray) -> np.ndarray:
+        return np.zeros((*first.shape, 2), dtype=np.float32)
+
+    row = prior.evaluate_estimator(estimator, _small_case())
+    assert row["flow_returned_none"] is True
+    assert row["abstention_reason"] == "nonfinite_scoring_metric:endpoint_error_px"
+    assert row["gain"] is None
+    json.dumps(row, allow_nan=False)
+
+
+def test_cotracker_central_scoring_failure_omits_metrics_consistent_with_schema(
+        monkeypatch: pytest.MonkeyPatch) -> None:
+    def overflowing_mean(values: npt.NDArray[np.float64]) -> float:
+        return float("inf")
+
+    monkeypatch.setattr(prior, "_mean_nonnegative_finite", overflowing_mean)
+    pair = np.zeros((2, 9, 2), dtype=np.float64)
+    pair[1, :, 0] = 1.0
+    tracker = _tracker_with_track_pair(pair)
+    row = prior.evaluate_estimator(tracker, _tracking_case())
+    assert row["flow_returned_none"] is True
+    assert row["abstention_reason"] == "nonfinite_scoring_metric:endpoint_error_px"
+    assert "track_metrics" not in row
+    assert prior._valid_outcome_row(row, 0.01, "cotracker3")
+    json.dumps(row, allow_nan=False)
+
+
+def test_malformed_auxiliary_tracks_become_typed_failure_not_success_or_laundering() -> None:
+    pair = np.zeros((2, 9, 2), dtype=np.float64)
+    pair[1, :, 0] = 1.0
+    tracker = _tracker_with_track_pair(pair)
+    original_flow = tracker.flow
+
+    def corrupting_flow(first: np.ndarray, second: np.ndarray) -> Any:
+        result = original_flow(first, second)
+        tracker.last_tracks = np.zeros((1, 9, 2), dtype=np.float64)
+        return result
+
+    cast(Any, tracker).flow = corrupting_flow
+    row = prior.evaluate_estimator(tracker, _tracking_case())
+    assert row["flow_returned_none"] is True
+    assert row["abstention_reason"] == "missing_or_malformed_track_metrics"
+    assert "track_metrics" not in row
+    assert prior._valid_outcome_row(row, 0.01, "cotracker3")
+    json.dumps(row, allow_nan=False)
+
+
+def test_track_bearing_abstention_with_malformed_metrics_degrades_to_schema_valid_absence() -> None:
+    pair = np.zeros((2, 9, 2), dtype=np.float64)
+    tracker = _tracker_with_track_pair(pair)
+
+    def malformed_track_abstention(first: np.ndarray, second: np.ndarray) -> None:
+        tracker.last_queries = np.zeros((9, 3), dtype=np.float32)
+        tracker.last_tracks = np.zeros((1, 9, 2), dtype=np.float64)
+        tracker.last_visibility = np.ones((2, 9), dtype=np.bool_)
+        tracker.last_abstention_reason = "nonfinite_reduced_field"
+        return None
+
+    cast(Any, tracker).flow = malformed_track_abstention
+    row = prior.evaluate_estimator(tracker, _tracking_case())
+    assert row["flow_returned_none"] is True
+    assert row["abstention_reason"] == "missing_or_malformed_track_metrics"
+    assert "track_metrics" not in row
+    assert prior._valid_outcome_row(row, 0.01, "cotracker3")
+    json.dumps(row, allow_nan=False)
+
+
+def test_object_dtype_auxiliary_tracks_raise_typed_failure_not_numeric_laundering() -> None:
+    pair = np.zeros((2, 9, 2), dtype=np.float64)
+    pair[1, :, 0] = 1.0
+    tracker = _tracker_with_track_pair(pair)
+    original_flow = tracker.flow
+
+    def object_track_flow(first: np.ndarray, second: np.ndarray) -> Any:
+        result = original_flow(first, second)
+        tracker.last_tracks = np.zeros((2, 9, 2), dtype=object)
+        return result
+
+    cast(Any, tracker).flow = object_track_flow
+    row = prior.evaluate_estimator(tracker, _tracking_case())
+    assert row["flow_returned_none"] is True
+    assert row["abstention_reason"] == "track_metrics_exception:ValueError"
+    assert "track_metrics" not in row
+    assert prior._valid_outcome_row(row, 0.01, "cotracker3")
+    json.dumps(row, allow_nan=False)
+
+
+def test_hostile_ndarray_subclass_is_rejected_before_ufunc_semantics() -> None:
+    class HostileUfuncFlow(np.ndarray):
+        def __array_ufunc__(self, ufunc: np.ufunc, method: str,
+                            *inputs: Any, **kwargs: Any) -> Any:
+            raise RuntimeError("hostile finiteness ufunc")
+
+    def estimator(first: np.ndarray, second: np.ndarray) -> np.ndarray:
+        return np.zeros((*first.shape, 2), dtype=np.float32).view(HostileUfuncFlow)
+
+    row = prior.evaluate_estimator(estimator, _small_case())
+    assert row["flow_returned_none"] is True
+    assert row["abstention_reason"] == "invalid_flow_output_type:HostileUfuncFlow"
+    json.dumps(row, allow_nan=False)
+
+
+def test_hostile_ndarray_subclass_is_rejected_before_scoring_index_semantics() -> None:
+    class HostileIndexingFlow(np.ndarray):
+        def __getitem__(self, key: Any) -> Any:
+            if isinstance(key, np.ndarray) and key.dtype == np.dtype(np.bool_):
+                raise RuntimeError("hostile scoring index")
+            return super().__getitem__(key)
+
+    def estimator(first: np.ndarray, second: np.ndarray) -> np.ndarray:
+        return np.zeros((*first.shape, 2), dtype=np.float32).view(HostileIndexingFlow)
+
+    row = prior.evaluate_estimator(estimator, _small_case())
+    assert row["flow_returned_none"] is True
+    assert row["abstention_reason"] == "invalid_flow_output_type:HostileIndexingFlow"
+    json.dumps(row, allow_nan=False)
+
+
+def test_exact_oracle_boundary_accepts_only_unscored_nan_and_rejects_infinity() -> None:
+    case = _small_case()
+    oracle_field = case.truth.copy()
+    oracle_field[0, 0, 0] = np.inf  # outside the scored mask, but Infinity is never oracle truth
+    oracle = flow_arms.OracleFields([oracle_field], [case.mask])
+    row = prior.evaluate_estimator(oracle, case)
+    assert row["flow_returned_none"] is True
+    assert row["abstention_reason"] == "invalid_flow_output_nonfinite"
+
+
+def test_oracle_scored_support_exception_is_not_inherited_by_a_comparator_subclass() -> None:
+    class ComparatorOracle(flow_arms.OracleFields):
+        pass
+
+    case = _small_case()
+    field = case.truth.copy()
+    field[0, 0, 0] = np.nan  # outside the scored mask
+    oracle = ComparatorOracle([field], [case.mask])
+    row = prior.evaluate_estimator(oracle, case)
+    assert row["flow_returned_none"] is True
+    assert row["abstention_reason"] == "invalid_flow_output_nonfinite"
+
+
+def test_opposite_extreme_float64_tracks_leave_a_finite_counted_failure_row() -> None:
+    pair = np.zeros((2, 9, 2), dtype=np.float64)
+    pair[0] = 1.0e308
+    pair[1] = -1.0e308
+    tracker = _tracker_with_track_pair(pair)
+    row = prior.evaluate_estimator(tracker, _tracking_case())
+    assert row["flow_returned_none"] is True
+    assert row["abstention_reason"] == "nonfinite_reduced_field"
+    metrics = row["track_metrics"]
+    assert metrics["visible_count"] == 9
+    assert metrics["finite_track_count"] == 9
+    assert metrics["visible_finite_count"] == 9
+    assert metrics["visible_finite"] == {"count": 0}
+    assert metrics["all_finite"] == {"count": 0}
+    assert "track_endpoint_error_px" not in row
+    assert prior._json_finite(row)
+    json.dumps(row, allow_nan=False)
+
+
+def test_nan_and_infinite_tracks_are_absent_from_finite_auxiliary_reductions() -> None:
+    pair = np.zeros((2, 9, 2), dtype=np.float64)
+    pair[0, :, 0] = np.arange(9, dtype=np.float64)
+    pair[1] = pair[0]
+    pair[0, 6, 0] = np.nan
+    pair[1, 7, 1] = np.inf
+    pair[0, 8, 1] = -np.inf
+    tracker = _tracker_with_track_pair(pair)
+    row = prior.evaluate_estimator(tracker, _tracking_case())
+    assert row["flow_returned_none"] is False, row
+    metrics = row["track_metrics"]
+    assert metrics["visible_count"] == 9
+    assert metrics["finite_track_count"] == 6
+    assert metrics["visible_finite_count"] == 6
+    assert metrics["visible_finite"]["count"] == 6
+    assert np.isfinite(metrics["visible_finite"]["median_endpoint_error_px"])
+    assert np.isfinite(metrics["visible_finite"]["mean_endpoint_error_px"])
+    assert prior._json_finite(row)
+    json.dumps(row, allow_nan=False)
+
+
+def test_track_aggregate_uses_numerically_reducible_counts_as_delta_denominators() -> None:
+    keys = {str(int(delta)) for delta in prior.TRACK_DELTAS_PX}
+    selected = {"count": 6,
+                "median_endpoint_error_px": 4.0,
+                "mean_endpoint_error_px": 4.0,
+                "delta_accuracy": {key: 1.0 for key in keys},
+                "delta_within_counts": {key: 6 for key in keys}}
+    metrics = {"query_count": 9, "visible_count": 9, "visible_fraction": 1.0,
+               "finite_track_count": 9, "visible_finite_count": 9,
+               "visible_finite_fraction": 1.0,
+               "visible_finite": dict(selected), "all_finite": dict(selected)}
+    row = {"translation_m_per_pair": 0.01, "hand_displacement_px": 4.0,
+           "flow_returned_none": False, "estimator_elapsed_s": 0.0,
+           "recovered_px": 0.0, "gain": 0.0, "endpoint_error_px": 4.0,
+           "track_metrics": metrics, "track_endpoint_error_px": 4.0}
+    seed = {"seed": 0, "rows": [row], "gains": [0.0], "knee_px": None,
+            "collapse_px": None, "half_crossing_px": None,
+            "half_crossing_analysis_px": None,
+            "half_crossing_censoring": "missing_after_abstention",
+            "floor_gain": None, "n_abstained": 0}
+    aggregate = prior._summarise_arm([seed])["track_aggregate"]
+    assert aggregate["visible_finite_count"] == 9
+    assert aggregate["finite_track_count"] == 9
+    assert aggregate["visible_finite_reducible_count"] == 6
+    assert aggregate["all_finite_reducible_count"] == 6
+    assert aggregate["visible_finite_delta_accuracy_pooled"]["4"] == 1.0
+    assert aggregate["all_finite_delta_accuracy_pooled"]["4"] == 1.0
+
+
+def _tracker_with_visibility(visibility: npt.NDArray[Any]) -> flow_arms.CoTrackerPair:
+    torch = _TorchlessTorch()
+
+    class Model:
+        def __call__(self, video: Any, queries: Any = None) -> tuple[Any, Any]:
+            assert queries is not None
+            q = queries[0].detach().cpu().numpy()
+            n = q.shape[0]
+            tracks = np.zeros((1, 2, n, 2), dtype=np.float32)
+            tracks[0, 0, :, 0] = q[:, 1]
+            tracks[0, 0, :, 1] = q[:, 2]
+            tracks[0, 1] = tracks[0, 0]
+            return torch.from_numpy(tracks), torch.from_numpy(visibility)
+
+    box = HandBox(x=2.0, y=2.0, width=8.0, height=8.0, score=1.0)
+    return flow_arms.CoTrackerPair(Model(), torch, grid_size=3, hand_box=box)
+
+
+def _tracker_with_track_pair(pair: npt.NDArray[np.float64]) -> flow_arms.CoTrackerPair:
+    torch = _TorchlessTorch()
+    visibility = np.ones((1, 2, pair.shape[1]), dtype=np.bool_)
+
+    class Model:
+        def __call__(self, video: Any, queries: Any = None) -> tuple[Any, Any]:
+            assert queries is not None
+            n = queries[0].detach().cpu().numpy().shape[0]
+            assert pair.shape == (2, n, 2)
+            return torch.from_numpy(pair[None]), torch.from_numpy(visibility)
+
+    box = HandBox(x=2.0, y=2.0, width=8.0, height=8.0, score=1.0)
+    return flow_arms.CoTrackerPair(Model(), torch, grid_size=3, hand_box=box)
+
+
+def _tracking_case() -> prior.RenderedCase:
+    first = np.zeros((12, 12), dtype=np.uint8)
+    truth = np.zeros((12, 12, 2), dtype=np.float32)
+    truth[:, :, 0] = 4.0
+    mask = np.ones((12, 12), dtype=np.bool_)
+    return prior.RenderedCase("v1", 0, 0.01, first, first.copy(), truth, truth, mask)
+
+
+@pytest.mark.parametrize(("label", "visibility"), [
+    ("low probability", np.full((1, 2, 9), 0.01, dtype=np.float32)),
+    ("binary probability", np.ones((1, 2, 9), dtype=np.float32)),
+    ("integer mask", np.ones((1, 2, 9), dtype=np.int64)),
+    ("object", np.ones((1, 2, 9), dtype=object)),
+])
+def test_cotracker_visibility_wrong_dtype_or_probability_fails_closed(
+        label: str, visibility: npt.NDArray[Any]) -> None:
+    tracker = _tracker_with_visibility(visibility)
+    first = np.zeros((12, 12), dtype=np.uint8)
+    assert tracker.flow(first, first) is None, label
+    assert tracker.last_abstention_reason is not None
+    assert tracker.last_abstention_reason.startswith("invalid_visibility_dtype:")
+    assert tracker.last_visibility is None
+    assert tracker.last_visible_count == 0
+
+
+def test_shared_input_pair_is_defensively_copied_between_estimators() -> None:
+    case = _small_case()
+    observed: list[int] = []
+
+    def mutator(first: np.ndarray, second: np.ndarray) -> np.ndarray:
+        first[:] = 255
+        return np.zeros((*first.shape, 2), dtype=np.float32)
+
+    def observer(first: np.ndarray, second: np.ndarray) -> np.ndarray:
+        observed.append(int(first[0, 0]))
+        return np.zeros((*first.shape, 2), dtype=np.float32)
+
+    assert prior.evaluate_estimator(mutator, case)["flow_returned_none"] is False
+    assert prior.evaluate_estimator(observer, case)["flow_returned_none"] is False
+    assert observed == [0]
+    assert int(case.first[0, 0]) == 0
+
+
+def test_canonical_input_mutation_by_reference_invalidates_the_harness() -> None:
+    case = _small_case()
+
+    def evil(first: np.ndarray, second: np.ndarray) -> np.ndarray:
+        case.first[:] = 255
+        return np.zeros((*first.shape, 2), dtype=np.float32)
+
+    with pytest.raises(prior.InputIntegrityError):
+        prior.evaluate_estimator(evil, case)
+
+
+@pytest.mark.parametrize(("key", "value"), [
+    ("wall_clock_s", -1.0),
+    ("wall_clock_s", float("nan")),
+    ("wall_clock_s", "1.0"),
+    ("monotonic_s", float("inf")),
+    ("max_rss_bytes", -1),
+    ("max_rss_bytes", True),
+    ("max_rss_bytes", 1.5),
+    ("max_rss_bytes", prior.RUN_RSS_BUDGET_BYTES + 1),
+    ("free_disk_bytes_start", -1),
+    ("free_disk_bytes_end", float("nan")),
+])
+def test_execution_numeric_readbacks_reject_malformed_and_overbudget_values(
+        key: str, value: Any) -> None:
+    execution = _schema_artifact()["execution"]
+    execution[key] = value
+    assert prior._valid_execution_numeric_readbacks(execution), (key, value)
+
+
+def test_execution_numeric_readbacks_reject_disk_inversion_and_overconsumption() -> None:
+    execution = _schema_artifact()["execution"]
+    execution["free_disk_bytes_start"] = 10
+    execution["free_disk_bytes_end"] = 11
+    assert prior._valid_execution_numeric_readbacks(execution)
+    execution["free_disk_bytes_start"] = prior.RUN_NEW_DISK_BUDGET_BYTES + 10
+    execution["free_disk_bytes_end"] = 1
+    assert any("new-disk" in failure
+               for failure in prior._valid_execution_numeric_readbacks(execution))
+
+
+def test_freeze_repo_provenance_verifies_real_objects_and_rejects_fabrication(
+        tmp_path: Path) -> None:
+    repo = _freeze_repo(tmp_path)
+    target = _git(repo, "rev-parse", "HEAD")
+    _git(repo, "tag", "-a", "-m", "registered freeze", prior.HELDOUT_TAG)
+    object_sha = _git(repo, "rev-parse", f"{prior.HELDOUT_TAG_REF}^{{tag}}")
+    freeze = {"ref": prior.HELDOUT_TAG_REF, "object_sha": object_sha, "target_commit": target}
+    registration = {"schema": prior.REGISTRATION_BINDING_SCHEMA, "commit": target,
+                    "runner_head_commit": target, "target_equals_runner_head": True,
+                    "rule": prior.REGISTRATION_BINDING_RULE}
+    assert prior._verified_freeze_repo_provenance(freeze, registration, repo) == []
+
+    fabricated = dict(freeze)
+    fabricated["object_sha"] = "0" * 40
+    failures = prior._verified_freeze_repo_provenance(fabricated, registration, repo)
+    assert any("not repo-verifiable" in failure or "absent" in failure
+               for failure in failures)
+
+
+def test_check_artifact_rejects_fabricated_git_provenance_even_when_hex_shaped() -> None:
+    failures = prior.check_artifact(_schema_artifact())
+    assert any("repo-verifiable" in failure or "absent" in failure for failure in failures)
+
+
+def test_check_artifact_rejects_nonfinite_payload_before_schema_admission() -> None:
+    payload = _mutated_artifact(lambda p: _first_row(p).update({"gain": float("nan")}))
+    failures = prior.check_artifact(payload)
+    assert any("nonfinite" in failure for failure in failures)
+
+
+@pytest.mark.parametrize(("key", "value", "expected"), [
+    ("wall_clock_s", -1.0, "wall_clock_s"),
+    ("free_disk_bytes_end", float("nan"), "free_disk_bytes_end"),
+    ("max_rss_bytes", prior.RUN_RSS_BUDGET_BYTES + 1, "RSS"),
+])
+def test_check_artifact_rejects_invalid_execution_numerics(
+        key: str, value: Any, expected: str) -> None:
+    payload = _mutated_artifact(lambda p: p["execution"].update({key: value}))
+    failures = prior.check_artifact(payload)
+    assert any(expected in failure for failure in failures), failures
+
+
+def test_write_once_admission_is_not_reached_when_complete_artifact_audit_fails(
+        monkeypatch: pytest.MonkeyPatch, tmp_path: Path) -> None:
+    monkeypatch.setattr(prior, "heldout_freeze_tag", _freeze_details)
+    _mock_measurement_preconditions(monkeypatch)
+    monkeypatch.setattr(prior, "load_registered_estimators_with_provenance",
+                        lambda device="cpu": ({}, {"package_versions": {}}))
+    monkeypatch.setattr(prior, "run_measurement",
+                        lambda estimators, **kwargs: {"incomplete": True})
+    out = tmp_path / "must-not-exist.json"
+    assert prior.main(["--out", str(out)]) == 1
+    assert not out.exists()
+
+
+def test_comparator_namespace_does_not_contaminate_registered_h2_decision_surface() -> None:
+    import decision_index
+    import readme_status
+
+    entries = {item["id"]: item for item in decision_index.entries(
+        (ROOT / "docs" / "DECISIONS.md").read_text())}
+    assert {"CMP-H1", "CMP-H2", "CMP-H3"}.issubset(entries["D129"]["claims"])
+    assert not {"H1", "H2", "H2a", "H2b", "H2c", "H3"} & set(entries["D129"]["claims"])
+    decision_map = readme_status._decision_map()
+    for claim in ("H2", "H2a", "H2b", "H2c"):
+        assert "D129" not in decision_map.get(claim, [])
+
+
+def test_invalid_visibility_abstention_is_a_no_output_row_without_invented_metrics() -> None:
+    row: dict[str, Any] = {"translation_m_per_pair": 0.01, "hand_displacement_px": 10.0,
+                           "flow_returned_none": True, "estimator_elapsed_s": 0.0,
+                           "recovered_px": None, "gain": None, "endpoint_error_px": None,
+                           "abstention_reason": "invalid_visibility_dtype:float32"}
+    assert prior._valid_outcome_row(row, 0.01, "cotracker3")
+    row["track_metrics"] = _schema_track_metrics()
+    assert not prior._valid_outcome_row(row, 0.01, "cotracker3")
+
+
+def test_asset_manifest_repo_verification_binds_license_hash_bytes_and_decision_id(
+        monkeypatch: pytest.MonkeyPatch) -> None:
+    import copy
+
+    verified = copy.deepcopy(_schema_artifact()["asset_manifest"])
+    monkeypatch.setattr(prior, "validate_comparator_assets", lambda root=prior.ROOT: copy.deepcopy(verified))
+    assert prior._asset_manifest_repo_verification_failures(verified) == []
+    for key, value in (("sha256", "4" * 64), ("bytes", 2),
+                       ("decision_id", "invented-after-the-fact")):
+        mutated = copy.deepcopy(verified)
+        mutated["licence_attestation"][key] = value
+        assert prior._asset_manifest_repo_verification_failures(mutated), (key, value)
+
+
+def test_asset_manifest_repo_verification_fails_closed_when_inputs_are_absent() -> None:
+    failures = prior._asset_manifest_repo_verification_failures(
+        _schema_artifact()["asset_manifest"], ROOT)
+    assert failures
+    assert "not locally repo/file-verifiable" in failures[0]
+
+
+def test_cotracker_visibility_nonarray_readback_is_invalid_type_not_laundered() -> None:
+    torch = _TorchlessTorch()
+
+    class WeirdVisibility:
+        def __getitem__(self, key: Any) -> "WeirdVisibility":
+            return self
+
+        def detach(self) -> "WeirdVisibility":
+            return self
+
+        def cpu(self) -> "WeirdVisibility":
+            return self
+
+        def numpy(self) -> Any:
+            return [[True] * 9, [True] * 9]
+
+    class Model:
+        def __call__(self, video: Any, queries: Any = None) -> tuple[Any, Any]:
+            assert queries is not None
+            n = queries[0].detach().cpu().numpy().shape[0]
+            tracks = np.zeros((1, 2, n, 2), dtype=np.float32)
+            return torch.from_numpy(tracks), WeirdVisibility()
+
+    box = HandBox(x=2.0, y=2.0, width=8.0, height=8.0, score=1.0)
+    tracker = flow_arms.CoTrackerPair(Model(), torch, grid_size=3, hand_box=box)
+    first = np.zeros((12, 12), dtype=np.uint8)
+    assert tracker.flow(first, first) is None
+    assert tracker.last_abstention_reason == "invalid_visibility_type:list"
+
+
+def test_seed_scan_repo_verification_binds_blob_objects_paths_and_content(
+        tmp_path: Path) -> None:
+    repo = _freeze_repo(tmp_path)
+    result = repo / "results" / "scan-fixture.json"
+    result.parent.mkdir()
+    result.write_text(json.dumps({"seed": 3}))
+    _git(repo, "add", "results/scan-fixture.json")
+    _git(repo, "commit", "-qm", "scan fixture")
+    commit = _git(repo, "rev-parse", "HEAD")
+    scan = prior.artifact_seed_scan(prior.tracked_seed_scan(repo, commit))
+    assert prior._seed_scan_repo_verification_failures(scan, repo) == []
+
+    import copy
+
+    fabricated = copy.deepcopy(scan)
+    fabricated["files"][0]["git_object"] = "0" * 40
+    failures = prior._seed_scan_repo_verification_failures(fabricated, repo)
+    assert any("blob binding" in failure or "not repo-verifiable" in failure
+               for failure in failures)
+
+
+def test_seed_scanner_is_only_the_registered_strict_integer_tripwire() -> None:
+    payload = {
+        "seed": "1000",
+        "nested": [{"seed": 1000.0}, {"seed": True}],
+        "replicate_index": 1000,
+    }
+    assert list(prior._walk_seedlike_values(payload)) == []
+    assert list(prior._walk_seedlike_values({"seed_values": [1000]})) == [1000]
+    text = (ROOT / "docs" / "DESIGN-V2.md").read_text()
+    assert "tripwire, not proof of non-contamination" in text
+    assert "Strings, floats, booleans, compressed payloads" in text
+
+
+def test_exact_plain_output_control_is_accepted() -> None:
+    output = np.zeros((4, 4, 2), dtype=np.float32)
+    assert type(output) is np.ndarray
+    admission = prior._admit_dense_output(output, (4, 4))
+    assert admission.failure_reason is None
+    assert admission.array is not output
+    assert type(admission.array) is np.ndarray
+    output[0, 0, 0] = np.nan
+    assert admission.array is not None and np.isfinite(admission.array).all()
+    output[0, 0, 0] = 0.0
+
+    def estimator(first: np.ndarray, second: np.ndarray) -> np.ndarray:
+        return output.copy()
+
+    row = prior.evaluate_estimator(estimator, _small_case())
+    assert row["flow_returned_none"] is False
+    assert row["gain"] == 0.0
+    json.dumps(row, allow_nan=False)
+
+
+def test_every_ndarray_subclass_is_rejected_before_subclass_semantics() -> None:
+    events: list[str] = []
+
+    class HostileFlow(np.ndarray):
+        @property
+        def dtype(self) -> np.dtype[Any]:
+            events.append("dtype")
+            raise RuntimeError("dtype readback must not run")
+
+        def __array_ufunc__(self, ufunc: np.ufunc, method: str,
+                            *inputs: Any, **kwargs: Any) -> Any:
+            events.append("ufunc")
+            raise RuntimeError("finiteness must not run")
+
+        def __getitem__(self, key: Any) -> Any:
+            events.append("getitem")
+            raise RuntimeError("scoring indexing must not run")
+
+    def estimator(first: np.ndarray, second: np.ndarray) -> np.ndarray:
+        return np.zeros((*first.shape, 2), dtype=np.float32).view(HostileFlow)
+
+    row = prior.evaluate_estimator(estimator, _small_case())
+    assert row["flow_returned_none"] is True
+    assert row["abstention_reason"] == "invalid_flow_output_type:HostileFlow"
+    assert events == []
+    json.dumps(row, allow_nan=False)
+
+
+def test_masked_memmap_and_matrix_dense_outputs_fail_exact_type_validation(tmp_path: Path) -> None:
+    def masked_finite(shape: tuple[int, ...]) -> np.ma.MaskedArray:
+        mask = np.zeros((*shape, 2), dtype=np.bool_)
+        mask[1, 1, :] = True  # inside scored support: missing is never measured zero
+        return np.ma.array(np.zeros((*shape, 2), dtype=np.float32), mask=mask)
+
+    def masked_nan_inside(shape: tuple[int, ...]) -> np.ma.MaskedArray:
+        mask = np.zeros((*shape, 2), dtype=np.bool_)
+        mask[1, 1, 0] = True
+        out = np.ma.array(np.zeros((*shape, 2), dtype=np.float32), mask=mask)
+        out.data[1, 1, 0] = np.nan
+        return out
+
+    def masked_nan_outside(shape: tuple[int, ...]) -> np.ma.MaskedArray:
+        mask = np.zeros((*shape, 2), dtype=np.bool_)
+        mask[0, 0, 0] = True
+        out = np.ma.array(np.zeros((*shape, 2), dtype=np.float32), mask=mask)
+        out.data[0, 0, 0] = np.nan
+        return out
+
+    factories: dict[str, Any] = {
+        "masked finite inside support": masked_finite,
+        "masked NaN inside support": masked_nan_inside,
+        "masked NaN outside support": masked_nan_outside,
+        "fully masked finite": lambda shape: np.ma.array(
+            np.zeros((*shape, 2), dtype=np.float32), mask=True),
+        "memmap subclass": lambda shape: np.memmap(
+            tmp_path / "flow.bin", dtype=np.float32, mode="w+", shape=(*shape, 2)),
+        "matrix subclass": lambda shape: np.matrix(np.zeros((4, 8), dtype=np.float32)),
+    }
+    case = _small_case()
+    for label, factory in factories.items():
+        output = factory(case.first.shape)
+        assert type(output) is not np.ndarray
+
+        def estimator(first: np.ndarray, second: np.ndarray) -> Any:
+            return output
+
+        row = prior.evaluate_estimator(estimator, case)
+        assert row["flow_returned_none"] is True, label
+        assert row["gain"] is None
+        assert row["abstention_reason"].startswith("invalid_flow_output_type:"), (label, row)
+        json.dumps(row, allow_nan=False)
+
+
+def test_structured_dense_output_is_rejected_after_exact_type_admission() -> None:
+    dtype = np.dtype([("x", np.float32), ("y", np.float32)])
+
+    def estimator(first: np.ndarray, second: np.ndarray) -> np.ndarray:
+        return np.zeros((*first.shape, 2), dtype=dtype)
+
+    probe = estimator(np.zeros((4, 4), dtype=np.uint8), np.zeros((4, 4), dtype=np.uint8))
+    assert type(probe) is np.ndarray
+    row = prior.evaluate_estimator(estimator, _small_case())
+    assert row["flow_returned_none"] is True
+    assert row["abstention_reason"].startswith("invalid_flow_output_dtype:")
+    json.dumps(row, allow_nan=False)
+
+
+def test_hostile_array_conversion_object_is_not_converted_or_admitted() -> None:
+    calls = 0
+
+    class HostileArrayConversion:
+        def __array__(self, dtype: Any = None, copy: Any = None) -> np.ndarray:
+            nonlocal calls
+            calls += 1
+            return np.zeros((4, 4, 2), dtype=np.float32)
+
+    def estimator(first: np.ndarray, second: np.ndarray) -> Any:
+        return HostileArrayConversion()
+
+    row = prior.evaluate_estimator(estimator, _small_case())
+    assert row["flow_returned_none"] is True
+    assert row["abstention_reason"] == "invalid_flow_output_type:HostileArrayConversion"
+    assert calls == 0
+    json.dumps(row, allow_nan=False)
+
+
+def test_torch_like_foreign_object_is_rejected_without_conversion() -> None:
+    class TorchLike:
+        shape = (4, 4, 2)
+        dtype = "float32"
+
+        def numpy(self) -> np.ndarray:
+            raise AssertionError("foreign conversion must not be invoked by the central boundary")
+
+    def estimator(first: np.ndarray, second: np.ndarray) -> Any:
+        return TorchLike()
+
+    row = prior.evaluate_estimator(estimator, _small_case())
+    assert row["flow_returned_none"] is True
+    assert row["abstention_reason"] == "invalid_flow_output_type:TorchLike"
+    json.dumps(row, allow_nan=False)
+
+
+def test_masked_auxiliary_tracks_are_rejected_not_stripped() -> None:
+    pair = np.zeros((2, 9, 2), dtype=np.float64)
+    pair[1, :, 0] = 1.0
+    tracker = _tracker_with_track_pair(pair)
+    original_flow = tracker.flow
+
+    def masked_track_flow(first: np.ndarray, second: np.ndarray) -> Any:
+        result = original_flow(first, second)
+        tracker.last_tracks = np.ma.array(
+            np.zeros((2, 9, 2), dtype=np.float64), mask=False)
+        return result
+
+    cast(Any, tracker).flow = masked_track_flow
+    row = prior.evaluate_estimator(tracker, _tracking_case())
+    assert row["flow_returned_none"] is True
+    assert row["abstention_reason"] == "track_metrics_exception:ValueError"
+    assert "track_metrics" not in row
+    json.dumps(row, allow_nan=False)
+
+
+@pytest.mark.parametrize("kind", ["tracks", "visibility", "queries"])
+def test_nonexact_auxiliary_arrays_fail_closed(kind: str) -> None:
+    pair = np.zeros((2, 9, 2), dtype=np.float64)
+    pair[1, :, 0] = 1.0
+    tracker = _tracker_with_track_pair(pair)
+    original_flow = tracker.flow
+
+    def corrupting_flow(first: np.ndarray, second: np.ndarray) -> Any:
+        result = original_flow(first, second)
+        if kind == "tracks":
+            tracker.last_tracks = np.memmap(
+                Path(tempfile.mkdtemp()) / "tracks.bin", dtype=np.float64,
+                mode="w+", shape=(2, 9, 2))
+        elif kind == "visibility":
+            tracker.last_visibility = np.ma.array(
+                np.ones((2, 9), dtype=np.bool_), mask=False)
+        else:
+            tracker.last_queries = np.zeros((9, 3), dtype=np.float32).view(np.matrix)
+        return result
+
+    cast(Any, tracker).flow = corrupting_flow
+    row = prior.evaluate_estimator(tracker, _tracking_case())
+    assert row["flow_returned_none"] is True, kind
+    assert row["abstention_reason"] == "track_metrics_exception:ValueError", (kind, row)
+    assert "track_metrics" not in row
+    json.dumps(row, allow_nan=False)
+
+
+def test_exact_oracle_rejects_nan_inside_scored_support() -> None:
+    case = _small_case()
+    oracle_field = case.truth.copy()
+    oracle_field[1, 1, 0] = np.nan  # inside the scored mask
+    oracle = flow_arms.OracleFields([oracle_field], [case.mask])
+    row = prior.evaluate_estimator(oracle, case)
+    # The harness-owned oracle adapter itself abstains before central scoring because the
+    # scored support is invalid; the central permission never extends to this position.
+    assert row["flow_returned_none"] is True
+    assert row["gain"] is None
+    json.dumps(row, allow_nan=False)
+
+
+def test_output_validation_exception_is_contained_as_typed_comparator_failure(
+        monkeypatch: pytest.MonkeyPatch) -> None:
+    def raising_validator(field: Any, shape: tuple[int, ...], **kwargs: Any) -> Any:
+        raise RuntimeError("injected validator failure")
+
+    monkeypatch.setattr(prior, "_admit_dense_output", raising_validator)
+
+    def estimator(first: np.ndarray, second: np.ndarray) -> np.ndarray:
+        return np.zeros((*first.shape, 2), dtype=np.float32)
+
+    row = prior.evaluate_estimator(estimator, _small_case())
+    assert row["flow_returned_none"] is True
+    assert row["abstention_reason"] == "output_validation_exception:RuntimeError"
+    json.dumps(row, allow_nan=False)
+
+
+def test_atomic_write_text_once_link_crash_leaves_no_partial_or_temporary_output(
+        monkeypatch: pytest.MonkeyPatch, tmp_path: Path) -> None:
+    import artifact_io
+
+    target = tmp_path / "write-once.json"
+
+    def crashing_link(source: Path, destination: Path) -> None:
+        raise OSError("injected admission crash")
+
+    monkeypatch.setattr(os, "link", crashing_link)
+    with pytest.raises(OSError, match="injected admission crash"):
+        artifact_io.atomic_write_text_once(target, "payload")
+    assert not target.exists()
+    assert list(tmp_path.iterdir()) == []
+    monkeypatch.undo()
+    artifact_io.atomic_write_text_once(target, "payload")
+    assert target.read_text() == "payload"
+
+
+def test_consistently_malformed_auxiliary_query_count_is_not_admitted() -> None:
+    pair = np.zeros((2, 9, 2), dtype=np.float64)
+    pair[1, :, 0] = 1.0
+    tracker = _tracker_with_track_pair(pair)
+    original_flow = tracker.flow
+
+    def corrupting_flow(first: np.ndarray, second: np.ndarray) -> Any:
+        result = original_flow(first, second)
+        tracker.last_queries = np.zeros((8, 3), dtype=np.float32)
+        tracker.last_tracks = np.zeros((2, 8, 2), dtype=np.float64)
+        tracker.last_visibility = np.ones((2, 8), dtype=np.bool_)
+        return result
+
+    cast(Any, tracker).flow = corrupting_flow
+    row = prior.evaluate_estimator(tracker, _tracking_case())
+    assert row["flow_returned_none"] is True
+    assert row["abstention_reason"] == "missing_or_malformed_track_metrics"
+    assert "track_metrics" not in row
+    json.dumps(row, allow_nan=False)
