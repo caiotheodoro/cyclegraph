@@ -11,6 +11,7 @@ from __future__ import annotations
 
 import hashlib
 import json
+import math
 import re
 from collections.abc import Iterator
 from dataclasses import dataclass
@@ -256,6 +257,14 @@ def _object_without_duplicates(pairs: list[tuple[str, JsonValue]]) -> JsonObject
     return out
 
 
+def _json_float(token: str) -> float:
+    """Reject overflowed numeric literals instead of admitting non-finite floats."""
+    value = float(token)
+    if not math.isfinite(value):
+        raise StrictJsonError("numeric literal exceeds the finite canonical numeric range")
+    return value
+
+
 def parse_json_bytes(data: bytes) -> JsonValue:
     """Parse one JSON value while rejecting duplicate object members recursively.
 
@@ -276,6 +285,7 @@ def parse_json_bytes(data: bytes) -> JsonValue:
             text,
             object_pairs_hook=_object_without_duplicates,
             parse_constant=_json_constant,
+            parse_float=_json_float,
         )
     except StrictJsonError:
         raise
@@ -1151,12 +1161,20 @@ def evaluate_bundle_dir(bundle_dir: Path, *, created_utc: str) -> JsonObject:
                 raise BundleError("INADMISSIBLE_SCHEMA", [f"bundle: {key} invalid"])
         if not _is_timestamp(bundle.get("created_utc")):
             raise BundleError("INADMISSIBLE_SCHEMA", ["bundle: created_utc invalid"])
-        policy = _load_object_file(
-            _evidence_path(bundle_dir, cast(str, bundle["policy"]), "bundle:policy"),
-            "AdmissibilityPolicy", "policy")
-        sample_plan_file = _load_object_file(
-            _evidence_path(bundle_dir, cast(str, bundle["sample_plan"]), "bundle:sample_plan"),
-            "FrozenSamplePlan", "sample_plan")
+        policy_path = _evidence_path(bundle_dir, cast(str, bundle["policy"]), "bundle:policy")
+        sample_plan_path = _evidence_path(
+            bundle_dir, cast(str, bundle["sample_plan"]), "bundle:sample_plan")
+        missing_references = [
+            label for label, path in (("policy", policy_path), ("sample_plan", sample_plan_path))
+            if not path.exists()
+        ]
+        if missing_references:
+            raise BundleError(
+                "INCOMPLETE_EVIDENCE",
+                [f"missing evidence slot: {label}" for label in missing_references],
+            )
+        policy = _load_object_file(policy_path, "AdmissibilityPolicy", "policy")
+        sample_plan_file = _load_object_file(sample_plan_path, "FrozenSamplePlan", "sample_plan")
         reference_spec = _as_object(bundle.get("reference"))
         candidate_spec = _as_object(bundle.get("candidate"))
         if reference_spec is None or candidate_spec is None:

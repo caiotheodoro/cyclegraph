@@ -420,6 +420,27 @@ def test_nonfinite_bom_and_crlf_inputs_fail_closed(tmp_path: Path) -> None:
         assert status(bundle) == "INADMISSIBLE_SCHEMA"
 
 
+def test_numeric_overflow_rows_fail_closed_with_typed_verdict(tmp_path: Path) -> None:
+    for name, needle, replacement in (
+        ("extra", b'"manipulation":true', b'"manipulation":true,"probe_overflow":1e999'),
+        ("row-index", b'"row_index":0', b'"row_index":1e999'),
+    ):
+        bundle = copy_fixture(tmp_path / name)
+        rows_path = bundle / "candidate" / "rows.jsonl"
+        rows_path.write_bytes(rows_path.read_bytes().replace(needle, replacement, 1))
+        verdict = evaluate(bundle)
+        assert verdict["status"] == "INADMISSIBLE_SCHEMA"
+        assert validate_verdict_object(verdict) == []
+
+
+def test_missing_policy_reference_names_fixed_slot(tmp_path: Path) -> None:
+    bundle = copy_fixture(tmp_path)
+    (bundle / "policy.json").unlink()
+    verdict = evaluate(bundle)
+    assert verdict["status"] == "INCOMPLETE_EVIDENCE"
+    assert "missing evidence slot: policy" in cast(list[str], verdict["reason_details"])
+
+
 def test_missing_evidence_file_is_incomplete_not_silent(tmp_path: Path) -> None:
     bundle = copy_fixture(tmp_path)
     (bundle / "candidate" / "custody_attestation.json").unlink()
