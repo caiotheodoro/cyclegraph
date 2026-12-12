@@ -6678,3 +6678,44 @@ boundary with a stronger structured/digest-only mechanism before any real label-
 admissibility use; or the owner/maintainer rejects this machinery before merge, in which case
 no measurement may cite it. No weakening may apply retroactively after output governed by this
 boundary exists.
+
+## D162 — LSA failure details digest-bind artifact identifiers instead of matching hostile prose
+
+2026-12-12. **Engineering/admissibility-custody correction before any corpus labels, human
+labels, comparator measurement, corpus access, licence acceptance, endpoint spend or scientific
+outcome.** No frozen pre-registration text, historical result, tolerance, seed, artifact byte,
+paper source or owner decision is edited or created. This entry governs synthetic label-source
+admissibility machinery only; it is not H1a evidence, does not select an arm and does not alter
+the positive proof-class boundary.
+
+D149/D151 correctly prevented attacker-controlled provenance strings and documented punctuation
+or whitespace variants from laundering positive verdicts into science. Their failure-detail
+boundary still relied on recognizing normalized overclaim token sequences inside free-form
+artifact identifiers. That is the wrong enforcement shape: punctuation inserted inside one word,
+such as an obfuscated hold or approval phrase, can evade any finite exact-token matcher while
+the raw evidence-controlled identifier is interpolated into a serialized negative verdict. The
+negative machine status remains typed and no positive laundering occurs, but hostile prose still
+enters the public evidence object.
+
+The correction removes that class structurally rather than expanding the blocklist. Dependency
+failure reasons no longer interpolate raw artifact identifiers. They interpolate only the
+canonical-JSON SHA-256 digest of the identifier for production-source, frozen-input, shared and
+shared/external artifact identity failures. The digest preserves pairwise review usefulness
+without giving evidence-controlled text a public prose channel. The normalized overclaim scanner
+remains a fail-closed backstop across the complete verdict object, and `_safe_reason_details`
+remains a second backstop for any future reason path. Regression coverage injects an identifier
+with intra-token obfuscated overclaim prose, proves the raw spelling is absent from the complete
+serialized verdict, requires the digest-bound detail, and requires final verdict validation to
+pass as machinery. Existing ledger-only, shared-input and laundering fixtures are updated to the
+same digest contract.
+
+This does not make policy conformance independent evidence, does not weaken contamination,
+chronology, shared-input, laundering or custody checks, and does not claim H1a. Hostile evidence
+may still control whether a typed failure occurs; it may not control prose inside the failure.
+Malicious implementation binaries or host compromise remain outside the boundary.
+
+**Reverses if:** a later dated pre-measurement decision replaces digest binding with a stronger
+structural encoding of failure identifiers; or the owner/maintainer rejects this machinery before
+merge, in which case no LSA machinery evidence may cite it. Reintroducing raw free-form artifact
+identifiers into public verdicts after evidence governed by this boundary exists may not be
+applied retroactively.

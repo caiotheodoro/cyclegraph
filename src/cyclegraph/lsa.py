@@ -986,14 +986,15 @@ def _graph_defects(
             dependency.append(f"{role}: frozen input does not reach the production output closure")
     for artifact_id in ancestors:
         artifact = artifacts[artifact_id]
+        artifact_digest = _opaque_identifier_digest(artifact_id)
         if not reverse.get(artifact_id):
             frozen = frozen_inputs.get(artifact_id)
             if frozen is None:
                 dependency.append(
-                    f"{role}: production source artifact {artifact_id} is absent from frozen inputs")
+                    f"{role}: production source artifact digest {artifact_digest} is absent from frozen inputs")
             elif frozen.get("sha256") != artifact.get("sha256"):
                 dependency.append(
-                    f"{role}: production source artifact {artifact_id} hash differs from frozen inputs")
+                    f"{role}: production source artifact digest {artifact_digest} hash differs from frozen inputs")
         if artifact.get("producer_role") == other_role and artifact.get("output_derived") is True:
             contamination.append(
                 f"{role}: transitive dependency path reaches output-derived artifact "
@@ -1408,12 +1409,13 @@ def evaluate_bundle_dir(bundle_dir: Path, *, created_utc: str) -> JsonObject:
             "reference/candidate shared input artifact identity/hash maps differ")
     common_frozen_ids = frozen_maps["reference"].keys() & frozen_maps["candidate"].keys()
     for artifact_id in sorted(common_frozen_ids):
+        artifact_digest = _opaque_identifier_digest(artifact_id)
         if frozen_maps["reference"][artifact_id] != frozen_maps["candidate"][artifact_id]:
             dependency_errors.append(
-                f"frozen input artifact {artifact_id} has different bytes across roles")
+                f"frozen input artifact digest {artifact_digest} has different bytes across roles")
         if artifact_id not in shared_maps["reference"] or artifact_id not in shared_maps["candidate"]:
             dependency_errors.append(
-                f"frozen input artifact {artifact_id} is common to both roles but not disclosed as shared")
+                f"frozen input artifact digest {artifact_digest} is common to both roles but not disclosed as shared")
     reference_ids_by_hash: dict[str, set[str]] = {}
     candidate_ids_by_hash: dict[str, set[str]] = {}
     for artifact_id, artifact_sha in frozen_maps["reference"].items():
@@ -1428,13 +1430,15 @@ def evaluate_bundle_dir(bundle_dir: Path, *, created_utc: str) -> JsonObject:
                 "byte-identical frozen inputs have divergent artifact identities across roles")
             continue
         artifact_id = next(iter(identity_pair[0]))
+        artifact_digest = _opaque_identifier_digest(artifact_id)
         if artifact_id not in shared_maps["reference"] or artifact_id not in shared_maps["candidate"]:
             dependency_errors.append(
-                f"byte-identical frozen input artifact {artifact_id} is not disclosed as shared")
+                f"byte-identical frozen input artifact digest {artifact_digest} is not disclosed as shared")
     for artifact_id in dependency_maps["reference"].keys() & dependency_maps["candidate"].keys():
         if dependency_maps["reference"][artifact_id] != dependency_maps["candidate"][artifact_id]:
+            artifact_digest = _opaque_identifier_digest(artifact_id)
             dependency_errors.append(
-                f"shared/external artifact {artifact_id} has different hashes across roles")
+                f"shared/external artifact digest {artifact_digest} has different hashes across roles")
 
     if ref.declaration.value.get("production_lane_id") == cand.declaration.value.get("production_lane_id"):
         custody_errors.append("roles were produced in the same lane")
