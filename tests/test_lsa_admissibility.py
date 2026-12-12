@@ -43,6 +43,10 @@ def copy_fixture(tmp_path: Path) -> Path:
     return target
 
 
+def opaque_identifier_digest(value: str) -> str:
+    return sha256_bytes(canonical_json_bytes(cast(JsonValue, value)))
+
+
 def evaluate(path: Path) -> JsonObject:
     return evaluate_bundle_dir(path, created_utc=CREATED)
 
@@ -706,11 +710,28 @@ def test_unfrozen_raw_input_source_cannot_enter_production(tmp_path: Path) -> No
         sha256_bytes(b"unfrozen candidate frames"))
     verdict = evaluate(bundle)
     assert verdict["status"] == "INADMISSIBLE_DEPENDENCY"
+    expected = opaque_identifier_digest("artifact-ledger-only-candidate-frames")
     assert any(
-        "production source artifact artifact-ledger-only-candidate-frames is absent from frozen inputs"
+        f"production source artifact digest {expected} is absent from frozen inputs"
         in cast(str, reason)
         for reason in cast(list[JsonValue], verdict["reason_details"])
     )
+    assert "artifact-ledger-only-candidate-frames" not in json.dumps(verdict)
+
+
+def test_intra_token_obfuscated_artifact_identifier_is_digest_bound(tmp_path: Path) -> None:
+    bundle = copy_fixture(tmp_path)
+    artifact_id = "artifact-H1a ho-lds"
+    _inject_ledger_only_raw_input(
+        bundle, "candidate", artifact_id, sha256_bytes(b"obfuscated hostile frames"))
+    verdict = evaluate(bundle)
+    assert verdict["status"] == "INADMISSIBLE_DEPENDENCY"
+    assert validate_verdict_object(verdict) == []
+    flattened = json.dumps(verdict)
+    assert artifact_id not in flattened
+    assert "H1a ho-lds" not in flattened
+    expected = opaque_identifier_digest(artifact_id)
+    assert f"production source artifact digest {expected} is absent from frozen inputs" in flattened
 
 
 def test_ledger_only_shared_input_substitution_fails_closed(tmp_path: Path) -> None:
@@ -722,11 +743,13 @@ def test_ledger_only_shared_input_substitution_fails_closed(tmp_path: Path) -> N
         bundle, "candidate", artifact_id, sha256_bytes(b"candidate substituted frames"))
     verdict = evaluate(bundle)
     assert verdict["status"] == "INADMISSIBLE_DEPENDENCY"
+    expected = opaque_identifier_digest(artifact_id)
     assert any(
-        f"production source artifact {artifact_id} is absent from frozen inputs"
+        f"production source artifact digest {expected} is absent from frozen inputs"
         in cast(str, reason)
         for reason in cast(list[JsonValue], verdict["reason_details"])
     )
+    assert artifact_id not in json.dumps(verdict)
 
 
 def test_mislabelled_shared_input_cannot_escape_disclosure(tmp_path: Path) -> None:
@@ -809,9 +832,10 @@ def test_symmetric_producer_laundering_cannot_hide_shared_input_substitution(
     verdict = evaluate(bundle)
     assert verdict["status"] == "INADMISSIBLE_DEPENDENCY"
     assert any(
-        artifact_id in cast(str, reason) or "byte-identical frozen inputs" in cast(str, reason)
+        "artifact digest" in cast(str, reason) or "byte-identical frozen inputs" in cast(str, reason)
         for reason in cast(list[JsonValue], verdict["reason_details"])
     )
+    assert artifact_id not in json.dumps(verdict)
 
 
 def test_malformed_shared_dependency_types_fail_closed_without_crash(tmp_path: Path) -> None:

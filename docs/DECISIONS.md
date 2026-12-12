@@ -6534,6 +6534,48 @@ download or inference, or create an outcome-like row.
 exact mechanism; or the owner/maintainer rejects this machinery before merge, in which case no
 comparator preparation evidence may cite it. A weakening after evidence governed by this wrapper
 exists may not be applied retroactively.
+## D161 — Launcher-checkout dirt is non-input, never inspected by executable Git filter paths
+
+2026-12-12. **Engineering/evidence-custody correction before any comparator measurement,
+corpus access, licence acceptance, endpoint spend or new scientific outcome.** No frozen
+pre-registration text, historical result, tolerance, seed, artifact byte, paper source or
+owner decision is edited or created. This entry governs reproduction and semantic-replication
+launch machinery only; it is not numerical evidence and does not alter any measured value.
+
+Earlier reproduction wrappers used host-side `git diff` and `git status` as a cheap clean-tree
+preflight. That control was both redundant and unsafe as a custody boundary. Ordinary mutable
+Git metadata can pair a local filter command with local info attributes; when a same-size dirty
+file forces content comparison, even status/diff inspection executes that filter with launcher
+privileges before the exact harness exists. Thus the preflight itself reopened the pre-gate
+execution class it was meant to police. The exact input is the resolved `HEAD` commit, not the
+mutable checkout. Dirty tracked bytes, staged bytes, ignored bytecode and untracked launcher
+payload are non-input by construction once the harness is cloned and audited; inspecting them
+with executable Git conversion paths adds risk and no evidence.
+
+The correction removes those host-side worktree status/diff preflights entirely. The wrappers
+still resolve exact `HEAD` with sanitized plumbing, clone it, extract the pinned audit helper
+blob, execute that helper in isolated mode outside mutable import paths, audit the fresh harness,
+build only from it, and mount only it. A same-size dirty tracked file with a live executable
+filter/attribute control is included in the regression fixture: an ordinary status probe proves
+the filter is armed, while the wrapper neither executes the filter nor admits the dirty bytes
+into the harness. This changes operator-facing behavior deliberately: a dirty launcher checkout
+no longer causes a preflight refusal because that checkout is not measurement input. The exact
+input commit and image identity remain explicit in evidence, and the in-container driver's
+immutable extraction/custody checks still run inside the audited harness.
+
+The same repair hardens the audit helper itself. Directory enumeration errors now fail closed
+rather than letting `os.walk` silently skip an unreadable directory, and child Git environments
+are reduced to explicit process basics plus the Git safety overrides instead of inheriting
+unrelated ambient loader or execution variables. These are fail-closed audit corrections only;
+they do not broaden the claimed boundary to malicious binaries, dirty launcher shell text,
+direct object-database mutation, a hostile Docker daemon, post-check mutation or host compromise.
+
+**Reverses if:** a later dated pre-measurement decision implements a stronger safe operator
+cleanliness check without executable mutable conversion paths; or the owner/maintainer rejects
+this machinery before merge, in which case no reproduction evidence may cite it. A weakening
+after evidence governed by these wrappers exists may not be applied retroactively.
+
+
 ## D142 — Shared-input identity and production chronology are machine-checkable admissibility requirements
 
 2026-12-12. **Machinery defect correction under D135. No frozen pre-registration text,
@@ -6678,6 +6720,47 @@ boundary with a stronger structured/digest-only mechanism before any real label-
 admissibility use; or the owner/maintainer rejects this machinery before merge, in which case
 no measurement may cite it. No weakening may apply retroactively after output governed by this
 boundary exists.
+
+## D162 — LSA failure details digest-bind artifact identifiers instead of matching hostile prose
+
+2026-12-12. **Engineering/admissibility-custody correction before any corpus labels, human
+labels, comparator measurement, corpus access, licence acceptance, endpoint spend or scientific
+outcome.** No frozen pre-registration text, historical result, tolerance, seed, artifact byte,
+paper source or owner decision is edited or created. This entry governs synthetic label-source
+admissibility machinery only; it is not H1a evidence, does not select an arm and does not alter
+the positive proof-class boundary.
+
+D149/D151 correctly prevented attacker-controlled provenance strings and documented punctuation
+or whitespace variants from laundering positive verdicts into science. Their failure-detail
+boundary still relied on recognizing normalized overclaim token sequences inside free-form
+artifact identifiers. That is the wrong enforcement shape: punctuation inserted inside one word,
+such as an obfuscated hold or approval phrase, can evade any finite exact-token matcher while
+the raw evidence-controlled identifier is interpolated into a serialized negative verdict. The
+negative machine status remains typed and no positive laundering occurs, but hostile prose still
+enters the public evidence object.
+
+The correction removes that class structurally rather than expanding the blocklist. Dependency
+failure reasons no longer interpolate raw artifact identifiers. They interpolate only the
+canonical-JSON SHA-256 digest of the identifier for production-source, frozen-input, shared and
+shared/external artifact identity failures. The digest preserves pairwise review usefulness
+without giving evidence-controlled text a public prose channel. The normalized overclaim scanner
+remains a fail-closed backstop across the complete verdict object, and `_safe_reason_details`
+remains a second backstop for any future reason path. Regression coverage injects an identifier
+with intra-token obfuscated overclaim prose, proves the raw spelling is absent from the complete
+serialized verdict, requires the digest-bound detail, and requires final verdict validation to
+pass as machinery. Existing ledger-only, shared-input and laundering fixtures are updated to the
+same digest contract.
+
+This does not make policy conformance independent evidence, does not weaken contamination,
+chronology, shared-input, laundering or custody checks, and does not claim H1a. Hostile evidence
+may still control whether a typed failure occurs; it may not control prose inside the failure.
+Malicious implementation binaries or host compromise remain outside the boundary.
+
+**Reverses if:** a later dated pre-measurement decision replaces digest binding with a stronger
+structural encoding of failure identifiers; or the owner/maintainer rejects this machinery before
+merge, in which case no LSA machinery evidence may cite it. Reintroducing raw free-form artifact
+identifiers into public verdicts after evidence governed by this boundary exists may not be
+applied retroactively.
 
 ## D136 — Prefreeze synthetic lens-aware parametric ego-motion machinery for issue 38
 

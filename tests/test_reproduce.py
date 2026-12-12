@@ -170,9 +170,9 @@ def test_reproduce_is_container_scoped_and_cache_is_explicit() -> None:
     assert "/work:ro" in wrapper
     assert "TORCH_HOME=/torch-home" in wrapper
     assert "GIT_OPTIONAL_LOCKS=0" in wrapper
-    assert "status --porcelain=v1 --untracked-files=all" in wrapper
-    assert "requires the tracked source tree to equal HEAD exactly" in wrapper
-    assert wrapper.index("status --porcelain=v1") < wrapper.index("docker build")
+    assert "status --porcelain=v1 --untracked-files=all" not in wrapper
+    assert "mutable local filter configuration" in wrapper
+    assert wrapper.index("clone --no-local --no-checkout") < wrapper.index("docker build")
     assert "rev-parse --git-common-dir" not in wrapper
     assert "$GIT_MOUNT_ARGS" not in wrapper
     assert 'clone --no-local --no-checkout' in wrapper
