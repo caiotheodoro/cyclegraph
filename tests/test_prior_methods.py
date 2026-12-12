@@ -985,6 +985,13 @@ def test_fetch_script_pins_cotracker_revision_and_never_uses_mutable_weight_main
     assert "licence-attestation.json" in text
     assert "resolve/main/scaled_offline.pth" not in text
     assert "RAFT-small is not downloaded here" in text
+    assert 'rm -rf "$THIRD/unimatch"' in text
+    assert 'rm -rf "$THIRD/cotracker"' in text
+    assert 'if [ ! -d "$THIRD/unimatch/.git" ]' not in text
+    assert 'if [ ! -d "$THIRD/cotracker/.git" ]' not in text
+    comparator_assets_source = (ROOT / "scripts" / "comparator_assets.py").read_text()
+    assert '"status", "--porcelain=v1"' not in comparator_assets_source
+    assert "_git_status_porcelain" not in comparator_assets_source
 
 
 def test_outcome_path_existing_is_a_prefreeze_style_refusal_not_overwrite(
