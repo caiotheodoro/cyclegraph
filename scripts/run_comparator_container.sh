@@ -17,7 +17,8 @@ fi
 mkdir -p "$CACHE" "$ROOT/results"
 docker build -f "$ROOT/Dockerfile.reproduce" -t "$IMAGE" "$ROOT"
 
-GIT_COMMON=$(git -C "$ROOT" rev-parse --git-common-dir)
+GIT_COMMON=$(env -i PATH="$PATH" HOME="$HOME" GIT_OPTIONAL_LOCKS=0 GIT_NO_REPLACE_OBJECTS=1 \
+    git -C "$ROOT" rev-parse --git-common-dir)
 case "$GIT_COMMON" in
     /*) ;;
     *) GIT_COMMON=$(CDPATH= cd -- "$ROOT/$GIT_COMMON" && pwd) ;;
