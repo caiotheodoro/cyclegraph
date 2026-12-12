@@ -167,7 +167,7 @@ not a claim that the file exists. Private pilot artifacts stay absent from the t
 | Claim | In plain words | State | Evidence | Decisions |
 |---|---|---|---|---|
 | `H1` | Duty cycle belongs to the clip, not to the labelling tool | **Not tested** | `results/pilot/h1.json` | D010, D018, D020, D038, D062, D069, D075 |
-| `H1a` | Independent label sources give the same duty cycle on the same clips | **Not tested** | `results/pilot/h1a.json` | D010, D018, D020, D038, D040, D062, D069, D075, D088, D089, D092, D093, D094, D096, D135, D139, D142, D145 |
+| `H1a` | Independent label sources give the same duty cycle on the same clips | **Not tested** | `results/pilot/h1a.json` | D010, D018, D020, D038, D040, D062, D069, D075, D088, D089, D092, D093, D094, D096, D135, D138, D139, D142, D145 |
 | `H1b` | Low and high sampling rates give the same duty cycle | **Holds in the pilot** | `results/pilot/h1b.json` | D010, D018, D020, D038, D062, D063, D069, D075 |
 | `H2` | Exertion frequency can be measured without first segmenting exertions | **Failed in the pilot** | `results/pilot/h2.json` | D005, D018, D020, D039, D040, D042, D046, D052, D058, D062, D088 |
 | `H2a` | Spectral frequency and transition counting agree where both resolve | **Failed in the pilot** | `results/pilot/h2a.json` | D005, D018, D020, D039, D040, D042, D046, D052, D058, D062, D088 |
@@ -176,8 +176,8 @@ not a claim that the file exists. Private pilot artifacts stay absent from the t
 | `H3` | The measured-draw median HAL falls within the comparison cohort's range | **Not tested** | `results/h3_plausibility.json` | D009, D014, D018, D020, D061, D088, D089, D092, D093 |
 | `H4` | More exposure variation sits between sites than between people within a site | **Not tested** | `results/h4_variance.json` | D018, D053, D058, D061, D063, D064, D083, D087, D088, D089, D097 |
 | `H5` | Clips are clustered enough that treating them as independent would understate spread | **Not tested** | `results/h5_design_effect.json` | D017, D018, D033, D061, D083, D088, D089, D097, D098 |
-| `NC-dc` | Duty cycle separates factory work from non-factory work | **Not tested** | `results/nc_duty_cycle.json` | D092, D093, D094, D096, D122, D126 |
-| `NC-f` | The speed path separates factory work from kitchen work | **Not tested** | `results/nc_frequency.json` | D090, D091, D092, D093, D094, D096 |
+| `NC-dc` | Duty cycle separates factory work from non-factory work | **Not tested** | `results/nc_duty_cycle.json` | D092, D093, D094, D096, D122, D126, D138 |
+| `NC-f` | The speed path separates factory work from kitchen work | **Not tested** | `results/nc_frequency.json` | D090, D091, D092, D093, D094, D096, D138 |
 <!-- status:end -->
 
 The registered claims were fixed before any corpus data were measured; the table says where
