@@ -176,6 +176,9 @@ def test_reproduce_is_container_scoped_and_cache_is_explicit() -> None:
     assert "rev-parse --git-common-dir" not in wrapper
     assert "$GIT_MOUNT_ARGS" not in wrapper
     assert 'clone --no-local --no-checkout' in wrapper
+    assert 'cat-file blob "$HEAD_COMMIT:scripts/audit_exact_worktree.py"' in wrapper
+    assert 'python3 -I "$AUDIT_SCRIPT"' in wrapper
+    assert 'python3 "$ROOT/scripts/audit_exact_worktree.py"' not in wrapper
     assert 'audit_exact_worktree.py' in wrapper
     assert '-v "$HARNESS:/work:ro"' in wrapper
     assert '-v "$ROOT:/work:ro"' not in wrapper
