@@ -5727,7 +5727,9 @@ that limited conformance was false.
 The correction requires the shared dependency closure disclosed in each role ledger to match
 that role's frozen shared-input set exactly, requires the reference and candidate shared-input
 artifact identity/hash maps to agree, reconciles same-named shared/external dependency artifact
-hashes across roles, and rejects the two impossible production chronologies above. Positive
+hashes across roles, treats common or byte-identical frozen inputs as machine-detectable shared
+inputs even if hostile evidence mislabels their producer role, and rejects the two impossible
+production chronologies above. Positive
 verdict role summaries now also hash-bind the role declaration, frozen-input manifest, and
 production-run manifest objects they rely on; failure verdicts use explicit zero digests as
 before. Regression fixtures in `tests/test_lsa_admissibility.py` cover exact cross-role shared

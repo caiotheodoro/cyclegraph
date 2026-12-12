@@ -656,6 +656,34 @@ def test_shared_dependency_must_be_disclosed_as_shared_input(tmp_path: Path) -> 
     )
 
 
+def test_mislabelled_shared_input_cannot_escape_disclosure(tmp_path: Path) -> None:
+    bundle = copy_fixture(tmp_path)
+    artifact_id = "artifact-shared-synthetic-frames"
+
+    def remove_shared_id(frozen: JsonObject) -> None:
+        shared = cast(list[JsonValue], frozen["shared_input_artifact_ids"])
+        shared.remove(artifact_id)
+
+    _rewrite_frozen(bundle, "reference", remove_shared_id)
+    _rewrite_frozen(bundle, "candidate", remove_shared_id)
+    for role in ("reference", "candidate"):
+        ledger_path = bundle / role / "dependency_ledger.json"
+        ledger = load_obj(ledger_path)
+        artifacts = cast(list[JsonValue], ledger["artifacts"])
+        artifact = next(
+            cast(JsonObject, item) for item in artifacts
+            if cast(JsonObject, item)["artifact_id"] == artifact_id
+        )
+        artifact["producer_role"] = "none"
+        write_obj(ledger_path, ledger)
+    verdict = evaluate(bundle)
+    assert verdict["status"] == "INADMISSIBLE_DEPENDENCY"
+    assert any(
+        "not disclosed as shared" in cast(str, reason)
+        for reason in cast(list[JsonValue], verdict["reason_details"])
+    )
+
+
 def test_malformed_shared_dependency_types_fail_closed_without_crash(tmp_path: Path) -> None:
     bundle = copy_fixture(tmp_path)
 

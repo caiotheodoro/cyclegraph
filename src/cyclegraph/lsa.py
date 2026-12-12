@@ -1356,6 +1356,7 @@ def evaluate_bundle_dir(bundle_dir: Path, *, created_utc: str) -> JsonObject:
     ref = roles["reference"]
     cand = roles["candidate"]
     shared_maps: dict[str, dict[str, str]] = {}
+    frozen_maps: dict[str, dict[str, str]] = {}
     dependency_maps: dict[str, dict[str, str]] = {}
     for role, evidence in roles.items():
         frozen = evidence.frozen.value
@@ -1369,6 +1370,12 @@ def evaluate_bundle_dir(bundle_dir: Path, *, created_utc: str) -> JsonObject:
             artifact_id: cast(str, frozen_by_id[artifact_id].get("sha256"))
             for artifact_id in shared_ids
             if isinstance(artifact_id, str) and artifact_id in frozen_by_id
+        }
+        frozen_maps[role] = {
+            artifact_id: artifact_sha
+            for artifact_id, artifact in frozen_by_id.items()
+            for artifact_sha in [artifact.get("sha256")]
+            if isinstance(artifact_sha, str)
         }
         ledger_artifacts = cast(list[JsonValue], evidence.ledger.value["artifacts"])
         dependency_maps[role] = {
@@ -1386,6 +1393,31 @@ def evaluate_bundle_dir(bundle_dir: Path, *, created_utc: str) -> JsonObject:
     if shared_maps["reference"] != shared_maps["candidate"]:
         dependency_errors.append(
             "reference/candidate shared input artifact identity/hash maps differ")
+    common_frozen_ids = frozen_maps["reference"].keys() & frozen_maps["candidate"].keys()
+    for artifact_id in sorted(common_frozen_ids):
+        if frozen_maps["reference"][artifact_id] != frozen_maps["candidate"][artifact_id]:
+            dependency_errors.append(
+                f"frozen input artifact {artifact_id} has different bytes across roles")
+        if artifact_id not in shared_maps["reference"] or artifact_id not in shared_maps["candidate"]:
+            dependency_errors.append(
+                f"frozen input artifact {artifact_id} is common to both roles but not disclosed as shared")
+    reference_ids_by_hash: dict[str, set[str]] = {}
+    candidate_ids_by_hash: dict[str, set[str]] = {}
+    for artifact_id, artifact_sha in frozen_maps["reference"].items():
+        reference_ids_by_hash.setdefault(artifact_sha, set()).add(artifact_id)
+    for artifact_id, artifact_sha in frozen_maps["candidate"].items():
+        candidate_ids_by_hash.setdefault(artifact_sha, set()).add(artifact_id)
+    for artifact_sha in sorted(reference_ids_by_hash.keys() & candidate_ids_by_hash.keys()):
+        identity_pair = (
+            reference_ids_by_hash[artifact_sha], candidate_ids_by_hash[artifact_sha])
+        if len(identity_pair[0]) != 1 or len(identity_pair[1]) != 1 or identity_pair[0] != identity_pair[1]:
+            dependency_errors.append(
+                "byte-identical frozen inputs have divergent artifact identities across roles")
+            continue
+        artifact_id = next(iter(identity_pair[0]))
+        if artifact_id not in shared_maps["reference"] or artifact_id not in shared_maps["candidate"]:
+            dependency_errors.append(
+                f"byte-identical frozen input artifact {artifact_id} is not disclosed as shared")
     for artifact_id in dependency_maps["reference"].keys() & dependency_maps["candidate"].keys():
         if dependency_maps["reference"][artifact_id] != dependency_maps["candidate"][artifact_id]:
             dependency_errors.append(
