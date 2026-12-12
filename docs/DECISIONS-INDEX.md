@@ -171,3 +171,4 @@ append-only, and the entries themselves are the authority.
 | [D169](DECISIONS.md#d169--comparator-measurement-containers-run-without-network-capability) | 2026-12-12 | Comparator measurement containers run without network capability | — | — |
 | [D170](DECISIONS.md#d170--comparator-reference-inputs-and-outcome-admission-use-separate-mounts) | 2026-12-12 | Comparator reference inputs and outcome admission use separate mounts | — | — |
 | [D171](DECISIONS.md#d171--lsa-numeric-overflow-and-missing-reference-failures-remain-typed-evidence-failures) | 2026-12-12 | LSA numeric-overflow and missing-reference failures remain typed evidence failures | H1a | — |
+| [D172](DECISIONS.md#d172--lsa-closed-enum-validation-is-type-safe-before-set-membership) | 2026-12-12 | LSA closed-enum validation is type-safe before set membership | H1a | — |

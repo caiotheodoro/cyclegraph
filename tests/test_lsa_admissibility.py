@@ -441,6 +441,38 @@ def test_missing_policy_reference_names_fixed_slot(tmp_path: Path) -> None:
     assert "missing evidence slot: policy" in cast(list[str], verdict["reason_details"])
 
 
+def test_unhashable_enum_wrong_types_are_typed_schema_failures(tmp_path: Path) -> None:
+    scenarios = (
+        ("frozen-kind", "frozen_input_manifest.json", lambda obj: cast(list[JsonValue], obj["input_artifacts"])[0].__setitem__("kind", [])),
+        ("ledger-producer", "dependency_ledger.json", lambda obj: cast(list[JsonValue], obj["artifacts"])[0].__setitem__("producer_role", [])),
+        ("ledger-kind", "dependency_ledger.json", lambda obj: cast(list[JsonValue], obj["artifacts"])[0].__setitem__("kind", {})),
+        ("edge-type", "dependency_ledger.json", lambda obj: cast(list[JsonValue], obj["edges"])[0].__setitem__("edge_type", [])),
+        ("attestation-class", "custody_attestation.json", lambda obj: obj.__setitem__("attestation_class", {})),
+    )
+    for name, filename, mutate in scenarios:
+        bundle = copy_fixture(tmp_path / name)
+        mutate_obj(bundle / "candidate" / filename, mutate)
+        verdict = evaluate(bundle)
+        assert verdict["status"] == "INADMISSIBLE_SCHEMA", name
+        assert validate_verdict_object(verdict) == [], name
+
+
+def test_verdict_validator_rejects_unhashable_enum_wrong_types(tmp_path: Path) -> None:
+    verdict = evaluate(copy_fixture(tmp_path))
+    for key, value in (
+        ("status", []),
+        ("reason_codes", [[]]),
+    ):
+        mutated = dict(verdict)
+        mutated[key] = cast(JsonValue, value)
+        assert validate_verdict_object(cast(JsonObject, mutated))
+    mutated = dict(verdict)
+    reference = dict(cast(JsonObject, mutated["reference"]))
+    reference["attestation_classes"] = cast(JsonValue, [{}])
+    mutated["reference"] = cast(JsonValue, reference)
+    assert validate_verdict_object(cast(JsonObject, mutated))
+
+
 def test_missing_evidence_file_is_incomplete_not_silent(tmp_path: Path) -> None:
     bundle = copy_fixture(tmp_path)
     (bundle / "candidate" / "custody_attestation.json").unlink()

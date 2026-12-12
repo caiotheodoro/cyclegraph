@@ -339,6 +339,11 @@ def _string_list(value: JsonValue, *, nonempty: bool = True) -> bool:
     return all(isinstance(item, str) and (item != "" or not nonempty) for item in value)
 
 
+def _closed_string_member(value: JsonValue, allowed: frozenset[str]) -> bool:
+    """Closed string-enum membership without hashing hostile unhashable wrong types."""
+    return isinstance(value, str) and value in allowed
+
+
 def _hash_list(value: JsonValue) -> bool:
     return isinstance(value, list) and all(_is_hash(item) for item in value)
 
@@ -474,7 +479,7 @@ def _validate_input_artifacts(
             seen.add(cast(str, artifact_id))
         if not _is_hash(obj.get("sha256")):
             schema_errors.append(f"{item_label}: sha256 invalid")
-        if obj.get("kind") not in ARTIFACT_KINDS:
+        if not _closed_string_member(obj.get("kind"), ARTIFACT_KINDS):
             schema_errors.append(f"{item_label}: kind outside closed enum")
         if not _plain_bool(obj.get("mutable")):
             schema_errors.append(f"{item_label}: mutable is not a strict Boolean")
@@ -530,11 +535,11 @@ def _validate_ledger(obj: JsonObject, schema_errors: list[str], order_errors: li
                 seen_artifacts.add(cast(str, artifact_id))
             if not _is_hash(artifact.get("sha256")):
                 schema_errors.append(f"{label}: sha256 invalid")
-            if artifact.get("producer_role") not in PRODUCER_ROLES:
+            if not _closed_string_member(artifact.get("producer_role"), PRODUCER_ROLES):
                 schema_errors.append(f"{label}: producer_role outside closed enum")
             if not _plain_bool(artifact.get("output_derived")):
                 schema_errors.append(f"{label}: output_derived is not a strict Boolean")
-            if artifact.get("kind") not in ARTIFACT_KINDS:
+            if not _closed_string_member(artifact.get("kind"), ARTIFACT_KINDS):
                 schema_errors.append(f"{label}: kind outside closed enum")
     edges = obj.get("edges")
     if not isinstance(edges, list):
@@ -554,7 +559,7 @@ def _validate_ledger(obj: JsonObject, schema_errors: list[str], order_errors: li
             for key in ("parent_sha256", "child_sha256"):
                 if not _is_hash(edge.get(key)):
                     schema_errors.append(f"{label}: {key} invalid")
-            if edge.get("edge_type") not in EDGE_TYPES:
+            if not _closed_string_member(edge.get("edge_type"), EDGE_TYPES):
                 schema_errors.append(f"{label}: edge_type outside closed enum")
             identity = (
                 str(edge.get("parent_artifact_id")), str(edge.get("child_artifact_id")),
@@ -589,7 +594,7 @@ def _validate_custody(obj: JsonObject, schema_errors: list[str], order_errors: l
         schema_errors.append("custody attestation: shared_mutable_cache_used is not a strict Boolean")
     if not _plain_int(obj.get("witness_count")):
         schema_errors.append("custody attestation: witness_count is not a non-negative integer")
-    if obj.get("attestation_class") not in ATTESTATION_CLASSES:
+    if not _closed_string_member(obj.get("attestation_class"), ATTESTATION_CLASSES):
         schema_errors.append("custody attestation: attestation_class outside closed enum")
     if obj.get("assurance_limit") != ASSURANCE_LIMIT:
         schema_errors.append("custody attestation: assurance_limit is absent or weakened")
@@ -1074,12 +1079,12 @@ def validate_verdict_object(obj: JsonObject) -> list[str]:
         schema_errors.append("verdict: object_type mismatch")
     if obj.get("schema_rev") != SCHEMA_REV:
         schema_errors.append("verdict: schema_rev mismatch")
-    if obj.get("status") not in STATUSES:
+    if not _closed_string_member(obj.get("status"), STATUSES):
         schema_errors.append("verdict: status outside closed fail-closed enum")
     if not _nonempty_string(obj.get("verdict_id")):
         schema_errors.append("verdict: verdict_id invalid")
     reason_codes = obj.get("reason_codes")
-    if not isinstance(reason_codes, list) or not all(item in REASON_CODES for item in reason_codes):
+    if not isinstance(reason_codes, list) or not all(_closed_string_member(item, REASON_CODES) for item in reason_codes):
         schema_errors.append("verdict: reason_codes contain a value outside the closed enum")
     if not _string_list(obj.get("reason_details"), nonempty=False):
         schema_errors.append("verdict: reason_details invalid")
@@ -1110,7 +1115,7 @@ def validate_verdict_object(obj: JsonObject) -> list[str]:
             if not _hash_list(role_obj.get("custody_attestation_sha256s")):
                 schema_errors.append(f"verdict:{role}: custody hashes invalid")
             classes = role_obj.get("attestation_classes")
-            if not isinstance(classes, list) or not all(item in ATTESTATION_CLASSES for item in classes):
+            if not isinstance(classes, list) or not all(_closed_string_member(item, ATTESTATION_CLASSES) for item in classes):
                 schema_errors.append(f"verdict:{role}: attestation classes invalid")
     counts = _as_object(obj.get("object_validation_counts"))
     if counts is None:
