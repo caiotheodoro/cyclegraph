@@ -15,11 +15,6 @@ git_clean() {
     GIT_CONFIG_GLOBAL=/dev/null git --no-replace-objects -c core.fsmonitor=false "$@"
 }
 
-if ! command -v docker >/dev/null 2>&1; then
-    echo "REFUSING: canonical comparator execution requires Docker." >&2
-    exit 2
-fi
-
 mkdir -p "$CACHE"
 if [ -L "$ROOT/results" ]; then
     echo "REFUSING: comparator results custody path is symbolic." >&2
@@ -28,6 +23,11 @@ fi
 mkdir -p "$ROOT/results"
 if [ ! -d "$ROOT/results" ] || [ -L "$ROOT/results" ]; then
     echo "REFUSING: comparator results custody path is not a regular directory." >&2
+    exit 2
+fi
+
+if ! command -v docker >/dev/null 2>&1; then
+    echo "REFUSING: canonical comparator execution requires Docker." >&2
     exit 2
 fi
 
