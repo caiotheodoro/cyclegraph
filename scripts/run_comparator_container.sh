@@ -23,27 +23,26 @@ case "$GIT_COMMON" in
     /*) ;;
     *) GIT_COMMON=$(CDPATH= cd -- "$ROOT/$GIT_COMMON" && pwd) ;;
 esac
-GIT_MOUNT_ARGS=
-case "$GIT_COMMON" in
-    "$ROOT"/*) ;;
-    *) GIT_MOUNT_ARGS="-v $GIT_COMMON:$GIT_COMMON:ro" ;;
-esac
+run_container() {
+    exec docker run --rm \
+        --memory=20g --memory-swap=20g \
+        --user "$(id -u):$(id -g)" \
+        -e HOME=/tmp \
+        -e TORCH_HOME=/torch-home \
+        -e GIT_OPTIONAL_LOCKS=0 \
+        -e CYCLEGRAPH_HELDOUT_RELEASE_ID \
+        -e CYCLEGRAPH_HELDOUT_RELEASE_URL \
+        -e CYCLEGRAPH_HELDOUT_RELEASE_CREATED_AT \
+        -v "$ROOT:/work:ro" \
+        -v "$ROOT:$ROOT:ro" \
+        "$@" \
+        -v "$ROOT/results:/work/results" \
+        -v "$CACHE:/torch-home:ro" \
+        -w /work \
+        "$IMAGE" timeout --signal=TERM --kill-after=10s 12h python scripts/canonical_numeric_runtime.py python scripts/measure_flow_gain_prior_methods.py
+}
 
-# GIT_MOUNT_ARGS is exactly either empty or three shell words (-v source:target:ro).
-# shellcheck disable=SC2086
-exec docker run --rm \
-    --memory=20g --memory-swap=20g \
-    --user "$(id -u):$(id -g)" \
-    -e HOME=/tmp \
-    -e TORCH_HOME=/torch-home \
-    -e GIT_OPTIONAL_LOCKS=0 \
-    -e CYCLEGRAPH_HELDOUT_RELEASE_ID \
-    -e CYCLEGRAPH_HELDOUT_RELEASE_URL \
-    -e CYCLEGRAPH_HELDOUT_RELEASE_CREATED_AT \
-    -v "$ROOT:/work:ro" \
-    -v "$ROOT:$ROOT:ro" \
-    $GIT_MOUNT_ARGS \
-    -v "$ROOT/results:/work/results" \
-    -v "$CACHE:/torch-home:ro" \
-    -w /work \
-    "$IMAGE" timeout --signal=TERM --kill-after=10s 12h python scripts/canonical_numeric_runtime.py python scripts/measure_flow_gain_prior_methods.py
+case "$GIT_COMMON" in
+    "$ROOT"/*) run_container ;;
+    *) run_container -v "$GIT_COMMON:$GIT_COMMON:ro" ;;
+esac

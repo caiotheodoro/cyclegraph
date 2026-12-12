@@ -473,6 +473,57 @@ def test_fetch_script_is_shell_parseable_and_pins_every_external_input() -> None
     assert ':/torch-home:ro' in runner
 
 
+def test_container_runner_preserves_spaced_git_common_dir_as_one_argv_word(tmp_path: Path) -> None:
+    """A linked-worktree common dir with spaces remains one exact Docker volume argument."""
+    base_parent = tmp_path / "base with spaces"
+    base_parent.mkdir()
+    repo = _freeze_repo(base_parent)
+    linked = tmp_path / "linked with spaces"
+    _git(repo, "worktree", "add", "--detach", str(linked), "HEAD")
+
+    scripts = linked / "scripts"
+    scripts.mkdir()
+    runner = scripts / "run_comparator_container.sh"
+    runner.write_text((ROOT / "scripts" / "run_comparator_container.sh").read_text())
+    runner.chmod(0o755)
+
+    fakebin = tmp_path / "fakebin"
+    fakebin.mkdir()
+    argv_out = tmp_path / "docker-argv.json"
+    docker = fakebin / "docker"
+    docker.write_text(
+        "#!/usr/bin/env python3\n"
+        "import json, os, sys\n"
+        "if len(sys.argv) > 1 and sys.argv[1] == 'build':\n"
+        "    raise SystemExit(0)\n"
+        "if len(sys.argv) > 1 and sys.argv[1] == 'run':\n"
+        "    with open(os.environ['ARGV_OUT'], 'w') as handle:\n"
+        "        json.dump(sys.argv[1:], handle)\n"
+        "    raise SystemExit(0)\n"
+        "raise SystemExit(2)\n")
+    docker.chmod(0o755)
+
+    env = os.environ.copy()
+    env["PATH"] = str(fakebin) + os.pathsep + env["PATH"]
+    env["ARGV_OUT"] = str(argv_out)
+    env["XDG_CACHE_HOME"] = str(tmp_path / "cache")
+    completed = subprocess.run(["/bin/sh", str(runner)], cwd=linked, env=env,
+                               capture_output=True, text=True, check=False)
+    assert completed.returncode == 0, completed.stderr
+    argv = json.loads(argv_out.read_text())
+
+    raw_common = subprocess.run(
+        ["git", "-C", str(linked), "rev-parse", "--git-common-dir"],
+        capture_output=True, text=True, check=True).stdout.strip()
+    common_path = Path(raw_common)
+    if not common_path.is_absolute():
+        common_path = (linked / common_path).resolve()
+    volume = f"{common_path}:{common_path}:ro"
+    assert volume in argv
+    assert argv[argv.index(volume) - 1] == "-v"
+    assert not any(" " in item and item.startswith("-v ") for item in argv)
+
+
 class _TorchlessTensor:
     """The small tensor surface `CoTrackerPair` uses, implemented without torch."""
 

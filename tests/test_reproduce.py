@@ -174,7 +174,9 @@ def test_reproduce_is_container_scoped_and_cache_is_explicit() -> None:
     assert "requires the tracked source tree to equal HEAD exactly" in wrapper
     assert wrapper.index("status --porcelain=v1") < wrapper.index("docker build")
     assert "rev-parse --git-common-dir" in wrapper
-    assert "$GIT_MOUNT_ARGS" in wrapper
+    assert "$GIT_MOUNT_ARGS" not in wrapper
+    assert '"$@"' in wrapper
+    assert 'run_container -v "$GIT_COMMON:$GIT_COMMON:ro"' in wrapper
     assert CANONICAL_CONTAINER["image"] in dockerfile
     assert "python:3.11.18-slim-bookworm@sha256:" in dockerfile
     assert "cyclegraph-canonical-container.json" in dockerfile

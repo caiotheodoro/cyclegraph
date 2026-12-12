@@ -5764,6 +5764,38 @@ which case it is superseded without effect on historical artifacts or measured v
 owner-approved stronger supply-chain or hardware boundary may supersede the mechanism but does
 not reopen immutable historical evidence.
 
+## D154 — Reproduction container wrappers preserve spaced Git-common-dir mount arguments
+
+2026-12-12. **Engineering/evidence-custody correction before any comparator measurement,
+corpus access, licence acceptance, endpoint spend or new scientific outcome.** No frozen
+pre-registration text, historical result, tolerance, seed, artifact byte, paper source or
+owner decision is edited or created. This entry governs reproduction and semantic-replication
+launch machinery only; it is not numerical evidence and does not alter any measured value.
+
+Independent comparator-boundary verification exposed the general defect class first in the
+comparator container runner: an optional linked-worktree Git-common-dir bind mount was packed
+into a whitespace-expanded shell variable. The same launch idiom existed in the byte
+reproduction and semantic replication wrappers. In an ordinary filesystem layout whose Git
+common path contains spaces, Docker would receive truncated or unrelated argv words rather
+than the intended read-only mount specification. The defect is launch portability/custody
+machinery, not a silently altered numerical input: the byte lane still extracts and verifies
+committed blob objects inside the container, and the failure was demonstrated only through
+argv recording, with no image build, container execution or measurement.
+
+The correction removes the packed shell variable from both wrappers. Each now calls one shell
+function either with no extra argument or with the separate arguments `-v` and the exact
+`$GIT_COMMON:$GIT_COMMON:ro` string, so shell positional-parameter expansion preserves spaces
+inside that single volume specification. Regression fixtures create real linked worktrees
+whose common directory path contains spaces, substitute an argv-only fake Docker executable,
+and require the exact volume string to arrive as one argv word after a separate `-v` word.
+Paths containing Docker volume-syntax delimiters, hostile hosts, malicious Docker executables
+and post-launch mutation remain outside this correction.
+
+**Reverses if:** a later dated pre-measurement decision replaces this argv construction with
+a stronger exact mechanism; or the owner/maintainer rejects this machinery before merge, in
+which case no reproduction evidence may cite it. A weakening after evidence governed by these
+wrappers exists may not be applied retroactively.
+
 ## D132 — Prefreeze comparator custody closure: upstream visibility semantics, exact object binding, licence evidence, and parser hardening
 
 2026-12-12. **Prefreeze engineering/evidence-custody decision before any comparator
@@ -6139,6 +6171,40 @@ comparator inference replaces this Git configuration boundary with a stronger ex
 or the owner/maintainer rejects this machinery before merge or freeze, in which case no
 measurement may cite it. A weakening after any output governed by these gates exists may not
 be applied retroactively.
+
+## D153 — Comparator container runner preserves spaced Git-common-dir mount arguments
+
+2026-12-12. **Prefreeze engineering/evidence-custody correction before any comparator
+measurement, freeze tag, checkpoint download, model inference, licence acceptance, endpoint
+spend, corpus access or outcome row.** No frozen pre-registration text, historical result,
+D129 output-admission/scoring algebra, tolerance, seed, asset byte, paper source or owner
+decision is edited or created. `results/flow_gain_prior_methods.json` remains forbidden and
+absent in this lane. This entry governs machinery only; it is not comparator performance
+evidence and not a legal determination.
+
+D152 closed ambient Git configuration execution, but independent exact-head verification
+then demonstrated a separate container-runner defect. The runner intentionally supports a
+linked worktree whose Git common directory is outside the mounted source root. It packed
+that optional bind mount into a whitespace-expanded shell variable. When the ordinary common
+path contained spaces, Docker received truncated or unrelated argv words rather than the
+intended read-only mount specification. The defect was demonstrated with an argv recorder
+only; no image build, container execution, asset download or measurement occurred.
+
+The correction removes the packed shell variable entirely. The runner now calls one
+`run_container` shell function either with no extra argument or with the two arguments
+`-v` and the exact `$GIT_COMMON:$GIT_COMMON:ro` string. Shell positional-parameter expansion
+preserves spaces inside that single volume specification. A regression fixture creates a
+real linked worktree whose common directory path contains spaces, substitutes an argv-only
+fake Docker executable, and requires the exact volume string to arrive as one argv word after
+a separate `-v` word. The comparator remains prefreeze and unexecuted; this is launch-custody
+portability machinery only. Paths containing Docker volume-syntax delimiters, hostile hosts,
+malicious Docker executables and post-launch mutation remain outside this correction.
+
+**Reverses if:** a later dated prefreeze decision written before the first registered held-out
+comparator inference replaces this argv construction with a stronger exact mechanism; or the
+owner/maintainer rejects this machinery before merge or freeze, in which case no measurement
+may cite it. A weakening after any output governed by these gates exists may not be applied
+retroactively.
 
 ## D135 — Synthetic label-source admissibility is separation-policy machinery, never independence proof or an H1a outcome
 
