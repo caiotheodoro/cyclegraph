@@ -6552,3 +6552,45 @@ results-overlay construction, such as copying pinned result bytes into a private
 directory and write-once admission back; or the owner/maintainer rejects this machinery before
 merge, in which case no comparator preparation evidence may cite it. A weakening after
 evidence governed by this wrapper exists may not be applied retroactively.
+
+## D166 — Comparator source-asset custody never inspects mutable executable Git filter paths
+
+2026-12-12. **Engineering/evidence-custody correction before any comparator measurement,
+corpus access, licence acceptance, endpoint spend or new scientific outcome.** No frozen
+pre-registration text, historical result, tolerance, seed, artifact byte, paper source or
+owner decision is edited or created. This entry governs upstream comparator source-asset
+custody and fetch preparation only; it is not numerical evidence and does not alter any
+measured value.
+
+The pre-D166 `_verify_source_asset()` path ran `git status` on an existing upstream clone
+before exact pinned-tree byte validation. Even with ambient/global/system Git configuration
+isolated, ordinary repository-local `.git/config` and `.git/info/attributes` can arm a
+clean/smudge filter command. Because status content-converts same-size dirty tracked bytes,
+that inspection executed unauthenticated mutable metadata before the failure that would later
+refuse the dirty asset. `fetch_comparators.sh` compounded the same class by reusing ignored
+existing clones and fetching/checking out inside them before validation. This was the same
+execution class D161 removed from launcher checkouts, but it remained in comparator asset
+custody.
+
+Source-asset custody now performs no porcelain/status inspection at all. Revision resolution
+and tree enumeration remain read-only exact-object plumbing, while every tracked regular-file
+byte and mode is recomputed from the pinned commit tree and every extra execution-visible
+payload is refused. Dirty or substituted bytes therefore fail closed through exact-object
+comparison rather than invoking conversion machinery. A regression fixture arms a real local
+filter, proves ordinary status executes it, then proves custody validation rejects the
+substituted bytes without executing it. Fetch preparation now destroys and replaces ignored
+upstream checkouts before any Git operation on them, so no stale mutable local metadata is
+reused as an execution input. The Git subprocess environment reduction remains necessary for
+ambient configuration but is not treated as authority over repository-local metadata.
+
+This does not claim protection against post-validation same-user mutation, object-database
+rewrites outside disabled replacement lookup, hostile Git/container/kernel binaries, host
+compromise, or network supply-chain substitution beyond pinned object and checkpoint hashes.
+It closes the demonstrated pre-authentication execution seam through ordinary mutable
+repository metadata.
+
+**Reverses if:** a later dated pre-measurement decision replaces the mutable-clone lifecycle
+with a stronger authenticated archive/object extraction design whose preimage and path custody
+are independently verified; or the owner/maintainer rejects this machinery before merge, in
+which case no comparator preparation evidence may cite it. A weakening after evidence governed
+by this custody path exists may not be applied retroactively.

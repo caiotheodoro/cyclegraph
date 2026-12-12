@@ -270,16 +270,6 @@ def _git_head(path: Path) -> str:
     return revision
 
 
-def _git_status_porcelain(path: Path) -> str | None:
-    result = subprocess.run(
-        _git_object_command("status", "--porcelain=v1", "--untracked-files=all"),
-        cwd=path, capture_output=True, text=True, check=False, env=git_environment()
-    )
-    if result.returncode != 0:
-        return "git-status-failed"
-    return result.stdout
-
-
 def _git_object_format(path: Path) -> str:
     result = subprocess.run(_git_object_command("rev-parse", "--show-object-format"), cwd=path,
                             capture_output=True, text=True, check=False, env=git_environment())
@@ -550,8 +540,6 @@ def _verify_source_asset(root: Path, key: str, spec: Mapping[str, Any]) -> dict[
     if path.is_symlink() or not path.is_dir():
         raise AssetGovernanceError(f"source asset {key} is absent or mutable through a symlink: {path}")
     head = _git_head(path)
-    if _git_status_porcelain(path):
-        raise AssetGovernanceError(f"source asset {key} is dirty or has an unauditable status")
     expected = str(spec["commit"])
     if head != expected:
         raise AssetGovernanceError(
