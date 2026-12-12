@@ -394,9 +394,8 @@ def copy_tracked_source_to_measurement_custody(
     if expected_commit is not None and _git_head(path) != expected_commit:
         raise AssetGovernanceError(
             f"source asset is not at the registered commit {expected_commit}: {path}")
-    _verify_source_worktree_bytes(path)
-    object_format = _git_object_format(path)
-    entries = _git_index_entries(path)
+    entries, object_format, _binding = _validated_source_index(path)
+    _verify_no_extra_execution_payloads(path, set(entries))
     destination = Path(tempfile.mkdtemp(
         prefix="cyclegraph-source-custody-",
         dir=str(custody_parent) if custody_parent is not None else None))
@@ -422,7 +421,8 @@ def copy_tracked_source_to_measurement_custody(
             target = destination.joinpath(*parts)
             target.parent.mkdir(parents=True, exist_ok=True)
             flags = os.O_WRONLY | os.O_CREAT | os.O_EXCL | getattr(os, "O_NOFOLLOW", 0)
-            descriptor = os.open(target, flags, 0o444)
+            write_mode = 0o555 if mode == "100755" else 0o444
+            descriptor = os.open(target, flags, write_mode)
             with os.fdopen(descriptor, "wb") as handle:
                 handle.write(data)
             try:
@@ -439,6 +439,7 @@ def copy_tracked_source_to_measurement_custody(
                 "bytes": len(data),
                 "sha256": hashlib.sha256(data).hexdigest(),
                 "git_object": object_id,
+                "git_mode": mode,
             })
         _verify_no_extra_execution_payloads(destination, set(entries))
     except BaseException:
@@ -464,8 +465,9 @@ def copy_tracked_source_to_measurement_custody(
     }
 
 
-def _verify_source_worktree_bytes(path: Path) -> dict[str, int]:
-    """Bind every tracked worktree byte to its exact Git index blob object.
+def _validated_source_index(
+        path: Path) -> tuple[dict[bytes, tuple[str, str]], str, dict[str, int]]:
+    """One consistent validated index/worktree snapshot for scan and custody-copy users.
 
     Porcelain cleanliness alone is not payload provenance: skip-worktree or assume-unchanged
     can hide a substituted source payload behind the pinned commit name, and ignored files are
@@ -512,8 +514,14 @@ def _verify_source_worktree_bytes(path: Path) -> dict[str, int]:
                 f"tracked source payload bytes do not match their Git object identity: {relative}")
         count += 1
         total_bytes += len(data)
+    return entries, object_format, {"tracked_files": count, "tracked_bytes": total_bytes}
+
+
+def _verify_source_worktree_bytes(path: Path) -> dict[str, int]:
+    """Bind every tracked worktree byte and refuse execution-visible extra payloads."""
+    entries, _object_format, binding = _validated_source_index(path)
     _verify_no_extra_execution_payloads(path, set(entries))
-    return {"tracked_files": count, "tracked_bytes": total_bytes}
+    return binding
 
 
 def _verify_source_asset(root: Path, key: str, spec: Mapping[str, Any]) -> dict[str, Any]:

@@ -2471,12 +2471,18 @@ def test_measurement_custody_copy_excludes_ignored_payloads_even_if_scan_misses(
     """The execution root is a copy of exact tracked bytes, never the upstream tree itself."""
     repo = _freeze_repo(tmp_path)
     module, _original = _pycache_attack_fixture(repo)
+    executable = repo / "run.sh"
+    executable.write_text("#!/bin/sh\nexit 0\n")
+    executable.chmod(0o755)
+    _git(repo, "add", "run.sh")
+    _git(repo, "commit", "-qm", "executable payload")
     monkeypatch.setattr(
-        comparator_assets, "_verify_source_worktree_bytes",
-        lambda path: {"tracked_files": 0, "tracked_bytes": 0})
+        comparator_assets, "_verify_no_extra_execution_payloads",
+        lambda path, tracked: None)
     custody_root, evidence = comparator_assets.copy_tracked_source_to_measurement_custody(repo)
     assert evidence["tracked_files"] >= 1
     assert not (custody_root / "pkg" / "__pycache__").exists()
+    assert (custody_root / "run.sh").stat().st_mode & 0o111
     imported = subprocess.run(
         [sys.executable, "-c",
          "import sys; sys.path.insert(0, sys.argv[1]); import pkg.mod; print(pkg.mod.VALUE)",

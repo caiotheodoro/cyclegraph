@@ -5982,6 +5982,42 @@ or the owner/maintainer rejects this machinery before merge or freeze, in which 
 measurement may cite it. A weakening after any output governed by these gates exists may not be
 applied retroactively.
 
+## D147 — Prefreeze execution copy preserves mode class and uses one validated index snapshot
+
+2026-12-12. **Prefreeze engineering/evidence-custody correction before any comparator
+measurement, freeze tag, checkpoint download, model inference, licence acceptance, endpoint
+spend, corpus access or outcome row.** No frozen pre-registration text, historical result,
+D129 output-admission/scoring algebra, tolerance, seed, asset byte, paper source or owner
+decision is edited or created. `results/flow_gain_prior_methods.json` remains forbidden and
+absent in this lane. This entry governs machinery only; it is not comparator performance
+evidence and not a legal determination.
+
+D146's isolated-copy repair still had two avoidable custody mismatches. First, every copied
+file was written non-executable even when the pinned upstream index recorded mode `100755`;
+the copy was byte-exact but not mode-class-exact, even though execute permission can affect
+whether upstream payloads are directly executable. Second, validation read the Git index once
+and the copy routine read it again, so a hostile host could substitute a different index in
+the small window between the two reads while keeping the same pinned commit name. These are
+machinery defects, not comparator outcomes.
+
+The correction validates one consistent index/worktree snapshot and uses that same in-memory
+snapshot for the extra-payload scan and custody copy. Every file copied into the private
+execution tree is still recomputed as its pinned Git blob object before write and byte-compared
+after readback; it is now also written executable (`0555`) only when the pinned index mode is
+`100755`, otherwise non-executable (`0444`). The copy evidence records the tracked Git mode
+per file. A regression fixture covers executable-mode preservation. These changes do not weaken
+D146: untracked/ignored payloads are still never copied, execute-only directories still fail
+enumeration, and preloaded same-name modules are still purged. Mutation of the private copy by
+the host after readback, direct object-database mutation, graft/shallow state, malicious host
+executables and hostile in-process harness mutation remain residuals; they are not scientific
+or licence assumptions.
+
+**Reverses if:** a later dated prefreeze decision written before the first registered held-out
+comparator inference replaces this execution-custody mechanism with a stronger exact mechanism;
+or the owner/maintainer rejects this machinery before merge or freeze, in which case no
+measurement may cite it. A weakening after any output governed by these gates exists may not be
+applied retroactively.
+
 ## D135 — Synthetic label-source admissibility is separation-policy machinery, never independence proof or an H1a outcome
 
 2026-12-12. **Pre-measurement machinery decision. No frozen pre-registration text,
