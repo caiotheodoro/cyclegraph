@@ -6017,3 +6017,46 @@ comparator inference replaces this execution-custody mechanism with a stronger e
 or the owner/maintainer rejects this machinery before merge or freeze, in which case no
 measurement may cite it. A weakening after any output governed by these gates exists may not be
 applied retroactively.
+
+## D148 — Pinned upstream execution bytes are bound to the commit tree, never the mutable index
+
+2026-12-12. **Prefreeze engineering/evidence-custody correction before any comparator
+measurement, freeze tag, checkpoint download, model inference, licence acceptance, endpoint
+spend, corpus access or outcome row.** No frozen pre-registration text, historical result,
+D129 output-admission/scoring algebra, tolerance, seed, asset byte, paper source or owner
+decision is edited or created. `results/flow_gain_prior_methods.json` remains forbidden and
+absent in this lane. This entry governs machinery only; it is not comparator performance
+evidence and not a legal determination.
+
+Independent exact-head verification of D147 demonstrated a merge-blocking interposition:
+the custody verifier compared worktree bytes with object IDs read from the mutable Git index,
+but never bound those paths, modes or object IDs to the pinned commit tree. After a clean
+validation, an attacker could copy bytes from an already-existing pinned-tree blob onto
+`unimatch/unimatch.py` and stage that existing object under the module path. No object write,
+ref change, object-count change or harness patch was needed. Worktree bytes then matched the
+mutable staged index, so the private copy succeeded while falsely reporting the pinned commit;
+an arbitrary staged payload variant executed under the upstream module name. This is machinery
+evidence only and no comparator measurement occurred.
+
+The correction removes the index as measurement authority. Custody enumerates regular-file
+paths, modes and blob object IDs from the exact pinned commit tree in Git's disabled-replacement
+object view. Every such path must exist as a regular worktree file, carry the same executable
+or non-executable mode class, and recompute as that path's pinned blob object before copy.
+A staged index entry can no longer make donor or arbitrary bytes admissible, and skip-worktree
+or assume-unchanged flags cannot hide a substituted payload because the pinned-tree object
+comparison still fails. Regression fixtures cover the hidden-payload case and the verifier's
+existing-pinned-object impersonation; the independently supplied exploit script was rerun
+against the repair and both scan and copy fail closed with no copied payload. The private-copy
+write/readback, exact extra-payload scan, preloaded-module purge and bytecode-cache suppression
+from D146/D147 remain in force.
+
+Residuals remain hostile-host and platform boundaries: mutation of the private copy after
+readback, direct object-database mutation, graft/shallow state, malicious Git executables,
+hostile in-process harness mutation, cryptographic object collisions and platforms unable to
+represent the pinned executable mode class. They are not scientific or licence assumptions.
+
+**Reverses if:** a later dated prefreeze decision written before the first registered held-out
+comparator inference replaces this pinned-tree custody mechanism with a stronger exact
+mechanism; or the owner/maintainer rejects this machinery before merge or freeze, in which case
+no measurement may cite it. A weakening after any output governed by these gates exists may not
+be applied retroactively.
