@@ -5698,3 +5698,68 @@ the machinery-repair branch appear pre-decided, in which case the artifact is wi
 decision support and the owner-disposition question proceeds without it; or the owner later
 chooses one of the two disposition branches, in which case that later ruling supersedes only
 the unmade status here and never rewrites this entry or the terminal VISOR artifact.
+
+
+## D134 — Post-PR41 reproduction custody hardening binds object identity, machine identity, and derived-output admission
+
+2026-12-12. **Post hoc evidence-custody machinery correction. No frozen pre-registration text,
+protocol estimand, comparator algebra, measurement input, historical result artifact, measured
+value, corpus frame, licence state, human label, hosted external copy or scientific claim is
+edited or created.** This entry strengthens the synthetic reproduction machinery governed by
+D130 and D131; it is not a new measurement execution record and claims no corrected-driver
+end-to-end numerical lane execution.
+
+D131 closed editable-working-tree copying as an input lane but left four custody residuals.
+First, `git archive HEAD` was not yet bound to replacement-ref-disabled commit/tree/blob object
+identity, nor were archive transformations such as export-ignore or export-subst refused by
+object verification. Second, the byte execution record and semantic report did not carry a
+complete explicit source/image/canonical-environment identity family. Third, direct measurement
+and figure writers whose historical defaults name protected reference artifacts could still
+overwrite those artifacts outside the isolated regeneration boundary. Fourth, derived reports
+and evidence objects were not uniformly write-once or refused when their operator-selected paths
+aliased protected artifacts or tracked inputs.
+
+The corrected rule is as follows. Git custody commands scrub ambient `GIT_*` selection and
+configuration variables and disable replacement objects both in the environment and at the
+command boundary. The extraction resolves the exact commit, tree and object format, enumerates
+regular-file blob entries from that tree, and verifies every archive member's path, executable
+class, byte length and re-computed git blob object id. Tar encoding permission bits are not
+treated as committed identity because git stores only the executable class. Missing, extra,
+duplicate, nonregular, unsafe, transformed or object-mismatched entries fail closed. The git
+executable, object database, host tar/filesystem behavior and operator-controlled mounts remain
+trusted machinery residuals; this is an accident/contamination boundary, not a hostile-operator
+security boundary.
+
+Both lane reports carry exact source commit/tree/object-format identity, sanitized host,
+declared/local container-image and canonical numerical environment identity. Local image identity is machine-local custody provenance, not independent
+proof of image construction or registry identity. No ambient environment mapping, hostname,
+account, network identity, cloud instance identity, machine-id or secret-bearing state is
+recorded. The semantic comparison contract is read from the immutable committed-input
+extraction rather than reread from mutable checkout bytes after the clean-tree check.
+
+Protected-output custody is centralized. Direct writers for the protected seeds, interval and
+figure artifacts refuse exact, traversal, resolvable symlinked-parent, final-symlink and
+existing-hard-link aliases of protected reference bytes unless a fresh random file-plus-
+environment capability has been installed inside the reproduction driver's temporary isolated
+tree. The capability is explicitly an accident/contamination boundary and not a security
+boundary against a deliberate operator. Development regeneration uses explicit non-protected
+outputs. Byte evidence directories must be outside the repository input tree; byte execution
+records and semantic reports use no-replace write-once emission, refuse protected/tracked-input
+aliases both before the lane and again at write time, and the semantic container wrapper uses a
+fresh per-run report directory. A refusal report is still derived output and never becomes a
+rewrite target for inputs or immutable evidence.
+
+The pre-existing exactness contract is unchanged: seed sets, exact byte comparison, semantic
+tolerances, protected historical bytes, the carry-over exclusion and the machine-class scope
+are all unchanged. Focused synthetic negative controls cover archive transformation refusal,
+blob identity binding, protected writer refusal, symlink/hard-link aliases, evidence/report
+alias refusal, write-once behavior, contract extraction source and identity keys. No scientific,
+corpus, exposure, comparator or arbitrary-host reproduction claim is created.
+
+**Reverses if:** independent exact-head verification shows that mutable input bytes, archive
+transformations, replacement objects or protected/tracked-output aliases still cross the
+governed boundary, in which case the defective mechanism is repaired or the claim narrowed
+under a new dated entry; or the owner/maintainer rejects this custody design before merge, in
+which case it is superseded without effect on historical artifacts or measured values. A future
+owner-approved stronger supply-chain or hardware boundary may supersede the mechanism but does
+not reopen immutable historical evidence.

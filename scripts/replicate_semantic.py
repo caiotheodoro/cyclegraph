@@ -47,10 +47,11 @@ import shutil
 import subprocess
 import sys
 import tempfile
+from collections.abc import Iterable
 from pathlib import Path
 
 import reproduce
-from artifact_io import atomic_write_text
+from artifact_io import atomic_write_text_once
 from compare_flow_gain_semantic import (
     SemanticContractError,
     compare_artifact_files,
@@ -63,12 +64,14 @@ from canonical_numeric_runtime import (
     canonical_subprocess_env,
 )
 from host_fingerprint import host_fingerprint
+from protected_outputs import install_isolated_capability, tracked_input_alias
+from reproduction_evidence import environment_identity, image_identity
 
 ROOT = Path(__file__).resolve().parent.parent
 SEEDS = "results/flow_gain_seeds.json"
 INTERVALS = "results/flow_gain_seed_intervals.json"
 FIGURES = ("docs/assets/fig-flow-gain-light.svg", "docs/assets/fig-flow-gain-dark.svg")
-CONTRACT = ROOT / "scripts" / "semantic_reproduction_contract.json"
+CONTRACT_RELATIVE = "scripts/semantic_reproduction_contract.json"
 
 
 def _run(argv: list[str], cwd: Path, env: dict[str, str]) -> tuple[int, str]:
@@ -117,10 +120,29 @@ def main(argv: list[str] | None = None) -> int:
     args = parser.parse_args(argv)
 
     report_path = Path(args.report_out)
+    source_input_paths: Iterable[str]
+    source_commit = None
+    try:
+        source_commit, source_tree_id, source_object_format = reproduce.git_head_identity()
+        source_input_paths = reproduce.committed_regular_entries(
+            source_tree_id, source_object_format).keys()
+        source_input_error = None
+    except reproduce.ProtectedArtifactError as exc:
+        source_input_paths = ()
+        source_input_error = str(exc)
+    if source_input_error is not None:
+        print(f"REFUSING: committed input identity cannot be resolved, so a derived report "
+              f"output cannot be admitted safely: {source_input_error}", file=sys.stderr)
+        return 2
     protected_target = protected_report_path(report_path)
     if protected_target is not None:
         print(f"REFUSING: --report-out aliases protected artifact {protected_target}; "
               "reference bytes are never report rewrite targets", file=sys.stderr)
+        return 2
+    tracked_target = tracked_input_alias(ROOT, report_path, source_input_paths)
+    if tracked_target is not None:
+        print(f"REFUSING: --report-out aliases tracked input {tracked_target}; derived "
+              "reports are never source or governance rewrite targets", file=sys.stderr)
         return 2
 
     report: dict[str, object] = {
@@ -134,14 +156,36 @@ def main(argv: list[str] | None = None) -> int:
             "correction is post-outcome lane-structure governance recorded as such. This is not "
             "byte reproduction and never claims it; byte equality flags and exact probe output "
             "hashes are provenance only."),
-        "decision": "docs/DECISIONS.md D119, D120 and D121",
+        "decision": "docs/DECISIONS.md D119, D120, D121 and D134",
         "host_fingerprint": host_fingerprint(),
+        "source_identity": {
+            "commit": source_commit or "unresolved",
+            "tree": source_tree_id or "unresolved",
+            "object_format": source_object_format or "unresolved",
+            "replacement_objects_disabled": True,
+            "resolution_error": source_input_error,
+        },
+        "image_identity": image_identity(),
+        "environment_identity": environment_identity(),
     }
     def finish(verdict: str, failures: list[str], code: int) -> int:
         report["verdict"] = verdict
         report["failures"] = failures
+        write_protected = protected_report_path(report_path)
+        write_tracked = tracked_input_alias(ROOT, report_path, source_input_paths)
+        if write_protected is not None or write_tracked is not None:
+            alias = write_protected if write_protected is not None else write_tracked
+            kind = "protected artifact" if write_protected is not None else "tracked input"
+            print(f"REFUSING: semantic replication report aliases {kind} {alias} at write "
+                  "time; derived evidence was not written", file=sys.stderr)
+            return 1
         report_path.parent.mkdir(parents=True, exist_ok=True)
-        atomic_write_text(report_path, json.dumps(report, indent=1, sort_keys=True) + "\n")
+        try:
+            atomic_write_text_once(report_path, json.dumps(report, indent=1, sort_keys=True) + "\n")
+        except (OSError, FileExistsError) as exc:
+            print(f"REFUSING: semantic replication report cannot be written once: {exc}",
+                  file=sys.stderr)
+            return 1
         for failure in failures[:12]:
             print(f"semantic replication: {failure}", file=sys.stderr)
         print(f"semantic replication report written to {report_path}")
@@ -154,6 +198,7 @@ def main(argv: list[str] | None = None) -> int:
         "problems": tree_problems,
         "untracked_nonignored_files_refused": True,
         "staged_changes_refused": True,
+        "source_input_resolution_error": source_input_error,
     }
     if tree_problems:
         return finish("fail", ["the replication source tree is not exactly HEAD; commit, restore "
@@ -177,14 +222,6 @@ def main(argv: list[str] | None = None) -> int:
     report["raft_checkpoint_preflight"] = checkpoint_record
     if refusals:
         return finish("fail", [f"runtime refusal: {reason}" for reason in refusals], 2)
-    try:
-        contract, contract_sha256 = load_semantic_contract(CONTRACT)
-        seeds_spec = spec_for_artifact(contract, SEEDS)
-        intervals_spec = spec_for_artifact(contract, INTERVALS)
-    except SemanticContractError as exc:
-        return finish("fail", [f"semantic contract error: {exc}"], 2)
-    report["contract_sha256"] = contract_sha256
-
     py = sys.executable
     try:
         with tempfile.TemporaryDirectory(prefix="cyclegraph-replicate-") as temporary:
@@ -192,6 +229,16 @@ def main(argv: list[str] | None = None) -> int:
             custody = reproduce.copy_tracked_tree(workspace)
             if isinstance(custody, dict):
                 report["input_custody"] = custody
+            try:
+                # The comparison contract is read from the immutable committed-input extraction,
+                # never reread from mutable checkout bytes after the cleanliness check.
+                contract, contract_sha256 = load_semantic_contract(workspace / CONTRACT_RELATIVE)
+                seeds_spec = spec_for_artifact(contract, SEEDS)
+                intervals_spec = spec_for_artifact(contract, INTERVALS)
+            except SemanticContractError as exc:
+                return finish("fail", [f"semantic contract error: {exc}"], 2)
+            report["contract_sha256"] = contract_sha256
+            report["contract_source"] = "committed-input extraction"
             for relative in reproduce.PROTECTED:
                 (workspace / relative).unlink()
 
@@ -286,6 +333,7 @@ def main(argv: list[str] | None = None) -> int:
             }
 
             env = canonical_subprocess_env()
+            install_isolated_capability(workspace, env)
             env["PYTHONPATH"] = str(workspace / "src")
             steps = [
                 [py, "scripts/measure_flow_gain_seeds.py", "--seeds", "20", "--raft-seeds", "10",
