@@ -12,6 +12,7 @@ from __future__ import annotations
 import hashlib
 import json
 import re
+from collections.abc import Iterator
 from dataclasses import dataclass
 from datetime import datetime
 from pathlib import Path
@@ -920,20 +921,31 @@ def _graph_defects(
             dependency.append(f"{role}: dependency edge custody lane does not match production lane")
     color: dict[str, int] = {}
     cycle = False
-
-    def visit(node: str) -> None:
-        nonlocal cycle
-        color[node] = 1
-        for child in adjacency.get(node, []):
-            if color.get(child) == 1:
-                cycle = True
-            elif color.get(child, 0) == 0:
-                visit(child)
-        color[node] = 2
-
+    # Iterative depth-first traversal: hostile dependency depth must consume governed
+    # memory linearly, never the Python call stack. The iterator form preserves the same
+    # white/grey/black cycle semantics as recursive DFS without a recursion ceiling.
     for artifact_id in artifacts:
-        if color.get(artifact_id, 0) == 0:
-            visit(artifact_id)
+        if color.get(artifact_id, 0) != 0:
+            continue
+        color[artifact_id] = 1
+        traversal: list[tuple[str, Iterator[str]]] = [
+            (artifact_id, iter(adjacency.get(artifact_id, [])))
+        ]
+        while traversal:
+            node, child_iterator = traversal[-1]
+            descended = False
+            for child in child_iterator:
+                child_color = color.get(child, 0)
+                if child_color == 1:
+                    cycle = True
+                elif child_color == 0:
+                    color[child] = 1
+                    traversal.append((child, iter(adjacency.get(child, []))))
+                    descended = True
+                    break
+            if not descended:
+                color[node] = 2
+                traversal.pop()
     if cycle:
         dependency.append(f"{role}: dependency graph contains a cycle")
 
@@ -979,22 +991,25 @@ def _graph_defects(
 def verdict_overclaim_defects(value: JsonValue) -> list[str]:
     """Detect attempts to launder policy conformance into science, independence, or arm selection."""
     defects: list[str] = []
-
-    def walk(item: JsonValue, path: str) -> None:
+    # Iterative traversal keeps hostile nesting a validation cost rather than a Python
+    # recursion crash. Ordering is deterministic because children are pushed in reverse.
+    stack: list[tuple[JsonValue, str]] = [(value, "verdict")]
+    while stack:
+        item, path = stack.pop()
         if isinstance(item, str):
             upper = item.upper()
             for token in OVERCLAIM_TOKENS:
                 if token in upper:
                     defects.append(f"{path}: forbidden overclaim token {token}")
         elif isinstance(item, list):
-            for index, child in enumerate(item):
-                walk(child, f"{path}[{index}]")
+            for index in range(len(item) - 1, -1, -1):
+                stack.append((item[index], f"{path}[{index}]"))
         elif isinstance(item, dict):
-            for key, child in item.items():
-                walk(key, f"{path}.<key>")
-                walk(child, f"{path}.{key}")
+            entries = list(item.items())
+            for key, child in reversed(entries):
+                stack.append((child, f"{path}.{key}"))
+                stack.append((key, f"{path}.<key>"))
 
-    walk(value, "verdict")
     obj = _as_object(value)
     if obj is not None:
         if obj.get("proof_class") != PROOF_CLASS:

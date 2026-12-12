@@ -478,6 +478,96 @@ def test_dependency_cycle_is_fail_closed(tmp_path: Path) -> None:
     assert status(bundle) == "INADMISSIBLE_DEPENDENCY"
 
 
+def _insert_linear_dependency_chain(bundle: Path, role: str, depth: int) -> None:
+    """Replace one input edge with an exact schema-conformant synthetic artifact chain."""
+    path = bundle / role / "dependency_ledger.json"
+    ledger = load_obj(path)
+    artifacts = cast(list[JsonValue], ledger["artifacts"])
+    edges = cast(list[JsonValue], ledger["edges"])
+    lane = f"lane-{role}-synthetic"
+    raw_id = "artifact-shared-synthetic-frames"
+    terminal_id = f"artifact-{role}-label-rows"
+    raw_index = next(
+        index for index, edge_value in enumerate(edges)
+        if cast(JsonObject, edge_value)["parent_artifact_id"] == raw_id
+        and cast(JsonObject, edge_value)["child_artifact_id"] == terminal_id
+    )
+    edges.pop(raw_index)
+    by_id = {
+        cast(str, cast(JsonObject, artifact)["artifact_id"]): cast(JsonObject, artifact)
+        for artifact in artifacts
+    }
+    parent = by_id[raw_id]
+    terminal = by_id[terminal_id]
+    for index in range(depth):
+        artifact = _artifact(
+            f"artifact-{role}-linear-depth-{index:04d}",
+            sha256_bytes(f"{role}-linear-depth-{index}".encode("utf-8")),
+            role,
+            False,
+            "intermediate_dataset",
+        )
+        artifacts.append(cast(JsonValue, artifact))
+        edges.append(cast(JsonValue, _edge(parent, artifact, "raw_input", lane)))
+        parent = artifact
+    edges.append(cast(JsonValue, _edge(parent, terminal, "raw_input", lane)))
+    write_obj(path, ledger)
+
+
+def test_deep_dependency_chain_cli_completes_without_recursion_crash(tmp_path: Path) -> None:
+    bundle = copy_fixture(tmp_path)
+    _insert_linear_dependency_chain(bundle, "candidate", 1500)
+    out = tmp_path / "deep-verdict.json"
+    result = subprocess.run(
+        [
+            sys.executable, str(ROOT / "scripts" / "admit_label_sources.py"), str(bundle),
+            "--out", str(out), "--created-utc", CREATED,
+        ],
+        cwd=ROOT,
+        capture_output=True,
+        text=True,
+        check=False,
+        timeout=30,
+    )
+    assert "RecursionError" not in result.stderr
+    assert result.returncode == 0, result.stderr
+    verdict = load_obj(out)
+    assert verdict["status"] == "SEPARATION_POLICY_SATISFIED"
+    counts = cast(JsonObject, verdict["object_validation_counts"])
+    assert counts["dependency_edges"] == 1506
+
+
+def test_deep_dependency_cycle_fails_closed_without_recursion_crash(tmp_path: Path) -> None:
+    bundle = copy_fixture(tmp_path)
+    _insert_linear_dependency_chain(bundle, "candidate", 1500)
+    path = bundle / "candidate" / "dependency_ledger.json"
+    ledger = load_obj(path)
+    artifacts = cast(list[JsonValue], ledger["artifacts"])
+    by_id = {
+        cast(str, cast(JsonObject, artifact)["artifact_id"]): cast(JsonObject, artifact)
+        for artifact in artifacts
+    }
+    terminal = by_id["artifact-candidate-label-rows"]
+    first = by_id["artifact-candidate-linear-depth-0000"]
+    edges = cast(list[JsonValue], ledger["edges"])
+    edges.append(cast(JsonValue, _edge(terminal, first, "raw_input", "lane-candidate-synthetic")))
+    write_obj(path, ledger)
+    verdict = evaluate(bundle)
+    assert verdict["status"] == "INADMISSIBLE_DEPENDENCY"
+    assert any(
+        "cycle" in cast(str, reason)
+        for reason in cast(list[JsonValue], verdict["reason_details"])
+    )
+
+
+def test_deeply_nested_verdict_overclaim_scan_is_iterative() -> None:
+    nested: JsonValue = "INDEPENDENCE_PROVEN"
+    for _ in range(1500):
+        nested = [nested]
+    defects = verdict_overclaim_defects(nested)
+    assert any("INDEPENDENCE_PROVEN" in defect for defect in defects)
+
+
 def test_policy_cannot_claim_independence_and_is_evaluated_before_evidence(tmp_path: Path) -> None:
     bundle = copy_fixture(tmp_path)
 

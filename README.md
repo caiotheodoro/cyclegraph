@@ -167,7 +167,7 @@ not a claim that the file exists. Private pilot artifacts stay absent from the t
 | Claim | In plain words | State | Evidence | Decisions |
 |---|---|---|---|---|
 | `H1` | Duty cycle belongs to the clip, not to the labelling tool | **Not tested** | `results/pilot/h1.json` | D010, D018, D020, D038, D062, D069, D075 |
-| `H1a` | Independent label sources give the same duty cycle on the same clips | **Not tested** | `results/pilot/h1a.json` | D010, D018, D020, D038, D040, D062, D069, D075, D088, D089, D092, D093, D094, D096, D135 |
+| `H1a` | Independent label sources give the same duty cycle on the same clips | **Not tested** | `results/pilot/h1a.json` | D010, D018, D020, D038, D040, D062, D069, D075, D088, D089, D092, D093, D094, D096, D135, D139 |
 | `H1b` | Low and high sampling rates give the same duty cycle | **Holds in the pilot** | `results/pilot/h1b.json` | D010, D018, D020, D038, D062, D063, D069, D075 |
 | `H2` | Exertion frequency can be measured without first segmenting exertions | **Failed in the pilot** | `results/pilot/h2.json` | D005, D018, D020, D039, D040, D042, D046, D052, D058, D062, D088 |
 | `H2a` | Spectral frequency and transition counting agree where both resolve | **Failed in the pilot** | `results/pilot/h2a.json` | D005, D018, D020, D039, D040, D042, D046, D052, D058, D062, D088 |

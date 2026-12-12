@@ -17,6 +17,7 @@ from typing import cast
 ROOT = Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(ROOT / "src"))
 
+from artifact_io import atomic_write_bytes  # noqa: E402
 from cyclegraph.lsa import (  # noqa: E402
     ASSURANCE_LIMIT,
     DEFAULT_FORBIDDEN_EDGE_TYPES,
@@ -37,14 +38,14 @@ T4 = "2026-01-01T00:04:00Z"
 def write_obj(path: Path, obj: JsonObject) -> str:
     data = canonical_json_bytes(obj)
     path.parent.mkdir(parents=True, exist_ok=True)
-    path.write_bytes(data)
+    atomic_write_bytes(path, data)
     return sha256_bytes(data)
 
 
 def write_rows(path: Path, rows: list[JsonObject]) -> str:
     data = b"".join(canonical_json_bytes(row) for row in rows)
     path.parent.mkdir(parents=True, exist_ok=True)
-    path.write_bytes(data)
+    atomic_write_bytes(path, data)
     return sha256_bytes(data)
 
 

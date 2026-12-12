@@ -5583,3 +5583,35 @@ new dated entry; or a future owner/scientific ruling redefines the admissibility
 which case this machinery is evaluated against that ruling rather than silently reinterpreted.
 No future correction may retroactively convert `SEPARATION_POLICY_SATISFIED` into independence
 proof, an H1a verdict, or arm selection.
+
+## D139 — Dependency and verdict scans are iterative so hostile depth cannot crash admissibility evaluation
+
+2026-12-12. **Machinery defect correction under D135. No frozen pre-registration text,
+measurement contract, result artifact, corpus input, pilot value, human label, comparator
+outcome, licence representation, external hosted write, owner decision, or scientific outcome
+is edited or created.** H1a remains `UNTESTED`, and the owner decision about independent-source
+versus teacher-student substitution semantics remains unchanged and required.
+
+Independent adversarial verification demonstrated that D135's dependency-cycle detector used
+recursive graph traversal. A schema-conformant synthetic dependency chain deeper than Python's
+recursion ceiling could therefore terminate evaluation with an uncaught recursion error instead
+of a verdict. That violated the lane's fail-closed evidence-custody contract even though no
+scientific evidence or real label production was involved.
+
+The correction replaces recursive dependency cycle detection with iterative white/grey/black
+depth-first traversal and makes the verdict-overclaim tree scan iterative. The deterministic
+synthetic fixture generator's complete files also now pass through the repository's atomic
+single-file write boundary rather than direct path writes; regeneration remains allowed for
+these synthetic fixtures and is byte-identical. Regression fixtures in
+`tests/test_lsa_admissibility.py` now cover a schema-conformant synthetic candidate
+dependency chain at 1,500 inserted artifacts through the real CLI, a same-depth cyclic chain
+that must return `INADMISSIBLE_DEPENDENCY`, and a same-depth nested hostile verdict object for
+the anti-overclaim scan. These fixtures remain synthetic machinery evidence only. They do not
+make separation statistically independent, repair D038's terminal probe/judge training lineage,
+compute agreement, select an arm, or alter any measured or terminal artifact.
+
+**Reverses if:** the owner or maintainer rejects this defect correction before merge; a defect
+in the iterative traversal or its regression fixtures is demonstrated and corrected under a new
+dated entry; or a future governed schema revision replaces the dependency evidence model. No
+reversal may retroactively convert `SEPARATION_POLICY_SATISFIED` into independence proof, an
+H1a verdict, or arm selection.

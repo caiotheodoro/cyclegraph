@@ -80,7 +80,11 @@ hashes, edge type, stage, and custody lane. The validator constructs the transit
 of each role's sealed rows. It rejects dependency cycles, endpoints outside the closure,
 repeated edges, artifacts that do not reach the production output, frozen inputs that do not
 reach the output, lane mismatches, and shared/external inputs that are absent from or different
-from the frozen input manifest.
+from the frozen input manifest. Cycle detection and ancestry traversal are iterative, as are
+the identifier and verdict-overclaim tree scans. A schema-conformant dependency chain deeper
+than Python's recursion ceiling therefore remains ordinary evidence to validate: a valid chain
+can satisfy the separation policy, while a cyclic or contaminated chain returns a fail-closed
+verdict. Neither case may terminate as an uncaught evaluator recursion error.
 
 Contamination is transitive. A reference output or output-derived artifact that reaches the
 candidate's training data, model weights, prompt lineage, calibration, threshold, frame
