@@ -21,7 +21,6 @@ if ! command -v docker >/dev/null 2>&1; then
 fi
 
 mkdir -p "$CACHE" "$ROOT/results"
-docker build -f "$ROOT/Dockerfile.reproduce" -t "$IMAGE" "$ROOT"
 
 HEAD_COMMIT=$(git_clean -C "$ROOT" rev-parse --verify 'HEAD^{commit}') || {
     echo "REFUSING: comparator launcher cannot resolve the exact HEAD commit." >&2
@@ -43,6 +42,10 @@ trap cleanup EXIT
 git_clean clone --no-local --no-checkout --quiet "$ROOT" "$HARNESS"
 git_clean -C "$HARNESS" checkout --quiet --detach "$HEAD_COMMIT"
 python3 "$ROOT/scripts/audit_exact_worktree.py" "$HARNESS" "$HEAD_COMMIT"
+
+# Build from the audited harness rather than the mutable launcher checkout. Image content is
+# therefore governed by the same exact committed-byte boundary as the executed harness.
+docker build -f "$HARNESS/Dockerfile.reproduce" -t "$IMAGE" "$HARNESS"
 
 run_container() {
     docker run --rm \

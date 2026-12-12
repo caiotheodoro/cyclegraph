@@ -471,6 +471,13 @@ def test_fetch_script_is_shell_parseable_and_pins_every_external_input() -> None
     assert "--memory=20g --memory-swap=20g" in runner
     assert "timeout --signal=TERM --kill-after=10s 12h" in runner
     assert ':/torch-home:ro' in runner
+    assert 'audit_exact_worktree.py' in runner
+    assert '-v "$HARNESS:/work:ro"' in runner
+    assert '-v "$ROOT:/work:ro"' not in runner
+    assert '"$HARNESS/Dockerfile.reproduce"' in runner
+    assert '"$ROOT/Dockerfile.reproduce"' not in runner
+    assert runner.index('clone --no-local --no-checkout') < runner.index('docker build')
+    assert runner.index('audit_exact_worktree.py') < runner.index('docker build')
 
 
 def test_container_runner_executes_an_exact_clone_without_ignored_payloads(tmp_path: Path) -> None:

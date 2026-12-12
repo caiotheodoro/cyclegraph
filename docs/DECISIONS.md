@@ -6253,3 +6253,40 @@ verified by the harness are satisfied.
 stronger exact mechanism; or the owner/maintainer rejects this machinery before merge, in
 which case no comparator preparation evidence may cite it. A weakening after evidence governed
 by this wrapper exists may not be applied retroactively.
+
+## D158 — Comparator numerical images build only from the audited exact-HEAD harness clone
+
+2026-12-12. **Engineering/evidence-custody correction before the comparator freeze gate, any
+comparator asset fetch, comparator inference, corpus access, licence acceptance, endpoint
+spend or new scientific outcome.** No frozen pre-registration text, registration, schema,
+seed, threshold, model semantics, historical result, artifact byte, paper source or owner
+decision is edited or created. This entry governs comparator container construction only; it
+is not numerical evidence and does not permit a comparator outcome row.
+
+D156 moved comparator harness execution into an audited exact-HEAD clone, but the launcher
+still built the numerical image with the mutable source checkout as both Dockerfile path and
+build context. That left a distinct substitution path before container execution: ignored or
+untracked payload in the launcher checkout could enter image construction even though it could
+not enter the later `/work` harness mount. The measurement's internal gates did not repair that
+boundary because they execute inside the already constructed image. The attack class is
+ordinary filesystem state in an exact-byte tracked checkout, not a malicious Docker daemon or
+host compromise.
+
+The correction orders the boundary explicitly: resolve exact `HEAD`; clone and audit the
+harness; then run `docker build` with `$HARNESS/Dockerfile.reproduce` as the Dockerfile and
+`$HARNESS` as the complete build context. The mutable launcher checkout is no longer either
+build input or executed harness tree. Structural tests require this clone/audit-before-build
+ordering and reject a Dockerfile or build context rooted at the launcher checkout; the existing
+argv/filesystem-recording fake-Docker regression continues to prove the executed clone omits
+ignored payload without building an image or measuring anything.
+
+This does not make the base-image registry response immutable beyond the already pinned digest,
+a malicious Docker daemon, a dirty launcher shell or host compromise part of the claimed
+boundary. It closes the narrower demonstrated class: mutable launcher-checkout payload becoming
+numerical-image content before exact harness execution. It does not satisfy the comparator
+freeze gate, authorize any artifact download or inference, or create an outcome-like row.
+
+**Reverses if:** a later dated pre-measurement decision replaces this exact image-build custody
+with a stronger exact mechanism; or the owner/maintainer rejects this machinery before merge,
+in which case no comparator preparation evidence may cite it. A weakening after evidence
+governed by this wrapper exists may not be applied retroactively.
