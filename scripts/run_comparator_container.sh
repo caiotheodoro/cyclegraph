@@ -55,7 +55,7 @@ git_clean -C "$ROOT" cat-file blob "$HEAD_COMMIT:scripts/audit_exact_worktree.py
     echo "REFUSING: exact audit helper is absent from the pinned HEAD commit." >&2
     exit 2
 }
-python3 -I "$AUDIT_SCRIPT" "$HARNESS" "$HEAD_COMMIT"
+env -i PATH="$PATH" HOME="$HOME" TMPDIR="${TMPDIR:-/tmp}" python3 -I -S "$AUDIT_SCRIPT" "$HARNESS" "$HEAD_COMMIT"
 
 # Build from the audited harness rather than the mutable launcher checkout. Image content is
 # therefore governed by the same exact committed-byte boundary as the executed harness.
