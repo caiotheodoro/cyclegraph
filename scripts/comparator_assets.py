@@ -36,6 +36,10 @@ GMFLOW_CHECKPOINT = Path("third_party/checkpoints/gmflow-scale1-things-e9887eda.
 COTRACKER_CHECKPOINT = Path("third_party/checkpoints/cotracker3-scaled_offline-bf55ea50.pth")
 LICENCE_ATTESTATION = Path("third_party/licence-attestation.json")
 LICENCE_ATTESTATION_SCHEMA = "cyclegraph-comparator-licence-attestation-v2"
+WORKTREE_OBJECT_BINDING_MODE = (
+    "every tracked regular file recomputed as its exact Git blob object; "
+    "pinned commit tree paths/modes/blob objects; no untracked or ignored "
+    "execution-visible payload anywhere in the source tree")
 
 # Static upstream evidence opened during the issue-36 prefreeze audit. These constants are
 # provenance pins only: they say exactly which public bytes were inspected, never what the law
@@ -228,6 +232,19 @@ def sha256_file(path: Path, *, symlink_boundary: Path | None = None) -> tuple[st
     return digest.hexdigest(), size
 
 
+def git_environment() -> dict[str, str]:
+    """Git environment with ambient repository-selection and config injection removed.
+
+    `GIT_CONFIG_*`, fsmonitor hooks and repository-selection variables process before the
+    command's own explicit arguments. Measurement Git reads therefore receive no ambient
+    `GIT_*` variable at all; replace objects stay disabled redundantly in the child.
+    """
+    env = {key: value for key, value in os.environ.items() if not key.startswith("GIT_")}
+    env["GIT_OPTIONAL_LOCKS"] = "0"
+    env["GIT_NO_REPLACE_OBJECTS"] = "1"
+    return env
+
+
 def _git_object_command(*args: str) -> list[str]:
     """A Git command in the disabled-replacement object view.
 
@@ -241,7 +258,8 @@ def _git_object_command(*args: str) -> list[str]:
 
 def _git_head(path: Path) -> str:
     result = subprocess.run(
-        _git_object_command("rev-parse", "HEAD"), cwd=path, capture_output=True, text=True, check=False
+        _git_object_command("rev-parse", "HEAD"), cwd=path, capture_output=True, text=True, check=False,
+        env=git_environment()
     )
     revision = result.stdout.strip()
     if result.returncode != 0 or len(revision) != 40 or any(
@@ -253,7 +271,7 @@ def _git_head(path: Path) -> str:
 def _git_status_porcelain(path: Path) -> str | None:
     result = subprocess.run(
         _git_object_command("status", "--porcelain=v1", "--untracked-files=all"),
-        cwd=path, capture_output=True, text=True, check=False
+        cwd=path, capture_output=True, text=True, check=False, env=git_environment()
     )
     if result.returncode != 0:
         return "git-status-failed"
@@ -262,7 +280,7 @@ def _git_status_porcelain(path: Path) -> str | None:
 
 def _git_object_format(path: Path) -> str:
     result = subprocess.run(_git_object_command("rev-parse", "--show-object-format"), cwd=path,
-                            capture_output=True, text=True, check=False)
+                            capture_output=True, text=True, check=False, env=git_environment())
     fmt = result.stdout.strip()
     if result.returncode != 0 or fmt not in ("sha1", "sha256"):
         raise AssetGovernanceError(f"source asset object format is unauditable: {path}")
@@ -278,7 +296,7 @@ def _git_commit_tree_entries(path: Path, commit: str) -> dict[bytes, tuple[str, 
     """
     result = subprocess.run(
         _git_object_command("ls-tree", "-r", "--full-tree", "-z", commit), cwd=path,
-        capture_output=True, check=False)
+        capture_output=True, check=False, env=git_environment())
     if result.returncode != 0:
         raise AssetGovernanceError(
             f"source asset pinned commit tree cannot be enumerated: {path}")
@@ -550,9 +568,7 @@ def _verify_source_asset(root: Path, key: str, spec: Mapping[str, Any]) -> dict[
         "observed_revision": head,
         "licence_status": spec["licence_status"],
         "worktree_object_binding": {
-            "mode": ("every tracked regular file recomputed as its exact Git blob object; "
-                     "pinned commit tree paths/modes/blob objects; no untracked or ignored "
-                     "execution-visible payload anywhere in the source tree"),
+            "mode": WORKTREE_OBJECT_BINDING_MODE,
             **byte_binding,
         },
         "licence_evidence": licence_evidence,
