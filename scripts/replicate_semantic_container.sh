@@ -19,23 +19,10 @@ git_clean() {
     GIT_CONFIG_GLOBAL=/dev/null git --no-replace-objects -c core.fsmonitor=false "$@"
 }
 
-# Cheap host-side custody refusal before even a container build is spent. The in-container
-# driver repeats the complete check and, more importantly, extracts immutable HEAD bytes; this
-# preflight only avoids spending packaging work on a tree that cannot be reproduction input.
-if ! git_clean -C "$ROOT" diff --quiet HEAD -- >/dev/null 2>&1 || \
-   ! git_clean -C "$ROOT" diff --cached --quiet HEAD -- >/dev/null 2>&1; then
-    echo "REFUSING: semantic replication requires the tracked source tree to equal HEAD exactly." >&2
-    exit 2
-fi
-STATUS=$(git_clean -C "$ROOT" status --porcelain=v1 --untracked-files=all 2>/dev/null) || {
-    echo "REFUSING: git status failed; input custody cannot be audited." >&2
-    exit 2
-}
-if [ -n "$STATUS" ]; then
-    echo "REFUSING: semantic replication requires a clean non-ignored tree with no staged or untracked input." >&2
-    exit 2
-fi
-
+# No host-side worktree status/diff preflight runs here. Those Git commands can execute
+# mutable local filter configuration while merely inspecting a dirty tree. Custody instead comes
+# from cloning exact HEAD and auditing the fresh harness before any build or harness execution;
+# dirty or ignored launcher-checkout state is simply not reproduction input.
 if ! command -v docker >/dev/null 2>&1; then
     echo "REFUSING: semantic replication requires Docker for the pinned numerical OS boundary." >&2
     exit 2

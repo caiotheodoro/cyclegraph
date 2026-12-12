@@ -6453,3 +6453,44 @@ download or inference, or create an outcome-like row.
 exact mechanism; or the owner/maintainer rejects this machinery before merge, in which case no
 comparator preparation evidence may cite it. A weakening after evidence governed by this wrapper
 exists may not be applied retroactively.
+
+## D161 — Launcher-checkout dirt is non-input, never inspected by executable Git filter paths
+
+2026-12-12. **Engineering/evidence-custody correction before any comparator measurement,
+corpus access, licence acceptance, endpoint spend or new scientific outcome.** No frozen
+pre-registration text, historical result, tolerance, seed, artifact byte, paper source or
+owner decision is edited or created. This entry governs reproduction and semantic-replication
+launch machinery only; it is not numerical evidence and does not alter any measured value.
+
+Earlier reproduction wrappers used host-side `git diff` and `git status` as a cheap clean-tree
+preflight. That control was both redundant and unsafe as a custody boundary. Ordinary mutable
+Git metadata can pair a local filter command with local info attributes; when a same-size dirty
+file forces content comparison, even status/diff inspection executes that filter with launcher
+privileges before the exact harness exists. Thus the preflight itself reopened the pre-gate
+execution class it was meant to police. The exact input is the resolved `HEAD` commit, not the
+mutable checkout. Dirty tracked bytes, staged bytes, ignored bytecode and untracked launcher
+payload are non-input by construction once the harness is cloned and audited; inspecting them
+with executable Git conversion paths adds risk and no evidence.
+
+The correction removes those host-side worktree status/diff preflights entirely. The wrappers
+still resolve exact `HEAD` with sanitized plumbing, clone it, extract the pinned audit helper
+blob, execute that helper in isolated mode outside mutable import paths, audit the fresh harness,
+build only from it, and mount only it. A same-size dirty tracked file with a live executable
+filter/attribute control is included in the regression fixture: an ordinary status probe proves
+the filter is armed, while the wrapper neither executes the filter nor admits the dirty bytes
+into the harness. This changes operator-facing behavior deliberately: a dirty launcher checkout
+no longer causes a preflight refusal because that checkout is not measurement input. The exact
+input commit and image identity remain explicit in evidence, and the in-container driver's
+immutable extraction/custody checks still run inside the audited harness.
+
+The same repair hardens the audit helper itself. Directory enumeration errors now fail closed
+rather than letting `os.walk` silently skip an unreadable directory, and child Git environments
+are reduced to explicit process basics plus the Git safety overrides instead of inheriting
+unrelated ambient loader or execution variables. These are fail-closed audit corrections only;
+they do not broaden the claimed boundary to malicious binaries, dirty launcher shell text,
+direct object-database mutation, a hostile Docker daemon, post-check mutation or host compromise.
+
+**Reverses if:** a later dated pre-measurement decision implements a stronger safe operator
+cleanliness check without executable mutable conversion paths; or the owner/maintainer rejects
+this machinery before merge, in which case no reproduction evidence may cite it. A weakening
+after evidence governed by these wrappers exists may not be applied retroactively.

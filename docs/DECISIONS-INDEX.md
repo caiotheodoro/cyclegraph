@@ -150,3 +150,4 @@ append-only, and the entries themselves are the authority.
 | [D158](DECISIONS.md#d158--comparator-numerical-images-build-only-from-the-audited-exact-head-harness-clone) | 2026-12-12 | Comparator numerical images build only from the audited exact-HEAD harness clone | — | — |
 | [D159](DECISIONS.md#d159--exact-audit-helpers-execute-as-pinned-blob-bytes-outside-every-mutable-import-path) | 2026-12-12 | Exact audit helpers execute as pinned blob bytes outside every mutable import path | — | — |
 | [D160](DECISIONS.md#d160--comparator-audit-bootstrap-executes-pinned-blob-bytes-outside-every-mutable-import-path) | 2026-12-12 | Comparator audit bootstrap executes pinned blob bytes outside every mutable import path | — | — |
+| [D161](DECISIONS.md#d161--launcher-checkout-dirt-is-non-input-never-inspected-by-executable-git-filter-paths) | 2026-12-12 | Launcher-checkout dirt is non-input, never inspected by executable Git filter paths | — | — |

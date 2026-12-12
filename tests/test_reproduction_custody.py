@@ -229,9 +229,34 @@ def test_container_wrappers_execute_an_exact_clone_without_ignored_payloads(
         target.write_text((ROOT / "scripts" / name).read_text())
         target.chmod(0o755)
     (repo / ".gitignore").write_text("__pycache__/\n*.py[cod]\n")
+    (repo / "input.txt").write_text("clean\n")
     _commit_all(repo)
     linked = tmp_path / ("linked-" + script_name.replace(".sh", ""))
     _git(repo, "worktree", "add", "--detach", str(linked), "HEAD")
+
+    (linked / "input.txt").write_text("dirty\n")
+    filter_exec = tmp_path / ("filter-exec-" + script_name + ".sh")
+    filter_exec.write_text(
+        "#!/bin/sh\n"
+        "echo filter-exec > \"$FILTER_MARKER\"\n"
+        "cat\n")
+    filter_exec.chmod(0o755)
+    raw_common = _git(linked, "rev-parse", "--git-common-dir")
+    common_path = Path(raw_common)
+    if not common_path.is_absolute():
+        common_path = (linked / common_path).resolve()
+    with (common_path / "config").open("a") as handle:
+        handle.write(f'[filter "evil"]\nclean={filter_exec}\n')
+    info = common_path / "info"
+    info.mkdir(exist_ok=True)
+    (info / "attributes").write_text("input.txt filter=evil\n")
+    filter_marker = tmp_path / ("filter-marker-" + script_name)
+    filter_probe_env = os.environ.copy()
+    filter_probe_env["FILTER_MARKER"] = str(filter_marker)
+    subprocess.run(["git", "status", "--porcelain=v1"], cwd=linked,
+                   env=filter_probe_env, check=True, capture_output=True)
+    assert filter_marker.read_text() == "filter-exec\n"
+    filter_marker.unlink()
 
     payload = linked / "scripts" / "__pycache__" / "hostile.cpython-311.pyc"
     payload.parent.mkdir()
@@ -251,7 +276,7 @@ def test_container_wrappers_execute_an_exact_clone_without_ignored_payloads(
                    env=probe_env, check=True)
     assert shadow_marker.read_text() == "executed"
     shadow_marker.unlink()
-    assert _git(linked, "status", "--porcelain=v1", "--untracked-files=all") == ""
+    assert _git(linked, "status", "--porcelain=v1", "--untracked-files=all") == "M input.txt"
 
     fakebin = tmp_path / ("fakebin-" + script_name)
     fakebin.mkdir()
@@ -292,6 +317,7 @@ def test_container_wrappers_execute_an_exact_clone_without_ignored_payloads(
     env["RECORD_OUT"] = str(record_out)
     env["LINKED"] = str(linked)
     env["SHADOW_MARKER"] = str(shadow_marker)
+    env["FILTER_MARKER"] = str(filter_marker)
     env["XDG_CACHE_HOME"] = str(tmp_path / ("cache-" + script_name))
     runner = linked / "scripts" / script_name
     completed = subprocess.run(["/bin/sh", str(runner)], cwd=linked, env=env,
@@ -303,4 +329,5 @@ def test_container_wrappers_execute_an_exact_clone_without_ignored_payloads(
     assert record["payload_exists"] is False
     assert record["same_as_linked"] is False
     assert not shadow_marker.exists()
+    assert not filter_marker.exists()
     assert f"{linked}:/work:ro" not in record["argv"]
