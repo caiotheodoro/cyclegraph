@@ -5464,3 +5464,72 @@ R6 and every dependent wording correction are revisited under a new dated entry;
 or maintainer rejects this documentation correction before merge, in which case it is
 superseded without altering D079's recorded result. A later external hosted correction does not
 reverse this entry; it only retires the stale-hosted-blocker disclosure after read-back evidence.
+
+## D129 — Prefreeze comparator output-object algebra: exact plain arrays, one validation/scoring representation, and fail-closed auxiliary evidence
+
+2026-12-12. **Prefreeze comparator-harness decision made before any implementation in this
+redesign line and before any comparator measurement exists.** No frozen pre-registration text,
+`CONTRACTS.md`, result artifact, measurement input, seed, upstream asset, paper source, or
+measurement outcome is edited or created. This is a synthetic-fixture output-contract design
+decision for issue #18, not a measurement amendment and not evidence about any comparator.
+
+The comparator output contract is an object algebra, not a collection of local repairs. At the
+central harness boundary, dense-flow evidence returned by a comparator is admissible only as an
+exact plain `numpy.ndarray`: the object identity test is `type(value) is numpy.ndarray`, not
+`isinstance`. The exact object must then have the registered dense shape `(H, W, 2)`, exact
+`float32` dtype, and finite values. Every ndarray subclass is outside the contract, including
+`numpy.ma.MaskedArray`, `numpy.memmap`, `numpy.matrix`, user subclasses, hostile subclasses,
+and subclasses that are otherwise convertible through `__array__`. Foreign objects exposing
+`__array__`, torch-like objects, lists, scalar values, object arrays, structured arrays, and
+other non-plain representations are likewise rejected. The rejection is a typed comparator
+output-validation failure counted in that comparator's row; it occurs before any mask-aware
+operation, dtype readback beyond exact-type admission, scoring indexing, arithmetic, or
+serialization. Missing data are never implicitly zero.
+
+Validation and scoring share one representation. There is no mask-aware `numpy.isfinite` on a
+masked object followed by base-data stripping, and there is no `numpy.asarray` conversion after
+validation that can strip an abstraction. The object validated is the object whose registered
+support is scored. Finite-only validation therefore means the actual scored buffer. A
+comparator output carrying NaN or Infinity anywhere in its dense buffer is invalid for every
+comparator and floor other than the one exact-oracle exception below; hidden, masked, missing,
+or repairable values do not exist in this algebra.
+
+The sole scored-support exception is preserved only for `type(estimator) is OracleFields`, the
+harness-owned exact oracle ceiling. For that exact type only, renderer invalid-ray NaN absence
+markers outside the scored support may remain unread while every position inside the scored
+support is finite; Infinity remains invalid everywhere. The exception is not inherited by
+oracle subclasses and never applies to comparator arms, zero-motion/background-lock floors,
+track adapters, or output objects merely shaped like oracle output. Harness-owned input,
+truth, renderer, scorer, provenance, licence, budget, execution-audit, artifact-integrity and
+write-once violations remain harness-invalid and invalidate the run or artifact admission;
+they are never comparator outcomes.
+
+CoTracker auxiliary evidence follows the same algebra. Query, track, and visibility arrays
+must be exact plain arrays at the central boundary after explicit adapter conversion from the
+foreign runtime representation. The adapter may convert numeric dtype by an explicit NumPy
+copying operation only after exact plain-array admission; it may not use an
+abstraction-stripping conversion to smuggle a subclass or foreign object through. Central
+inspection rejects or fails closed on non-plain arrays, malformed shapes, non-floating track
+dtype, non-exact Boolean visibility, object/structured arrays, and conversion objects.
+Visibility is exact Boolean semantics, never nonzero casting. Track endpoint reductions are
+computed in float64 over the numerically reducible support; count zero is explicit absence,
+never NaN, Infinity, or zero-imputed success. Auxiliary metric exceptions are contained as
+typed comparator failures when they depend on comparator output, while harness-owned truth and
+mask defects remain run-invalidating.
+
+The implementation must also preserve the positive prefreeze protections established by the
+terminal evidence line without importing its rejected masked-output semantics: float64
+overflow-aware vector norms and finite reductions; strict finite JSON rows or typed counted
+failures; exception containment for output-dependent validation and scoring; defensive input
+copies plus canonical input integrity checks; exact freeze/provenance/license/audit surfaces;
+write-once outcome admission; and CMP-H1/CMP-H2/CMP-H3 namespace separation from the pilot
+H1/H2 family. Ordinary finite controls, extreme finite numeric values, hostile subclasses,
+masked arrays at every support position, memmap/matrix subclasses, foreign conversion objects,
+malformed auxiliary arrays, provenance/license regressions, input isolation, and write-once
+behavior are synthetic regression fixtures, not measurements.
+
+**Reverses if:** a later dated prefreeze decision written before the registered held-out
+measurement replaces this object algebra with an explicitly registered richer missing-data
+representation and exact adapter semantics; or the owner/maintainer rejects this prefreeze
+redesign before merge or freeze, in which case no measurement may cite it. A weakening after
+any output governed by this algebra exists may not be applied retroactively.
