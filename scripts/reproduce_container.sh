@@ -36,9 +36,6 @@ if ! command -v docker >/dev/null 2>&1; then
 fi
 
 mkdir -p "$CACHE" "$EVIDENCE"
-docker build -f "$ROOT/Dockerfile.reproduce" -t "$IMAGE" "$ROOT"
-IMAGE_ID=$(docker image inspect --format '{{.Id}}' "$IMAGE")
-IMAGE_REPO_DIGESTS=$(docker image inspect --format '{{json .RepoDigests}}' "$IMAGE")
 
 HEAD_COMMIT=$(git_clean -C "$ROOT" rev-parse --verify 'HEAD^{commit}') || {
     echo "REFUSING: reproduction launcher cannot resolve the exact HEAD commit." >&2
@@ -59,6 +56,12 @@ trap cleanup EXIT
 git_clean clone --no-local --no-checkout --quiet "$ROOT" "$HARNESS"
 git_clean -C "$HARNESS" checkout --quiet --detach "$HEAD_COMMIT"
 python3 "$ROOT/scripts/audit_exact_worktree.py" "$HARNESS" "$HEAD_COMMIT"
+
+# Build from the audited harness rather than the mutable launcher checkout. Image content is
+# therefore governed by the same exact committed-byte boundary as the executed harness.
+docker build -f "$HARNESS/Dockerfile.reproduce" -t "$IMAGE" "$HARNESS"
+IMAGE_ID=$(docker image inspect --format '{{.Id}}' "$IMAGE")
+IMAGE_REPO_DIGESTS=$(docker image inspect --format '{{json .RepoDigests}}' "$IMAGE")
 
 run_container() {
     docker run --rm \
