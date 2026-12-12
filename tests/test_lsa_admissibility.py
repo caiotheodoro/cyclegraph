@@ -7,6 +7,7 @@ never treat separation-policy conformance as independence proof.
 from __future__ import annotations
 
 import json
+import re
 import shutil
 import subprocess
 import sys
@@ -900,6 +901,33 @@ def test_verdict_schema_rejects_independence_h1a_arm_and_owner_overclaims(tmp_pa
         defects = validate_verdict_object(cast(JsonObject, hostile))
         assert defects, token
         assert any(token in defect for defect in defects) or any("status outside" in defect for defect in defects)
+
+
+def test_positive_verdict_digests_freeform_identifiers_and_claim_text(tmp_path: Path) -> None:
+    bundle = copy_fixture(tmp_path)
+
+    def claim_text(obj: JsonObject) -> None:
+        obj["source_instance_id"] = "H1a holds"
+
+    mutate_obj(bundle / "candidate" / "role_declaration.json", claim_text)
+    verdict = evaluate(bundle)
+    assert verdict["status"] == "SEPARATION_POLICY_SATISFIED"
+    assert validate_verdict_object(verdict) == []
+    flattened = json.dumps(verdict)
+    assert "H1a holds" not in flattened
+    assert "source-instance-candidate-synthetic-v0" not in flattened
+    assert "source-instance-reference-synthetic-v0" not in flattened
+    assert "policy-synthetic-separation-v0" not in flattened
+    candidate = cast(JsonObject, verdict["candidate"])
+    reference = cast(JsonObject, verdict["reference"])
+    assert cast(str, candidate["source_instance_id_sha256"]) != cast(
+        str, reference["source_instance_id_sha256"])
+    assert re.fullmatch(r"[0-9a-f]{64}", cast(str, verdict["policy_id_sha256"]))
+
+
+def test_overclaim_scanner_normalizes_whitespace_and_punctuation() -> None:
+    defects = verdict_overclaim_defects("H1a holds")
+    assert any("H1A_HOLDS" in defect for defect in defects)
 
 
 def test_verdict_is_not_a_label_file_or_h1a_result(tmp_path: Path) -> None:
