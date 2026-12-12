@@ -92,9 +92,9 @@ class GmflowFlow:
                 f"GMFlow checkpoint sha256 is {actual}, not {GMFLOW_CHECKPOINT_SHA256}")
         torch = self._torch
         if torch is None:
-            import torch
+            import torch as torch_runtime
 
-            torch = torch
+            torch = torch_runtime
         factory = self._model_factory
         if factory is None:
             sys.path.insert(0, str(self._root))
@@ -126,7 +126,7 @@ class GmflowFlow:
             return cast(Callable[..., Any], interpolate)
         import torch.nn.functional as F
 
-        return F.interpolate
+        return cast(Callable[..., Any], F.interpolate)
 
     def flow(self, first: npt.NDArray[np.uint8],
              second: npt.NDArray[np.uint8]) -> Flow | None:
