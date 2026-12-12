@@ -127,7 +127,14 @@ does not decide them.
 **Seeds.** 1000--1019 inclusive. They are disjoint from every integer in a seed-like field in
 tracked result JSON at the preparation base as a tripwire, not proof of non-contamination.
 Strings, floats, booleans, compressed payloads, values under nonseed key names, deleted files,
-notebooks, logs and operator memory escape this tripwire. The recursive scan ontology is exact: a JSON object key is seed-like when its lowercase ASCII
+notebooks, logs and operator memory escape this tripwire. The scan's file-selection ontology is
+exact: every tracked blob under `results/` is enumerated and recorded with its object identity
+and content hash, so no tracked file is invisible to the scan; strict duplicate-rejecting JSON
+parsing is attempted on every blob rather than on a filename-selected subset, so case variants
+such as `upper.JSON` and JSON bytes under extensionless or other filenames are still scanned. A
+parse failure is malformed and fails closed whenever the bytes are JSON-shaped — the lowercase
+path ends `.json` or the bytes open with `{` or `[` — while empty or binary blobs that make no
+JSON claim are recorded as non-JSON without seed scanning. The recursive scan ontology is exact: a JSON object key is seed-like when its lowercase ASCII
 form contains the substring `seed`; integer scalar values and integer items in lists under such
 a key are scanned recursively through JSON objects and lists. This includes `seed_values` and
 `seed_indices`. Development smoke tests, if any, may use seeds 0--19 only and are never written as results.
@@ -182,12 +189,18 @@ visible in both frames expanded through `_constant_field`, and abstention when f
 points are visible in both frames. For the registered two-frame input, CoTracker tracks must
 have exactly shape `(2, 400, 2)` and visibility exactly `(2, 400)`. Visibility must arrive as
 an exact plain numpy array with Boolean dtype exactly; no subclass, nonzero cast, probability
-threshold, integer mask, object array or continuous confidence value is registered. Because this prefreeze lane has not independently
-established upstream probability semantics, no threshold is invented: probabilistic or otherwise
-wrong-typed visibility is a counted comparator failure/contract blocker, never laundered into
-Boolean visibility. Until the pinned upstream visibility semantics are inspected under owner
-governance, probabilistic output is an unresolved blocker for interpreting P3 visibility, not a
-license to invent a threshold. An extra frame, missing frame, wrong query count or malformed
+threshold invented by this harness, integer mask, object array or continuous confidence value
+is registered. The pinned upstream inspection closed the type/meaning question without changing
+this admission algebra: the raw offline model emits a learned sigmoid visibility prediction
+(`cotracker3_offline.py` lines 204-216 and 233 at the pinned commit); the public
+`CoTrackerPredictor` thresholds it at 0.9 (`cotracker/predictor.py` lines 170-171), then forces
+query-frame visibility true (lines 173-185). Registered queries all have `t=0`, so frame-zero
+visibility is tautological and the registered two-frame conjunction is operationally the
+frame-one thresholded prediction. This is predicted visibility, never independent physical
+occlusion truth. The same pinned source uses internal model resolution 384×512, bilinear
+interpolation with `align_corners=True`, six refinement iterations, and an implicit zero-frame
+6×6 support grid that is stripped before return (exact source/blob references are carried in
+`COTRACKER_UPSTREAM_SEMANTICS`). An extra frame, missing frame, wrong query count or malformed
 visibility is a comparator failure row represented as `None`; it is never truncated into data
 and never coerced to a zero field. The four
 already-registered KLT sparse arms are secondary arms; zero-motion and constant-background
@@ -343,14 +356,34 @@ revision `bf55ea50d4390e1820a267f131cd6587240fb2c5`, CoTracker checkpoint sha256
 `2670d4562ed69326dda775a26e54883925cd11b6fc9b24cb7aa9f8078bce7834`, and the RAFT-small cached
 checkpoint sha256 `01064c6dba73b0fc9fc8edf772248560a00a3acfd62ac6677e9eeebad9680e27`.
 The comparator does not download the RAFT bytes; it reuses only canonical torch-cache bytes whose
-sha256 matches that pin. Absent files, wrong hashes, mutable branch substitution, symlinks, or unavailable licence/attribution
-attestation fail closed. The attestation is gitignored `third_party/licence-attestation.json`,
-schema `cyclegraph-comparator-licence-attestation-v1`, with nonempty `decision_id` and
-`decision_date` plus true `cotracker_noncommercial_determination`,
-`cotracker_attribution_recorded`, and `gmflow_checkpoint_permission_determination` fields. It is
-only an owner-decision envelope recorded by hash; it is neither legal advice nor proof of legal
-status. The CoTracker CC-BY-NC licence/attribution decision and the GMFlow checkpoint-byte
-licence decision are explicit owner/legal inputs and are not resolved here.
+sha256 matches that pin before model construction, with post-construction readback. Absent files, wrong hashes, mutable branch substitution, symlinks including symlinked parent
+directories, or unavailable licence/attribution attestation fail closed. The attestation is gitignored `third_party/licence-attestation.json`,
+schema `cyclegraph-comparator-licence-attestation-v2`: strict UTF-8 duplicate-rejecting JSON,
+an exact key set, nonempty `decision_id`, valid exact ISO `decision_date`, the registered
+outcome and measurement-only scope, affirmative `cotracker_noncommercial_determination`,
+`cotracker_attribution_recorded`, and `gmflow_checkpoint_permission_determination` fields,
+decision/attribution evidence sha256 bindings, and exact upstream licence-evidence pins. The
+governed pins bind the CoTracker source licence blob `e395ca3e2cdebf48a6375a3c1022d10caabba7db`,
+UniMatch licence blob `ba8baa58dafba728892f4ab0ffcdd097817b1786`, and pinned Hugging Face model
+card bytes by sha256/byte count. Source execution custody rejects skip-worktree/assume-unchanged
+state and recomputes every tracked regular file as its exact Git blob object before inference.
+Because Git's untracked-file reporting honors ignore rules while the Python import system does
+not, custody additionally refuses any untracked or ignored non-directory payload anywhere in the
+source tree — including ignored `__pycache__` bytecode caches — and any symlinked entry. The
+scan does not silently skip unreadable or execute-only directories: an enumeration failure is a
+custody failure. Only the top-level `.git` object-database storage entry is excluded, and empty
+directories are inert. The execution boundary is stronger than that point-in-time scan: upstream
+imports use a fresh private copy containing only exact tracked regular-file bytes, revalidated
+as pinned Git blob objects from one consistent index snapshot before write, copied with their
+tracked executable/non-executable mode class, and byte-compared after readback. Ignored or untracked
+payloads are never copied, preloaded same-name Python modules are purged before import, and the
+import boundary disables bytecode-cache writes in the private copy. Mutation of that private
+copy by the host after readback remains a documented hostile-host residual. Git object/provenance
+reads use Git's disabled-replacement object view so a local replace ref cannot make substituted
+payload bytes masquerade under the committed object name. The
+attestation is only an owner-decision envelope recorded by hash; it is neither legal advice
+nor proof of legal status. The CoTracker CC-BY-NC licence/attribution decision and the GMFlow
+checkpoint-byte licence decision are explicit owner/legal inputs and are not resolved here.
 
 **Artifact and publication.** One atomic write-once `results/flow_gain_prior_methods.json`
 admission after completion. The writer uses a no-replace filesystem admission primitive after
@@ -367,9 +400,14 @@ failure taxonomy, all arms, all renderers, all rows, all abstentions, all negati
 floor rows, and completion status together. Its checker must bind row-level seed identity,
 translation identity/order, required fields, gain/abstention shape, exact negative-control
 rows, all renderer comparisons and decisions recomputed from rows, explicit geometry
-provenance, and the failed-attempt governance boundary. The audit verifies recorded seed-scan
-blob object IDs, paths and content hashes against the recorded Git tree where that object
-database is available and fails closed when it is not. No selective omission. The exact-negative README
+provenance, and the failed-attempt governance boundary. The audit recomputes the complete
+canonical tracked-result enumeration at the recorded freeze commit and compares exact paths,
+blob object IDs, content hashes, malformed entries, counts and manifest hash; it fails closed
+when the object database is unavailable or tracked JSON is malformed/duplicate-keyed. Object
+enumeration and blob reads are performed with replace-object lookup disabled; a replace ref
+therefore cannot cause replacement payload bytes to be hashed under the original committed
+object name. Direct object-database mutation, graft/shallow state, and post-check host mutation
+remain residuals outside this local proof. No selective omission. The exact-negative README
 sentences remain: “GMFlow does not move the half-crossing materially on this harness.”,
 “CoTracker3 does not rescue sparse tracking on this harness.”, and “The learned methods do
 not separate from the trivial background floor here.” These are negative outcomes, not reasons

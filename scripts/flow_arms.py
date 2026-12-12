@@ -8,8 +8,9 @@ outside the registered input contract remains loud in the measurement driver.
 
 from __future__ import annotations
 
+import contextlib
 import sys
-from collections.abc import Callable, Iterable
+from collections.abc import Callable, Iterable, Iterator
 from pathlib import Path
 from typing import Any, cast
 
@@ -24,6 +25,7 @@ from comparator_assets import (  # noqa: E402
     COTRACKER_COMMIT as COTRACKER_COMMIT,
     GMFLOW_CHECKPOINT_SHA256 as GMFLOW_CHECKPOINT_SHA256,
     UNIMATCH_COMMIT as UNIMATCH_COMMIT,
+    copy_tracked_source_to_measurement_custody,
     sha256_file,
 )
 from measure_flow_gain_sparse import _constant_field  # noqa: E402
@@ -48,6 +50,36 @@ REGISTERED_COMPARATOR_COMMITS = {
     "unimatch": UNIMATCH_COMMIT,
     "cotracker": COTRACKER_COMMIT,
 }
+
+
+@contextlib.contextmanager
+def _source_import_without_bytecode_cache_writes() -> Iterator[None]:
+    """Import copied pinned upstream sources without writing unbound bytecode into them.
+
+    The import root is a fresh custody copy of exact tracked source bytes, not the upstream
+    checkout. Ignored or untracked payloads in that checkout — including planted bytecode —
+    are never copied, and this guard also keeps Python from writing new cache files into the
+    private copy. `-B`/`sys.dont_write_bytecode` still cannot prevent reading a planted cache,
+    which is why copy isolation rather than bytecode suppression is the execution boundary.
+    Post-copy mutation by the host remains the documented hostile-host residual.
+    """
+    previous = sys.dont_write_bytecode
+    sys.dont_write_bytecode = True
+    try:
+        yield
+    finally:
+        sys.dont_write_bytecode = previous
+
+
+def _fresh_upstream_import_root(
+        source_root: Path, expected_commit: str, package: str) -> tuple[Path, dict[str, Any]]:
+    """Copy exact pinned upstream bytes and prevent preloaded modules from bypassing them."""
+    custody_root, custody = copy_tracked_source_to_measurement_custody(
+        source_root, expected_commit=expected_commit)
+    for module_name in list(sys.modules):
+        if module_name == package or module_name.startswith(f"{package}."):
+            sys.modules.pop(module_name, None)
+    return custody_root, custody
 
 
 def _as_rgb(frame: npt.NDArray[np.uint8]) -> npt.NDArray[np.uint8]:
@@ -80,13 +112,14 @@ class GmflowFlow:
         self._model_factory = model_factory
         self._state_loader = state_loader
         self._interpolate = interpolate
+        self.source_custody: dict[str, Any] | None = None
         self.last_abstention_reason: str | None = None
 
     def load(self) -> Any:
         """Construct and load the model before inference; failures are precondition failures."""
         if self._model is not None:
             return self._model
-        actual, _ = sha256_file(self._checkpoint)
+        actual, _ = sha256_file(self._checkpoint, symlink_boundary=self._root.parent)
         if actual != GMFLOW_CHECKPOINT_SHA256:
             raise RuntimeError(
                 f"GMFlow checkpoint sha256 is {actual}, not {GMFLOW_CHECKPOINT_SHA256}")
@@ -97,9 +130,13 @@ class GmflowFlow:
             torch = torch_runtime
         factory = self._model_factory
         if factory is None:
-            sys.path.insert(0, str(self._root))
-            from unimatch.unimatch import UniMatch  # type: ignore[import-not-found]
+            custody_root, custody = _fresh_upstream_import_root(
+                self._root, UNIMATCH_COMMIT, "unimatch")
+            sys.path.insert(0, str(custody_root))
+            with _source_import_without_bytecode_cache_writes():
+                from unimatch.unimatch import UniMatch  # type: ignore[import-not-found]
 
+            self.source_custody = custody
             factory = UniMatch
         model = factory(feature_channels=GMFLOW_FEATURE_CHANNELS,
                         num_scales=GMFLOW_NUM_SCALES,
@@ -232,6 +269,7 @@ class CoTrackerPair:
         self.last_tracks: npt.NDArray[np.float64] | None = None
         self.last_visibility: npt.NDArray[np.bool_] | None = None
         self.last_visible_count = 0
+        self.source_custody: dict[str, Any] | None = None
         self.last_abstention_reason: str | None = None
 
     @classmethod
@@ -243,7 +281,7 @@ class CoTrackerPair:
         This deliberately avoids torch.hub's mutable URL download path. The HF revision is
         registered in the artifact manifest and the bytes are hash-checked before construction.
         """
-        actual, _ = sha256_file(checkpoint)
+        actual, _ = sha256_file(checkpoint, symlink_boundary=cotracker_root.parent)
         if actual != COTRACKER_CHECKPOINT_SHA256:
             raise RuntimeError(
                 f"CoTracker checkpoint sha256 is {actual}, not {COTRACKER_CHECKPOINT_SHA256}")
@@ -251,14 +289,20 @@ class CoTrackerPair:
             import torch
 
             torch_mod = torch
+        custody: dict[str, Any] | None = None
         if predictor_factory is None:
-            sys.path.insert(0, str(cotracker_root))
-            from cotracker.predictor import CoTrackerPredictor  # type: ignore[import-not-found]
+            custody_root, custody = _fresh_upstream_import_root(
+                cotracker_root, COTRACKER_COMMIT, "cotracker")
+            sys.path.insert(0, str(custody_root))
+            with _source_import_without_bytecode_cache_writes():
+                from cotracker.predictor import CoTrackerPredictor  # type: ignore[import-not-found]
 
             predictor_factory = CoTrackerPredictor
         model = predictor_factory(checkpoint=str(checkpoint), offline=True,
                                   v2=False, window_len=60)
-        return cls(model.to(device).eval(), torch_mod, device=device, grid_size=grid_size)
+        pair = cls(model.to(device).eval(), torch_mod, device=device, grid_size=grid_size)
+        pair.source_custody = custody
+        return pair
 
     def _box_for(self, shape: tuple[int, ...]) -> HandBox:
         if self._hand_box is not None:
