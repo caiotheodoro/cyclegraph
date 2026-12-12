@@ -41,7 +41,12 @@ trap cleanup EXIT
 # state and checkout attribute/filter state therefore cannot become harness code.
 git_clean clone --no-local --no-checkout --quiet "$ROOT" "$HARNESS"
 git_clean -C "$HARNESS" checkout --quiet --detach "$HEAD_COMMIT"
-python3 "$ROOT/scripts/audit_exact_worktree.py" "$HARNESS" "$HEAD_COMMIT"
+AUDIT_SCRIPT="$HARNESS_PARENT/audit_exact_worktree.py"
+git_clean -C "$ROOT" cat-file blob "$HEAD_COMMIT:scripts/audit_exact_worktree.py" > "$AUDIT_SCRIPT" || {
+    echo "REFUSING: exact audit helper is absent from the pinned HEAD commit." >&2
+    exit 2
+}
+python3 -I "$AUDIT_SCRIPT" "$HARNESS" "$HEAD_COMMIT"
 
 # Build from the audited harness rather than the mutable launcher checkout. Image content is
 # therefore governed by the same exact committed-byte boundary as the executed harness.
