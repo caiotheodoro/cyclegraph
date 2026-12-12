@@ -6288,6 +6288,168 @@ dated entry; or a future governed schema revision replaces the dependency eviden
 reversal may retroactively convert `SEPARATION_POLICY_SATISFIED` into independence proof, an
 H1a verdict, or arm selection.
 
+## D155 — Reproduction drivers execute an audited exact-HEAD harness clone, not the mutable checkout
+
+2026-12-12. **Engineering/evidence-custody correction before any comparator measurement,
+corpus access, licence acceptance, endpoint spend or new scientific outcome.** No frozen
+pre-registration text, historical result, tolerance, seed, artifact byte, paper source or
+owner decision is edited or created. This entry governs reproduction and semantic-replication
+launch machinery only; it is not numerical evidence and does not alter any measured value.
+
+D154 repaired whitespace splitting in the optional linked-worktree mount arguments, but the
+deeper harness-custody boundary was still wrong: both container wrappers bind-mounted and
+executed the source checkout in place. Python import machinery can execute ignored bytecode or
+extension payload in that checkout before the driver's own clean-tree and immutable-extraction
+checks run. `PYTHONDONTWRITEBYTECODE=1` suppresses writes but does not make an already planted
+cache unreadable, so it is not an input-custody boundary. An untracked non-ignored payload is
+also visible before the later status check if it shadows an import. The attack class is
+ordinary filesystem state in an exact-byte tracked tree, not direct object-database mutation,
+a malicious Git executable or post-check mutation.
+
+The correction changes the launch boundary rather than only scanning harder. Each wrapper
+resolves exact `HEAD`, creates a fresh temporary clone with `--no-local`, checks out that
+commit detached, and runs a stdlib-only `scripts/audit_exact_worktree.py` main program before
+container execution. The audit independently enumerates the commit tree and requires the
+clone's file set, regular-file types, executable classes and recomputed Git blob object IDs to
+match exactly; nested metadata, symlinks, missing files and every extra file fail closed. Only
+that audited clone is mounted at `/work:ro`. The mutable checkout is never mounted as harness
+code. Ambient Git variables, system/global config and fsmonitor execution are explicitly
+neutralized in launcher Git children. Regression fixtures plant ignored bytecode in a real
+linked source worktree, run the wrappers with an argv/filesystem-recording fake Docker
+executable, and require the executed harness clone both to differ from the source checkout and
+to omit the payload. No image build, container execution or measurement occurs in those tests.
+
+This does not make a malicious launcher binary, dirty launcher shell text, direct object-database
+mutation, hostile Docker daemon, post-check mutation or host compromise part of the claimed
+boundary. It closes the narrower demonstrated class: ignored or untracked execution-visible
+payload in the source checkout becoming harness code before the gates that would otherwise
+detect it. The in-container reproduction driver still performs its own immutable committed-byte
+extraction and exact protected-output comparison; that layer is additive rather than redundant.
+
+**Reverses if:** a later dated pre-measurement decision replaces this harness isolation with a
+stronger exact mechanism; or the owner/maintainer rejects this machinery before merge, in which
+case no reproduction evidence may cite it. A weakening after evidence governed by these wrappers
+exists may not be applied retroactively.
+
+## D156 — Comparator launch executes an audited exact-HEAD harness clone, not the mutable checkout
+
+2026-12-12. **Engineering/evidence-custody correction before the comparator freeze gate, any
+comparator asset fetch, comparator inference, corpus access, licence acceptance, endpoint
+spend or new scientific outcome.** No frozen pre-registration text, registration, schema,
+seed, threshold, model semantics, historical result, artifact byte, paper source or owner
+decision is edited or created. This entry governs only the launcher custody boundary; it is
+not numerical evidence and does not permit a comparator outcome row.
+
+D152 neutralized ambient Git configuration in measurement reads and D153 repaired whitespace
+splitting in linked-worktree mount arguments, but the deeper harness-isolation boundary was
+still wrong: `scripts/run_comparator_container.sh` bind-mounted the source checkout at
+`/work` and executed harness imports from it. Ignored `__pycache__` bytecode or an extension
+payload in that checkout can execute before the freeze, object-provenance, status and output-
+protection gates run. `PYTHONDONTWRITEBYTECODE=1` suppresses writes but does not make an
+already planted cache unreadable. A payload can therefore alter comparator registration or
+custody behavior while the source tree remains exactly equal to committed bytes. The attack
+class is ordinary filesystem state in an exact-byte tracked checkout, not direct object-
+database mutation, a malicious Git executable or post-check mutation.
+
+The correction changes the launch boundary rather than only scanning harder. The launcher
+resolves exact `HEAD`, creates a fresh temporary clone with `--no-local`, checks out that
+commit detached, and runs the stdlib-only exact-worktree audit before any harness Python is
+executed in a container. The audit independently enumerates the commit tree and requires the
+clone's file set, regular-file types, executable classes and recomputed Git blob object IDs
+to match exactly; nested metadata, symlinks, missing files and every extra file fail closed.
+Only that audited clone is mounted at `/work:ro`. The mutable source checkout is never mounted
+as harness code. Comparator protected results remain overlaid at `/work/results` so the inner
+status gate can still bind them, while the ignored harness payload cannot enter the clone. A
+regression fixture plants ignored bytecode in a real linked source worktree, runs the launcher
+with an argv/filesystem-recording fake Docker executable, and requires the executed harness
+clone both to differ from the source checkout and to omit the payload. No image build,
+container execution or comparator measurement occurs in that test.
+
+This does not make a malicious launcher binary, dirty launcher shell text, direct object-
+database mutation, hostile Docker daemon, post-check mutation or host compromise part of the
+claimed boundary. It closes the narrower demonstrated class: ignored or untracked execution-
+visible payload in the source checkout becoming harness code before the gates that would
+otherwise detect it. It does not satisfy the comparator freeze gate, authorize any artifact
+download or inference, or create an outcome-like row. Execution remains preparation-only and
+must refuse before measurement until the exact registered freeze conditions independently
+verified by the harness are satisfied.
+
+**Reverses if:** a later dated pre-measurement decision replaces this harness isolation with a
+stronger exact mechanism; or the owner/maintainer rejects this machinery before merge, in
+which case no comparator preparation evidence may cite it. A weakening after evidence governed
+by this wrapper exists may not be applied retroactively.
+
+## D157 — Numerical images build only from the audited exact-HEAD harness clone
+
+2026-12-12. **Engineering/evidence-custody correction before any comparator measurement,
+corpus access, licence acceptance, endpoint spend or new scientific outcome.** No frozen
+pre-registration text, historical result, tolerance, seed, artifact byte, paper source or
+owner decision is edited or created. This entry governs reproduction and semantic-replication
+container construction only; it is not numerical evidence and does not alter any measured
+value.
+
+D155 moved harness execution into an audited exact-HEAD clone, but the launcher still built
+the numerical image with the mutable source checkout as both Dockerfile path and build context.
+That left a distinct substitution path before container execution: ignored or untracked payload
+in the launcher checkout could enter image construction even though it could not enter the
+later `/work` harness mount. The reproduction driver's immutable extraction did not repair that
+boundary because it executes inside the already constructed image. The attack class is ordinary
+filesystem state in an exact-byte tracked tree, not a malicious Docker daemon or host compromise.
+
+The correction orders the boundary explicitly: resolve exact `HEAD`; clone and audit the
+harness; then run `docker build` with `$HARNESS/Dockerfile.reproduce` as the Dockerfile and
+`$HARNESS` as the complete build context. The mutable launcher checkout is no longer either
+build input or executed harness tree. Structural tests require this clone/audit-before-build
+ordering and reject a Dockerfile or build context rooted at the launcher checkout; the existing
+argv/filesystem-recording fake-Docker regression continues to prove the executed clone omits
+ignored payload without building an image or measuring anything.
+
+This does not make the base-image registry response immutable beyond the already pinned digest,
+a malicious Docker daemon, a dirty launcher shell or host compromise part of the claimed
+boundary. It closes the narrower demonstrated class: mutable launcher-checkout payload becoming
+numerical-image content before exact harness execution. The in-container reproduction driver
+still performs immutable committed-byte extraction and exact protected-output comparison.
+
+**Reverses if:** a later dated pre-measurement decision replaces this exact image-build custody
+with a stronger exact mechanism; or the owner/maintainer rejects this machinery before merge,
+in which case no reproduction evidence may cite it. A weakening after evidence governed by these
+wrappers exists may not be applied retroactively.
+## D158 — Comparator numerical images build only from the audited exact-HEAD harness clone
+
+2026-12-12. **Engineering/evidence-custody correction before the comparator freeze gate, any
+comparator asset fetch, comparator inference, corpus access, licence acceptance, endpoint
+spend or new scientific outcome.** No frozen pre-registration text, registration, schema,
+seed, threshold, model semantics, historical result, artifact byte, paper source or owner
+decision is edited or created. This entry governs comparator container construction only; it
+is not numerical evidence and does not permit a comparator outcome row.
+
+D156 moved comparator harness execution into an audited exact-HEAD clone, but the launcher
+still built the numerical image with the mutable source checkout as both Dockerfile path and
+build context. That left a distinct substitution path before container execution: ignored or
+untracked payload in the launcher checkout could enter image construction even though it could
+not enter the later `/work` harness mount. The measurement's internal gates did not repair that
+boundary because they execute inside the already constructed image. The attack class is
+ordinary filesystem state in an exact-byte tracked checkout, not a malicious Docker daemon or
+host compromise.
+
+The correction orders the boundary explicitly: resolve exact `HEAD`; clone and audit the
+harness; then run `docker build` with `$HARNESS/Dockerfile.reproduce` as the Dockerfile and
+`$HARNESS` as the complete build context. The mutable launcher checkout is no longer either
+build input or executed harness tree. Structural tests require this clone/audit-before-build
+ordering and reject a Dockerfile or build context rooted at the launcher checkout; the existing
+argv/filesystem-recording fake-Docker regression continues to prove the executed clone omits
+ignored payload without building an image or measuring anything.
+
+This does not make the base-image registry response immutable beyond the already pinned digest,
+a malicious Docker daemon, a dirty launcher shell or host compromise part of the claimed
+boundary. It closes the narrower demonstrated class: mutable launcher-checkout payload becoming
+numerical-image content before exact harness execution. It does not satisfy the comparator
+freeze gate, authorize any artifact download or inference, or create an outcome-like row.
+
+**Reverses if:** a later dated pre-measurement decision replaces this exact image-build custody
+with a stronger exact mechanism; or the owner/maintainer rejects this machinery before merge,
+in which case no comparator preparation evidence may cite it. A weakening after evidence
+governed by this wrapper exists may not be applied retroactively.
 ## D142 — Shared-input identity and production chronology are machine-checkable admissibility requirements
 
 2026-12-12. **Machinery defect correction under D135. No frozen pre-registration text,
