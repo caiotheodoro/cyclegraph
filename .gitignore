@@ -78,6 +78,7 @@ paper/*.out
 paper/*.blg
 !results/visor_manual_reference.json
 !results/power_controls.json
+!results/egomotion_parametric.json
 
 # local semantic replication reports are generated evidence, never committed
 semantic_replication_report.json

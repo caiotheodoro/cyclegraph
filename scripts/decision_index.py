@@ -23,7 +23,13 @@ CLAIM = re.compile(r"\b(CMP-H[1-3]|H1a|H1b|H2a|H2b|H2c|H[1-5]|NC-dc|NC-f|R[1-6]|
 # the CMP namespace. Because the append-only decision text cannot be rewritten, the indexer
 # suppresses exactly that decision-scoped negative mention class.
 CLAIM_ERRATA: dict[str, dict[str, str]] = {}
-CLAIM_SUPPRESSIONS: dict[str, set[str]] = {"D129": {"H1", "H2"}}
+CLAIM_SUPPRESSIONS: dict[str, set[str]] = {
+    "D129": {"H1", "H2"},
+    "D136": {"H1a", "NC-dc", "NC-f"},
+    "D137": {"H1a", "NC-dc", "NC-f"},
+    "D140": {"H1a", "NC-dc", "NC-f"},
+    "D144": {"H1a", "NC-dc", "NC-f"},
+}
 RESULT = re.compile(r"`(results/[\w./-]+\.json)`")
 DATE = re.compile(r"^(\d{4}-\d{2}-\d{2})\.", re.M)
 OUT = ROOT / "docs" / "DECISIONS-INDEX.md"
