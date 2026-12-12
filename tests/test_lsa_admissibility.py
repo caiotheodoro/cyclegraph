@@ -144,6 +144,27 @@ def _edge(
     }
 
 
+def _declare_frozen_input(bundle: Path, role: str, artifact: JsonObject) -> None:
+    """Declare a source artifact as frozen/custody-read so lineage tests isolate contamination."""
+
+    def add_input(frozen: JsonObject) -> None:
+        inputs = cast(list[JsonValue], frozen["input_artifacts"])
+        inputs.append(cast(JsonValue, {
+            "artifact_id": artifact["artifact_id"],
+            "sha256": artifact["sha256"],
+            "kind": artifact["kind"],
+            "mutable": False,
+        }))
+
+    _rewrite_frozen(bundle, role, add_input)
+    custody_path = bundle / role / "custody_attestation.json"
+    custody = load_obj(custody_path)
+    reads = cast(list[JsonValue], custody["read_set_hashes"])
+    if artifact["sha256"] not in reads:
+        reads.append(artifact["sha256"])
+    write_obj(custody_path, custody)
+
+
 def _inject_lineage(bundle: Path, role: str, mode: str) -> None:
     path = bundle / role / "dependency_ledger.json"
     ledger = load_obj(path)
@@ -191,6 +212,7 @@ def _inject_lineage(bundle: Path, role: str, mode: str) -> None:
     artifacts.extend(cast(JsonValue, item) for item in additions)
     edges.extend(cast(JsonValue, item) for item in additions_edges)
     write_obj(path, ledger)
+    _declare_frozen_input(bundle, role, teacher)
 
 
 @pytest.mark.parametrize(
@@ -227,6 +249,7 @@ def test_hash_identical_other_role_rows_cannot_be_relabelled_as_own_intermediate
     artifacts.append(cast(JsonValue, copied))
     edges.append(cast(JsonValue, _edge(copied, terminal, "postprocessing_rule", "lane-candidate-synthetic")))
     write_obj(ledger_path, ledger)
+    _declare_frozen_input(bundle, "candidate", copied)
     verdict = evaluate(bundle)
     assert verdict["status"] == "INADMISSIBLE_CONTAMINATED_LINEAGE"
     assert verdict["reason_codes"] == ["cross_role_output_lineage"]
@@ -652,6 +675,55 @@ def test_shared_dependency_must_be_disclosed_as_shared_input(tmp_path: Path) -> 
     assert verdict["status"] == "INADMISSIBLE_DEPENDENCY"
     assert any(
         "does not exactly match frozen shared input set" in cast(str, reason)
+        for reason in cast(list[JsonValue], verdict["reason_details"])
+    )
+
+
+def _inject_ledger_only_raw_input(
+    bundle: Path, role: str, artifact_id: str, artifact_sha: str,
+) -> None:
+    ledger_path = bundle / role / "dependency_ledger.json"
+    ledger = load_obj(ledger_path)
+    artifacts = cast(list[JsonValue], ledger["artifacts"])
+    edges = cast(list[JsonValue], ledger["edges"])
+    terminal = next(
+        cast(JsonObject, item) for item in artifacts
+        if cast(JsonObject, item)["kind"] == "label_rows"
+        and cast(JsonObject, item)["producer_role"] == role
+    )
+    artifact = _artifact(artifact_id, artifact_sha, role, False, "synthetic_frames")
+    artifacts.append(cast(JsonValue, artifact))
+    edges.append(cast(JsonValue, _edge(
+        artifact, terminal, "raw_input", f"lane-{role}-synthetic")))
+    write_obj(ledger_path, ledger)
+
+
+def test_unfrozen_raw_input_source_cannot_enter_production(tmp_path: Path) -> None:
+    bundle = copy_fixture(tmp_path)
+    _inject_ledger_only_raw_input(
+        bundle, "candidate", "artifact-ledger-only-candidate-frames",
+        sha256_bytes(b"unfrozen candidate frames"))
+    verdict = evaluate(bundle)
+    assert verdict["status"] == "INADMISSIBLE_DEPENDENCY"
+    assert any(
+        "production source artifact artifact-ledger-only-candidate-frames is absent from frozen inputs"
+        in cast(str, reason)
+        for reason in cast(list[JsonValue], verdict["reason_details"])
+    )
+
+
+def test_ledger_only_shared_input_substitution_fails_closed(tmp_path: Path) -> None:
+    bundle = copy_fixture(tmp_path)
+    artifact_id = "artifact-ledger-only-shared-frames"
+    _inject_ledger_only_raw_input(
+        bundle, "reference", artifact_id, sha256_bytes(b"reference substituted frames"))
+    _inject_ledger_only_raw_input(
+        bundle, "candidate", artifact_id, sha256_bytes(b"candidate substituted frames"))
+    verdict = evaluate(bundle)
+    assert verdict["status"] == "INADMISSIBLE_DEPENDENCY"
+    assert any(
+        f"production source artifact {artifact_id} is absent from frozen inputs"
+        in cast(str, reason)
         for reason in cast(list[JsonValue], verdict["reason_details"])
     )
 

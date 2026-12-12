@@ -5743,3 +5743,42 @@ in the shared-input reconciliation, chronology checks, or regression fixtures is
 and corrected under a new dated entry; or a future governed schema revision replaces this
 custody evidence model. No reversal may retroactively convert `SEPARATION_POLICY_SATISFIED`
 into independence proof, an H1a verdict, or arm selection.
+
+## D145 — Production source artifacts cannot bypass the frozen-input boundary through ledger-only raw inputs
+
+2026-12-12. **Machinery defect correction under D135. No frozen pre-registration text,
+measurement contract, result artifact, corpus input, pilot value, human label, comparator
+outcome, licence representation, external hosted write, owner decision, or scientific outcome
+is edited or created.** H1a remains `UNTESTED`, and the owner decision about independent-source
+versus teacher-student substitution semantics remains unchanged and required.
+
+Independent adversarial verification of the D142 repair demonstrated a scoped-reconciliation
+bypass: a schema-conformant ledger could connect an unfrozen `synthetic_frames` artifact to the
+sealed rows through a `raw_input` edge while omitting that artifact from the frozen input
+manifest and custody read set. Because the artifact could be labelled role-produced, neither
+the shared/external frozen-input consistency rule nor the cross-role frozen-input
+reconciliation ruled it out. Both roles could therefore declare the same artifact identifier
+with different hashes, or byte-identical inputs under divergent identifiers, and still obtain
+`SEPARATION_POLICY_SATISFIED`; even a one-role unfrozen raw input was admitted. That was false
+policy conformance over machine-readable evidence, not merely the unavoidable residual that a
+ledger cannot prove undeclared copying.
+
+The correction defines every terminal-ancestry artifact with no declared parent as a
+production source. Such a source must be present in the same role's frozen input manifest with
+the same artifact identity and hash. Once inside the frozen manifest, D142's common-identity
+and byte-identity reconciliation applies across roles, and the custody read-set rule covers its
+hash. A ledger-only raw input can no longer bypass freezing by self-labelling as role-produced.
+Regression fixtures cover a one-role unfrozen raw input and the cross-role ledger-only
+same-identity/different-hash attack; contamination fixtures now declare their teacher or copied
+source artifacts as frozen/custody-read inputs where necessary so the contamination tests
+continue to isolate the lineage defect rather than the freeze omission. These are synthetic
+machinery corrections only. They do not repair D038's terminal probe/judge lineage, prove
+source independence, detect an input misrepresented as derived from a frozen parent, compute
+agreement, select an arm, alter measured or terminal artifacts, or create any scientific
+outcome.
+
+**Reverses if:** the owner or maintainer rejects this defect correction before merge; a defect
+in the production-source closure or its regression fixtures is demonstrated and corrected under
+a new dated entry; or a future governed schema revision replaces this custody evidence model.
+No reversal may retroactively convert `SEPARATION_POLICY_SATISFIED` into independence proof, an
+H1a verdict, or arm selection.

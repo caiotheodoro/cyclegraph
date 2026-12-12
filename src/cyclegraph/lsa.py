@@ -981,6 +981,14 @@ def _graph_defects(
             dependency.append(f"{role}: frozen input does not reach the production output closure")
     for artifact_id in ancestors:
         artifact = artifacts[artifact_id]
+        if not reverse.get(artifact_id):
+            frozen = frozen_inputs.get(artifact_id)
+            if frozen is None:
+                dependency.append(
+                    f"{role}: production source artifact {artifact_id} is absent from frozen inputs")
+            elif frozen.get("sha256") != artifact.get("sha256"):
+                dependency.append(
+                    f"{role}: production source artifact {artifact_id} hash differs from frozen inputs")
         if artifact.get("producer_role") == other_role and artifact.get("output_derived") is True:
             contamination.append(
                 f"{role}: transitive dependency path reaches output-derived artifact "

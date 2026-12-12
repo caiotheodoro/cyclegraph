@@ -80,7 +80,10 @@ hashes, edge type, stage, and custody lane. The validator constructs the transit
 of each role's sealed rows. It rejects dependency cycles, endpoints outside the closure,
 repeated edges, artifacts that do not reach the production output, frozen inputs that do not
 reach the output, lane mismatches, and shared/external inputs that are absent from or different
-from the frozen input manifest. Cycle detection and ancestry traversal are iterative, as are
+from the frozen input manifest. Every terminal-ancestry artifact with no declared parent is a
+production source and must itself be present in the frozen input manifest with the same hash;
+a ledger-only raw input therefore cannot bypass freezing merely by naming itself role-produced.
+Cycle detection and ancestry traversal are iterative, as are
 the identifier and verdict-overclaim tree scans. A schema-conformant dependency chain deeper
 than Python's recursion ceiling therefore remains ordinary evidence to validate: a valid chain
 can satisfy the separation policy, while a cyclic or contaminated chain returns a fail-closed
