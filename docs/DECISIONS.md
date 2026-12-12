@@ -5624,3 +5624,77 @@ which case no corrected run may cite it; or a later dated pre-execution decision
 custody and audit contract with a stronger explicit input provenance boundary before any run
 governed here. A reproduction failure does not reverse the exactness or custody rules; it is
 evidence to record and investigate.
+
+## D138 — Synthetic VISOR alignment-power machinery and an unmade owner disposition choice
+
+2026-12-12. **Post hoc machinery and decision support only.** `docs/PRE-REGISTRATION.md` is
+not edited; no registered claim changes status; NC-f, NC-dc and H1a stay `UNTESTED`. This
+entry fixes the smallest complete synthetic contract for issue #39 before relying on its
+output. It does not rerun VISOR, open a VISOR record, repair terminal evidence, mutate
+`results/visor_manual_reference.json`, accept a licence, measure the corpus, or record an
+owner decision.
+
+**Why.** D096's terminal manual-reference artifact is terminal because the alignment rule
+fixed in D094 did not pass, and D096 also recorded that the rule had almost no resolution.
+The post hoc graded diagnostic cannot restore the withheld words. The owner still has to rule
+whether a corrected protocol would be machinery repair on already-opened records or a new
+measurement requiring non-overlapping data. That ruling needs machinery evidence about the
+corrected gate's resolution, but it must not become a disguised rerun or a pre-decided owner
+answer.
+
+**The frozen synthetic contract.** `src/cyclegraph/signal/visor_alignment_power.py` is the
+pure simulator; `scripts/measure_visor_alignment_power.py` is its deterministic producer;
+`results/visor_alignment_power.json` is the serialized sensitivity surface. The model is an
+explicitly synthetic hierarchy: square support geometry, lognormal within-participant and
+participant-scale frame motion, uniform direction, Gaussian detector-position error, an
+irreducible paired-overlap noise floor, and participant-ratio power calculations for the
+corrected gate D096 described. Negative alignment errors are symmetric by construction in
+this isotropic abstraction and are not separately simulated. Equal-magnitude positive and
+negative candidate shifts share geometric-overlap realizations apart from shift-specific
+paired noise, so they are more correlated than real video; the artifact carries that
+limitation in its fixed contract. The scenario grids, exact seeds,
+participant and hand grids, bootstrap-check settings and comparison lines are the values
+serialized in the artifact's `fixed_contract`; they are spanning machinery values, not fits
+to VISOR and not empirical estimates. Exact positive, negative, unresolved and geometric
+fixtures are embedded in the artifact and exercised in `tests/test_visor_alignment_power.py`.
+
+**What the artifact estimates.** It reports resolution sensitivity for the corrected gate
+across the frozen alignment-error distributions, including participant-count and
+hands-per-participant sensitivity; false-pass and detection behaviour for synthetic one- and
+two-frame alignment errors; geometry degradation as a function of frame mismatch; and a
+separate stationary two-state contact-persistence ceiling. Power is reported as conservative
+bounds rather than an invented point value, with a small deterministic direct-bootstrap check
+beside the asymptotic bounds. The contact chain isolates temporal disagreement only. It does
+not identify the signed share error H1a compares, and the artifact says so.
+
+**Limitations that are part of the design.** The square-box model is not VISOR geometry.
+Independent detector jitter can create temporal contrast even when hand motion is slow, so a
+pass under this model is not proof of hand-motion resolution in real video. The noise floor is
+a chosen synthetic floor, not a measured property. The asymptotic bounds are not a substitute
+for the future protocol's exact participant bootstrap. The terminal artifact is not an input:
+`reads_terminal_visor_artifact` is false. Nothing here shows that the corrected gate passed,
+would pass on VISOR, or should be applied to already-opened records.
+
+**Proposed owner-decision text, left unmade.** `docs/VISOR-CORRECTED-PROTOCOL-DISPOSITION.md`
+carries symmetric proposed text for the two branches. Under **machinery repair**, the owner
+would explicitly accept the consequence that the repair was formulated after the terminal
+outcome and diagnostic were seen, keep the terminal artifact byte-stable, and decide whether
+any custody-preserved recomputation of already-opened records is authorized. Under **new
+measurement**, the terminal artifact remains terminal forever, its withheld words are never
+rehabilitated, and a corrected protocol may be used only on non-overlapping manual-reference
+data under a protocol fixed before access. The document ends with the choice unmade. Any use
+of this lane as if the owner had chosen a branch is fabrication.
+
+**Negative controls.** The producer refuses `results/visor_manual_reference.json` as an
+output before doing any simulation work. Tests cover malformed and hostile intervals,
+non-finite arrays, incomplete shift sets, invalid contact chains, duplicate hand grids,
+protected-output refusal, exact deterministic regeneration, and the requirement that the
+artifact contain no participant/video-shaped identifier or claim-status change.
+
+**Reverses if:** a defect is shown in the simulator's deterministic contract, producer or
+tests, in which case the artifact is withdrawn or regenerated under a new dated entry; or the
+owner rules that even synthetic decision support was inappropriate because it risks making
+the machinery-repair branch appear pre-decided, in which case the artifact is withdrawn as
+decision support and the owner-disposition question proceeds without it; or the owner later
+chooses one of the two disposition branches, in which case that later ruling supersedes only
+the unmade status here and never rewrites this entry or the terminal VISOR artifact.
