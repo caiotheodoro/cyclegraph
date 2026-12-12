@@ -148,3 +148,4 @@ append-only, and the entries themselves are the authority.
 | [D156](DECISIONS.md#d156--comparator-launch-executes-an-audited-exact-head-harness-clone-not-the-mutable-checkout) | 2026-12-12 | Comparator launch executes an audited exact-HEAD harness clone, not the mutable checkout | — | — |
 | [D157](DECISIONS.md#d157--numerical-images-build-only-from-the-audited-exact-head-harness-clone) | 2026-12-12 | Numerical images build only from the audited exact-HEAD harness clone | — | — |
 | [D158](DECISIONS.md#d158--comparator-numerical-images-build-only-from-the-audited-exact-head-harness-clone) | 2026-12-12 | Comparator numerical images build only from the audited exact-HEAD harness clone | — | — |
+| [D160](DECISIONS.md#d160--comparator-audit-bootstrap-executes-pinned-blob-bytes-outside-every-mutable-import-path) | 2026-12-12 | Comparator audit bootstrap executes pinned blob bytes outside every mutable import path | — | — |

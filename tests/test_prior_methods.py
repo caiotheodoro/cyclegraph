@@ -7,6 +7,7 @@ import copy
 import hashlib
 import json
 import os
+import py_compile
 import subprocess
 import sys
 import tempfile
@@ -471,6 +472,9 @@ def test_fetch_script_is_shell_parseable_and_pins_every_external_input() -> None
     assert "--memory=20g --memory-swap=20g" in runner
     assert "timeout --signal=TERM --kill-after=10s 12h" in runner
     assert ':/torch-home:ro' in runner
+    assert 'cat-file blob "$HEAD_COMMIT:scripts/audit_exact_worktree.py"' in runner
+    assert 'python3 -I "$AUDIT_SCRIPT"' in runner
+    assert 'python3 "$ROOT/scripts/audit_exact_worktree.py"' not in runner
     assert 'audit_exact_worktree.py' in runner
     assert '-v "$HARNESS:/work:ro"' in runner
     assert '-v "$ROOT:/work:ro"' not in runner
@@ -500,6 +504,21 @@ def test_container_runner_executes_an_exact_clone_without_ignored_payloads(tmp_p
     payload = linked / "scripts" / "__pycache__" / "hostile.cpython-311.pyc"
     payload.parent.mkdir()
     payload.write_bytes(b"ignored payload")
+    shadow = linked / "scripts" / "hashlib.pyc"
+    shadow_source = tmp_path / "shadow.py"
+    shadow_source.write_text(
+        "import os\n"
+        "from pathlib import Path\n"
+        "Path(os.environ['SHADOW_MARKER']).write_text('executed')\n")
+    py_compile.compile(str(shadow_source), cfile=str(shadow), doraise=True)
+    shadow_source.unlink()
+    shadow_marker = tmp_path / "shadow-marker"
+    probe_env = os.environ.copy()
+    probe_env["SHADOW_MARKER"] = str(shadow_marker)
+    subprocess.run([sys.executable, "-c", "import hashlib"], cwd=linked / "scripts",
+                   env=probe_env, check=True)
+    assert shadow_marker.read_text() == "executed"
+    shadow_marker.unlink()
     assert _git(linked, "status", "--porcelain=v1", "--untracked-files=all") == ""
 
     fakebin = tmp_path / "fakebin"
@@ -540,6 +559,7 @@ def test_container_runner_executes_an_exact_clone_without_ignored_payloads(tmp_p
     env["PATH"] = str(fakebin) + os.pathsep + env["PATH"]
     env["RECORD_OUT"] = str(record_out)
     env["LINKED"] = str(linked)
+    env["SHADOW_MARKER"] = str(shadow_marker)
     env["XDG_CACHE_HOME"] = str(tmp_path / "cache")
     runner = linked / "scripts" / "run_comparator_container.sh"
     completed = subprocess.run(["/bin/sh", str(runner)], cwd=linked, env=env,
@@ -550,6 +570,7 @@ def test_container_runner_executes_an_exact_clone_without_ignored_payloads(tmp_p
     assert record["audit_exists"] is True
     assert record["payload_exists"] is False
     assert record["same_as_linked"] is False
+    assert not shadow_marker.exists()
     assert f"{linked}:/work:ro" not in record["argv"]
 
 

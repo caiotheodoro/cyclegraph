@@ -6368,3 +6368,46 @@ freeze gate, authorize any artifact download or inference, or create an outcome-
 with a stronger exact mechanism; or the owner/maintainer rejects this machinery before merge,
 in which case no comparator preparation evidence may cite it. A weakening after evidence
 governed by this wrapper exists may not be applied retroactively.
+
+## D160 — Comparator audit bootstrap executes pinned blob bytes outside every mutable import path
+
+2026-12-12. **Engineering/evidence-custody correction before the comparator freeze gate, any
+comparator asset fetch, comparator inference, corpus access, licence acceptance, endpoint
+spend or new scientific outcome.** No frozen pre-registration text, registration, schema,
+seed, threshold, model semantics, historical result, artifact byte, paper source or owner
+decision is edited or created. This entry governs comparator launch machinery only; it is not
+numerical evidence and does not permit a comparator outcome row.
+
+D156/D158 correctly moved the comparator harness and numerical-image build inputs into audited
+exact-HEAD clones, but the audit bootstrap itself was still executable-custody wrong. The
+launcher invoked the audit helper directly from the mutable launcher checkout. Python therefore
+put the mutable `scripts/` directory at the front of `sys.path` before any audit logic ran. A
+sourceless legacy bytecode file shadowing a stdlib module beside the audit helper could execute
+pre-audit, alter audit behavior, inject execution-visible files into the harness or otherwise
+contaminate it while Git status stayed clean because bytecode files are ignored. A dirty tracked
+audit helper is the same mutable-launcher-code class and is not separately trusted.
+
+The correction authenticates the bootstrap before executing it. The launcher reads the exact
+`scripts/audit_exact_worktree.py` blob for the already resolved `HEAD` with sanitized
+`git cat-file blob`, writes it into the fresh private harness parent directory, and executes it
+with `python3 -I`. The executed helper's `sys.path[0]` is therefore the private harness parent,
+not the mutable checkout's `scripts/` directory; isolated mode also ignores ambient Python
+path/user-site inputs. Missing pinned audit bytes fail closed. The audit still independently
+validates the cloned harness file set, regular-file types, executable classes and recomputed
+Git blob object IDs before image construction or harness execution. A regression fixture proves
+the planted sourceless stdlib-shadowing bytecode is executable in an ordinary mutable-import
+probe, then proves it neither executes nor enters the harness when the launcher runs; fake
+Docker records argv/filesystem state and no image, container or comparator measurement is
+created.
+
+This does not make a malicious Python/Git binary, dirty launcher shell text, direct object-
+database mutation, hostile Docker daemon, post-check mutation or host compromise part of the
+claimed boundary. It closes the narrower demonstrated class: execution-visible payload in the
+mutable launcher checkout becoming comparator audit code or audit import code before exact-
+harness verification. It does not satisfy the comparator freeze gate, authorize any artifact
+download or inference, or create an outcome-like row.
+
+**Reverses if:** a later dated pre-measurement decision replaces this bootstrap with a stronger
+exact mechanism; or the owner/maintainer rejects this machinery before merge, in which case no
+comparator preparation evidence may cite it. A weakening after evidence governed by this wrapper
+exists may not be applied retroactively.
