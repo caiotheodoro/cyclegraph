@@ -207,8 +207,9 @@ VERDICT_KEYS = (
     "created_utc",
 )
 VERDICT_ROLE_KEYS = (
-    "role_id", "source_instance_id", "label_rows_sha256", "label_batch_manifest_sha256",
-    "dependency_ledger_sha256",
+    "role_id", "source_instance_id", "role_declaration_sha256",
+    "frozen_input_manifest_sha256", "production_run_manifest_sha256",
+    "label_rows_sha256", "label_batch_manifest_sha256", "dependency_ledger_sha256",
     "custody_attestation_sha256s", "attestation_classes",
 )
 VERDICT_COUNT_KEYS = (
@@ -1053,10 +1054,16 @@ def validate_verdict_object(obj: JsonObject) -> list[str]:
                 schema_errors.append(f"verdict:{role}: role_id mismatch")
             if not _nonempty_string(role_obj.get("source_instance_id")):
                 schema_errors.append(f"verdict:{role}: source_instance_id invalid")
-            if (
-                not _is_hash(role_obj.get("label_rows_sha256"))
-                or not _is_hash(role_obj.get("label_batch_manifest_sha256"))
-                or not _is_hash(role_obj.get("dependency_ledger_sha256"))
+            if any(
+                not _is_hash(role_obj.get(key))
+                for key in (
+                    "role_declaration_sha256",
+                    "frozen_input_manifest_sha256",
+                    "production_run_manifest_sha256",
+                    "label_rows_sha256",
+                    "label_batch_manifest_sha256",
+                    "dependency_ledger_sha256",
+                )
             ):
                 schema_errors.append(f"verdict:{role}: evidence hash invalid")
             if not _hash_list(role_obj.get("custody_attestation_sha256s")):
@@ -1278,6 +1285,17 @@ def evaluate_bundle_dir(bundle_dir: Path, *, created_utc: str) -> JsonObject:
         if any(item not in frozen_by_id for item in shared_ids):
             dependency_errors.append(f"{role}: shared input reference is outside the frozen input manifest")
         ledger_artifacts = cast(list[JsonValue], evidence.ledger.value["artifacts"])
+        shared_id_set = {cast(str, item) for item in shared_ids}
+        if len(shared_id_set) != len(shared_ids):
+            dependency_errors.append(f"{role}: shared input artifact identifiers contain duplicates")
+        shared_ledger_ids = {
+            cast(str, cast(JsonObject, artifact).get("artifact_id"))
+            for artifact in ledger_artifacts
+            if cast(JsonObject, artifact).get("producer_role") == "shared"
+        }
+        if shared_ledger_ids != shared_id_set:
+            dependency_errors.append(
+                f"{role}: shared dependency disclosure does not exactly match frozen shared input set")
         bindable_artifact_hashes = {
             cast(str, artifact.get("sha256")) for artifact in frozen_by_id.values()
         }
@@ -1334,6 +1352,36 @@ def evaluate_bundle_dir(bundle_dir: Path, *, created_utc: str) -> JsonObject:
 
     ref = roles["reference"]
     cand = roles["candidate"]
+    shared_maps: dict[str, dict[str, str]] = {}
+    dependency_maps: dict[str, dict[str, str]] = {}
+    for role, evidence in roles.items():
+        frozen = evidence.frozen.value
+        frozen_inputs = cast(list[JsonValue], frozen["input_artifacts"])
+        frozen_by_id = {
+            cast(str, cast(JsonObject, artifact)["artifact_id"]): cast(JsonObject, artifact)
+            for artifact in frozen_inputs
+        }
+        shared_ids = cast(list[JsonValue], frozen["shared_input_artifact_ids"])
+        shared_maps[role] = {
+            cast(str, artifact_id): cast(str, frozen_by_id[cast(str, artifact_id)].get("sha256"))
+            for artifact_id in shared_ids
+            if cast(str, artifact_id) in frozen_by_id
+        }
+        ledger_artifacts = cast(list[JsonValue], evidence.ledger.value["artifacts"])
+        dependency_maps[role] = {
+            cast(str, cast(JsonObject, artifact).get("artifact_id")): cast(
+                str, cast(JsonObject, artifact).get("sha256"))
+            for artifact in ledger_artifacts
+            if cast(JsonObject, artifact).get("producer_role") in {"shared", "external"}
+        }
+    if shared_maps["reference"] != shared_maps["candidate"]:
+        dependency_errors.append(
+            "reference/candidate shared input artifact identity/hash maps differ")
+    for artifact_id in dependency_maps["reference"].keys() & dependency_maps["candidate"].keys():
+        if dependency_maps["reference"][artifact_id] != dependency_maps["candidate"][artifact_id]:
+            dependency_errors.append(
+                f"shared/external artifact {artifact_id} has different hashes across roles")
+
     if ref.declaration.value.get("production_lane_id") == cand.declaration.value.get("production_lane_id"):
         custody_errors.append("roles were produced in the same lane")
     if ref.declaration.value.get("source_instance_id") == cand.declaration.value.get("source_instance_id"):
@@ -1358,6 +1406,10 @@ def evaluate_bundle_dir(bundle_dir: Path, *, created_utc: str) -> JsonObject:
             custody_errors.append(f"{role}: selection or threshold changed after output exposure")
         if cast(str, production.get("start_utc")) > cast(str, production.get("end_utc")):
             custody_errors.append(f"{role}: production end precedes start")
+        if cast(str, evidence.frozen.value.get("sealed_utc")) > cast(str, production.get("start_utc")):
+            custody_errors.append(f"{role}: production starts before frozen inputs are sealed")
+        if cast(str, production.get("end_utc")) > cast(str, evidence.batch.value.get("sealed_utc")):
+            custody_errors.append(f"{role}: label batch is sealed before production ends")
         input_artifacts = cast(list[JsonValue], evidence.frozen.value["input_artifacts"])
         frozen_input_hashes = {
             cast(str, cast(JsonObject, artifact)["sha256"]) for artifact in input_artifacts
@@ -1410,6 +1462,9 @@ def _role_summary(role: str, evidence: RoleEvidence) -> JsonObject:
     return {
         "role_id": role,
         "source_instance_id": cast(str, evidence.declaration.value["source_instance_id"]),
+        "role_declaration_sha256": evidence.declaration.sha256,
+        "frozen_input_manifest_sha256": evidence.frozen.sha256,
+        "production_run_manifest_sha256": evidence.production.sha256,
         "label_rows_sha256": evidence.rows_sha256,
         "label_batch_manifest_sha256": evidence.batch.sha256,
         "dependency_ledger_sha256": evidence.ledger.sha256,
@@ -1487,6 +1542,9 @@ def _failure_verdict(status: str, reasons: list[str], created_utc: str) -> JsonO
         return {
             "role_id": role,
             "source_instance_id": "unavailable",
+            "role_declaration_sha256": zero,
+            "frozen_input_manifest_sha256": zero,
+            "production_run_manifest_sha256": zero,
             "label_rows_sha256": zero,
             "label_batch_manifest_sha256": zero,
             "dependency_ledger_sha256": zero,

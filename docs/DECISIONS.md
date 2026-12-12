@@ -5706,3 +5706,38 @@ in the iterative traversal or its regression fixtures is demonstrated and correc
 dated entry; or a future governed schema revision replaces the dependency evidence model. No
 reversal may retroactively convert `SEPARATION_POLICY_SATISFIED` into independence proof, an
 H1a verdict, or arm selection.
+
+## D142 — Shared-input identity and production chronology are machine-checkable admissibility requirements
+
+2026-12-12. **Machinery defect correction under D135. No frozen pre-registration text,
+measurement contract, result artifact, corpus input, pilot value, human label, comparator
+outcome, licence representation, external hosted write, owner decision, or scientific outcome
+is edited or created.** H1a remains `UNTESTED`, and the owner decision about independent-source
+versus teacher-student substitution semantics remains unchanged and required.
+
+Independent adversarial verification demonstrated two fail-closed custody defects in the D135
+oracle. First, both roles could name the same shared input artifact while binding it to
+different byte hashes, and a shared dependency could be omitted from `shared_input_artifact_ids`
+while remaining in the dependency closure. Second, production could start before its frozen
+inputs were sealed, or a label batch could be sealed before production ended. Those are
+machine-checkable contradictions in declared custody evidence; admitting them under
+`SEPARATION_POLICY_SATISFIED` overstated only policy conformance, never independence, but even
+that limited conformance was false.
+
+The correction requires the shared dependency closure disclosed in each role ledger to match
+that role's frozen shared-input set exactly, requires the reference and candidate shared-input
+artifact identity/hash maps to agree, reconciles same-named shared/external dependency artifact
+hashes across roles, and rejects the two impossible production chronologies above. Positive
+verdict role summaries now also hash-bind the role declaration, frozen-input manifest, and
+production-run manifest objects they rely on; failure verdicts use explicit zero digests as
+before. Regression fixtures in `tests/test_lsa_admissibility.py` cover exact cross-role shared
+hash substitution, omitted shared-input disclosure, both chronology contradictions, and the
+expanded positive hash binding. These are synthetic machinery corrections only. They do not
+repair D038's terminal probe/judge lineage, prove source independence, compute agreement,
+select an arm, alter measured or terminal artifacts, or create any scientific outcome.
+
+**Reverses if:** the owner or maintainer rejects this defect correction before merge; a defect
+in the shared-input reconciliation, chronology checks, or regression fixtures is demonstrated
+and corrected under a new dated entry; or a future governed schema revision replaces this
+custody evidence model. No reversal may retroactively convert `SEPARATION_POLICY_SATISFIED`
+into independence proof, an H1a verdict, or arm selection.

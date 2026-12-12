@@ -83,6 +83,13 @@ def test_valid_separation_is_positive_but_never_independence_proof(tmp_path: Pat
     candidate = cast(JsonObject, verdict["candidate"])
     assert reference["attestation_classes"] == ["self_attested"]
     assert candidate["attestation_classes"] == ["self_attested"]
+    for role, summary in (("reference", reference), ("candidate", candidate)):
+        assert summary["role_declaration_sha256"] == sha256_bytes(
+            (bundle / role / "role_declaration.json").read_bytes())
+        assert summary["frozen_input_manifest_sha256"] == sha256_bytes(
+            (bundle / role / "frozen_input_manifest.json").read_bytes())
+        assert summary["production_run_manifest_sha256"] == sha256_bytes(
+            (bundle / role / "production_run_manifest.json").read_bytes())
     assert reference["label_batch_manifest_sha256"] != candidate["label_batch_manifest_sha256"]
     assert verdict["object_validation_counts"] == {
         "evidence_objects": 15,
@@ -566,6 +573,122 @@ def test_deeply_nested_verdict_overclaim_scan_is_iterative() -> None:
         nested = [nested]
     defects = verdict_overclaim_defects(nested)
     assert any("INDEPENDENCE_PROVEN" in defect for defect in defects)
+
+
+def _rewrite_frozen(
+    bundle: Path, role: str, mutate: Callable[[JsonObject], None],
+) -> None:
+    frozen_path = bundle / role / "frozen_input_manifest.json"
+    frozen = load_obj(frozen_path)
+    mutate(frozen)
+    write_obj(frozen_path, frozen)
+    frozen_sha = sha256_bytes(frozen_path.read_bytes())
+
+    def rebind(production: JsonObject) -> None:
+        production["input_manifest_sha256"] = frozen_sha
+
+    mutate_obj(bundle / role / "production_run_manifest.json", rebind)
+
+
+def test_shared_input_hash_must_match_across_roles(tmp_path: Path) -> None:
+    bundle = copy_fixture(tmp_path)
+    artifact_id = "artifact-shared-synthetic-frames"
+    original_sha = sha256_bytes(b"synthetic frame fixture bytes v0\n")
+    replacement_sha = sha256_bytes(b"adversarially-different-shared-input-bytes")
+
+    def replace_frozen_hash(frozen: JsonObject) -> None:
+        artifacts = cast(list[JsonValue], frozen["input_artifacts"])
+        artifact = next(
+            cast(JsonObject, item) for item in artifacts
+            if cast(JsonObject, item)["artifact_id"] == artifact_id
+        )
+        artifact["sha256"] = replacement_sha
+
+    _rewrite_frozen(bundle, "reference", replace_frozen_hash)
+
+    ledger_path = bundle / "reference" / "dependency_ledger.json"
+    ledger = load_obj(ledger_path)
+    artifacts = cast(list[JsonValue], ledger["artifacts"])
+    for item in artifacts:
+        artifact = cast(JsonObject, item)
+        if artifact["artifact_id"] == artifact_id:
+            artifact["sha256"] = replacement_sha
+    edges = cast(list[JsonValue], ledger["edges"])
+    for item in edges:
+        edge = cast(JsonObject, item)
+        if edge["parent_artifact_id"] == artifact_id:
+            edge["parent_sha256"] = replacement_sha
+        if edge["child_artifact_id"] == artifact_id:
+            edge["child_sha256"] = replacement_sha
+    write_obj(ledger_path, ledger)
+
+    def replace_read_hash(custody: JsonObject) -> None:
+        reads = cast(list[JsonValue], custody["read_set_hashes"])
+        custody["read_set_hashes"] = [
+            replacement_sha if item == original_sha else item for item in reads
+        ]
+
+    mutate_obj(bundle / "reference" / "custody_attestation.json", replace_read_hash)
+    verdict = evaluate(bundle)
+    assert verdict["status"] == "INADMISSIBLE_DEPENDENCY"
+    assert any(
+        "shared input artifact identity/hash" in cast(str, reason)
+        or "different hashes across roles" in cast(str, reason)
+        for reason in cast(list[JsonValue], verdict["reason_details"])
+    )
+
+
+def test_shared_dependency_must_be_disclosed_as_shared_input(tmp_path: Path) -> None:
+    bundle = copy_fixture(tmp_path)
+    artifact_id = "artifact-shared-synthetic-frames"
+
+    def remove_shared_id(frozen: JsonObject) -> None:
+        shared = cast(list[JsonValue], frozen["shared_input_artifact_ids"])
+        shared.remove(artifact_id)
+
+    _rewrite_frozen(bundle, "reference", remove_shared_id)
+    _rewrite_frozen(bundle, "candidate", remove_shared_id)
+    verdict = evaluate(bundle)
+    assert verdict["status"] == "INADMISSIBLE_DEPENDENCY"
+    assert any(
+        "does not exactly match frozen shared input set" in cast(str, reason)
+        for reason in cast(list[JsonValue], verdict["reason_details"])
+    )
+
+
+def test_production_cannot_start_before_frozen_inputs_are_sealed(tmp_path: Path) -> None:
+    bundle = copy_fixture(tmp_path)
+
+    def early_start(production: JsonObject) -> None:
+        production["start_utc"] = "2026-01-01T00:00:30Z"
+
+    mutate_obj(bundle / "candidate" / "production_run_manifest.json", early_start)
+    verdict = evaluate(bundle)
+    assert verdict["status"] == "INADMISSIBLE_CUSTODY"
+    assert any(
+        "before frozen inputs are sealed" in cast(str, reason)
+        for reason in cast(list[JsonValue], verdict["reason_details"])
+    )
+
+
+def test_label_batch_cannot_be_sealed_before_production_ends(tmp_path: Path) -> None:
+    bundle = copy_fixture(tmp_path)
+    batch_path = bundle / "candidate" / "label_batch_manifest.json"
+    batch = load_obj(batch_path)
+    batch["sealed_utc"] = "2026-01-01T00:01:30Z"
+    write_obj(batch_path, batch)
+    batch_sha = sha256_bytes(batch_path.read_bytes())
+
+    def rebind(production: JsonObject) -> None:
+        production["output_batch_manifest_sha256"] = batch_sha
+
+    mutate_obj(bundle / "candidate" / "production_run_manifest.json", rebind)
+    verdict = evaluate(bundle)
+    assert verdict["status"] == "INADMISSIBLE_CUSTODY"
+    assert any(
+        "before production ends" in cast(str, reason)
+        for reason in cast(list[JsonValue], verdict["reason_details"])
+    )
 
 
 def test_policy_cannot_claim_independence_and_is_evaluated_before_evidence(tmp_path: Path) -> None:
