@@ -9,6 +9,12 @@ ROOT=$(CDPATH= cd -- "$(dirname "$0")/.." && pwd)
 IMAGE=cyclegraph-reproduce:canonical-cpu-v2
 CACHE=${XDG_CACHE_HOME:-"$HOME/.cache"}/cyclegraph/torch
 
+git_clean() {
+  env -i PATH="$PATH" HOME="$HOME" TMPDIR="${TMPDIR:-/tmp}" \
+    GIT_OPTIONAL_LOCKS=0 GIT_NO_REPLACE_OBJECTS=1 GIT_CONFIG_NOSYSTEM=1 \
+    GIT_CONFIG_GLOBAL=/dev/null git --no-replace-objects -c core.fsmonitor=false "$@"
+}
+
 if ! command -v docker >/dev/null 2>&1; then
     echo "REFUSING: canonical comparator execution requires Docker." >&2
     exit 2
@@ -17,24 +23,39 @@ fi
 mkdir -p "$CACHE" "$ROOT/results"
 docker build -f "$ROOT/Dockerfile.reproduce" -t "$IMAGE" "$ROOT"
 
-GIT_COMMON=$(env -i PATH="$PATH" HOME="$HOME" GIT_OPTIONAL_LOCKS=0 GIT_NO_REPLACE_OBJECTS=1 GIT_CONFIG_NOSYSTEM=1 \
-    GIT_CONFIG_GLOBAL=/dev/null git --no-replace-objects -c core.fsmonitor=false -C "$ROOT" rev-parse --git-common-dir)
-case "$GIT_COMMON" in
-    /*) ;;
-    *) GIT_COMMON=$(CDPATH= cd -- "$ROOT/$GIT_COMMON" && pwd) ;;
-esac
+HEAD_COMMIT=$(git_clean -C "$ROOT" rev-parse --verify 'HEAD^{commit}') || {
+    echo "REFUSING: comparator launcher cannot resolve the exact HEAD commit." >&2
+    exit 2
+}
+HARNESS_PARENT=$(mktemp -d "${TMPDIR:-/tmp}/cyclegraph-comparator-harness.XXXXXX")
+HARNESS="$HARNESS_PARENT/repo"
+cleanup() {
+    if [ -n "${HARNESS_PARENT:-}" ] && [ -d "$HARNESS_PARENT" ]; then
+        rm -rf "$HARNESS_PARENT"
+    fi
+}
+trap cleanup EXIT
+
+# The measurement never executes the mutable source checkout in place. Clone the exact HEAD
+# into a fresh harness worktree, then audit every regular file against pinned commit blob
+# identity. Ignored bytecode, extension modules, untracked source-tree payloads, mutable-index
+# state and checkout attribute/filter state therefore cannot become harness code.
+git_clean clone --no-local --no-checkout --quiet "$ROOT" "$HARNESS"
+git_clean -C "$HARNESS" checkout --quiet --detach "$HEAD_COMMIT"
+python3 "$ROOT/scripts/audit_exact_worktree.py" "$HARNESS" "$HEAD_COMMIT"
+
 run_container() {
-    exec docker run --rm \
+    docker run --rm \
         --memory=20g --memory-swap=20g \
         --user "$(id -u):$(id -g)" \
         -e HOME=/tmp \
         -e TORCH_HOME=/torch-home \
         -e GIT_OPTIONAL_LOCKS=0 \
+        -e PYTHONDONTWRITEBYTECODE=1 \
         -e CYCLEGRAPH_HELDOUT_RELEASE_ID \
         -e CYCLEGRAPH_HELDOUT_RELEASE_URL \
         -e CYCLEGRAPH_HELDOUT_RELEASE_CREATED_AT \
-        -v "$ROOT:/work:ro" \
-        -v "$ROOT:$ROOT:ro" \
+        -v "$HARNESS:/work:ro" \
         "$@" \
         -v "$ROOT/results:/work/results" \
         -v "$CACHE:/torch-home:ro" \
@@ -42,7 +63,15 @@ run_container() {
         "$IMAGE" timeout --signal=TERM --kill-after=10s 12h python scripts/canonical_numeric_runtime.py python scripts/measure_flow_gain_prior_methods.py
 }
 
-case "$GIT_COMMON" in
-    "$ROOT"/*) run_container ;;
-    *) run_container -v "$GIT_COMMON:$GIT_COMMON:ro" ;;
-esac
+set --
+if [ -d "$ROOT/third_party" ] && [ ! -L "$ROOT/third_party" ]; then
+    mkdir -p "$HARNESS/third_party"
+    set -- "$@" -v "$ROOT/third_party:/work/third_party:ro"
+fi
+
+if run_container "$@"; then
+    status=0
+else
+    status=$?
+fi
+exit "$status"

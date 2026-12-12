@@ -473,55 +473,77 @@ def test_fetch_script_is_shell_parseable_and_pins_every_external_input() -> None
     assert ':/torch-home:ro' in runner
 
 
-def test_container_runner_preserves_spaced_git_common_dir_as_one_argv_word(tmp_path: Path) -> None:
-    """A linked-worktree common dir with spaces remains one exact Docker volume argument."""
+def test_container_runner_executes_an_exact_clone_without_ignored_payloads(tmp_path: Path) -> None:
+    """Ignored bytecode in the launcher checkout is absent from the executed harness clone."""
     base_parent = tmp_path / "base with spaces"
     base_parent.mkdir()
     repo = _freeze_repo(base_parent)
+    scripts = repo / "scripts"
+    scripts.mkdir()
+    for name in ("run_comparator_container.sh", "audit_exact_worktree.py"):
+        target = scripts / name
+        target.write_text((ROOT / "scripts" / name).read_text())
+        target.chmod(0o755)
+    (repo / ".gitignore").write_text("__pycache__/\n*.py[cod]\n")
+    _git(repo, "add", ".")
+    _git(repo, "commit", "-qm", "runner")
     linked = tmp_path / "linked with spaces"
     _git(repo, "worktree", "add", "--detach", str(linked), "HEAD")
 
-    scripts = linked / "scripts"
-    scripts.mkdir()
-    runner = scripts / "run_comparator_container.sh"
-    runner.write_text((ROOT / "scripts" / "run_comparator_container.sh").read_text())
-    runner.chmod(0o755)
+    payload = linked / "scripts" / "__pycache__" / "hostile.cpython-311.pyc"
+    payload.parent.mkdir()
+    payload.write_bytes(b"ignored payload")
+    assert _git(linked, "status", "--porcelain=v1", "--untracked-files=all") == ""
 
     fakebin = tmp_path / "fakebin"
     fakebin.mkdir()
-    argv_out = tmp_path / "docker-argv.json"
+    record_out = tmp_path / "docker-record.json"
     docker = fakebin / "docker"
     docker.write_text(
         "#!/usr/bin/env python3\n"
         "import json, os, sys\n"
         "if len(sys.argv) > 1 and sys.argv[1] == 'build':\n"
         "    raise SystemExit(0)\n"
+        "if len(sys.argv) > 2 and sys.argv[1] == 'image' and sys.argv[2] == 'inspect':\n"
+        "    print('[]' if 'RepoDigests' in ' '.join(sys.argv) else 'sha256:fake')\n"
+        "    raise SystemExit(0)\n"
         "if len(sys.argv) > 1 and sys.argv[1] == 'run':\n"
-        "    with open(os.environ['ARGV_OUT'], 'w') as handle:\n"
-        "        json.dump(sys.argv[1:], handle)\n"
+        "    argv = sys.argv[1:]\n"
+        "    harness = ''\n"
+        "    for index, item in enumerate(argv[:-1]):\n"
+        "        if item == '-v' and argv[index + 1].endswith(':/work:ro'):\n"
+        "            harness = argv[index + 1][:-len(':/work:ro')]\n"
+        "    record = {\n"
+        "        'argv': argv, 'harness': harness,\n"
+        "        'harness_exists': bool(harness) and os.path.isdir(harness),\n"
+        "        'payload_exists': bool(harness) and os.path.exists(\n"
+        "            os.path.join(harness, 'scripts', '__pycache__', 'hostile.cpython-311.pyc')),\n"
+        "        'audit_exists': bool(harness) and os.path.exists(\n"
+        "            os.path.join(harness, 'scripts', 'audit_exact_worktree.py')),\n"
+        "        'same_as_linked': bool(harness) and os.path.abspath(harness) == \n"
+        "            os.path.abspath(os.environ['LINKED']),\n"
+        "    }\n"
+        "    with open(os.environ['RECORD_OUT'], 'w') as handle:\n"
+        "        json.dump(record, handle)\n"
         "    raise SystemExit(0)\n"
         "raise SystemExit(2)\n")
     docker.chmod(0o755)
 
     env = os.environ.copy()
     env["PATH"] = str(fakebin) + os.pathsep + env["PATH"]
-    env["ARGV_OUT"] = str(argv_out)
+    env["RECORD_OUT"] = str(record_out)
+    env["LINKED"] = str(linked)
     env["XDG_CACHE_HOME"] = str(tmp_path / "cache")
+    runner = linked / "scripts" / "run_comparator_container.sh"
     completed = subprocess.run(["/bin/sh", str(runner)], cwd=linked, env=env,
                                capture_output=True, text=True, check=False)
     assert completed.returncode == 0, completed.stderr
-    argv = json.loads(argv_out.read_text())
-
-    raw_common = subprocess.run(
-        ["git", "-C", str(linked), "rev-parse", "--git-common-dir"],
-        capture_output=True, text=True, check=True).stdout.strip()
-    common_path = Path(raw_common)
-    if not common_path.is_absolute():
-        common_path = (linked / common_path).resolve()
-    volume = f"{common_path}:{common_path}:ro"
-    assert volume in argv
-    assert argv[argv.index(volume) - 1] == "-v"
-    assert not any(" " in item and item.startswith("-v ") for item in argv)
+    record = json.loads(record_out.read_text())
+    assert record["harness_exists"] is True
+    assert record["audit_exists"] is True
+    assert record["payload_exists"] is False
+    assert record["same_as_linked"] is False
+    assert f"{linked}:/work:ro" not in record["argv"]
 
 
 class _TorchlessTensor:

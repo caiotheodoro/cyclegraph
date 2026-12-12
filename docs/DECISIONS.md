@@ -6205,3 +6205,51 @@ comparator inference replaces this argv construction with a stronger exact mecha
 owner/maintainer rejects this machinery before merge or freeze, in which case no measurement
 may cite it. A weakening after any output governed by these gates exists may not be applied
 retroactively.
+
+## D156 — Comparator launch executes an audited exact-HEAD harness clone, not the mutable checkout
+
+2026-12-12. **Engineering/evidence-custody correction before the comparator freeze gate, any
+comparator asset fetch, comparator inference, corpus access, licence acceptance, endpoint
+spend or new scientific outcome.** No frozen pre-registration text, registration, schema,
+seed, threshold, model semantics, historical result, artifact byte, paper source or owner
+decision is edited or created. This entry governs only the launcher custody boundary; it is
+not numerical evidence and does not permit a comparator outcome row.
+
+D152 neutralized ambient Git configuration in measurement reads and D153 repaired whitespace
+splitting in linked-worktree mount arguments, but the deeper harness-isolation boundary was
+still wrong: `scripts/run_comparator_container.sh` bind-mounted the source checkout at
+`/work` and executed harness imports from it. Ignored `__pycache__` bytecode or an extension
+payload in that checkout can execute before the freeze, object-provenance, status and output-
+protection gates run. `PYTHONDONTWRITEBYTECODE=1` suppresses writes but does not make an
+already planted cache unreadable. A payload can therefore alter comparator registration or
+custody behavior while the source tree remains exactly equal to committed bytes. The attack
+class is ordinary filesystem state in an exact-byte tracked checkout, not direct object-
+database mutation, a malicious Git executable or post-check mutation.
+
+The correction changes the launch boundary rather than only scanning harder. The launcher
+resolves exact `HEAD`, creates a fresh temporary clone with `--no-local`, checks out that
+commit detached, and runs the stdlib-only exact-worktree audit before any harness Python is
+executed in a container. The audit independently enumerates the commit tree and requires the
+clone's file set, regular-file types, executable classes and recomputed Git blob object IDs
+to match exactly; nested metadata, symlinks, missing files and every extra file fail closed.
+Only that audited clone is mounted at `/work:ro`. The mutable source checkout is never mounted
+as harness code. Comparator protected results remain overlaid at `/work/results` so the inner
+status gate can still bind them, while the ignored harness payload cannot enter the clone. A
+regression fixture plants ignored bytecode in a real linked source worktree, runs the launcher
+with an argv/filesystem-recording fake Docker executable, and requires the executed harness
+clone both to differ from the source checkout and to omit the payload. No image build,
+container execution or comparator measurement occurs in that test.
+
+This does not make a malicious launcher binary, dirty launcher shell text, direct object-
+database mutation, hostile Docker daemon, post-check mutation or host compromise part of the
+claimed boundary. It closes the narrower demonstrated class: ignored or untracked execution-
+visible payload in the source checkout becoming harness code before the gates that would
+otherwise detect it. It does not satisfy the comparator freeze gate, authorize any artifact
+download or inference, or create an outcome-like row. Execution remains preparation-only and
+must refuse before measurement until the exact registered freeze conditions independently
+verified by the harness are satisfied.
+
+**Reverses if:** a later dated pre-measurement decision replaces this harness isolation with a
+stronger exact mechanism; or the owner/maintainer rejects this machinery before merge, in
+which case no comparator preparation evidence may cite it. A weakening after evidence governed
+by this wrapper exists may not be applied retroactively.
