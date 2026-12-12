@@ -42,6 +42,7 @@ jobs:
       # constraints.txt is `make lock`'s output. Without it every run resolved whatever was
       # newest that day, and a green run said nothing about the versions a reader would get.
       - run: pip install -c constraints.txt -e ".[dev,corpus,signal,cycles,exposure,estimation]"
+      - run: date && python -c "import time; print(time.tzname)"
       - run: make validate
       # A skipped test is a check that did not run. With poppler installed nothing has a
       # reason to skip, so any skip fails the job rather than passing quietly.

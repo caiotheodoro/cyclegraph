@@ -27,6 +27,12 @@ import canonical_numeric_runtime as canonical_runtime  # noqa: E402
 from canonical_numeric_runtime import CANONICAL_CONTAINER  # noqa: E402
 
 
+@pytest.fixture(autouse=True)
+def _reproduction_hook_tests_assume_a_clean_tree(monkeypatch: pytest.MonkeyPatch) -> None:
+    """Driver-control tests stay hermetic while the development checkout itself is dirty."""
+    monkeypatch.setattr(reproduce, "git_tree_problems", lambda: [])
+
+
 def _declared_raft_torch_version() -> str:
     payload = json.loads((ROOT / "results" / "flow_gain_seeds.json").read_text())
     version = payload["raft"]["torch_version"]
@@ -98,7 +104,8 @@ def test_reproduce_hook_runs_inside_the_isolated_copy_after_the_export_checks(
     monkeypatch.setattr(reproduce, "git_diff_quiet", lambda *paths: True)
     _pin_reproducing_runtime(monkeypatch, tmp_path)
 
-    def fake_run(argv: list[str], cwd: Path, env: dict[str, str] | None = None) -> None:
+    def fake_run(argv: list[str], cwd: Path, env: dict[str, str] | None = None,
+                 **kwargs: object) -> None:
         assert cwd != ROOT
         commands.append(argv)
         workspaces.append(cwd)
@@ -124,7 +131,8 @@ def test_reproduce_fails_closed_when_the_stakes_check_fails(
     monkeypatch.setattr(reproduce, "git_diff_quiet", lambda *paths: True)
     _pin_reproducing_runtime(monkeypatch, tmp_path)
 
-    def fake_run(argv: list[str], cwd: Path, env: dict[str, str] | None = None) -> None:
+    def fake_run(argv: list[str], cwd: Path, env: dict[str, str] | None = None,
+                 **kwargs: object) -> None:
         _regenerate_expected_outputs(argv, cwd)
         if Path(argv[1]).name == "stakes.py":
             raise subprocess.CalledProcessError(1, argv)

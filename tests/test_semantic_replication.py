@@ -15,6 +15,13 @@ ROOT = Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(ROOT / "scripts"))
 
 import host_fingerprint  # noqa: E402
+import reproduce  # noqa: E402
+
+
+@pytest.fixture(autouse=True)
+def _semantic_driver_tests_assume_a_clean_tree(monkeypatch: pytest.MonkeyPatch) -> None:
+    """Keep driver-control tests hermetic while the development checkout itself is dirty."""
+    monkeypatch.setattr(reproduce, "git_tree_problems", lambda: [])
 
 CPUINFO = """processor\t: 0
 vendor_id\t: GenuineIntel
@@ -261,6 +268,23 @@ def test_report_out_refuses_existing_hard_link_to_protected_artifact(tmp_path: P
     hard_link = tmp_path / "hard-report.json"
     hard_link.hardlink_to(ROOT / "results" / "flow_gain_seed_intervals.json")
     assert replicate_semantic.protected_report_path(hard_link) == "results/flow_gain_seed_intervals.json"
+
+
+def test_semantic_driver_refuses_dirty_tree_before_copy_or_measurement(
+        monkeypatch: pytest.MonkeyPatch, tmp_path: Path) -> None:
+    """The shared semantic lane has the same input-custody refusal as the byte lane."""
+    import replicate_semantic
+
+    monkeypatch.setattr(reproduce, "git_tree_problems", lambda: ["dirty semantic test input"])
+    copy_calls: list[Path] = []
+    monkeypatch.setattr(reproduce, "copy_tracked_tree",
+                        lambda workspace: copy_calls.append(workspace))
+    report_out = tmp_path / "report.json"
+    assert replicate_semantic.main(["--report-out", str(report_out)]) == 2
+    assert copy_calls == []
+    report = json.loads(report_out.read_text())
+    assert report["input_tree_status"]["strict_clean_tree_required"] is True
+    assert "dirty semantic test input" in report["failures"][0]
 
 
 def test_semantic_driver_reaches_measurement_when_only_exact_probe_output_bytes_differ(
