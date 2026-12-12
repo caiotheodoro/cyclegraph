@@ -191,6 +191,13 @@ def test_reproduce_is_container_scoped_and_cache_is_explicit() -> None:
     assert wrapper.index('audit_exact_worktree.py') < wrapper.index('docker build')
     assert CANONICAL_CONTAINER["image"] in dockerfile
     assert "python:3.11.18-slim-bookworm@sha256:" in dockerfile
+    reproduction_docs = (ROOT / "docs" / "REPRODUCTION.md").read_text()
+    assert "docker build --iidfile" in reproduction_docs
+    assert "fresh\nprivate `--no-local` clone" in reproduction_docs
+    assert "linked-worktree common-git overlay exists" in reproduction_docs
+    assert "handle a linked worktree by mounting" not in reproduction_docs
+    assert "mount the repository read-only" not in reproduction_docs
+
     assert "cyclegraph-canonical-container.json" in dockerfile
     assert "pip uninstall -y cyclegraph" in dockerfile
     assert "PYTHONPATH" in (ROOT / "scripts" / "reproduce.py").read_text()
