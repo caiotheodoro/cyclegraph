@@ -6525,3 +6525,30 @@ and repository digest fields remain operational evidence for the machine-class-s
 launch with a stronger build/launch identity mechanism; or the owner/maintainer rejects this
 machinery before merge, in which case no reproduction evidence may cite it. A weakening after
 evidence governed by these wrappers exists may not be applied retroactively.
+
+## D165 — Comparator results custody refuses symbolic host overlays
+
+2026-12-12. **Engineering/evidence-custody correction before any comparator measurement,
+corpus access, licence acceptance, endpoint spend or new scientific outcome.** No frozen
+pre-registration text, historical result, tolerance, seed, artifact byte, paper source or
+owner decision is edited or created. This entry governs the canonical comparator launch
+wrapper only; it is not numerical evidence and does not alter any measured value.
+
+The comparator wrapper mounts `results/` into `/work/results` so protected reference bytes
+remain available and the write-once outcome path has a stable custody destination. A symbolic
+`results/` link would make Docker resolve the bind source outside the checked repository before
+the in-container status, protected-hash and outcome-admission checks run, turning an ordinary
+launcher-checkout edge into an arbitrary host-directory overlay. The prior guard only created
+the path when absent; it did not reject an existing symbolic alias.
+
+The wrapper now refuses a symbolic `results/` before creating or mounting it, and re-checks
+that the path remains a regular directory immediately before launch. The regression fixture
+proves a directory symlink exits with refusal status before Docker is invoked. This does not
+claim protection against a post-check same-user race, a hostile Docker daemon, host compromise
+or direct mount namespace manipulation; it closes the ordinary symbolic-overlay path.
+
+**Reverses if:** a later dated pre-measurement decision replaces this with a stronger exact
+results-overlay construction, such as copying pinned result bytes into a private custody
+directory and write-once admission back; or the owner/maintainer rejects this machinery before
+merge, in which case no comparator preparation evidence may cite it. A weakening after
+evidence governed by this wrapper exists may not be applied retroactively.

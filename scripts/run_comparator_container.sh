@@ -20,7 +20,16 @@ if ! command -v docker >/dev/null 2>&1; then
     exit 2
 fi
 
-mkdir -p "$CACHE" "$ROOT/results"
+mkdir -p "$CACHE"
+if [ -L "$ROOT/results" ]; then
+    echo "REFUSING: comparator results custody path is symbolic." >&2
+    exit 2
+fi
+mkdir -p "$ROOT/results"
+if [ ! -d "$ROOT/results" ] || [ -L "$ROOT/results" ]; then
+    echo "REFUSING: comparator results custody path is not a regular directory." >&2
+    exit 2
+fi
 
 HEAD_COMMIT=$(git_clean -C "$ROOT" rev-parse --verify 'HEAD^{commit}') || {
     echo "REFUSING: comparator launcher cannot resolve the exact HEAD commit." >&2

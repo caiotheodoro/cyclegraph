@@ -152,3 +152,4 @@ append-only, and the entries themselves are the authority.
 | [D160](DECISIONS.md#d160--comparator-audit-bootstrap-executes-pinned-blob-bytes-outside-every-mutable-import-path) | 2026-12-12 | Comparator audit bootstrap executes pinned blob bytes outside every mutable import path | — | — |
 | [D161](DECISIONS.md#d161--launcher-checkout-dirt-is-non-input-never-inspected-by-executable-git-filter-paths) | 2026-12-12 | Launcher-checkout dirt is non-input, never inspected by executable Git filter paths | — | — |
 | [D164](DECISIONS.md#d164--numerical-launches-run-the-builds-immutable-image-identity-not-a-mutable-tag) | 2026-12-12 | Numerical launches run the build's immutable image identity, not a mutable tag | — | — |
+| [D165](DECISIONS.md#d165--comparator-results-custody-refuses-symbolic-host-overlays) | 2026-12-12 | Comparator results custody refuses symbolic host overlays | — | — |
