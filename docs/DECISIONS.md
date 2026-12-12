@@ -5534,6 +5534,97 @@ representation and exact adapter semantics; or the owner/maintainer rejects this
 redesign before merge or freeze, in which case no measurement may cite it. A weakening after
 any output governed by this algebra exists may not be applied retroactively.
 
+
+## D130 — Pre-execution governance for the issue-16 synthetic-headline regeneration audit
+
+2026-12-12. **Pre-execution reproduction governance, written before the owner-authorized
+synthetic regeneration in this lane starts and before its outcome is inspected.** No frozen
+pre-registration text, registered claim, measurement value, seed, protected artifact byte,
+paper number, comparator outcome, corpus object or external asset is edited or created by
+this entry. It does not reopen or weaken D112 through D121.
+
+**Packaging-rule correction boundary.** D112 is the packaging correction already in force:
+the broader rule earlier attributed to D022 is superseded, while D022's actual code boundary
+stands. Model runtimes remain outside `src/cyclegraph/`; the script-only RAFT runtime is
+declared in the `flow` extra as `torch==2.15.0` and `torchvision==0.29.2`, with Linux CPU
+wheels locked and no CUDA runtime packages in `constraints.txt`. This lane makes no package,
+version, index or runtime change. `requirements-flow.txt` remains a pointer, never a second
+version source.
+
+**Exact decision rule fixed before execution.** The one authorized regeneration is
+`make reproduce`. It must measure the synthetic headline in an isolated tracked-tree copy:
+Farneback seeds 0 through 19 and RAFT-small seeds 0 through 9 plus published seed 11,
+invoked through `--raft-seeds 10`; the carry-over `--raft-seeds 0` path is not reproduction
+and is refused as evidence here. The byte lane passes only when the command exits zero and
+every protected regenerated artifact equals the real committed artifact exactly in sha256
+and byte length, with the real protected bytes unchanged before and after. Any nonzero exit,
+missing output, mutation, extra byte, or differing scalar is a negative reproduction result.
+Differing JSON cells must be enumerated exactly in the lane report. No tolerance is loosened,
+no outcome byte is edited to force equality, and no comparison rule is changed in the same
+change after the outcome is seen. A numerical mismatch requires a new dated post-outcome
+entry before any claim or tolerance changes.
+
+**Scope of the claim.** This exact byte rule is machine-class-scoped provenance under D119,
+not arbitrary heterogeneous-host byte reproduction. The original issue-16 demand for a green
+byte-for-byte reproduce job on both Ubuntu and macOS is not implemented as stated because
+D115 and D119 falsify that claim for this stack, and the hosted lane is instead independent
+semantic numerical replication under D119 through D121. The retirement of the `macos-14`
+runner label is separately reflected in the validation matrix; no CI run is claimed by this
+entry. This lane is synthetic regeneration only: no corpus, licensed media, external
+measurement, secret, paid endpoint, training or new scientific inference is involved.
+
+**Reverses if:** a later decision moves the RAFT arm out of the synthetic headline, replaces
+the measured estimator, or registers fixed canonical hardware tightly enough to change the
+machine-class byte-reproduction boundary. It also reverses if the owner or maintainer rejects
+this pre-execution governance before merge, in which case no result from this lane may cite
+it. A reproduction failure does not reverse the exactness rule; it is evidence to record and
+investigate.
+
+
+## D131 — Pre-repair input custody and execution-audit governance for issue-16 reproduction machinery
+
+2026-12-12. **Pre-repair reproduction governance, written before corrected custody
+implementation bytes or any corrected full regeneration outcome are admitted.** No frozen
+pre-registration text, registered claim, measurement value, seed, protected artifact byte,
+paper number, comparator outcome, corpus object or external asset is edited or created by this
+entry. It does not reopen or weaken D112 through D121 or D130, and it does not accuse any prior
+lane of fabrication.
+
+**Input custody rule.** Reproduction input means immutable committed bytes, not editable
+working-tree bytes. The byte and semantic reproduction drivers must refuse before measurement
+when the non-ignored source tree is not exactly `HEAD`, including any dirty tracked file,
+staged change, relevant untracked input, unmerged state, unreadable status, or other git status
+anomaly. The isolated measurement workspace must be constructed from immutable `HEAD` bytes
+through an audited extraction such as `git archive HEAD`, never by copying editable
+working-tree source. Container wrappers should make the same refusal before spending even an
+image build where feasible. A failure of this custody rule is harness-invalid reproduction
+evidence, not a numerical mismatch and not a reproduction pass.
+
+**Execution audit rule.** A governed full-run byte-equality claim requires preserved raw
+stdout/stderr logs or an equivalently auditable machine-readable execution record binding the
+input revision and input-manifest custody, command exit codes, protected before/after
+fingerprints, log hashes and byte lengths, durations, verdict, and machine-class scope. Such a
+record remains implementation-generated execution evidence unless independently controlled or
+inspected; targeted regeneration of individual cells is not full-grid evidence. No arbitrary
+heterogeneous-host, macOS, scientific, exposure, or corpus claim follows from a byte pass.
+
+**Cheap checkpoint preflight.** When the pinned RAFT checkpoint is already present in the
+local torch cache, its sha256 must be compared with the committed artifact before the sweep. A
+mismatch is a cheap pre-measurement refusal. An absent cache entry remains the governed
+first-run download case; the measurement still hashes the exact checkpoint actually loaded.
+
+**Evidentiary treatment of prior machinery.** A full equality pass produced while the driver
+copied editable working-tree bytes and refused only protected-output dirt may be described as
+implementation-reported and corroborating, but it is not independently auditable governed
+full-run evidence unless its raw execution evidence independently satisfies this entry. This
+entry changes no measurement artifact, tolerance, seed, scientific comparison, or claim.
+
+**Reverses if:** the owner or maintainer rejects this pre-repair governance before merge, in
+which case no corrected run may cite it; or a later dated pre-execution decision replaces this
+custody and audit contract with a stronger explicit input provenance boundary before any run
+governed here. A reproduction failure does not reverse the exactness or custody rules; it is
+evidence to record and investigate.
+
 ## D138 — Synthetic VISOR alignment-power machinery and an unmade owner disposition choice
 
 2026-12-12. **Post hoc machinery and decision support only.** `docs/PRE-REGISTRATION.md` is

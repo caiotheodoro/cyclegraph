@@ -51,7 +51,8 @@ Neither lane ever writes to the real protected artifacts: the reference bytes ar
 evidence, regeneration happens in an isolated copy, and semantic agreement is never labelled
 byte reproduction. The semantic lane writes a machine-readable comparison report enumerating
 every tolerated movement, the byte-equality provenance flags, the sanitized host fingerprint,
-the torch preflight diagnostics and exact-probe-contract provenance; CI uploads that report pass
+the torch preflight diagnostics, exact-probe-contract provenance, strict input-tree status,
+immutable `HEAD` extraction custody, and checkpoint-preflight outcome; CI uploads that report pass
 or fail. In this lane exact numerical-probe output hashes are diagnostics, not measurement
 values: a well-formed output-hash mismatch is reported as `proceed-with-exact-mismatch`, never
 as an exact pass, while fixed-input, shape, byte-length, probe-membership and runtime-control
@@ -120,11 +121,21 @@ portability claim (D119).
 Both drivers build the dependency image, mount the repository read-only, disable git
 optional locks, give torch an explicit cache mount, and handle a linked worktree by mounting
 its common git directory read-only at the same absolute path. The driver imports `src` from the
-isolated tracked copy and the image removes its build-time project snapshot, so untracked source
-cannot silently satisfy an import. The driver refuses if a protected headline artifact is dirty
-in the index or working tree before it starts. It hashes every
-protected artifact, copies the tracked tree into an isolated temporary tree, verifies those
-copies byte-for-byte and then deletes the isolated protected copies so they must be regenerated.
+isolated immutable extraction and the image removes its build-time project snapshot, so untracked source
+cannot silently satisfy an import. The container wrappers refuse before even an image build
+is spent, and both drivers repeat the complete check before measurement: the whole
+non-ignored source tree must be exactly `HEAD`: any dirty tracked file, staged change, status
+anomaly, or non-ignored untracked path is treated as reproduction input and refused, not only
+protected-output dirt. The isolated measurement tree is then extracted member-by-member from
+immutable `git archive HEAD` bytes rather than copied from the editable working tree, so even a
+bypassed or defective status check cannot carry dirty implementation bytes into measurement.
+The byte driver records the extraction revision, archive hash, per-file input manifest hash and
+per-file hashes in its execution record. It hashes every
+protected artifact, verifies the extracted protected copies byte-for-byte against the clean
+baseline and then deletes the isolated protected copies so they must be regenerated. After
+the sweep the byte driver re-checks clean-tree status and requires `HEAD` still to be the
+recorded extraction revision, so a concurrent source or revision change cannot be admitted as
+clean checkout reproduction merely because the isolated copy itself was immutable.
 The full Farneback and RAFT-small seed sweeps run there with no carry-over arm, followed by the
 seed intervals, README figures, generated paper tables and Zenodo metadata. The real
 protected artifacts are read before and after but are never rewrite targets. The byte lane
@@ -148,6 +159,27 @@ byte-identically, so a figure difference on a numerically distinct host is exact
 an enumerated tolerated scalar movement rather than hidden or demanded away.
 Validation remains deliberately torch-free and container-free; the replication targets are what
 exercise the flow runtime.
+
+**Input-custody and execution-audit correction, 2026-12-12 (D131):** the reproduction machinery now
+uses the strict clean-tree refusal and immutable `HEAD` extraction described above, and both
+lanes preflight an already cached RAFT checkpoint against the committed artifact's
+`weights_sha256` before spending the sweep. A missing cache entry remains a first-run download
+case; a present checkpoint whose bytes differ is a cheap refusal. The byte container wrapper
+mounts a persistent evidence directory outside the read-only repository. For every invocation
+the byte driver preserves complete raw stdout/stderr byte logs for each regeneration command
+plus a machine-readable `execution-record.json` containing input custody, command exit codes,
+log hashes and byte lengths, durations, protected before/after fingerprints, the sanitized host
+fingerprint and the verdict.
+The record deliberately does not copy the process environment because environments can carry
+secrets. Such a record is implementation-generated execution evidence, not independent
+verification; independent verification means auditor inspection or an independently controlled
+regeneration, and targeted cell regeneration is not full-grid evidence. The earlier
+implementation-reported full equality pass for the rejected input-custody machinery is not
+incorporated as governed evidence here because its complete raw equality logs were not
+preserved. No corrected-driver full regeneration pass is claimed by this documentation
+correction, and any future pass remains machine-class-scoped repeatability evidence only: not
+arbitrary-host byte equality, not macOS evidence, and not a scientific, exposure or corpus
+measurement claim.
 
 **Execution status, 2026-12-10 D117 correction:** the D116 execution record is
 historical evidence for the pre-glibc-probe boundary only; it does not adjudicate the corrected
@@ -228,6 +260,23 @@ git clone <this repo> && cd cyclegraph          # full history; a shallow clone 
 pip install -c constraints.txt -e ".[dev,corpus,signal,cycles,exposure,estimation]"
 make validate
 ```
+
+CI runs that validation lane on `ubuntu-latest` and `macos-latest`, each under `TZ=UTC` and
+`TZ=Asia/Tokyo`; the retired `macos-14` label is deliberately absent because a cancelled
+runner is not evidence. The hosted replication lane is the Ubuntu semantic lane described
+above. There is no hosted macOS byte-reproduce job: exact byte reproduction is Linux x86_64
+and machine-class scoped (D115, D119), so such a job could only encode a refusal or a claim
+the evidence does not support.
+
+For direct script development outside the container only, install the measured RAFT runtime
+through the locked `flow` extra:
+
+```sh
+pip install -c constraints.txt --extra-index-url https://download.pytorch.org/whl/cpu -e ".[flow]"
+```
+
+This host installation is not the reproduction lane: both reproduction lanes build the runtime
+inside the pinned container. `make validate` stays torch-free.
 
 `make validate` runs the privacy gate, the placeholder gate, the checks in
 `scripts/validate.py` (cited paths, the frozen pre-registration, the tracked-tree pilot-value
@@ -321,9 +370,10 @@ python3 scripts/refresh_card.py --check                     # the card is what t
   are `UNTESTED` and say why. `python3 scripts/compare_label_sources.py` writes
   `results/pilot/h1a.json` from two label files over the pilot manifest.
 - The RAFT arms need the locked `flow` extra (torch and torchvision; CPU wheels are enough),
-  installed as shown above. D112 corrects the old reading of D022 that kept this runtime outside
-  packaging. `results/flow_gain_seeds.json` records the RAFT torch version, checkpoint sha256,
-  torch execution readbacks and torch numerical-probe readbacks. The dated execution-status
+  installed with the direct-development command above. D112 corrects the old reading of D022
+  that kept this runtime outside packaging. `results/flow_gain_seeds.json` records the RAFT
+  torch version, checkpoint sha256, torch execution readbacks and torch numerical-probe
+  readbacks. The dated execution-status
   paragraph above says when the complete protected-artifact gate last passed; these provenance
   fields are necessary inputs to that gate and are not independently a reproduction execution.
 - `python3 scripts/measure_bootstrap_coverage.py` and
