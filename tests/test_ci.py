@@ -15,6 +15,7 @@ def test_validate_runs_on_both_operating_systems_and_both_timezones() -> None:
     assert "macos-14" not in CI
     assert "tz: [UTC, Asia/Tokyo]" in CI
     assert "TZ: ${{ matrix.tz }}" in CI
+    assert 'run: date && python -c "import time; print(time.tzname)"' in CI
     assert "run: make validate" in CI
 
 

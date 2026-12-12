@@ -13,8 +13,10 @@ dependencies = [
     "pydantic>=2.7",
 ]
 
-# Extras map 1:1 to the modules in docs/ARCHITECTURE.md. An extra that does not name a
-# module, or a module with no extra, means the architecture and the packaging have drifted.
+# Measurement extras name the modules in docs/ARCHITECTURE.md. Two non-module extras are
+# deliberate rather than drift: `flow` pins the script-only measured RAFT runtime (D112),
+# and `dev` is validation tooling. D022's code boundary still stands: no model runtime is
+# imported by `src/cyclegraph/` itself.
 [project.optional-dependencies]
 corpus     = ["huggingface_hub>=0.35", "pillow>=10"]
 signal     = ["numpy>=1.26", "opencv-python-headless>=4.9"]
