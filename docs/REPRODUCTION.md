@@ -311,6 +311,9 @@ python3 scripts/refresh_card.py --check                     # the card is what t
   counts. VISOR is CC BY-NC 4.0 and nothing from it is redistributed.
   `python3 scripts/power_controls.py` rewrites
   `results/power_controls.json` and needs no data.
+  `python3 scripts/measure_visor_alignment_power.py` rewrites
+  `results/visor_alignment_power.json` (D138); it is deterministic synthetic machinery and
+  opens no VISOR input.
   `python3 scripts/probe_access.py` rewrites `results/access_probe.json` (five requests, no
   token). `python3 scripts/judge_negative_control.py` rewrites `results/nc_frequency.json`
   and `results/nc_duty_cycle.json` from `results/factory_side.json` (written by
