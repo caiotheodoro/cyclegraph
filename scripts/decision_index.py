@@ -16,7 +16,14 @@ sys.path.insert(0, str(ROOT / "scripts"))
 
 from validate import DECISION_HEADING  # noqa: E402
 
-CLAIM = re.compile(r"\b(H1a|H1b|H2a|H2b|H2c|H[1-5]|NC-dc|NC-f|R[1-6]|A\d{1,2})\b")
+CLAIM = re.compile(r"\b(CMP-H[1-3]|H1a|H1b|H2a|H2b|H2c|H[1-5]|NC-dc|NC-f|R[1-6]|A\d{1,2})\b")
+
+# D129 names bare pilot-family H1/H2 tokens only negatively, to disclaim them. Those mentions
+# are not associations with the registered pilot hypotheses; affirmative comparator tokens use
+# the CMP namespace. Because the append-only decision text cannot be rewritten, the indexer
+# suppresses exactly that decision-scoped negative mention class.
+CLAIM_ERRATA: dict[str, dict[str, str]] = {}
+CLAIM_SUPPRESSIONS: dict[str, set[str]] = {"D129": {"H1", "H2"}}
 RESULT = re.compile(r"`(results/[\w./-]+\.json)`")
 DATE = re.compile(r"^(\d{4}-\d{2}-\d{2})\.", re.M)
 OUT = ROOT / "docs" / "DECISIONS-INDEX.md"
@@ -42,11 +49,15 @@ def entries(text: str) -> list[dict[str, Any]]:
         title_end = text.index("\n", match.end())
         title = text[match.end():title_end].strip()
         date = DATE.search(body)
+        decision_id = str(match.group(1))
+        claims = {CLAIM_ERRATA.get(decision_id, {}).get(token, token)
+                  for token in CLAIM.findall(body)}
+        claims.difference_update(CLAIM_SUPPRESSIONS.get(decision_id, set()))
         out.append({
-            "id": match.group(1),
-            "date": date.group(1) if date else git_introduced_date(str(match.group(1))),
+            "id": decision_id,
+            "date": date.group(1) if date else git_introduced_date(decision_id),
             "title": title,
-            "claims": sorted(set(CLAIM.findall(body))),
+            "claims": sorted(claims),
             "results": sorted(set(RESULT.findall(body))),
         })
     return out

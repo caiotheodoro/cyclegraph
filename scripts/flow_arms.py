@@ -2,15 +2,16 @@
 
 The model arms are adapters, not vendored implementations. torch, UniMatch/GMFlow and
 CoTracker imports are lazy so the offline test suite remains torch-free. `None` is reserved
-for scientific abstention or estimator-reported no-output/non-finite output; Python exceptions,
-malformed outputs and infrastructure failures propagate loudly and are never coerced to zero.
+for comparator no-output/failure/abstention and is never coerced to zero. Harness misuse
+outside the registered input contract remains loud in the measurement driver.
 """
 
 from __future__ import annotations
 
 import sys
+from collections.abc import Callable, Iterable
 from pathlib import Path
-from typing import Any, Iterable
+from typing import Any, cast
 
 import numpy as np
 import numpy.typing as npt
@@ -37,6 +38,11 @@ GMFLOW_UPSAMPLE_FACTOR = 8
 GMFLOW_ATTN_SPLITS = [2]
 GMFLOW_CORR_RADIUS = [-1]
 GMFLOW_PROP_RADIUS = [-1]
+GMFLOW_FEATURE_CHANNELS = 128
+GMFLOW_NUM_HEAD = 1
+GMFLOW_FFN_DIM_EXPANSION = 4
+GMFLOW_NUM_TRANSFORMER_LAYERS = 6
+GMFLOW_NUM_REG_REFINE = 1
 
 REGISTERED_COMPARATOR_COMMITS = {
     "unimatch": UNIMATCH_COMMIT,
@@ -53,14 +59,28 @@ def _as_rgb(frame: npt.NDArray[np.uint8]) -> npt.NDArray[np.uint8]:
 
 
 class GmflowFlow:
-    """GMFlow scale1 behind the pair-flow port, CPU-only in the registered measurement."""
+    """GMFlow scale1 behind the pair-flow port, CPU-only in the registered measurement.
 
-    def __init__(self, checkpoint: Path, unimatch_root: Path, device: str = "cpu") -> None:
+    The tensor runtime, model factory, checkpoint loader and interpolation function may be
+    injected for offline fixtures. When they are absent the adapter imports torch and the
+    pinned UniMatch tree lazily. Comparator inference failures return `None` with
+    `last_abstention_reason`; model construction is a pre-inference precondition and remains
+    loud.
+    """
+
+    def __init__(self, checkpoint: Path, unimatch_root: Path, device: str = "cpu", *,
+                 torch_mod: Any | None = None, model_factory: Callable[..., Any] | None = None,
+                 state_loader: Callable[..., Any] | None = None,
+                 interpolate: Callable[..., Any] | None = None) -> None:
         self._checkpoint = checkpoint
         self._root = unimatch_root
         self._device = device
         self._model: Any = None
-        self._torch: Any = None
+        self._torch: Any = torch_mod
+        self._model_factory = model_factory
+        self._state_loader = state_loader
+        self._interpolate = interpolate
+        self.last_abstention_reason: str | None = None
 
     def load(self) -> Any:
         """Construct and load the model before inference; failures are precondition failures."""
@@ -70,53 +90,89 @@ class GmflowFlow:
         if actual != GMFLOW_CHECKPOINT_SHA256:
             raise RuntimeError(
                 f"GMFlow checkpoint sha256 is {actual}, not {GMFLOW_CHECKPOINT_SHA256}")
-        import torch
+        torch = self._torch
+        if torch is None:
+            import torch as torch_runtime
 
-        sys.path.insert(0, str(self._root))
-        from unimatch.unimatch import UniMatch  # type: ignore[import-not-found]
+            torch = torch_runtime
+        factory = self._model_factory
+        if factory is None:
+            sys.path.insert(0, str(self._root))
+            from unimatch.unimatch import UniMatch  # type: ignore[import-not-found]
 
-        model = UniMatch(feature_channels=128, num_scales=GMFLOW_NUM_SCALES,
-                         upsample_factor=GMFLOW_UPSAMPLE_FACTOR, num_head=1,
-                         ffn_dim_expansion=4, num_transformer_layers=6,
-                         reg_refine=False, task="flow")
-        state = torch.load(self._checkpoint, map_location=self._device)
+            factory = UniMatch
+        model = factory(feature_channels=GMFLOW_FEATURE_CHANNELS,
+                        num_scales=GMFLOW_NUM_SCALES,
+                        upsample_factor=GMFLOW_UPSAMPLE_FACTOR, num_head=GMFLOW_NUM_HEAD,
+                        ffn_dim_expansion=GMFLOW_FFN_DIM_EXPANSION,
+                        num_transformer_layers=GMFLOW_NUM_TRANSFORMER_LAYERS,
+                        reg_refine=False, task="flow")
+        loader = self._state_loader
+        if loader is None:
+            loader = torch.load
+        state = loader(self._checkpoint, map_location=self._device)
         model.load_state_dict(state["model"] if isinstance(state, dict) and "model" in state else state)
         self._model = model.to(self._device).eval()
         self._torch = torch
         return self._model
 
-    def flow(self, first: npt.NDArray[np.uint8],
-             second: npt.NDArray[np.uint8]) -> Flow | None:
-        if first.shape != second.shape or first.size == 0:
-            raise ValueError("GMFlow received mismatched or empty harness frames")
-        model = self.load()
+    def _interpolation(self) -> Callable[..., Any]:
+        if self._interpolate is not None:
+            return self._interpolate
         torch = self._torch
+        functional = getattr(getattr(torch, "nn", None), "functional", None)
+        interpolate = getattr(functional, "interpolate", None)
+        if interpolate is not None:
+            return cast(Callable[..., Any], interpolate)
         import torch.nn.functional as F
 
-        # UniMatch's own inference geometry: resize to the nearest stride multiple, then
-        # resize back and rescale flow components. This is deliberately not replicate padding.
-        left = torch.from_numpy(_as_rgb(first)).permute(2, 0, 1).float()[None].to(self._device)
-        right = torch.from_numpy(_as_rgb(second)).permute(2, 0, 1).float()[None].to(self._device)
-        original = left.shape[-2:]
-        nearest = [int(np.ceil(original[0] / GMFLOW_PADDING_FACTOR)) * GMFLOW_PADDING_FACTOR,
-                   int(np.ceil(original[1] / GMFLOW_PADDING_FACTOR)) * GMFLOW_PADDING_FACTOR]
-        if list(original) != nearest:
-            left = F.interpolate(left, size=nearest, mode="bilinear", align_corners=True)
-            right = F.interpolate(right, size=nearest, mode="bilinear", align_corners=True)
-        with torch.no_grad():
-            result = model(left, right, attn_type="swin",
-                           attn_splits_list=GMFLOW_ATTN_SPLITS,
-                           corr_radius_list=GMFLOW_CORR_RADIUS,
-                           prop_radius_list=GMFLOW_PROP_RADIUS,
-                           num_reg_refine=1, task="flow")
-        prediction = result["flow_preds"][-1]
-        if list(original) != nearest:
-            prediction = F.interpolate(prediction, size=original, mode="bilinear",
-                                       align_corners=True)
-            prediction[:, 0] *= original[-1] / nearest[-1]
-            prediction[:, 1] *= original[-2] / nearest[-2]
-        field = prediction[0].permute(1, 2, 0).detach().cpu().numpy().astype(np.float32)
+        return cast(Callable[..., Any], F.interpolate)
+
+    def flow(self, first: npt.NDArray[np.uint8],
+             second: npt.NDArray[np.uint8]) -> Flow | None:
+        self.last_abstention_reason = None
+        if first.shape != second.shape or first.size == 0:
+            self.last_abstention_reason = "mismatched_or_empty_input_shape"
+            return None
+        model = self.load()
+        torch = self._torch
+        interpolate = self._interpolation()
+
+        try:
+            # UniMatch's own inference geometry: resize to the nearest stride multiple, then
+            # resize back and rescale flow components. This is deliberately not replicate padding.
+            # Input intensities remain the unnormalized float32 conversion of uint8, as registered.
+            left = torch.from_numpy(_as_rgb(first)).permute(2, 0, 1).float()[None].to(self._device)
+            right = torch.from_numpy(_as_rgb(second)).permute(2, 0, 1).float()[None].to(self._device)
+            original = left.shape[-2:]
+            nearest = [int(np.ceil(original[0] / GMFLOW_PADDING_FACTOR)) * GMFLOW_PADDING_FACTOR,
+                       int(np.ceil(original[1] / GMFLOW_PADDING_FACTOR)) * GMFLOW_PADDING_FACTOR]
+            if list(original) != nearest:
+                left = interpolate(left, size=nearest, mode="bilinear", align_corners=True)
+                right = interpolate(right, size=nearest, mode="bilinear", align_corners=True)
+            with torch.no_grad():
+                result = model(left, right, attn_type="swin",
+                               attn_splits_list=GMFLOW_ATTN_SPLITS,
+                               corr_radius_list=GMFLOW_CORR_RADIUS,
+                               prop_radius_list=GMFLOW_PROP_RADIUS,
+                               num_reg_refine=GMFLOW_NUM_REG_REFINE, task="flow")
+            prediction = result["flow_preds"][-1]
+            if list(original) != nearest:
+                prediction = interpolate(prediction, size=original, mode="bilinear",
+                                         align_corners=True)
+                prediction[:, 0] *= original[-1] / nearest[-1]
+                prediction[:, 1] *= original[-2] / nearest[-2]
+            field = prediction[0].permute(1, 2, 0).detach().cpu().numpy().astype(np.float32)
+        except Exception as error:
+            self.last_abstention_reason = f"runtime_failure:{type(error).__name__}"
+            return None
+        expected = (*first.shape[:2], 2)
+        if field.shape != expected:
+            self.last_abstention_reason = (
+                f"malformed_output_shape:{field.shape}!={expected}")
+            return None
         if not np.isfinite(field).all():
+            self.last_abstention_reason = "nonfinite_output"
             return None
         out: Flow = field
         return out
@@ -155,9 +211,12 @@ class CoTrackerPair:
 
     CoTracker is sequence-native. The registered pair arm uses the shortest possible sequence
     (two frames), explicit queries forming a regular grid inside the synthetic hand box, and
-    the median displacement of grid points visible in both frames. Fewer than five such points
-    is an abstention (`None`), never a zero or filled field. The sparse median is expanded only
-    through `_constant_field`; no coarse raster is resized into a dense displacement image.
+    the median displacement of grid points visible in both frames. Visibility is accepted only
+    as an exact plain numpy array with exact Boolean dtype/form; probabilistic, integer,
+    object, subclassed or otherwise wrong-typed visibility is never nonzero-cast into
+    visibility. Fewer than five such points, malformed
+    external outputs, non-finite reductions and inference runtime failures are counted
+    comparator failures (`None`), never zero or filled fields.
     """
 
     def __init__(self, model: Any, torch_mod: Any, device: str = "cpu", grid_size: int = 20,
@@ -214,45 +273,66 @@ class CoTrackerPair:
 
     def flow(self, first: npt.NDArray[np.uint8],
              second: npt.NDArray[np.uint8]) -> Flow | None:
-        if first.shape != second.shape or first.size == 0:
-            raise ValueError("CoTracker received mismatched or empty harness frames")
         self.last_queries = None
         self.last_tracks = None
         self.last_visibility = None
         self.last_visible_count = 0
         self.last_abstention_reason = None
+        if first.shape != second.shape or first.size == 0:
+            self.last_abstention_reason = "mismatched_or_empty_input_shape"
+            return None
         torch = self._torch
         queries_np = hand_box_grid(first.shape, self._box_for(first.shape), self.grid_size)
-        frames = np.stack([_as_rgb(first), _as_rgb(second)])
-        video = torch.from_numpy(frames).permute(0, 3, 1, 2).float()[None].to(self._device)
-        queries = torch.from_numpy(queries_np)[None].to(self._device)
-        with torch.no_grad():
-            tracks, visibility = self._model(video, queries=queries)
-        xy = tracks[0].detach().cpu().numpy()  # [T, N, 2]
-        visible_raw = visibility[0].detach().cpu().numpy()  # [T, N]
+        try:
+            frames = np.stack([_as_rgb(first), _as_rgb(second)])
+            video = torch.from_numpy(frames).permute(0, 3, 1, 2).float()[None].to(self._device)
+            queries = torch.from_numpy(queries_np)[None].to(self._device)
+            with torch.no_grad():
+                tracks, visibility = self._model(video, queries=queries)
+            xy = tracks[0].detach().cpu().numpy()  # [T, N, 2]
+            visible_raw = visibility[0].detach().cpu().numpy()  # [T, N]
+        except Exception as error:
+            self.last_abstention_reason = f"runtime_failure:{type(error).__name__}"
+            return None
         expected_tracks = (2, int(queries_np.shape[0]), 2)
         expected_visibility = (2, int(queries_np.shape[0]))
+        if type(xy) is not np.ndarray:
+            self.last_abstention_reason = f"invalid_tracks_type:{type(xy).__name__}"
+            return None
         if xy.ndim != 3 or xy.shape != expected_tracks:
-            raise RuntimeError(
-                f"CoTracker returned malformed tracks shape {xy.shape}; "
-                f"the registered two-frame query requires exactly {expected_tracks}")
+            self.last_abstention_reason = (
+                f"malformed_tracks_shape:{xy.shape}!={expected_tracks}")
+            return None
+        if not np.issubdtype(xy.dtype, np.floating):
+            self.last_abstention_reason = f"invalid_tracks_dtype:{xy.dtype}"
+            return None
+        if type(visible_raw) is not np.ndarray:
+            self.last_abstention_reason = (
+                f"invalid_visibility_type:{type(visible_raw).__name__}")
+            return None
         if visible_raw.shape != expected_visibility:
-            raise RuntimeError(
-                f"CoTracker visibility shape {visible_raw.shape} does not match the exact "
-                f"registered two-frame shape {expected_visibility}")
-        visible = visible_raw.astype(bool)
+            self.last_abstention_reason = (
+                f"malformed_visibility_shape:{visible_raw.shape}!={expected_visibility}")
+            return None
+        if visible_raw.dtype != np.dtype(np.bool_):
+            self.last_abstention_reason = f"invalid_visibility_dtype:{visible_raw.dtype}"
+            return None
+        visible = visible_raw.copy()
         both_visible = visible[0] & visible[1]
         finite = np.isfinite(xy[0]).all(axis=1) & np.isfinite(xy[1]).all(axis=1)
         usable = both_visible & finite
         self.last_queries = queries_np.copy()
-        self.last_tracks = np.asarray(xy, dtype=np.float64)
-        self.last_visibility = visible
+        # Numeric dtype conversion happens only after exact plain-array admission. It is an
+        # explicit NumPy copy/view operation, never abstraction stripping of a subclass.
+        self.last_tracks = xy.astype(np.float64, copy=True)
+        self.last_visibility = visible.copy()
         self.last_visible_count = int(usable.sum())
         if self.last_visible_count < COTRACKER_MIN_VISIBLE_POINTS:
             self.last_abstention_reason = "fewer_than_five_visible_finite_points"
             return None
-        delta = xy[1, usable] - xy[0, usable]
-        field = _constant_field(np.median(delta, axis=0), first.shape)
+        with np.errstate(over="ignore", invalid="ignore"):
+            delta = xy[1, usable] - xy[0, usable]
+            field = _constant_field(np.median(delta, axis=0), first.shape)
         if not np.isfinite(field).all():
             self.last_abstention_reason = "nonfinite_reduced_field"
             return None
@@ -286,7 +366,10 @@ class BackgroundLock:
              second: npt.NDArray[np.uint8]) -> Flow | None:
         if first.shape != second.shape or first.ndim != 2 or first.size == 0:
             return None
-        return _constant_field(np.asarray(self.vector, dtype=np.float32), first.shape)
+        vector = np.asarray(self.vector, dtype=np.float32)
+        if vector.shape != (2,) or not np.isfinite(vector).all():
+            return None
+        return _constant_field(vector, first.shape)
 
 
 class OracleFields:

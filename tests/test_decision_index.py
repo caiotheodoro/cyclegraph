@@ -28,3 +28,15 @@ def test_decision_index_check_rejects_drift(tmp_path: Path) -> None:
         assert "stale or missing" in proc.stderr
     finally:
         (ROOT / "docs" / "DECISIONS-INDEX.md").write_text(original)
+
+
+def test_comparator_cmp_namespace_does_not_map_to_registered_pilot_h_family() -> None:
+    import sys
+
+    sys.path.insert(0, str(ROOT / "scripts"))
+    import decision_index
+
+    rows = {item["id"]: item for item in decision_index.entries(
+        (ROOT / "docs" / "DECISIONS.md").read_text())}
+    assert {"CMP-H1", "CMP-H2", "CMP-H3"}.issubset(rows["D129"]["claims"])
+    assert not {"H1", "H2", "H2a", "H2b", "H2c", "H3"} & set(rows["D129"]["claims"])

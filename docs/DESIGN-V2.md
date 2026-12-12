@@ -102,23 +102,32 @@ footage, a richer renderer, or paid compute:
    running the main corpus draw.
 3. Funding allocation for H1a and Arm A vs Arm B (`docs/BLOCKED.md`).
 
-## Registered held-out comparator measurement — corrected preparation draft (D124)
+## Registered held-out comparator measurement — exact-output preparation draft (D129)
 
 **Status: corrected registered design prepared for maintainer review, not permission to run.**
-This section supersedes the D109-D111 preparation before freeze. No seed 1000--1019 has been
-rendered or measured, no external comparator has been run, no external weight has been
-downloaded in this lane, and `results/flow_gain_prior_methods.json` deliberately does not
-exist. The measurement may start only after this corrected registration is merged by the
-maintainer and the owner creates the annotated Git tag object at exactly
-`refs/tags/heldout-seeds-v1`, directly targeting the maintainer-approved registration commit,
-plus the GitHub release, before the first run. CoTracker3's CC-BY-NC-4.0 terms, required
+This section supersedes the D109-D111 preparation before freeze and is bounded by D129,
+still before freeze. No seed 1000--1019 has been rendered or measured, no external
+comparator has been run, no external weight has been downloaded in this lane, and
+`results/flow_gain_prior_methods.json` deliberately does not exist.
+
+The comparator-local CMP-H1/CMP-H2/CMP-H3 tokens are namespaced measurement-machine decisions;
+they are not the registered pilot/corpus H1, H2, H2a, H2b, H2c or H3 family. The CMP namespace
+is used from the start of this redesign line.
+
+The measurement may start
+only after this corrected registration is merged by the maintainer and the owner creates the
+annotated Git tag object at exactly `refs/tags/heldout-seeds-v1`, directly targeting the
+maintainer-approved registration commit, plus the GitHub release, before the first run. The
+runner binds that target commit exactly to its own HEAD rather than accepting a merely
+ancestral registration. CoTracker3's CC-BY-NC-4.0 terms, required
 attribution/no-redistribution boundary, and the absence of an explicit licence grant for the
 separately hosted GMFlow checkpoint bytes remain unresolved owner/legal blockers. This design
 does not decide them.
 
 **Seeds.** 1000--1019 inclusive. They are disjoint from every integer in a seed-like field in
 tracked result JSON at the preparation base as a tripwire, not proof of non-contamination.
-The recursive scan ontology is exact: a JSON object key is seed-like when its lowercase ASCII
+Strings, floats, booleans, compressed payloads, values under nonseed key names, deleted files,
+notebooks, logs and operator memory escape this tripwire. The recursive scan ontology is exact: a JSON object key is seed-like when its lowercase ASCII
 form contains the substring `seed`; integer scalar values and integer items in lists under such
 a key are scanned recursively through JSON objects and lists. This includes `seed_values` and
 `seed_indices`. Development smoke tests, if any, may use seeds 0--19 only and are never written as results.
@@ -141,36 +150,83 @@ translations are the published sweep's: 0.005, 0.01, 0.02, 0.03, 0.04, 0.06, 0.0
 0.15 m per pair. Pair interval 1/30 s. Device CPU. Each renderer/seed/translation case is
 rendered once and shared across every arm, so pairing is exact.
 
-**Arms, floors and ceiling.** Farneback at the published OpenCV parameters; RAFT-small with
-torchvision's `Raft_Small_Weights.DEFAULT` under the canonical CPU reproduction runtime,
-restated here so this registration is self-contained: the pinned canonical container, Python
-3.11, torch 2.15.0, torchvision 0.29.2, one torch intraop/interop thread, deterministic torch
+**Arms, floors and ceiling.** The issue-arm labels are exact aliases, not extra configurations:
+P1 is the RAFT-small learned dense baseline, P2 is the GMFlow global-matching transformer, and
+P3 is the CoTracker3 offline sequence tracker. Farneback and the already-registered KLT family
+are secondary/baseline arms rather than P1-P3. Farneback runs at the published OpenCV parameters.
+P1 is RAFT-small with torchvision's `Raft_Small_Weights.DEFAULT` under the canonical CPU
+reproduction runtime, restated here so this registration is self-contained: the pinned canonical
+container, Python 3.11.18, numpy 2.4.6, scipy 1.17.1, OpenCV Python module version 5.1.0,
+torch 2.15.0+cpu, torchvision 0.29.2+cpu, one torch intraop/interop thread, deterministic torch
 algorithms, ATen CPU capability `DEFAULT`, one OpenCV thread, and the committed numerical
-probe gates; GMFlow scale1 Things from UniMatch commit
+probe gates. P2 is GMFlow scale1 Things from UniMatch commit
 `943a99006950ab6c84ea72a72beb147fdd03c19a`, checkpoint
 `gmflow-scale1-things-e9887eda.pth` with sha256
-`e9887eda6165e0813c03f35998d6af86e265aafce2e3349af93d691a59696088`, upstream UniMatch
-inference geometry — bilinear resizing to the nearest stride multiple and inverse rescaling
-of flow, explicitly resizing rather than replicate padding — padding factor 16, one scale,
-upsample factor 8, attention split list `[2]`, correlation radius list `[-1]` and propagation
-radius list `[-1]`; CoTracker3 offline from source commit
+`e9887eda6165e0813c03f35998d6af86e265aafce2e3349af93d691a59696088`. Its constructor is exactly
+feature channels 128, one scale, upsample factor 8, one head, feed-forward expansion 4, six
+transformer layers, no regression refinement and task `flow`; inference uses attention type
+`swin`, attention split list `[2]`, correlation radius list `[-1]`, propagation radius list
+`[-1]`, one regression-refinement input value, upstream UniMatch inference geometry — bilinear
+resizing to the nearest stride multiple and inverse rescaling of flow, explicitly resizing
+rather than replicate padding — and padding factor 16. P2 input is the harness grey image
+replicated to three channels in RGB order, batch shape `[1,3,H,W]`, float32 conversion of the
+unrescaled uint8 intensity range with no additional normalization. P3 is CoTracker3 offline
+from source commit
 `82e02e8029753ad4ef13cf06be7f4fc5facdda4d`, checkpoint `scaled_offline.pth` at Hugging Face
 revision `bf55ea50d4390e1820a267f131cd6587240fb2c5` with registered sha256
 `2670d4562ed69326dda775a26e54883925cd11b6fc9b24cb7aa9f8078bce7834`, explicit queries forming
-a 20×20 regular grid inside the hand box, two-frame sequences, offline predictor window
-length 60 with the upstream internal resizing/interpolation semantics, the median displacement of
-points visible in both frames expanded through `_constant_field`, and scientific abstention
-when fewer than five points are visible in both frames. For the registered two-frame input,
-CoTracker tracks must have exactly shape `(2, 400, 2)` and visibility exactly `(2, 400)`;
-an extra frame, missing frame, wrong query count or malformed visibility is infrastructure
-failure and is never truncated into data. The four already-registered KLT sparse
-arms as secondary arms; zero-motion and constant-background floors plus the exact-oracle
-ceiling. The oracle consumes exact unaltered truth and validates finiteness only over the
-scored support. Deliberate invalid-fisheye-ray NaNs outside that support are never scored and
-are never repaired into invented flow. `None` means scientific abstention and is never coerced to zero. Missing/corrupt
-assets or model construction failure abort before inference. A Python exception, shape bug,
-dependency failure, numerical crash or other infrastructure failure after inference begins
-invalidates the complete run; it is not pairwise-missing data and no partial outcome exists.
+a 20×20 regular grid inside the hand box, two-frame sequences in batch shape `[1,2,3,H,W]`,
+the same unnormalized float32 uint8 intensity range, offline predictor window length 60 with
+the upstream internal resizing/interpolation semantics, the median displacement of points
+visible in both frames expanded through `_constant_field`, and abstention when fewer than five
+points are visible in both frames. For the registered two-frame input, CoTracker tracks must
+have exactly shape `(2, 400, 2)` and visibility exactly `(2, 400)`. Visibility must arrive as
+an exact plain numpy array with Boolean dtype exactly; no subclass, nonzero cast, probability
+threshold, integer mask, object array or continuous confidence value is registered. Because this prefreeze lane has not independently
+established upstream probability semantics, no threshold is invented: probabilistic or otherwise
+wrong-typed visibility is a counted comparator failure/contract blocker, never laundered into
+Boolean visibility. Until the pinned upstream visibility semantics are inspected under owner
+governance, probabilistic output is an unresolved blocker for interpreting P3 visibility, not a
+license to invent a threshold. An extra frame, missing frame, wrong query count or malformed
+visibility is a comparator failure row represented as `None`; it is never truncated into data
+and never coerced to a zero field. The four
+already-registered KLT sparse arms are secondary arms; zero-motion and constant-background
+floors plus the exact-oracle ceiling are controls. The oracle consumes exact unaltered truth
+and validates finiteness only over the scored support. Deliberate invalid-fisheye-ray NaNs
+outside that support are never scored and are never repaired into invented flow. `None` means
+a counted comparator no-output/failure/abstention and is never coerced to zero. Mismatched
+input shapes, external-runtime exceptions during inference, malformed output shapes,
+non-finite outputs and insufficient visible CoTracker points all produce `None` with a
+recorded reason. The central evaluator, not merely selected adapters, converts every exception
+raised while invoking an arm's flow computation into a counted comparator failure row. Before
+scoring arithmetic it accepts only the exact registered dense output object contract: the value
+must satisfy `type(value) is numpy.ndarray` before any shape, dtype, finiteness or indexing
+operation, then have shape `(H,W,2)`, exact float32 dtype and finite values. Masked arrays,
+memmaps, matrices, user or hostile ndarray subclasses, foreign objects convertible through
+`__array__`, non-arrays, integer/object/structured/float64 or other wrong dtypes, malformed
+shapes, NaN and Infinity are failure rows with typed reasons. Rejection of a subclass occurs
+before subclass dtype, ufunc or indexing semantics can execute. There is no mask-aware
+validation followed by base-data stripping and no post-validation `numpy.asarray` conversion:
+the exact object representation validated is the representation scored. The implementation
+makes this boundary explicit as an admission value: after exact type, shape and dtype admission
+the harness materializes the plain buffer once, validates finiteness on that materialization,
+and scores the same materialization rather than the comparator's unvalidated return object.
+Missing data are never implicitly zero. Output validation itself is exception-contained.
+Scoring uses float64 vector-norm arithmetic. A finite but extreme output may remain successful only when
+recovered displacement, gain and endpoint error are all finite publishable values. If any
+required derived scoring value is NaN or Infinity, or output-dependent scoring arithmetic
+raises, the row is a typed counted comparator failure; it is never admitted as successful with
+a nonfinite metric and is never clipped, repaired or imputed. The sole output-contract exception
+is the oracle ceiling's already registered truth representation: invalid lens rays outside the
+scoring support may remain NaN absence markers, every scored position must be finite float32,
+Infinity is invalid everywhere, and those markers are never repaired, scored or serialized as
+measured values (D129). No comparator, oracle subclass or non-oracle floor receives that exception. Missing/corrupt
+assets or model construction failure abort before inference.
+Each arm receives defensive copies of the shared rendered pair. The harness hashes the canonical
+case inputs before and after every arm invocation; mutation of those canonical inputs is
+input-integrity failure. A harness, renderer, scorer, oracle-construction, input-integrity,
+budget or dependency failure outside the comparator inference boundary invalidates the complete
+run; it is not pairwise-missing data and no partial outcome exists.
 
 **Primary metrics.** Gain against hand displacement inside the renderer's registered initial
 scoring support: the v1 initial hand-box mask for the published backward-warped arm, and the
@@ -179,32 +235,59 @@ interpolated value. If the first measured gain is already below 0.5, the first t
 displacement is the measurement-resolution `left_boundary` analysis value. If every measured
 gain remains at least 0.5, the maximum tested displacement is the `right_censored` analysis
 value. Abstention makes the seed missing rather than imputed. Boundary values carry censoring
-class indicators and are analysis conventions, not measured crossings. Dense methods carry endpoint error against analytic flow. CoTracker carries
-visible query fraction/count, finite-track count, δ accuracy at 1, 2, 4, 8 and 16 px over
-visible finite tracks, the same δ accuracy over all finite tracks as a secondary diagnostic,
-and median endpoint error over visible finite tracks. Case rows carry the counts; arm-level
-aggregation pools counts across all cases and derives pooled δ accuracy from those counts,
-never by dropping invisible or non-finite tracks silently. Floors and the oracle ceiling
-score by the same harness.
+class indicators and are analysis conventions, not measured crossings. Dense methods carry endpoint error against analytic flow. CoTracker auxiliary queries, tracks and visibility must be exact plain numpy arrays at the
+central boundary after explicit adapter conversion from the foreign runtime representation;
+subclasses and masked representations fail closed rather than being stripped. Nonfinite initial
+track coordinates are excluded from truth lookup support directly; they are never clamped or
+zero-filled as a proxy measurement. CoTracker carries
+visible query fraction/count, coordinate-finite track count, δ accuracy at 1, 2, 4, 8 and 16 px
+over the numerically reducible visible finite tracks, the same δ accuracy over all numerically
+reducible finite tracks as a secondary diagnostic, and median endpoint error over the visible
+reducible finite tracks. Numerically reducible means endpoint subtraction, truth differencing
+and error-norm arithmetic all yield finite values; reduction-object count fields make that
+support explicit, and count zero is the schema's absence form rather than an invented NaN or
+Infinity. Median and mean reductions use overflow-safe arithmetic for finite errors. If
+auxiliary track-metric arithmetic raises or cannot produce finite JSON-admissible values, the
+output-dependent failure is a typed counted comparator failure/absence consistent with the row
+schema. In particular a `nonfinite_reduced_field` failure row that carries track metadata is
+finite JSON-admissible. Case rows carry the counts; arm-level aggregation pools raw coordinate
+counts, numerically reducible-support counts and δ-within counts across all cases. Pooled δ
+accuracy denominators are the pooled numerically reducible-support counts, never the broader
+raw coordinate-finite counts, and invisible or non-finite tracks are not dropped silently.
+Floors and the oracle ceiling score by the same harness.
+
+**Synthetic output-contract regression matrix.** Before freeze the contract is exercised only
+by synthetic fixtures, never by comparator measurement. The matrix covers an ordinary finite
+control, maximum finite float32 output, mixed opposite-sign near-overflow magnitudes, NaN and
+Infinity dense outputs, object and structured dtypes, malformed shapes, exact-oracle scored
+support and noninheritance by subclasses, input-copy isolation, hostile ndarray subclasses
+whose dtype/ufunc/indexing behavior must never execute, masked arrays with finite or NaN values
+inside and outside scored support, fully and partially masked arrays, memmap and matrix
+subclasses, foreign objects with hostile `__array__`, torch-like foreign objects, malformed
+track shapes, nonexact/masked query-track-visibility arrays, opposite-extreme float64 tracks,
+NaN/Infinity tracks, exact Boolean visibility rejection of probabilities and numeric masks,
+finite JSON rows, write-once overwrite/partial-write behavior, and provenance/license/audit
+mutations. These are contract regressions: they establish admission, failure typing and
+serialization boundaries, not comparator performance.
 
 **Decision rules.** All decision rules are fixed before freeze.
 
-- **H1, GMFlow over RAFT-small:** for each renderer, the paired mean half-crossing
+- **CMP-H1, GMFlow over RAFT-small:** for each renderer, the paired mean half-crossing
   analysis value of GMFlow minus RAFT-small, using the explicit boundary conventions above.
   Positive direction. Pass only if
   all 20 seeds remain paired and the paired 95% bootstrap interval lies wholly above 0 px.
   Farneback is secondary and is never a substitute for RAFT-small.
-- **H2, CoTracker retention:** on v2, for each seed CoTracker3 must have non-abstained gain
+- **CMP-H2, CoTracker retention:** on v2, for each seed CoTracker3 must have non-abstained gain
   at least 0.90 at both nominal hand-displacement levels produced by the 0.04 m and 0.06 m
   translations (approximately 45.549 and 68.063 px under the continuous v2 scoring support).
   Pass only if at least 18 of 20 seeds
   pass both levels. Abstentions count as failures, never missing passes. v1 is secondary.
-- **H3, Farneback replication:** retained as equivalence, never as proof of equality. The
+- **CMP-H3, Farneback replication:** retained as equivalence, never as proof of equality. The
   reference is the committed 960-width Farneback per-seed half-crossing distribution in the
   hash-pinned `results/flow_gain_seeds.json`; the contrast is the v1 heldout mean minus the
-  published mean. Only observed interpolated crossings enter H3. Left-boundary and
-  right-censored analysis values are used by H1/arm comparisons but are never treated as
-  observed crossings for H3; a seed without an observed crossing is absent from the H3
+  published mean. Only observed interpolated crossings enter CMP-H3. Left-boundary and
+  right-censored analysis values are used by CMP-H1/arm comparisons but are never treated as
+  observed crossings for CMP-H3; a seed without an observed crossing is absent from the CMP-H3
   distribution and prevents a pass through the incomplete-distribution rule. The equivalence margin is exactly ±1 px because the issue's power argument
   says 20 seeds resolves roughly a 1 px difference. Bootstrap both independent seed samples
   with B=10,000 and seed 777. Pass only if the whole 95% interval lies inside [-1,+1] px;
@@ -235,7 +318,13 @@ not a timing estimate. If any limit is hit before completion, or any infrastruct
 occurs after first inference, the registered run is invalid; there is no partial outcome
 inspection, no checkpointed outcome rows, no resume, and no selective deletion. The machinery
 mechanically refuses to overwrite an existing outcome path and writes only one complete atomic
-artifact after completion. It cannot durably prove that a failed local process never began
+artifact after completion. The complete payload must pass the strict artifact audit before
+that write-once admission call, and serialization is finite-only JSON: NaN and Infinity are
+never admissible numeric values. Execution readbacks are typed finite nonnegative values and
+must respect the wall-clock/RSS/new-disk budgets. Repo-verifiable Git provenance (the exact
+annotated tag object and its direct target/equality chain) is distinct from self-reported
+release, licence-decision and runtime readbacks; shape-only hex fields are not proof and an
+offline audit fails closed when it cannot verify the exact tag ref/object relationship. It cannot durably prove that a failed local process never began
 inference: the post-inference no-retry bar is explicit owner-governance enforcement, not a
 machine-enforced tamper-proof guarantee, and the artifact audit must preserve that boundary
 rather than overclaim it. Missing
@@ -263,8 +352,12 @@ only an owner-decision envelope recorded by hash; it is neither legal advice nor
 status. The CoTracker CC-BY-NC licence/attribution decision and the GMFlow checkpoint-byte
 licence decision are explicit owner/legal inputs and are not resolved here.
 
-**Artifact and publication.** One atomic `results/flow_gain_prior_methods.json` write after
-completion. The artifact must record seeds, renderers, geometry, exact asset hashes/revisions,
+**Artifact and publication.** One atomic write-once `results/flow_gain_prior_methods.json`
+admission after completion. The writer uses a no-replace filesystem admission primitive after
+serializing the complete artifact; an existing regular file, symlink or racing admission is
+refused without overwrite, and a temporary sibling is never visible as the outcome path. The
+artifact must record an exact registration object binding the freeze target commit to the
+runner HEAD commit, seeds, renderers, geometry, exact asset hashes/revisions,
 licence-attestation identifiers without embedding legal advice, package versions, container
 marker/digest provenance available to the runner, exact canonical contract/thread/determinism
 readbacks, CPU/runtime controls and exact probe schema/hashes,
@@ -274,7 +367,9 @@ failure taxonomy, all arms, all renderers, all rows, all abstentions, all negati
 floor rows, and completion status together. Its checker must bind row-level seed identity,
 translation identity/order, required fields, gain/abstention shape, exact negative-control
 rows, all renderer comparisons and decisions recomputed from rows, explicit geometry
-provenance, and the failed-attempt governance boundary. No selective omission. The exact-negative README
+provenance, and the failed-attempt governance boundary. The audit verifies recorded seed-scan
+blob object IDs, paths and content hashes against the recorded Git tree where that object
+database is available and fails closed when it is not. No selective omission. The exact-negative README
 sentences remain: “GMFlow does not move the half-crossing materially on this harness.”,
 “CoTracker3 does not rescue sparse tracking on this harness.”, and “The learned methods do
 not separate from the trivial background floor here.” These are negative outcomes, not reasons
@@ -291,6 +386,7 @@ agreement, and proves no arbitrary-host numerical byte portability.
 no arm, seed, renderer, grid, bootstrap, metric, decision-rule, asset, runtime or budget
 configuration changes. A change is a new registered comparison, not an edit of this one. The
 freeze evidence is exact: the runner accepts only an annotated tag object at
-`refs/tags/heldout-seeds-v1` whose direct target is a commit ancestral to the runner's HEAD;
-a branch, lightweight tag, non-commit target or non-ancestor refuses. The outcome artifact
-records the tag object name and target commit for audit.
+`refs/tags/heldout-seeds-v1` whose direct target is exactly the runner's HEAD commit; a
+branch, lightweight tag, non-commit target, non-ancestor, or merely ancestral but non-HEAD
+commit refuses. The outcome artifact records the tag object name, target commit, runner HEAD
+commit and their equality rule for audit.

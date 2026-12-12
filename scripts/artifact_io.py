@@ -4,7 +4,8 @@ The measurement scripts produce two kinds of files. Complete artifacts -- verdic
 aggregate JSON, and whole-output JSONL -- are written through here: a temporary sibling is
 flushed, fsynced, closed, renamed over the target, and the parent directory is fsynced. A
 failure before the rename leaves the prior target byte-for-byte intact and removes the
-temporary file.
+temporary file. Registered one-shot outcomes instead use `atomic_write_text_once`, whose
+admission is no-replace hard-link creation rather than overwrite-capable rename.
 
 Resumable detector/labeller/manifest outputs are deliberately different: they append rows as
 work completes and are read back so an interrupted run can resume. Those writers must not use
@@ -95,6 +96,39 @@ def atomic_write_text(target: Path, text: str, *, encoding: str = "utf-8") -> No
     """Write exactly `text` to `target` through the single-file atomic protocol."""
     with atomic_output(target, encoding=encoding) as handle:
         handle.write(text)
+
+
+def atomic_write_text_once(target: Path, text: str, *, encoding: str = "utf-8") -> None:
+    """Write `text` through a no-replace single-file admission boundary.
+
+    The complete payload is first serialized and fsynced at a unique temporary sibling. The
+    target is then admitted with a hard-link creation, which fails atomically when the target
+    already exists instead of replacing it. This is for write-once registered outcomes; the
+    ordinary atomic writer deliberately remains available for generated artifacts whose
+    regeneration is allowed.
+    """
+    fd, temporary = _open_temporary(target)
+    admitted = False
+    try:
+        try:
+            handle = os.fdopen(fd, "w", encoding=encoding)
+        except BaseException:
+            os.close(fd)
+            raise
+        with handle:
+            handle.write(text)
+            handle.flush()
+            os.fsync(handle.fileno())
+        try:
+            os.link(temporary, target)
+        except FileExistsError:
+            raise FileExistsError(f"write-once artifact already exists: {target}") from None
+        admitted = True
+        temporary.unlink()
+        _fsync_directory(target.parent)
+    finally:
+        if not admitted:
+            temporary.unlink(missing_ok=True)
 
 
 @contextmanager
