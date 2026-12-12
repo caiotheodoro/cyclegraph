@@ -74,7 +74,7 @@
       {
         "name": "left_wall",
         "normal": [
-          1.0,
+          -1.0,
           0.0,
           0.2
         ],
@@ -425,8 +425,8 @@
     {
       "id": "comb_yaw_trans",
       "rotation_deg_per_s": [
-        10.0,
         0.0,
+        10.0,
         0.0
       ],
       "translation_m_per_s": [

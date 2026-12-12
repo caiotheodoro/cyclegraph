@@ -66,6 +66,10 @@ def check(artifact_path: Path, contract_path: Path) -> list[str]:
     digest = hashlib.sha256(contract_path.read_bytes()).hexdigest()
     if artifact.get("protocol_contract_sha256") != digest:
         failures.append("contract hash binding does not match the governed contract bytes")
+    inputs = artifact.get("inputs")
+    contract_input = inputs.get("contract_path") if isinstance(inputs, dict) else None
+    if contract_input != "scripts/egomotion_parametric_contract.json":
+        failures.append("contract path is not the stable checkout-independent repository-relative path")
 
     rows = artifact.get("rows")
     if not isinstance(rows, list):

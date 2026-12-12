@@ -32,7 +32,7 @@ ROOT = Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(ROOT / "src"))
 sys.path.insert(0, str(ROOT / "scripts"))
 
-from artifact_io import atomic_write_text  # noqa: E402
+from artifact_io import atomic_write_text, atomic_write_text_once  # noqa: E402
 
 from cyclegraph.signal.egomotion_fixtures import (  # noqa: E402
     PlaneSpec,
@@ -77,6 +77,20 @@ def load_json_strict(path: Path) -> JsonObject:
 
 def sha256_file(path: Path) -> str:
     return hashlib.sha256(path.read_bytes()).hexdigest()
+
+
+def repository_relative_path(path: Path, description: str) -> str:
+    """Stable checkout-independent identity for a governed input inside this repository.
+
+    Absolute host paths are implementation-machine facts, not artifact semantics. Resolving
+    the path also prevents a symlink inside the tree from silently depending on bytes outside
+    the governed checkout.
+    """
+    resolved = path.resolve()
+    try:
+        return resolved.relative_to(ROOT.resolve()).as_posix()
+    except ValueError as exc:
+        raise ValueError(f"{description} must resolve inside the repository checkout") from exc
 
 
 def rounded(value: float | None, places: int) -> float | None:
@@ -413,6 +427,7 @@ def _aggregate(rows: list[JsonObject]) -> JsonObject:
 
 
 def build_payload(contract_path: Path) -> JsonObject:
+    contract_identity = repository_relative_path(contract_path, "the experiment contract")
     contract = load_json_strict(contract_path)
     rows = [
         _evaluate_row(contract, row, "exact_field")
@@ -451,7 +466,7 @@ def build_payload(contract_path: Path) -> JsonObject:
             "No implementation-time random draws. Rendered texture seeds are fixed contract inputs."
         ),
         "inputs": {
-            "contract_path": str(contract_path),
+            "contract_path": contract_identity,
             "resolution": contract["resolution"],
             "pair_interval_s": contract["pair_interval_s"],
             "fit": contract["fit"],
@@ -526,7 +541,14 @@ def main(argv: list[str] | None = None) -> int:
         if compare_path.resolve() == out.resolve():
             print("REFUSING: comparison output must not overwrite the reference artifact", file=sys.stderr)
             return 2
-    if args.compare is None and out.exists() and not args.overwrite_reference:
+        if out.exists() and not args.overwrite_reference:
+            print(
+                "REFUSING: comparison output exists; choose a fresh output path or pass "
+                "--overwrite-reference for an explicitly governed replacement",
+                file=sys.stderr,
+            )
+            return 2
+    elif out.exists() and not args.overwrite_reference:
         print(
             "REFUSING: output artifact exists; use --compare for reproduction or "
             "--overwrite-reference for an explicitly governed replacement",
@@ -546,13 +568,27 @@ def main(argv: list[str] | None = None) -> int:
                 print(f"  {difference}", file=sys.stderr)
             return 1
         out.parent.mkdir(parents=True, exist_ok=True)
-        atomic_write_text(out, text)
+        try:
+            if args.overwrite_reference:
+                atomic_write_text(out, text)
+            else:
+                atomic_write_text_once(out, text)
+        except FileExistsError:
+            print("REFUSING: comparison output appeared during regeneration", file=sys.stderr)
+            return 2
         print("comparison passed: exact contract-rounded artifact equality")
         print(f"wrote regenerated comparison copy {args.out}")
         return 0
 
     out.parent.mkdir(parents=True, exist_ok=True)
-    atomic_write_text(out, text)
+    try:
+        if args.overwrite_reference:
+            atomic_write_text(out, text)
+        else:
+            atomic_write_text_once(out, text)
+    except FileExistsError:
+        print("REFUSING: output artifact appeared during generation", file=sys.stderr)
+        return 2
     print(f"wrote {args.out}")
     print(f"  rows: {len(payload['rows'])}; contract sha256 {payload['protocol_contract_sha256']}")
     print("  labels: synthetic machinery evidence only; corpus/exposure evidence false")

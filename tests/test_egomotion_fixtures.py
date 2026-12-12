@@ -5,6 +5,7 @@ from __future__ import annotations
 from typing import Literal
 
 import numpy as np
+import pytest
 
 from cyclegraph.signal.synthetic import Scene, analytic_flow, unproject
 
@@ -92,6 +93,38 @@ def test_rolling_shutter_fixture_is_row_dependent() -> None:
     assert np.isfinite(top).all() and np.isfinite(bottom).all() and np.isfinite(centre).all()
     assert not np.allclose(top, bottom)
     assert not np.allclose(rolling, global_flow)
+
+
+def test_piecewise_plane_behind_the_camera_fails_closed() -> None:
+    """A declared plane with no positive-depth intersection is invalid, not a NaN hole."""
+    with pytest.raises(ValueError, match="bad_left_wall.*in front of the camera"):
+        make_scene_fixture(
+            width=240,
+            height=135,
+            family="piecewise_planar",
+            hand_offsets=(0.0, 0.0),
+            hand_pose_id="centre",
+            mask_operation="exact",
+            mask_radius_px=0,
+            calibration={
+                "fx_scale": 1.0,
+                "fy_scale": 1.0,
+                "cx_shift_px": 0.0,
+                "cy_shift_px": 0.0,
+                "radial_scale": 1.0,
+            },
+            calibration_case="nominal",
+            hand_distance_m=0.45,
+            background_distance_m=2.5,
+            sloped_normal=(0.25, 0.1, 1.0),
+            sloped_distance_m=2.5,
+            piecewise_planes=(
+                PlaneSpec("bad_left_wall", (1.0, 0.0, 0.2), 1.6, (0.0, 0.34), (0.0, 1.0)),
+                PlaneSpec("wall", (0.0, 0.0, 1.0), 2.7, (0.34, 1.0), (0.0, 1.0)),
+            ),
+            smooth_base_m=2.2,
+            smooth_quadratic_m=0.5,
+        )
 
 
 def test_sloped_plane_depth_is_the_exact_plane_in_camera_coordinates() -> None:

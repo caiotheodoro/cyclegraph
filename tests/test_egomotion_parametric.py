@@ -144,6 +144,46 @@ def test_translation_candidate_reaches_the_depth_unaware_floor_not_zero() -> Non
     assert candidate > 0.2 * irreducible
 
 
+def test_pinhole_rotational_basis_matches_row_vector_finite_differences() -> None:
+    """Independent projection finite-differences catch componentwise rotation-sign attacks."""
+    scene = _small_scene()
+    cam = scene.fitting_camera
+    ys, xs = np.mgrid[8:127:17, 8:232:17].astype(np.float64)
+    x = (xs - cam.cx) / cam.fx
+    y = (ys - cam.cy) / cam.fy
+    points = np.stack([x, y, np.ones_like(x)], axis=-1)
+
+    def project_pinhole(values: np.ndarray) -> np.ndarray:
+        return np.stack([
+            cam.fx * values[..., 0] / values[..., 2] + cam.cx,
+            cam.fy * values[..., 1] / values[..., 2] + cam.cy,
+        ], axis=-1)
+
+    def rotate_row_vector(values: np.ndarray, axis: int, angle: float) -> np.ndarray:
+        out = values.copy()
+        c = math.cos(angle)
+        s = math.sin(angle)
+        if axis == 0:
+            out[..., 1] = c * values[..., 1] + s * values[..., 2]
+            out[..., 2] = -s * values[..., 1] + c * values[..., 2]
+        elif axis == 1:
+            out[..., 0] = c * values[..., 0] - s * values[..., 2]
+            out[..., 2] = s * values[..., 0] + c * values[..., 2]
+        else:
+            out[..., 0] = c * values[..., 0] + s * values[..., 1]
+            out[..., 1] = -s * values[..., 0] + c * values[..., 1]
+        return out
+
+    epsilon = 1.0e-6
+    basis = pinhole_basis(cam)
+    for axis in range(3):
+        plus = project_pinhole(rotate_row_vector(points, axis, epsilon))
+        minus = project_pinhole(rotate_row_vector(points, axis, -epsilon))
+        truth = (plus - minus) / (2.0 * epsilon)
+        got = basis.rotation[ys.astype(np.int64), xs.astype(np.int64), axis, :]
+        np.testing.assert_allclose(got, truth, rtol=2.0e-7, atol=2.0e-7)
+
+
 def test_pinhole_lens_deletion_is_materially_worse_on_fisheye_rotation() -> None:
     scene = _small_scene()
     rotation = [math.radians(30.0) / 30.0, 0.0, 0.0]

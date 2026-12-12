@@ -181,9 +181,10 @@ def kannala_brandt_basis(cam: Camera) -> LensBasis:
 def pinhole_basis(cam: Camera) -> LensBasis:
     """The pinhole deletion basis at the same pixel grid and intrinsics.
 
-    The signs are conventional; least squares can invert a coefficient sign. What matters is
-    that this deletion omits the Kannala-Brandt distortion derivatives rather than merely
-    changing solver settings.
+    The signs are fixed by the repository's row-vector camera-motion convention and are not
+    arbitrary solver conventions: a global sign would be absorbable into a coefficient, but a
+    componentwise sign error changes the deletion model. What matters is that this deletion
+    omits the Kannala-Brandt distortion derivatives rather than merely changing solver settings.
     """
     ys, xs = np.mgrid[0:cam.height, 0:cam.width].astype(np.float64)
     x = (xs - cam.cx) / cam.fx
@@ -192,7 +193,7 @@ def pinhole_basis(cam: Camera) -> LensBasis:
     rotation[:, :, 0, 0] = cam.fx * x * y
     rotation[:, :, 0, 1] = cam.fy * (1.0 + y * y)
     rotation[:, :, 1, 0] = -cam.fx * (1.0 + x * x)
-    rotation[:, :, 1, 1] = cam.fy * x * y
+    rotation[:, :, 1, 1] = -cam.fy * x * y
     rotation[:, :, 2, 0] = cam.fx * y
     rotation[:, :, 2, 1] = -cam.fy * x
 

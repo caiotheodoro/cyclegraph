@@ -115,6 +115,13 @@ def _normalised_grid(cam: Camera) -> tuple[FloatArray, FloatArray]:
     return xs / max(cam.width - 1, 1), ys / max(cam.height - 1, 1)
 
 
+def _require_positive_on_valid_rays(depth: FloatArray, valid: Mask, label: str) -> None:
+    """Fail loudly when declared scene geometry does not exist in front of the camera."""
+    selected = depth[valid]
+    if selected.size == 0 or not np.isfinite(selected).all() or not (selected > 0.0).all():
+        raise ValueError(f"{label} does not have finite positive depth on every valid ray")
+
+
 def background_depth(
     cam: Camera,
     family: SceneFamily,
@@ -129,6 +136,7 @@ def background_depth(
     """Exact positive depth for every valid ray in a declared synthetic scene family."""
     rays = _pixel_rays(cam)
     xnorm, ynorm = _normalised_grid(cam)
+    valid = valid_mask(cam)
     depth = np.full((cam.height, cam.width), background_distance_m, dtype=np.float64)
 
     if family in {"sloped_planar", "piecewise_planar"}:
@@ -138,6 +146,7 @@ def background_depth(
             denom = rays @ normal
             with np.errstate(divide="ignore", invalid="ignore"):
                 depth = sloped_distance_m * rays[..., 2] / denom
+            _require_positive_on_valid_rays(depth, valid, "sloped plane")
         else:
             depth.fill(np.nan)
             for plane in piecewise_planes:
@@ -150,8 +159,16 @@ def background_depth(
                     (xnorm >= plane.x_range[0]) & (xnorm <= plane.x_range[1])
                     & (ynorm >= plane.y_range[0]) & (ynorm <= plane.y_range[1])
                 )
+                declared_valid = region & valid
+                if not declared_valid.any():
+                    raise ValueError(f"piecewise plane {plane.name} covers no valid image rays")
+                selected = plane_depth[declared_valid]
+                if not np.isfinite(selected).all() or not (selected > 0.0).all():
+                    raise ValueError(
+                        f"piecewise plane {plane.name} does not intersect every valid declared ray in front of the camera"
+                    )
                 depth[region] = plane_depth[region]
-            missing = ~np.isfinite(depth)
+            missing = ~np.isfinite(depth) | (depth <= 0.0)
             depth[missing] = background_distance_m
     elif family == "smooth_nonplanar":
         centred_x = 2.0 * xnorm - 1.0
@@ -159,8 +176,9 @@ def background_depth(
         depth = smooth_base_m + smooth_quadratic_m * (centred_x * centred_x + centred_y * centred_y)
 
     depth = np.asarray(depth, dtype=np.float64)
-    depth[~valid_mask(cam)] = np.nan
+    depth[~valid] = np.nan
     depth[depth <= 0.0] = np.nan
+    _require_positive_on_valid_rays(depth, valid, f"{family} scene")
     return depth
 
 
