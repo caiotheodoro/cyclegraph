@@ -117,7 +117,9 @@ def test_pilot_gate_handles_binary_suffix_input_by_decodability_boundary() -> No
     # Opaque non-UTF8 image/media bytes are the documented residual limitation: they are not
     # treated as hostile evidence merely because the bytes do not decode as text.
     assert validate.pilot_hits("figure.png", b"\xff\xfe") == []
-    assert validate.pilot_hits("figure.png", b"pilot_effects:\n  - 676 px\n")
+    pilot_figure = next(figure for figure in validate.PILOT_FIGURES
+                        if figure.endswith("px")).encode("utf-8")
+    assert validate.pilot_hits("figure.png", b"pilot_effects:\n  - " + pilot_figure + b"\n")
     assert validate.pilot_hits("paper/cyclegraph.pdf", b"\xff\xfe") == []
 
 
