@@ -142,3 +142,9 @@ def test_retracted_gate_fails_closed_for_empty_pdf_text_layer(monkeypatch: pytes
     monkeypatch.setattr("validate.shutil.which", lambda name: "/bin/true")
     failures = validate.gate_retracted_claims()
     assert any("empty text layer" in failure for failure in failures)
+
+
+def test_unnumbered_negative_wording_is_never_excused_by_nearby_withdrawal_language() -> None:
+    patterns = validate.retracted_patterns("unsupported proof | proving pixel-level\n")
+    text = "Correction: the unsupported proof is withdrawn. This is proving pixel-level agreement."
+    assert validate.retracted_hits(text, patterns)

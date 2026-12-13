@@ -23,7 +23,7 @@ from typing import Any, cast
 import numpy as np
 import numpy.typing as npt
 
-from artifact_io import atomic_write_text
+from artifact_io import StrictJsonError, atomic_write_text, strict_json_loads_bytes
 from canonical_numeric_runtime import (
     CANONICAL_CONTAINER,
     CANONICAL_ENV,
@@ -593,9 +593,12 @@ def load_contract(root: Path | None = None) -> tuple[dict[str, Any], str]:
     path = contract_path(root)
     try:
         raw = path.read_bytes()
-        contract = json.loads(raw)
-    except (OSError, json.JSONDecodeError) as exc:
-        raise ProbeContractError(f"canonical numerical probe contract cannot be parsed: {exc}") from exc
+    except OSError as exc:
+        raise ProbeContractError(f"canonical numerical probe contract cannot be read: {exc}") from exc
+    try:
+        contract = strict_json_loads_bytes(raw)
+    except StrictJsonError as exc:
+        raise ProbeContractError(f"canonical numerical probe contract cannot be parsed strictly: {exc}") from exc
     if not isinstance(contract, dict):
         raise ProbeContractError("canonical numerical probe contract is not a JSON object")
     return contract, hashlib.sha256(raw).hexdigest()

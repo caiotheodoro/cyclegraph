@@ -401,6 +401,7 @@ def test_semantic_driver_rejects_malformed_preflight_output_before_measurement(
     cases: list[tuple[str, object]] = [
         ("no-file", None),
         ("unparseable", "{not-json"),
+        ("duplicate-keys", '{"verdict":"pass","verdict":"pass"}'),
         ("non-object", []),
         ("missing-verdict", {"exact_contract": valid_record()["exact_contract"]}),
         ("missing-exact-contract", {"verdict": "pass"}),

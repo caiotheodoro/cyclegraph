@@ -19,6 +19,7 @@ or bytes, and a successful write is exactly that payload.
 from __future__ import annotations
 
 import json
+import sys
 import os
 import secrets
 import stat
@@ -171,7 +172,7 @@ def strict_json_loads_bytes(raw: bytes) -> Any:
     hazard for custody evidence because a parser-visible value can differ from the value an
     auditor believes the bytes carried. This loader is deliberately small and total: decoding
     is strict UTF-8, duplicate keys are rejected recursively by `object_pairs_hook`,
-    nonstandard non-finite constants and overflowing finite-float literals are rejected, and
+    nonstandard non-finite constants, overflowing finite-float literals and integer literals beyond the canonical representable range are rejected, and
     the caller receives a typed failure instead of a parser-dependent shadowing result.
     """
     def object_hook(pairs: list[tuple[str, Any]]) -> dict[str, Any]:
@@ -192,6 +193,16 @@ def strict_json_loads_bytes(raw: bytes) -> Any:
             raise StrictJsonError("JSON numeric literal exceeds the finite range")
         return value
 
+    def strict_int(token: str) -> int:
+        digit_count = len(token.lstrip("-"))
+        limit = (sys.get_int_max_str_digits() if hasattr(sys, "get_int_max_str_digits") else 4300)
+        if digit_count > limit:
+            raise StrictJsonError("JSON integer literal exceeds the representable range")
+        try:
+            return int(token)
+        except ValueError as exc:
+            raise StrictJsonError("JSON integer literal exceeds the representable range") from exc
+
     try:
         text = raw.decode("utf-8", errors="strict")
     except UnicodeDecodeError as exc:
@@ -202,6 +213,7 @@ def strict_json_loads_bytes(raw: bytes) -> Any:
             object_pairs_hook=object_hook,
             parse_constant=reject_constant,
             parse_float=finite_float,
+            parse_int=strict_int,
         )
     except json.JSONDecodeError as exc:
         raise StrictJsonError(f"JSON input cannot be parsed: {exc}") from exc

@@ -577,10 +577,10 @@ def test_container_runner_executes_an_exact_clone_without_ignored_payloads(tmp_p
         "site-packages")
     site_packages.mkdir(parents=True)
     site_marker = tmp_path / "site-marker"
-    (site_packages / "sitecustomize.py").write_text(
-        "import os\n"
-        "from pathlib import Path\n"
-        "Path(os.environ['SITE_MARKER']).write_text('executed')\n")
+    # A system `sitecustomize` can shadow a venv-local module before site-packages is
+    # reached; `.pth` interpretation is the reliable positive control here.
+    (site_packages / "hostile.pth").write_text(
+        "import os;open(os.environ['SITE_MARKER'], 'w').write('executed')\n")
     site_env = os.environ.copy()
     site_env["SITE_MARKER"] = str(site_marker)
     subprocess.run([str(python_link), "-I", "-c", "pass"], env=site_env, check=True)

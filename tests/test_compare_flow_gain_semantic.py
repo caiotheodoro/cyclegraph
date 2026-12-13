@@ -406,6 +406,8 @@ def test_contract_rejects_duplicate_and_overlapping_rule_patterns(tmp_path: Path
     first["rule"] = second["rule"] = "exact"
     first.pop("tolerance", None)
     second.pop("tolerance", None)
+    first.pop("justification", None)
+    second.pop("justification", None)
     overlap["artifacts"][artifact]["rules"] = [first, second]
     target.write_text(json.dumps(overlap))
     with pytest.raises(compare.SemanticContractError, match="overlapping rule patterns"):
@@ -420,3 +422,20 @@ def test_semantic_artifact_duplicate_keys_fail_before_comparison(tmp_path: Path)
     report = compare.compare_artifact_files(duplicate, duplicate, spec)
     assert report["verdict"] == "fail"
     assert any("duplicate JSON object key" in failure for failure in report["failures"])
+
+
+def test_contract_schema_is_closed_to_unknown_keys(tmp_path: Path) -> None:
+    base = json.loads(CONTRACT.read_text())
+    mutated = copy.deepcopy(base)
+    mutated["operator_note"] = "not governed input"
+    target = tmp_path / "semantic-contract-extra-key.json"
+    target.write_text(json.dumps(mutated))
+    with pytest.raises(compare.SemanticContractError, match="keys are"):
+        compare.load_semantic_contract(target, expected_sha256=None)
+
+    mutated = copy.deepcopy(base)
+    artifact = "results/flow_gain_seeds.json"
+    mutated["artifacts"][artifact]["rules"][0]["operator_note"] = "not governed input"
+    target.write_text(json.dumps(mutated))
+    with pytest.raises(compare.SemanticContractError, match="required exactly"):
+        compare.load_semantic_contract(target, expected_sha256=None)

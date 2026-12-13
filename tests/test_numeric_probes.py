@@ -20,6 +20,7 @@ import canonical_numeric_probes as probes  # noqa: E402
 import reproduce  # noqa: E402
 from canonical_numeric_runtime import (  # noqa: E402
     CANONICAL_ENV,
+    canonical_container_mismatches,
     canonical_env_mismatches,
     canonical_environment_admission,
     canonical_subprocess_env,
@@ -265,3 +266,25 @@ def test_numpy_probe_coverage_is_exact_for_required_ufuncs_and_dtypes() -> None:
         assert entry["output_bytes"] > 0
         assert entry["output_descriptors"][0]["memory_order"] == "C"
         assert entry["output_descriptors"][0]["endianness"] == "little"
+
+
+def test_canonical_container_marker_must_be_a_strict_json_object(tmp_path: Path) -> None:
+    marker = tmp_path / "marker.json"
+    marker.write_text('[]')
+    assert any("not a JSON object" in item for item in canonical_container_mismatches(marker))
+    marker.write_text('{"glibc":"2.36","glibc":"2.36"}')
+    assert any("duplicate JSON object key" in item for item in canonical_container_mismatches(marker))
+    marker.write_text('{"glibc":"2.36","image":"x","platform":"linux/amd64","python":"3.11.18","extra":true}')
+    assert any("required exactly" in item for item in canonical_container_mismatches(marker))
+
+
+def test_canonical_probe_contract_duplicate_keys_fail_strictly(tmp_path: Path) -> None:
+    import canonical_numeric_probes as probe_module
+
+    root = tmp_path / "probe-root"
+    scripts = root / "scripts"
+    scripts.mkdir(parents=True)
+    (scripts / "canonical_numeric_probe_contract.json").write_text(
+        '{"schema_version":1,"schema_version":1}')
+    with pytest.raises(probe_module.ProbeContractError, match="duplicate JSON object key"):
+        probe_module.load_contract(root)

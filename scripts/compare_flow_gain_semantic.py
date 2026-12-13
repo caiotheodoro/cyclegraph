@@ -78,17 +78,34 @@ def load_semantic_contract(path: Path, *, expected_sha256: str | None = SEMANTIC
             "semantic reproduction contract hash is not the governed pinned bytes")
     if not isinstance(contract, dict):
         raise SemanticContractError("semantic reproduction contract is not a JSON object")
+    allowed_top_level = {
+        "artifacts", "contract_name", "decision", "quantization_basis",
+        "schema_version", "what_this_is", "what_this_is_not",
+    }
+    if set(contract) != allowed_top_level:
+        raise SemanticContractError(
+            f"semantic reproduction contract keys are {sorted(contract)!r}, required exactly "
+            f"{sorted(allowed_top_level)!r}")
     if contract.get("schema_version") != 2:
         raise SemanticContractError("semantic reproduction contract schema_version is not 2")
     artifacts = contract.get("artifacts")
     if not isinstance(artifacts, dict) or not artifacts:
         raise SemanticContractError("semantic reproduction contract has no artifacts object")
     for name, spec in artifacts.items():
+        if isinstance(spec, dict):
+            allowed_artifact_keys = {"default_rule", "rules", "derived_spread_consistency"}
+            if not set(spec).issubset(allowed_artifact_keys):
+                raise SemanticContractError(
+                    f"artifact {name}: unknown contract keys "
+                    f"{sorted(set(spec) - allowed_artifact_keys)!r}")
+            if "derived_spread_consistency" in spec and spec["derived_spread_consistency"] is not True:
+                raise SemanticContractError(
+                    f"artifact {name}: derived_spread_consistency must be true when present")
         rules = spec.get("rules") if isinstance(spec, dict) else None
         if not isinstance(rules, list) or not rules:
             raise SemanticContractError(f"artifact {name}: no rules list")
         default_rule = spec.get("default_rule") if isinstance(spec, dict) else None
-        if not isinstance(default_rule, dict) or default_rule.get("rule") != "exact":
+        if not isinstance(default_rule, dict) or set(default_rule) != {"rule"} or default_rule.get("rule") != "exact":
             raise SemanticContractError(
                 f"artifact {name}: default_rule must be present and exact; an absent or "
                 "tolerant default is not a fail-closed contract")
@@ -107,6 +124,15 @@ def load_semantic_contract(path: Path, *, expected_sha256: str | None = SEMANTIC
                     raise SemanticContractError(
                         f"artifact {name}: overlapping rule patterns {prior_pattern!r} and {pattern!r}")
             kind = rule.get("rule")
+            allowed_rule_keys = {
+                "exact": {"pattern", "rule"},
+                "quantized": {"pattern", "rule", "tolerance", "justification"},
+                "diagnostic": {"pattern", "rule", "justification"},
+            }
+            if kind in allowed_rule_keys and set(rule) != allowed_rule_keys[kind]:
+                raise SemanticContractError(
+                    f"artifact {name}: rule {rule.get('pattern')!r} keys are {sorted(rule)!r}, "
+                    f"required exactly {sorted(allowed_rule_keys[kind])!r} for {kind}")
             if kind not in ("exact", "quantized", "diagnostic"):
                 raise SemanticContractError(f"artifact {name}: unknown rule kind {kind!r}")
             if kind == "diagnostic":

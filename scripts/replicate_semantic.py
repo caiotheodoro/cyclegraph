@@ -51,7 +51,7 @@ from collections.abc import Iterable
 from pathlib import Path
 
 import reproduce
-from artifact_io import atomic_write_text_once
+from artifact_io import StrictJsonError, atomic_write_text_once, strict_json_loads_file
 from compare_flow_gain_semantic import (
     SemanticContractError,
     compare_artifact_files,
@@ -272,9 +272,9 @@ def main(argv: list[str] | None = None) -> int:
                 preflight_malformed = "preflight wrote no machine-readable record"
             else:
                 try:
-                    parsed_preflight = json.loads(preflight_out.read_text())
-                except json.JSONDecodeError as exc:
-                    preflight_malformed = f"preflight record is unparseable: {exc}"
+                    parsed_preflight = strict_json_loads_file(preflight_out)
+                except StrictJsonError as exc:
+                    preflight_malformed = f"preflight record is not strict machine-readable JSON: {exc}"
                 else:
                     if isinstance(parsed_preflight, dict):
                         preflight_record = parsed_preflight

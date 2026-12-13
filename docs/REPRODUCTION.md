@@ -216,14 +216,20 @@ The wrappers pass Docker-inspected config, rootfs and metadata identity for the 
 image object launched, with environment/label values represented by digest and length rather than
 published in evidence and Docker engine identity recorded as builder-environment provenance;
 schema-v2 machine-class evidence also records package/wheel metadata
-digests, expanded sanitized host identity and start/end host-fingerprint stability. The base
-image digest, kernel, hypervisor and physical hardware remain residuals: they are fingerprinted
-or declared, not independently proven from inside the container. Strict custody JSON rejects
-duplicate keys recursively, non-UTF8 input, nonstandard non-finite constants and overflowing
-numeric literals; the semantic contract remains hash-pinned with overlapping/shadowing rules
-rejected and no tolerance byte changed. Validation gates likewise fail closed when scanned
-text or the deposited PDF cannot be inspected, and a retracted wording is excused only by
-withdrawal language carrying the exact retraction label. These are machinery controls, not new
+digests, expanded sanitized host identity and start/end host-fingerprint stability. Python
+distributions are version-pinned and installed metadata/RECORD digests are recorded, but
+upstream wheel bytes are not hash-locked in `constraints.txt`; package evidence is local-image
+provenance, not independent supply-chain proof. The base image digest, kernel, hypervisor and
+physical hardware remain residuals: they are fingerprinted or declared, not independently
+proven from inside the container. Strict custody JSON rejects
+duplicate keys recursively, non-UTF8 input, nonstandard non-finite constants, overflowing
+float literals and integer literals beyond the canonical parser's representable range; the
+semantic contract remains hash-pinned with overlapping/shadowing rules rejected, its schema is
+closed to unknown keys, and no tolerance byte changed. The canonical probe contract, container
+marker and torch preflight records use the same strict measurement-admission boundary.
+Validation gates likewise fail closed when scanned text or the deposited PDF cannot be
+inspected, and a retracted wording is excused only by withdrawal language carrying the exact
+numbered retraction label. These are machinery controls, not new
 measurement evidence.
 
 **Execution status, 2026-12-10 D117 correction:** the D116 execution record is

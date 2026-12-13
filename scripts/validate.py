@@ -541,8 +541,9 @@ def pilot_hits(rel: str, data: bytes) -> list[str]:
 # and a hosted page that still made the withdrawn statements (`docs/DECISIONS.md` D095). A
 # retraction that lives only in the retractions file is a footnote. This gate reads
 # `RETRACTED-PHRASES.txt` -- one `label | regular expression` per line -- and fails on any
-# tracked text file, and on the paper's PDF text when `pdftotext` is installed, that matches
-# one outside a passage that says it is withdrawn.
+# tracked text file, and on the paper's PDF text, that matches one outside a passage that says
+# it is withdrawn. An absent, failed, empty or uninspectable PDF text extraction is itself a
+# failure because an unscanned deposit cannot be treated as clear.
 #
 # What it is and is not. It is a tripwire for the wordings that were published. It cannot see
 # a paraphrase, and a new retraction is covered only once its wording is added to the list.
@@ -568,8 +569,16 @@ def as_published_files(text: str) -> set[str]:
 
 
 def _withdrawal_excuses(label: str, window: str) -> bool:
-    """Whether nearby prose explicitly withdraws this retraction label, not merely any one."""
-    number = label.split()[0]
+    """Whether nearby prose explicitly withdraws this numbered retraction, not merely any one.
+
+    Unnumbered negative wordings (for example `unsupported proof`) have no retraction number
+    that can answer them. They therefore fail closed rather than being excused by nearby prose
+    that merely repeats the first word of the label.
+    """
+    match = re.match(r"R\d+\b", label)
+    if match is None:
+        return False
+    number = match.group(0)
     return bool(
         WITHDRAWAL_LANGUAGE.search(window)
         and re.search(rf"\b{re.escape(number)}\b", window)

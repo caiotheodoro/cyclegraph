@@ -14,6 +14,7 @@ import importlib.metadata
 import json
 import os
 import platform
+import shutil
 import secrets
 import sys
 from datetime import datetime, timezone
@@ -66,6 +67,9 @@ def custody_input_blobs(entries: Mapping[str, Mapping[str, str]]) -> dict[str, s
         "scripts/host_fingerprint.py": _entry_object_id(entries, "scripts/host_fingerprint.py"),
         "scripts/semantic_reproduction_contract.json": _entry_object_id(
             entries, "scripts/semantic_reproduction_contract.json"),
+        ".dockerignore": _entry_object_id(entries, ".dockerignore"),
+        "pyproject.toml": _entry_object_id(entries, "pyproject.toml"),
+        "constraints.txt": _entry_object_id(entries, "constraints.txt"),
     }
 
 
@@ -219,6 +223,16 @@ def _python_executable_sha256() -> str:
         return "unavailable"
 
 
+def _executable_sha256(name: str) -> str:
+    path = shutil.which(name)
+    if path is None:
+        return "absent"
+    try:
+        return hashlib.sha256(Path(path).resolve(strict=True).read_bytes()).hexdigest()
+    except (OSError, ValueError):
+        return "unavailable"
+
+
 def environment_identity() -> dict[str, Any]:
     """Fixed numerical environment and sanitized host identity, without ambient env capture."""
     corroboration = canonical_container_runtime_corroboration()
@@ -229,7 +243,9 @@ def environment_identity() -> dict[str, Any]:
         "canonical_environment_admission": canonical_environment_admission(),
         "canonical_container_runtime_corroboration": corroboration,
         "python_version": platform.python_version(),
+        "python_implementation": platform.python_implementation(),
         "python_executable_sha256": _python_executable_sha256(),
+        "git_executable_sha256": _executable_sha256("git"),
         "package_wheel_identities": package_wheel_identities(),
         "host_fingerprint": host_fingerprint(),
         "ambient_environment_recorded": False,
@@ -237,6 +253,8 @@ def environment_identity() -> dict[str, Any]:
             "The Linux kernel and hypervisor remain outside the image boundary and are fingerprinted, not proven.",
             "Environment admission records digests/counts rather than values so accidental secrets are not published.",
             "The base-image digest cannot be independently proven from inside the running container.",
+            "Python distributions are version-pinned and their installed metadata/RECORD digests are recorded, but upstream wheel bytes are not hash-locked in constraints.txt; package evidence is local-image provenance, not independent supply-chain proof.",
+            "Heterogeneous exposed CPU identity is part of the machine-class evidence boundary; a pass on such a host is not evidence for a homogeneous CPU class.",
         ],
     }
 

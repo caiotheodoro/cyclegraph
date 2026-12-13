@@ -197,6 +197,9 @@ def test_semantic_report_identity_and_write_once(tmp_path: Path, monkeypatch: py
     assert len(payload["source_identity"]["commit"]) == 40
     assert len(payload["source_identity"]["tree"]) == 40
     assert payload["source_identity"]["replacement_objects_disabled"] is True
+    custody_blobs = payload["source_identity"]["custody_input_blobs"]
+    for name in ("Dockerfile.reproduce", ".dockerignore", "pyproject.toml", "constraints.txt"):
+        assert len(custody_blobs[name]) == 40
     assert "declared_base_image" in payload["image_identity"]
     assert "local_image_id" in payload["image_identity"]
     assert "canonical_env_sha256" in payload["environment_identity"]
@@ -409,6 +412,18 @@ def test_containerd_rootfs_layer_shape_is_machine_identity() -> None:
         else:
             os.environ["CYCLEGRAPH_REPRO_IMAGE_ROOTFS"] = old
     assert identity["rootfs_diff_ids"] == ["sha256:" + "a" * 64]
+
+
+def test_strict_json_rejects_oversized_integer_as_typed_failure() -> None:
+    import artifact_io
+
+    hostile = b"1" + b"0" * 5000
+    try:
+        artifact_io.strict_json_loads_bytes(hostile)
+    except artifact_io.StrictJsonError as exc:
+        assert "representable range" in str(exc)
+    else:
+        raise AssertionError("an integer beyond the canonical parser limit was accepted")
 
 
 def test_image_config_evidence_redacts_environment_and_label_values(

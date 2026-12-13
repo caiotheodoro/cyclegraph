@@ -14,12 +14,13 @@ use in every dependency, unexercised dispatch paths, MXCSR state, or CPU errata.
 
 from __future__ import annotations
 
-import json
 import os
 import platform
 import sys
 from collections.abc import Mapping
 from pathlib import Path
+
+from artifact_io import StrictJsonError, strict_json_loads_file
 
 CANONICAL_ENV = {
     # glibc 2.36 reads this exact negative-mask namespace before libm/libmvec IFUNC
@@ -243,9 +244,18 @@ def canonical_container_mismatches(path: Path | None = None) -> list[str]:
     """
     marker = CANONICAL_CONTAINER_FILE if path is None else path
     try:
-        actual = json.loads(marker.read_text())
-    except (OSError, json.JSONDecodeError) as exc:
-        return [f"canonical container marker {marker} cannot be parsed: {exc}"]
+        actual = strict_json_loads_file(marker)
+    except StrictJsonError as exc:
+        return [f"canonical container marker {marker} cannot be parsed strictly: {exc}"]
+    if not isinstance(actual, dict):
+        return [f"canonical container marker {marker} is not a JSON object"]
+    expected_keys = set(CANONICAL_CONTAINER)
+    actual_keys = set(actual)
+    if actual_keys != expected_keys:
+        return [
+            f"canonical container marker keys are {sorted(actual_keys)!r}, "
+            f"required exactly {sorted(expected_keys)!r}"
+        ]
     mismatches = [
         f"container {name}={actual.get(name)!r}, required {required!r}"
         for name, required in CANONICAL_CONTAINER.items()
