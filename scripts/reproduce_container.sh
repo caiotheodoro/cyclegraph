@@ -3,7 +3,7 @@
 set -eu
 
 ROOT=$(CDPATH= cd -- "$(dirname "$0")/.." && pwd)
-IMAGE=cyclegraph-reproduce:canonical-cpu-v2
+IMAGE_BASE=cyclegraph-reproduce
 CACHE=${XDG_CACHE_HOME:-"$HOME/.cache"}/cyclegraph/torch
 EVIDENCE=${CYCLEGRAPH_REPRODUCE_EVIDENCE_DIR:-${XDG_CACHE_HOME:-"$HOME/.cache"}/cyclegraph/reproduction-evidence}
 
@@ -60,7 +60,10 @@ git_clean -C "$ROOT" cat-file blob "$HEAD_COMMIT:scripts/raft_checkpoint.py" > "
 env -i PATH="$PATH" HOME="$HOME" TMPDIR="${TMPDIR:-/tmp}" python3 -I -S "$RAFT_PREFETCH_SCRIPT" "$CACHE"
 
 # Build from the audited harness rather than the mutable launcher checkout. Image content is
-# therefore governed by the same exact committed-byte boundary as the executed harness.
+# therefore governed by the same exact committed-byte boundary as the executed harness. The tag
+# is unique to this invocation: a shared mutable tag can be overwritten by a concurrent build and
+# even an immutable iidfile digest may then be absent from the local image store before `docker run`.
+IMAGE="$IMAGE_BASE:canonical-cpu-v2-$(printf '%s' "$HEAD_COMMIT" | cut -c1-12)-$$"
 IMAGE_ID_FILE="$HARNESS_PARENT/image.id"
 docker build --iidfile "$IMAGE_ID_FILE" -f "$HARNESS/Dockerfile.reproduce" -t "$IMAGE" "$HARNESS"
 IMAGE_ID=$(cat "$IMAGE_ID_FILE")
@@ -68,7 +71,7 @@ IMAGE_REPO_DIGESTS=$(docker image inspect --format '{{json .RepoDigests}}' "$IMA
 IMAGE_CONFIG=$(docker image inspect --format '{{json .Config}}' "$IMAGE_ID")
 IMAGE_ROOTFS=$(docker image inspect --format '{{json .RootFS}}' "$IMAGE_ID")
 IMAGE_METADATA=$(docker image inspect --format '{{json .Metadata}}' "$IMAGE_ID")
-IMAGE_DOCKER_VERSION=$(docker image inspect --format '{{json .DockerVersion}}' "$IMAGE_ID")
+DOCKER_ENGINE_VERSION=$(docker version --format '{{json .Server.Version}}')
 
 run_container() {
     docker run --rm \
@@ -83,7 +86,7 @@ run_container() {
         -e CYCLEGRAPH_REPRO_IMAGE_CONFIG="$IMAGE_CONFIG" \
         -e CYCLEGRAPH_REPRO_IMAGE_ROOTFS="$IMAGE_ROOTFS" \
         -e CYCLEGRAPH_REPRO_IMAGE_METADATA="$IMAGE_METADATA" \
-        -e CYCLEGRAPH_REPRO_IMAGE_DOCKER_VERSION="$IMAGE_DOCKER_VERSION" \
+        -e CYCLEGRAPH_REPRO_DOCKER_ENGINE_VERSION="$DOCKER_ENGINE_VERSION" \
         -v "$HARNESS:/work:ro" \
         -v "$CACHE:/torch-home:ro" \
         -v "$EVIDENCE:/reproduction-evidence" \

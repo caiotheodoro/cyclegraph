@@ -129,7 +129,9 @@ during ordinary content inspection, so executable status machinery is not part o
 input custody. The image build context is the audited harness clone; the mutable launcher
 checkout is not mounted as `/work`, and no linked-worktree common-git overlay exists. Docker
 is launched by the immutable image ID written by `docker build --iidfile`, not by a mutable
-tag that can be re-resolved between build and run.
+tag that can be re-resolved between build and run. Build tags are unique to commit and
+invocation because overwriting one shared tag can make the just-built digest unavailable in
+the local image store before launch.
 
 Inside the container, each driver repeats its closed-world source check over the fresh audited
 harness before measurement: any dirty tracked file, staged change, status anomaly, or
@@ -212,7 +214,8 @@ operational variables pass through, canonical numerical controls dominate collis
 environment admission evidence records secret-free digests/counts rather than variable values.
 The wrappers pass Docker-inspected config, rootfs and metadata identity for the exact immutable
 image object launched, with environment/label values represented by digest and length rather than
-published in evidence; schema-v2 machine-class evidence also records package/wheel metadata
+published in evidence and Docker engine identity recorded as builder-environment provenance;
+schema-v2 machine-class evidence also records package/wheel metadata
 digests, expanded sanitized host identity and start/end host-fingerprint stability. The base
 image digest, kernel, hypervisor and physical hardware remain residuals: they are fingerprinted
 or declared, not independently proven from inside the container. Strict custody JSON rejects

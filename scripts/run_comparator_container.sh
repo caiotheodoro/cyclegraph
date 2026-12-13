@@ -6,7 +6,7 @@
 set -eu
 
 ROOT=$(CDPATH= cd -- "$(dirname "$0")/.." && pwd)
-IMAGE=cyclegraph-reproduce:canonical-cpu-v2
+IMAGE_BASE=cyclegraph-reproduce
 CACHE=${XDG_CACHE_HOME:-"$HOME/.cache"}/cyclegraph/torch
 
 git_clean() {
@@ -58,7 +58,10 @@ git_clean -C "$ROOT" cat-file blob "$HEAD_COMMIT:scripts/audit_exact_worktree.py
 env -i PATH="$PATH" HOME="$HOME" TMPDIR="${TMPDIR:-/tmp}" python3 -I -S "$AUDIT_SCRIPT" "$HARNESS" "$HEAD_COMMIT"
 
 # Build from the audited harness rather than the mutable launcher checkout. Image content is
-# therefore governed by the same exact committed-byte boundary as the executed harness.
+# therefore governed by the same exact committed-byte boundary as the executed harness. The tag
+# is unique to this invocation: a shared mutable tag can be overwritten by a concurrent build and
+# even an immutable iidfile digest may then be absent from the local image store before `docker run`.
+IMAGE="$IMAGE_BASE:canonical-cpu-v2-$(printf '%s' "$HEAD_COMMIT" | cut -c1-12)-$$"
 IMAGE_ID_FILE="$HARNESS_PARENT/image.id"
 docker build --iidfile "$IMAGE_ID_FILE" -f "$HARNESS/Dockerfile.reproduce" -t "$IMAGE" "$HARNESS"
 IMAGE_ID=$(cat "$IMAGE_ID_FILE")

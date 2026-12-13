@@ -327,6 +327,9 @@ def test_container_wrappers_execute_an_exact_clone_without_ignored_payloads(
         "if len(sys.argv) > 2 and sys.argv[1] == 'image' and sys.argv[2] == 'inspect':\n"
         "    print('[]' if 'RepoDigests' in ' '.join(sys.argv) else 'sha256:fake')\n"
         "    raise SystemExit(0)\n"
+        "if len(sys.argv) > 1 and sys.argv[1] == 'version':\n"
+        "    print(json.dumps('29.10.0'))\n"
+        "    raise SystemExit(0)\n"
         "if len(sys.argv) > 1 and sys.argv[1] == 'run':\n"
         "    argv = sys.argv[1:]\n"
         "    harness = ''\n"
@@ -375,6 +378,37 @@ def test_container_wrappers_execute_an_exact_clone_without_ignored_payloads(
     assert "--network" in record["argv"]
     assert "none" in record["argv"]
     assert any(item.endswith(":/torch-home:ro") for item in record["argv"])
+
+
+def test_reproduction_wrappers_use_invocation_unique_tags_and_portable_engine_identity() -> None:
+    for script_name in ("reproduce_container.sh", "replicate_semantic_container.sh"):
+        wrapper = (ROOT / "scripts" / script_name).read_text()
+        assert 'cut -c1-12' in wrapper
+        assert '$$' in wrapper
+        assert "docker version --format" in wrapper
+        assert ".DockerVersion" not in wrapper
+        assert "CYCLEGRAPH_REPRO_DOCKER_ENGINE_VERSION" in wrapper
+    comparator = (ROOT / "scripts" / "run_comparator_container.sh").read_text()
+    assert 'cut -c1-12' in comparator
+    assert '$$' in comparator
+
+
+def test_containerd_rootfs_layer_shape_is_machine_identity() -> None:
+    import reproduction_evidence
+
+    rootfs = {"Type": "layers", "Layers": ["sha256:" + "a" * 64]}
+    monkeypatch_value = json.dumps(rootfs)
+    import os
+    old = os.environ.get("CYCLEGRAPH_REPRO_IMAGE_ROOTFS")
+    os.environ["CYCLEGRAPH_REPRO_IMAGE_ROOTFS"] = monkeypatch_value
+    try:
+        identity = reproduction_evidence.image_identity()
+    finally:
+        if old is None:
+            os.environ.pop("CYCLEGRAPH_REPRO_IMAGE_ROOTFS", None)
+        else:
+            os.environ["CYCLEGRAPH_REPRO_IMAGE_ROOTFS"] = old
+    assert identity["rootfs_diff_ids"] == ["sha256:" + "a" * 64]
 
 
 def test_image_config_evidence_redacts_environment_and_label_values(

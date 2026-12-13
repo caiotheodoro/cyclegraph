@@ -35,7 +35,7 @@ LOCAL_IMAGE_REPO_DIGESTS_ENV = "CYCLEGRAPH_REPRO_IMAGE_REPO_DIGESTS"
 LOCAL_IMAGE_CONFIG_ENV = "CYCLEGRAPH_REPRO_IMAGE_CONFIG"
 LOCAL_IMAGE_ROOTFS_ENV = "CYCLEGRAPH_REPRO_IMAGE_ROOTFS"
 LOCAL_IMAGE_METADATA_ENV = "CYCLEGRAPH_REPRO_IMAGE_METADATA"
-LOCAL_IMAGE_DOCKER_VERSION_ENV = "CYCLEGRAPH_REPRO_IMAGE_DOCKER_VERSION"
+LOCAL_DOCKER_ENGINE_VERSION_ENV = "CYCLEGRAPH_REPRO_DOCKER_ENGINE_VERSION"
 
 
 def stable_json_sha256(value: Any) -> str:
@@ -149,7 +149,7 @@ def image_identity() -> dict[str, Any]:
     config = _json_env(os.environ.get(LOCAL_IMAGE_CONFIG_ENV))
     rootfs = _json_env(os.environ.get(LOCAL_IMAGE_ROOTFS_ENV))
     metadata = _json_env(os.environ.get(LOCAL_IMAGE_METADATA_ENV))
-    docker_version = _json_env(os.environ.get(LOCAL_IMAGE_DOCKER_VERSION_ENV))
+    docker_engine_version = _json_env(os.environ.get(LOCAL_DOCKER_ENGINE_VERSION_ENV))
     return {
         "declared_base_image": CANONICAL_CONTAINER["image"],
         "declared_platform": CANONICAL_CONTAINER["platform"],
@@ -160,14 +160,16 @@ def image_identity() -> dict[str, Any]:
         "local_image_config": _sanitized_image_config(config),
         "local_image_rootfs": rootfs,
         "local_image_metadata": metadata,
-        "local_image_docker_version": docker_version,
+        "local_docker_engine_version": docker_engine_version,
         "local_image_config_sha256": (
             stable_json_sha256(config) if isinstance(config, (dict, list)) else "absent"),
         "local_image_config_values_redacted": isinstance(config, dict),
         "local_image_rootfs_sha256": (
             stable_json_sha256(rootfs) if isinstance(rootfs, (dict, list)) else "absent"),
         "rootfs_diff_ids": (
-            rootfs.get("diff_ids") if isinstance(rootfs, dict) and isinstance(rootfs.get("diff_ids"), list) else "absent"),
+            rootfs.get("diff_ids") if isinstance(rootfs, dict) and isinstance(rootfs.get("diff_ids"), list)
+            else rootfs.get("Layers") if isinstance(rootfs, dict) and isinstance(rootfs.get("Layers"), list)
+            else "absent"),
         "identity_boundary": (
             "The declared digest is the numerical operating-system input. local_image_id is "
             "the Docker image ID observed by the wrapper on this machine; a locally built tag "
