@@ -759,6 +759,68 @@ def test_raft_checkpoint_write_once_admission_never_replaces_existing_bytes(tmp_
     assert target.read_bytes() == b"first"
 
 
+
+@pytest.mark.parametrize("component", ["hub", "checkpoints"])
+def test_raft_checkpoint_rejects_symlinked_cache_parent_components(
+        tmp_path: Path, monkeypatch: pytest.MonkeyPatch, component: str) -> None:
+    import raft_checkpoint
+
+    payload = b"parent symlink fixture"
+    digest = hashlib.sha256(payload).hexdigest()
+    monkeypatch.setattr(raft_checkpoint, "RAFT_CHECKPOINT_SHA256", digest)
+    monkeypatch.setattr(raft_checkpoint, "RAFT_CHECKPOINT_BYTES", len(payload))
+    cache = tmp_path / "cache"
+    outside = tmp_path / "outside"
+    target_tree = outside / "hub" / "checkpoints"
+    target_tree.mkdir(parents=True)
+    (target_tree / raft_checkpoint.RAFT_CHECKPOINT_NAME).write_bytes(payload)
+    if component == "hub":
+        cache.mkdir()
+        (cache / "hub").symlink_to(outside / "hub", target_is_directory=True)
+    else:
+        (cache / "hub").mkdir(parents=True)
+        (cache / "hub" / "checkpoints").symlink_to(target_tree, target_is_directory=True)
+
+    refusals, record = raft_checkpoint.inspect_checkpoint(
+        raft_checkpoint.checkpoint_path(cache), cache)
+
+    assert refusals
+    assert record["status"] == "invalid-cache-component"
+
+
+def test_raft_preflight_refuses_parent_symlink_without_writing_outside_cache(
+        tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    import raft_checkpoint
+
+    payload = b"preflight parent symlink fixture"
+    digest = hashlib.sha256(payload).hexdigest()
+    monkeypatch.setattr(raft_checkpoint, "RAFT_CHECKPOINT_SHA256", digest)
+    monkeypatch.setattr(raft_checkpoint, "RAFT_CHECKPOINT_BYTES", len(payload))
+    cache = tmp_path / "cache"
+    outside_hub = tmp_path / "outside" / "hub"
+    outside_hub.mkdir(parents=True)
+    cache.mkdir()
+    (cache / "hub").symlink_to(outside_hub, target_is_directory=True)
+
+    class Response:
+        def __enter__(self) -> "Response":
+            return self
+
+        def __exit__(self, *_args: object) -> None:
+            return None
+
+        def read(self, _length: int) -> bytes:
+            return payload
+
+    monkeypatch.setattr("urllib.request.urlopen", lambda *_args, **_kwargs: Response())
+
+    refusals, record = raft_checkpoint.ensure_checkpoint(cache)
+
+    assert refusals
+    assert record["acquisition"] == "invalid-cache-not-admitted"
+    assert not (outside_hub / "checkpoints" / raft_checkpoint.RAFT_CHECKPOINT_NAME).exists()
+
+
 def test_machine_class_instability_turns_a_byte_pass_into_a_typed_failure(
         tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
     _pin_reproducing_runtime(monkeypatch, tmp_path)

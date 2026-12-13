@@ -176,7 +176,10 @@ lanes preflight the RAFT checkpoint against the committed artifact's `weights_sh
 spending the sweep. Under the D175 checkpoint boundary, acquisition is only an explicit
 preflight act outside the measurement container; absent or wrong checkpoint bytes refuse the
 run, the measurement container has no network capability, and the verified cache mounts
-read-only. The byte container wrapper mounts a persistent evidence directory outside the
+read-only. On the canonical Linux boundary the cache root, `hub`, `checkpoints` and final
+checkpoint path are admitted as a descriptor-pinned non-symlink chain; symlinked cache
+components refuse admission and preflight writes cannot be redirected through them. The byte
+container wrapper mounts a persistent evidence directory outside the
 read-only repository. For every invocation
 the byte driver preserves complete raw stdout/stderr byte logs for each regeneration command
 plus a machine-readable `execution-record.json` containing input custody, command exit codes,
