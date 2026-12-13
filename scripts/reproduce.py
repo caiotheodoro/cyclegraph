@@ -64,7 +64,12 @@ from protected_outputs import (
     protected_output_alias,
     tracked_input_alias,
 )
-from reproduction_evidence import custody_input_blobs, environment_identity, image_identity
+from reproduction_evidence import (
+    BYTE_REPRODUCTION_LANE,
+    custody_input_blobs,
+    machine_class_evidence,
+    machine_class_evidence_failures,
+)
 from raft_checkpoint import RAFT_CHECKPOINT_NAME, inspect_checkpoint
 
 from diff_flow_gain_scalars import scalar_delta
@@ -735,17 +740,26 @@ def main(argv: list[str] | None = None) -> int:
         return 2
 
     started_host_fingerprint = host_fingerprint()
-    record: dict[str, object] = {
-        "schema_version": 2,
-        "lane": "machine-class-scoped byte reproduction",
-        "what_this_is": (
+    source_identity = {
+        "commit": source_commit or "unresolved",
+        "tree": source_tree_id or "unresolved",
+        "object_format": source_object_format or "unresolved",
+        "replacement_objects_disabled": True,
+        "resolution_error": source_input_error,
+        "custody_input_blobs": custody_input_blobs(source_entries),
+    }
+    record: dict[str, object] = machine_class_evidence(
+        BYTE_REPRODUCTION_LANE,
+        source_identity,
+        what_this_is=(
             "Implementation-generated execution record for one byte-reproduction driver invocation. "
             "It preserves raw command stdout/stderr byte logs, immutable HEAD input-custody metadata, "
             "protected before/after fingerprints, command exit codes, durations and the final verdict. "
             "It is not independent verification: an independent auditor must inspect it or regenerate "
             "under the same declared boundary. A pass is repeatability evidence only for the machine "
             "class and exact runtime on which it ran; it is not arbitrary-host evidence, not macOS "
-            "evidence, and not a scientific, exposure or corpus measurement claim."),
+            "evidence, and not a scientific, exposure or corpus measurement claim."))
+    record.update({
         "independence": "implementation-generated; independent verification not implied",
         "machine_class_scope_only": True,
         "arbitrary_host_byte_equality_claimed": False,
@@ -755,17 +769,7 @@ def main(argv: list[str] | None = None) -> int:
         "raw_logs_preserved": True,
         "environment_recorded": False,
         "host_fingerprint": started_host_fingerprint,
-        "source_identity": {
-            "commit": source_commit or "unresolved",
-            "tree": source_tree_id or "unresolved",
-            "object_format": source_object_format or "unresolved",
-            "replacement_objects_disabled": True,
-            "resolution_error": source_input_error,
-            "custody_input_blobs": custody_input_blobs(source_entries),
-        },
-        "image_identity": image_identity(),
-        "environment_identity": environment_identity(),
-    }
+    })
     command_records: list[dict[str, object]] = []
     failures: list[str] = []
 
@@ -785,6 +789,12 @@ def main(argv: list[str] | None = None) -> int:
                 + "; ".join(stability_mismatches))
             verdict = "fail-machine-class-changed-during-run"
             code = 1
+        if verdict.startswith("pass"):
+            evidence_failures = machine_class_evidence_failures(record, BYTE_REPRODUCTION_LANE)
+            if evidence_failures:
+                failures.extend(evidence_failures)
+                verdict = "fail-machine-class-evidence-incomplete"
+                code = 1
         record["verdict"] = verdict
         record["failures"] = failures
         record["commands"] = command_records
@@ -967,8 +977,10 @@ def main(argv: list[str] | None = None) -> int:
             message += "\nscalar diagnostic: " + flow_diagnostic
         print(message, file=sys.stderr)
         return finish("fail-byte-mismatch", 1)
-    print("reproduce: protected headline artifacts reproduced exactly in an isolated immutable-HEAD copy.")
-    return finish("pass-machine-class-scoped-byte-equality", 0)
+    result = finish("pass-machine-class-scoped-byte-equality", 0)
+    if result == 0:
+        print("reproduce: protected headline artifacts reproduced exactly in an isolated immutable-HEAD copy.")
+    return result
 
 if __name__ == "__main__":
     raise SystemExit(main(sys.argv[1:]))

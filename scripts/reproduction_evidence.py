@@ -38,6 +38,9 @@ LOCAL_IMAGE_ROOTFS_ENV = "CYCLEGRAPH_REPRO_IMAGE_ROOTFS"
 LOCAL_IMAGE_METADATA_ENV = "CYCLEGRAPH_REPRO_IMAGE_METADATA"
 LOCAL_DOCKER_ENGINE_VERSION_ENV = "CYCLEGRAPH_REPRO_DOCKER_ENGINE_VERSION"
 
+BYTE_REPRODUCTION_LANE = "machine-class-scoped byte reproduction"
+SEMANTIC_REPLICATION_LANE = "machine-class-scoped semantic replication"
+
 
 def stable_json_sha256(value: Any) -> str:
     """Digest of one canonical JSON serialization, for fixed environment identity."""
@@ -138,12 +141,16 @@ def _sanitized_image_config(config: Any) -> Any:
             row["value" if separator else "entry"] = _digest_string(value if separator else item)
             rows.append(row)
         sanitized["Env"] = rows
+    elif env is not None:
+        sanitized["Env"] = {"malformed_type": type(env).__name__, "value_redacted": True}
     labels = config.get("Labels")
     if isinstance(labels, dict):
         sanitized["Labels"] = {
             str(key): _digest_string(str(value)) if value is not None else "absent"
             for key, value in labels.items()
         }
+    elif labels is not None:
+        sanitized["Labels"] = {"malformed_type": type(labels).__name__, "value_redacted": True}
     sanitized["sensitive_values_redacted"] = True
     return sanitized
 
@@ -259,21 +266,112 @@ def environment_identity() -> dict[str, Any]:
     }
 
 
-def machine_class_evidence(lane: str, source_tree: Any) -> dict[str, Any]:
-    """The schema-bearing evidence object shared by byte and semantic reproduction lanes."""
+def machine_class_evidence(
+        lane: str,
+        source_identity_value: Mapping[str, Any],
+        what_this_is: str | None = None) -> dict[str, Any]:
+    """The schema-bearing custody-evidence base shared by both reproduction lanes."""
     return {
         "schema_version": 2,
         "lane": lane,
-        "what_this_is": (
+        "what_this_is": what_this_is or (
             "Machine-class reproduction custody evidence for the synthetic flow-gain headline. "
             "It records source commit/tree/blob identity, container-image identity available to "
             "the lane, the fixed numerical environment, and a sanitized host fingerprint. It is "
             "not corpus evidence, not a scientific exposure result, and not arbitrary-host byte "
             "equality evidence."),
-        "source_identity": source_identity(source_tree),
+        "source_identity": dict(source_identity_value),
         "image_identity": image_identity(),
         "environment_identity": environment_identity(),
     }
+
+
+def _object_name(value: Any) -> bool:
+    return (isinstance(value, str) and len(value) in (40, 64)
+            and all(character in "0123456789abcdef" for character in value))
+
+
+def _image_sha256(value: Any) -> bool:
+    return (isinstance(value, str) and value.startswith("sha256:")
+            and len(value) == len("sha256:") + 64
+            and all(character in "0123456789abcdef" for character in value[len("sha256:"):]))
+
+
+def machine_class_evidence_failures(
+        report: Mapping[str, Any], expected_lane: str) -> list[str]:
+    """Closed common schema-v2 custody admission required before any pass verdict.
+
+    Lane-specific report fields may differ, but the shared machine-class evidence base may
+    not. A pass without immutable local-image evidence is not weaker evidence; it is invalid
+    evidence and must become a typed failure.
+    """
+    failures: list[str] = []
+    if report.get("schema_version") != 2:
+        failures.append("machine-class evidence schema version is not 2")
+    if report.get("lane") != expected_lane:
+        failures.append("machine-class evidence lane discriminator is absent or incorrect")
+    if not isinstance(report.get("what_this_is"), str) or not report.get("what_this_is"):
+        failures.append("machine-class evidence boundary statement is absent")
+    for key in ("source_identity", "image_identity", "environment_identity"):
+        if not isinstance(report.get(key), dict):
+            failures.append(f"machine-class evidence {key} is absent or is not an object")
+
+    source = report.get("source_identity")
+    if isinstance(source, dict):
+        if not _object_name(source.get("commit")):
+            failures.append("machine-class evidence source commit is not an exact object ID")
+        if not _object_name(source.get("tree")):
+            failures.append("machine-class evidence source tree is not an exact object ID")
+        if source.get("object_format") not in ("sha1", "sha256"):
+            failures.append("machine-class evidence source object format is invalid")
+        if source.get("replacement_objects_disabled") is not True:
+            failures.append("machine-class evidence does not record replace-object isolation")
+        if source.get("resolution_error") is not None:
+            failures.append("machine-class evidence source identity is unresolved")
+        blobs = source.get("custody_input_blobs")
+        if (not isinstance(blobs, dict) or not blobs
+                or not all(isinstance(name, str) for name in blobs)
+                or not all(_object_name(value) for value in blobs.values())):
+            failures.append("machine-class evidence custody input blob identity is incomplete")
+
+    image = report.get("image_identity")
+    if isinstance(image, dict):
+        if not _image_sha256(image.get("local_image_id")):
+            failures.append("machine-class evidence immutable local image ID is absent")
+        digests = image.get("local_image_repo_digests")
+        if not isinstance(digests, list) or not all(isinstance(item, str) for item in digests):
+            failures.append("machine-class evidence repository digest readback is malformed")
+        config = image.get("local_image_config")
+        if (not isinstance(config, dict)
+                or config.get("sensitive_values_redacted") is not True
+                or image.get("local_image_config_values_redacted") is not True):
+            failures.append("machine-class evidence image config is absent or not safely redacted")
+        rootfs_diff_ids = image.get("rootfs_diff_ids")
+        if (not isinstance(rootfs_diff_ids, list) or not rootfs_diff_ids
+                or not all(_image_sha256(value) for value in rootfs_diff_ids)):
+            failures.append("machine-class evidence rootfs diff IDs are absent")
+        if not isinstance(image.get("local_image_metadata"), dict):
+            failures.append("machine-class evidence image metadata is absent")
+        if (not isinstance(image.get("local_docker_engine_version"), str)
+                or not image.get("local_docker_engine_version")):
+            failures.append("machine-class evidence Docker engine version is absent")
+
+    environment = report.get("environment_identity")
+    if isinstance(environment, dict):
+        if (not isinstance(environment.get("canonical_contract"), str)
+                or not environment.get("canonical_contract")):
+            failures.append("machine-class evidence canonical contract is absent")
+        if not isinstance(environment.get("canonical_env"), dict):
+            failures.append("machine-class evidence canonical environment is absent")
+        admission = environment.get("canonical_environment_admission")
+        if not isinstance(admission, dict) or admission.get("closed_world") is not True:
+            failures.append("machine-class evidence closed-world environment admission is absent")
+        if not isinstance(environment.get("canonical_container_runtime_corroboration"), dict):
+            failures.append("machine-class evidence runtime corroboration is absent")
+        fingerprint = environment.get("host_fingerprint")
+        if not isinstance(fingerprint, dict) or fingerprint.get("schema_version") != 2:
+            failures.append("machine-class evidence host fingerprint schema is absent")
+    return failures
 
 
 def evidence_target(requested: Path, lane: str) -> Path:

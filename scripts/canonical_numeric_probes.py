@@ -564,6 +564,64 @@ def _sha256_hex(value: object) -> bool:
             and all(character in "0123456789abcdef" for character in value))
 
 
+PROBE_ENTRY_KEYS = frozenset({
+    "input_bytes",
+    "input_schema",
+    "input_sha256",
+    "output_bytes",
+    "output_descriptors",
+    "output_sha256",
+})
+PROBE_OUTPUT_DESCRIPTOR_KEYS = frozenset({
+    "dtype",
+    "endianness",
+    "memory_order",
+    "nan_rule",
+    "shape",
+})
+
+
+def probe_entry_shape_failures(
+        entries: object, source: str = "probe contract") -> list[str]:
+    """Typed closed shape validation for measurement-admission probe entries."""
+    if not isinstance(entries, dict):
+        return [f"{source} probe entries are not an object"]
+    failures: list[str] = []
+    for name, entry in entries.items():
+        label = f"{source} probe entry {name!r}"
+        if not isinstance(name, str) or not name:
+            failures.append(f"{source} probe entry name is absent or not a string")
+            continue
+        if not isinstance(entry, dict) or set(entry) != PROBE_ENTRY_KEYS:
+            failures.append(f"{label} does not have the exact declared key set")
+            continue
+        for key in ("input_bytes", "output_bytes"):
+            if type(entry[key]) is not int or entry[key] < 0:
+                failures.append(f"{label} {key} is not a nonnegative integer")
+        for key in ("input_sha256", "output_sha256"):
+            if not _sha256_hex(entry[key]):
+                failures.append(f"{label} {key} is not a sha256 hex digest")
+        if not isinstance(entry["input_schema"], dict):
+            failures.append(f"{label} input_schema is not an object")
+        descriptors = entry["output_descriptors"]
+        if not isinstance(descriptors, list) or not descriptors:
+            failures.append(f"{label} output_descriptors is not a nonempty list")
+            continue
+        for index, descriptor in enumerate(descriptors):
+            descriptor_label = f"{label} output descriptor {index}"
+            if not isinstance(descriptor, dict) or set(descriptor) != PROBE_OUTPUT_DESCRIPTOR_KEYS:
+                failures.append(f"{descriptor_label} does not have the exact declared key set")
+                continue
+            for key in ("dtype", "endianness", "memory_order", "nan_rule"):
+                if not isinstance(descriptor[key], str) or not descriptor[key]:
+                    failures.append(f"{descriptor_label} {key} is not a nonempty string")
+            shape = descriptor["shape"]
+            if (not isinstance(shape, list)
+                    or not all(type(dimension) is int and dimension >= 0 for dimension in shape)):
+                failures.append(f"{descriptor_label} shape is not a nonnegative integer list")
+    return failures
+
+
 def split_probe_differences(
         differences: list[dict[str, object]]) -> tuple[list[dict[str, object]], list[dict[str, object]]]:
     """Split exact probe differences into (numerical-output-hash diagnostics, fatal controls).
@@ -618,6 +676,8 @@ def _check_contract_static(contract: dict[str, Any]) -> None:
     ]
     if not isinstance(contract.get("probes"), dict):
         mismatches.append("probe contract has no probes object")
+    else:
+        mismatches.extend(probe_entry_shape_failures(contract["probes"]))
     if mismatches:
         raise ProbeContractError("; ".join(mismatches))
 
@@ -666,6 +726,9 @@ def _probe_entries_from_manifest(manifest: dict[str, object]) -> dict[str, dict[
     probes = manifest.get("probes")
     if not isinstance(probes, dict):
         raise ProbeContractError("actual probe manifest has no probes object")
+    failures = probe_entry_shape_failures(probes, "actual probe manifest")
+    if failures:
+        raise ProbeContractError("; ".join(failures))
     return cast(dict[str, dict[str, object]], probes)
 
 

@@ -65,7 +65,12 @@ from canonical_numeric_runtime import (
 )
 from host_fingerprint import fingerprint_stability_mismatches, host_fingerprint
 from protected_outputs import install_isolated_capability, tracked_input_alias
-from reproduction_evidence import custody_input_blobs, environment_identity, image_identity
+from reproduction_evidence import (
+    SEMANTIC_REPLICATION_LANE,
+    custody_input_blobs,
+    machine_class_evidence,
+    machine_class_evidence_failures,
+)
 
 ROOT = Path(__file__).resolve().parent.parent
 SEEDS = "results/flow_gain_seeds.json"
@@ -147,9 +152,18 @@ def main(argv: list[str] | None = None) -> int:
         return 2
 
     started_host_fingerprint = host_fingerprint()
-    report: dict[str, object] = {
-        "schema_version": 2,
-        "what_this_is": (
+    source_identity = {
+        "commit": source_commit or "unresolved",
+        "tree": source_tree_id or "unresolved",
+        "object_format": source_object_format or "unresolved",
+        "replacement_objects_disabled": True,
+        "resolution_error": source_input_error,
+        "custody_input_blobs": custody_input_blobs(source_entries),
+    }
+    report: dict[str, object] = machine_class_evidence(
+        SEMANTIC_REPLICATION_LANE,
+        source_identity,
+        what_this_is=(
             "Independent semantic numerical replication report for the synthetic flow-gain "
             "headline. The comparison contract is scripts/semantic_reproduction_contract.json. "
             "The D119 leaf tolerances were fixed from stored quantization before the completed "
@@ -157,20 +171,11 @@ def main(argv: list[str] | None = None) -> int:
             "governed post-outcome tightening recorded as such; the D121 diagnostic-probe "
             "correction is post-outcome lane-structure governance recorded as such. This is not "
             "byte reproduction and never claims it; byte equality flags and exact probe output "
-            "hashes are provenance only."),
+            "hashes are provenance only."))
+    report.update({
         "decision": "docs/DECISIONS.md D119, D120, D121 and D134",
         "host_fingerprint": started_host_fingerprint,
-        "source_identity": {
-            "commit": source_commit or "unresolved",
-            "tree": source_tree_id or "unresolved",
-            "object_format": source_object_format or "unresolved",
-            "replacement_objects_disabled": True,
-            "resolution_error": source_input_error,
-            "custody_input_blobs": custody_input_blobs(source_entries),
-        },
-        "image_identity": image_identity(),
-        "environment_identity": environment_identity(),
-    }
+    })
     def finish(verdict: str, failures: list[str], code: int) -> int:
         ended_host_fingerprint = host_fingerprint()
         stability_mismatches = fingerprint_stability_mismatches(
@@ -185,8 +190,14 @@ def main(argv: list[str] | None = None) -> int:
             failures = list(failures) + [
                 "machine-class fingerprint changed during replication: "
                 + "; ".join(stability_mismatches)]
-            verdict = "fail"
+            verdict = "fail-machine-class-changed-during-run"
             code = 1
+        if verdict == "pass":
+            evidence_failures = machine_class_evidence_failures(report, SEMANTIC_REPLICATION_LANE)
+            if evidence_failures:
+                failures = list(failures) + evidence_failures
+                verdict = "fail-machine-class-evidence-incomplete"
+                code = 1
         report["verdict"] = verdict
         report["failures"] = failures
         write_protected = protected_report_path(report_path)
@@ -487,10 +498,12 @@ def main(argv: list[str] | None = None) -> int:
     probe_provenance = report.get("probe_exact_contract_provenance", {})
     exact_probe_match = (probe_provenance.get("torch_preflight_exact_contract_match")
                          if isinstance(probe_provenance, dict) else "unrecorded")
-    print("semantic replication pass: measurement artifacts agree within the governed "
-          f"contract; byte equality provenance: {byte_flags}; "
-          f"exact torch probe contract match provenance: {exact_probe_match}")
-    return finish("pass", [], 0)
+    result = finish("pass", [], 0)
+    if result == 0:
+        print("semantic replication pass: measurement artifacts agree within the governed "
+              f"contract; byte equality provenance: {byte_flags}; "
+              f"exact torch probe contract match provenance: {exact_probe_match}")
+    return result
 
 
 if __name__ == "__main__":

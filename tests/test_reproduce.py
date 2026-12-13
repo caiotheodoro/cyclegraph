@@ -81,6 +81,15 @@ def _pin_reproducing_runtime(monkeypatch: pytest.MonkeyPatch, tmp_path: Path) ->
                          lambda: {"mismatches": []})
     monkeypatch.setattr(reproduce, "canonical_cpu_mismatches", lambda: [])
     monkeypatch.setattr(reproduce, "raft_checkpoint_preflight", lambda root: ([], {}))
+    image_id = "sha256:" + "a" * 64
+    monkeypatch.setenv("CYCLEGRAPH_REPRO_IMAGE_ID", image_id)
+    monkeypatch.setenv("CYCLEGRAPH_REPRO_IMAGE_REPO_DIGESTS", "[]")
+    monkeypatch.setenv("CYCLEGRAPH_REPRO_IMAGE_CONFIG", json.dumps({"Env": [], "Labels": {}}))
+    monkeypatch.setenv(
+        "CYCLEGRAPH_REPRO_IMAGE_ROOTFS",
+        json.dumps({"Type": "layers", "Layers": [image_id]}))
+    monkeypatch.setenv("CYCLEGRAPH_REPRO_IMAGE_METADATA", json.dumps({"LastTagTime": "test"}))
+    monkeypatch.setenv("CYCLEGRAPH_REPRO_DOCKER_ENGINE_VERSION", json.dumps("test-engine"))
 
 
 def _copy_protected_tree(destination: Path) -> None:
@@ -843,3 +852,24 @@ def test_machine_class_instability_turns_a_byte_pass_into_a_typed_failure(
     assert execution_record["host_fingerprint_stability"]["stable"] is False
     assert any("machine-class fingerprint changed" in failure
                for failure in execution_record["failures"])
+
+
+def test_missing_image_identity_turns_a_byte_pass_into_typed_evidence_failure(
+        tmp_path: Path, monkeypatch: pytest.MonkeyPatch,
+        capsys: pytest.CaptureFixture[str]) -> None:
+    _pin_reproducing_runtime(monkeypatch, tmp_path)
+    monkeypatch.delenv("CYCLEGRAPH_REPRO_IMAGE_ID", raising=False)
+
+    def fake_run(argv: list[str], cwd: Path, env: dict[str, str] | None = None,
+                 **kwargs: object) -> None:
+        _regenerate_expected_outputs(argv, cwd)
+
+    monkeypatch.setattr(reproduce, "run", fake_run)
+    evidence_base = tmp_path / "evidence"
+    assert reproduce.main(["--evidence-dir", str(evidence_base)]) == 1
+    execution_record = json.loads(
+        (next(evidence_base.iterdir()) / "execution-record.json").read_text())
+    assert execution_record["verdict"] == "fail-machine-class-evidence-incomplete"
+    assert any("immutable local image ID is absent" in failure
+               for failure in execution_record["failures"])
+    assert "protected headline artifacts reproduced exactly" not in capsys.readouterr().out

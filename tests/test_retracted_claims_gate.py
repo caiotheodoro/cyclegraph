@@ -122,7 +122,8 @@ def _isolated_retraction_root(monkeypatch: pytest.MonkeyPatch, tmp_path: Path) -
     phrases = tmp_path / "RETRACTED-PHRASES.txt"
     phrases.write_text("R5 mechanism | governed by the velocity discontinuity\n")
     monkeypatch.setattr(validate, "RETRACTED_PHRASES", phrases)
-    monkeypatch.setattr(validate, "_git", lambda *args: "bad.txt\n")
+    monkeypatch.setattr(
+        validate, "_tracked_files", lambda: (["bad.txt", "paper/cyclegraph.pdf"], []))
     (tmp_path / "bad.txt").write_bytes(b"\xff\xfe")
     paper = tmp_path / "paper"
     paper.mkdir()
@@ -148,3 +149,98 @@ def test_unnumbered_negative_wording_is_never_excused_by_nearby_withdrawal_langu
     patterns = validate.retracted_patterns("unsupported proof | proving pixel-level\n")
     text = "Correction: the unsupported proof is withdrawn. This is proving pixel-level agreement."
     assert validate.retracted_hits(text, patterns)
+
+
+def test_a_different_withdrawal_in_the_same_paragraph_does_not_excuse_a_hit() -> None:
+    text = ("R4 is withdrawn. Editorial note: R5. The knee is governed by the velocity "
+            "discontinuity.")
+    assert validate.retracted_hits(text, PATTERNS)
+
+
+def test_dehyphenation_joins_line_page_and_indentation_splits() -> None:
+    extracted = "the knee is governed by the velocity discontinu-\n\n\x0c    ity at the box edge"
+    dehyphenated = validate._dehyphenated_pdf_text(extracted)
+    assert validate.retracted_hits(dehyphenated, PATTERNS)
+    unicode_extracted = "the knee is governed by the velocity discontinu\u2010\n  ity at the box edge"
+    assert validate.retracted_hits(validate._dehyphenated_pdf_text(unicode_extracted), PATTERNS)
+
+
+def test_tracked_input_file_type_failures_are_typed(tmp_path: Path) -> None:
+    monkeypatch_root = tmp_path
+    import validate as gate
+    old_root = gate.ROOT
+    try:
+        gate.ROOT = monkeypatch_root
+        data, error = validate._tracked_regular_bytes("missing.txt")
+        assert data is None and error == "tracked file is missing from the worktree"
+        (tmp_path / "outside.txt").write_text("outside")
+        (tmp_path / "linked.txt").symlink_to(tmp_path / "outside.txt")
+        data, error = validate._tracked_regular_bytes("linked.txt")
+        assert data is None and error is not None and "symlink" in error
+    finally:
+        gate.ROOT = old_root
+
+
+def test_tracked_file_enumeration_failure_is_not_a_clear_tree(
+        monkeypatch: pytest.MonkeyPatch, tmp_path: Path) -> None:
+    _isolated_retraction_root(monkeypatch, tmp_path)
+    monkeypatch.setattr(
+        validate, "_tracked_files",
+        lambda: ([], ["tracked-tree enumeration failed; refusing to treat unscanned files as clear"]))
+    failures = validate.gate_retracted_claims()
+    assert failures and "enumeration failed" in failures[0]
+
+
+def test_missing_and_symlinked_tracked_inputs_fail_closed_in_both_gates(
+        monkeypatch: pytest.MonkeyPatch, tmp_path: Path) -> None:
+    _isolated_retraction_root(monkeypatch, tmp_path)
+    (tmp_path / validate.PILOT_ALLOWLIST).write_text("")
+    (tmp_path / "docs").mkdir(exist_ok=True)
+    (tmp_path / "docs" / "DECISIONS.md").write_text("## D084 — fixture\n")
+    outside = tmp_path / "outside.txt"
+    outside.write_text("mutable outside target")
+    (tmp_path / "linked.txt").symlink_to(outside)
+    monkeypatch.setattr(
+        validate, "_tracked_files", lambda: (["missing.txt", "linked.txt"], []))
+
+    retraction_failures = validate.gate_retracted_claims()
+    pilot_failures = validate.gate_no_pilot_value_in_tracked_tree()
+    assert any("missing.txt" in failure and "missing" in failure for failure in retraction_failures)
+    assert any("linked.txt" in failure and "symlink" in failure for failure in retraction_failures)
+    assert any("missing.txt" in failure and "missing" in failure for failure in pilot_failures)
+    assert any("linked.txt" in failure and "symlink" in failure for failure in pilot_failures)
+
+
+def test_a_withdrawal_coupled_to_another_label_in_the_same_clause_does_not_excuse_a_hit() -> None:
+    text = ("R4 is withdrawn; editorial note: R5. The knee is governed by the velocity "
+            "discontinuity.")
+    assert validate.retracted_hits(text, PATTERNS)
+    coordinated = ("This withdraws R4 and R5. The knee is governed by the velocity "
+                   "discontinuity.")
+    assert validate.retracted_hits(coordinated, PATTERNS) == []
+    crossed = ("R5 is corrected; R4 is withdrawn. The knee is governed by the velocity "
+               "discontinuity.")
+    assert validate.retracted_hits(crossed, PATTERNS)
+    prose_interposition = ("This withdraws R4 because of geometry and incidentally mentions R5. "
+                           "The knee is governed by the velocity discontinuity.")
+    assert validate.retracted_hits(prose_interposition, PATTERNS)
+    singular_parenthetical = ("R4 is withdrawn; see the record (R4, R5). The knee is governed "
+                              "by the velocity discontinuity.")
+    assert validate.retracted_hits(singular_parenthetical, PATTERNS)
+    plural_parenthetical = ("Two statements are withdrawn; see the record (R4, R5). The knee is "
+                            "governed by the velocity discontinuity.")
+    assert validate.retracted_hits(plural_parenthetical, PATTERNS) == []
+
+
+def test_nul_delimited_tracked_enumeration_preserves_newline_paths(
+        monkeypatch: pytest.MonkeyPatch, tmp_path: Path) -> None:
+    import subprocess
+
+    subprocess.run(["git", "init", "-q"], cwd=tmp_path, check=True)
+    newline_name = "evil\nname.txt"
+    (tmp_path / newline_name).write_text("newline path fixture")
+    subprocess.run(["git", "add", newline_name], cwd=tmp_path, check=True)
+    monkeypatch.setattr(validate, "ROOT", tmp_path)
+    tracked, failures = validate._tracked_files()
+    assert failures == []
+    assert newline_name in tracked

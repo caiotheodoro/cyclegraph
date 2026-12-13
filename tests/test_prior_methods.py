@@ -925,6 +925,15 @@ def test_check_artifact_wrong_top_level_json_types_fail_typed(payload: object) -
         assert failures == ["artifact payload is not a JSON object"]
 
 
+def test_check_artifact_deeply_nested_json_is_a_typed_schema_failure() -> None:
+    nested: object = 0
+    for _depth in range(400):
+        nested = [nested]
+    failures = prior.check_artifact({"what_this_is": nested})
+    assert failures
+    assert "artifact payload contains nonfinite or non-JSON numeric values" not in failures
+
+
 def test_recursive_tracked_seed_scan_sees_nested_json_and_ignores_untracked(
         tmp_path: Path) -> None:
     repo = _freeze_repo(tmp_path)

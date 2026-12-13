@@ -288,3 +288,27 @@ def test_canonical_probe_contract_duplicate_keys_fail_strictly(tmp_path: Path) -
         '{"schema_version":1,"schema_version":1}')
     with pytest.raises(probe_module.ProbeContractError, match="duplicate JSON object key"):
         probe_module.load_contract(root)
+
+
+@pytest.mark.parametrize("bad_entry", [None, [], "x"])
+def test_probe_contract_wrong_typed_entries_fail_typed(
+        tmp_path: Path, bad_entry: object) -> None:
+    source = json.loads((ROOT / probes.CONTRACT_RELATIVE_PATH).read_text())
+    first = next(iter(source["probes"]))
+    source["probes"][first] = bad_entry
+    contract_path = tmp_path / probes.CONTRACT_RELATIVE_PATH
+    contract_path.parent.mkdir(parents=True)
+    contract_path.write_text(json.dumps(source))
+    with pytest.raises(probes.ProbeContractError, match="exact declared key set|not an object"):
+        probes.expected_probe_manifest(tmp_path)
+
+
+def test_probe_contract_wrong_output_descriptor_shape_fails_typed(tmp_path: Path) -> None:
+    source = json.loads((ROOT / probes.CONTRACT_RELATIVE_PATH).read_text())
+    first = next(iter(source["probes"]))
+    source["probes"][first]["output_descriptors"] = [{"dtype": "float32"}]
+    contract_path = tmp_path / probes.CONTRACT_RELATIVE_PATH
+    contract_path.parent.mkdir(parents=True)
+    contract_path.write_text(json.dumps(source))
+    with pytest.raises(probes.ProbeContractError, match="exact declared key set"):
+        probes.expected_probe_manifest(tmp_path)

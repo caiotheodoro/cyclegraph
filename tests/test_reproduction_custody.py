@@ -460,3 +460,71 @@ def test_image_config_evidence_redacts_environment_and_label_values(
     assert isinstance(env, list)
     assert env[0]["key"] == "SECRET_TOKEN"
     assert env[0]["value"]["bytes"] == len("do-not-propagate")
+
+
+class _MachineEvidenceSource:
+    entries = {
+        "Dockerfile.reproduce": {"object_id": "b" * 40},
+        "scripts/reproduce.py": {"object_id": "c" * 40},
+        "scripts/replicate_semantic.py": {"object_id": "d" * 40},
+        "scripts/measure_flow_gain_seeds.py": {"object_id": "e" * 40},
+        "scripts/raft_checkpoint.py": {"object_id": "f" * 40},
+        "scripts/canonical_numeric_runtime.py": {"object_id": "0" * 40},
+        "scripts/reproduction_evidence.py": {"object_id": "1" * 40},
+        "scripts/host_fingerprint.py": {"object_id": "2" * 40},
+        "scripts/semantic_reproduction_contract.json": {"object_id": "3" * 40},
+        ".dockerignore": {"object_id": "4" * 40},
+        "pyproject.toml": {"object_id": "5" * 40},
+        "constraints.txt": {"object_id": "6" * 40},
+    }
+
+    def identity(self) -> dict[str, object]:
+        return {
+            "commit": "a" * 40,
+            "tree": "9" * 40,
+            "object_format": "sha1",
+            "replacement_objects_disabled": True,
+            "resolution_error": None,
+        }
+
+
+def _pin_machine_image_identity(monkeypatch: pytest.MonkeyPatch) -> None:
+    image_id = "sha256:" + "a" * 64
+    monkeypatch.setenv("CYCLEGRAPH_REPRO_IMAGE_ID", image_id)
+    monkeypatch.setenv("CYCLEGRAPH_REPRO_IMAGE_REPO_DIGESTS", "[]")
+    monkeypatch.setenv("CYCLEGRAPH_REPRO_IMAGE_CONFIG", json.dumps({"Env": [], "Labels": {}}))
+    monkeypatch.setenv("CYCLEGRAPH_REPRO_IMAGE_ROOTFS",
+                       json.dumps({"Type": "layers", "Layers": [image_id]}))
+    monkeypatch.setenv("CYCLEGRAPH_REPRO_IMAGE_METADATA", json.dumps({"LastTagTime": "test"}))
+    monkeypatch.setenv("CYCLEGRAPH_REPRO_DOCKER_ENGINE_VERSION", json.dumps("test-engine"))
+
+
+def test_machine_class_evidence_validator_accepts_a_complete_shared_object(
+        monkeypatch: pytest.MonkeyPatch) -> None:
+    import reproduction_evidence
+
+    _pin_machine_image_identity(monkeypatch)
+    report = reproduction_evidence.machine_class_evidence(
+        reproduction_evidence.BYTE_REPRODUCTION_LANE,
+        reproduction_evidence.source_identity(_MachineEvidenceSource()))
+    assert reproduction_evidence.machine_class_evidence_failures(
+        report, reproduction_evidence.BYTE_REPRODUCTION_LANE) == []
+    wrong_lane = dict(report)
+    wrong_lane["lane"] = reproduction_evidence.SEMANTIC_REPLICATION_LANE
+    assert reproduction_evidence.machine_class_evidence_failures(
+        wrong_lane, reproduction_evidence.BYTE_REPRODUCTION_LANE)
+
+
+def test_malformed_image_config_types_are_redacted_not_emitted(
+        monkeypatch: pytest.MonkeyPatch) -> None:
+    import reproduction_evidence
+
+    monkeypatch.setenv(
+        "CYCLEGRAPH_REPRO_IMAGE_CONFIG",
+        json.dumps({"Env": {"SECRET": "raw"}, "Labels": ["raw-label"]}))
+    identity = reproduction_evidence.image_identity()
+    rendered = json.dumps(identity)
+    assert "raw" not in rendered and "raw-label" not in rendered
+    config = identity["local_image_config"]
+    assert config["Env"] == {"malformed_type": "dict", "value_redacted": True}
+    assert config["Labels"] == {"malformed_type": "list", "value_redacted": True}

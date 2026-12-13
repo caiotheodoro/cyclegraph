@@ -211,7 +211,7 @@ validated by focused synthetic negative controls only. No corrected-custody end-
 semantic lane execution is claimed here, no historical artifact or measured value is edited,
 and the trusted-entrypoint/host-git/Docker/object-database residual remains explicit.
 
-**Evidence hardening, 2026-12-13 (D174, D175, D176, D177):** canonical measurement subprocesses
+**Evidence hardening, 2026-12-13 (D174, D175, D176, D177, D178):** canonical measurement subprocesses
 are now closed-world rather than ambient copies with overrides. Only explicitly allowlisted
 operational variables pass through, canonical numerical controls dominate collisions, and
 environment admission evidence records secret-free digests/counts rather than variable values.
@@ -235,8 +235,20 @@ comparator outcome schema checker refuses well-formed non-object JSON as a typed
 failure rather than crashing on attribute access.
 Validation gates likewise fail closed when scanned text or the deposited PDF cannot be
 inspected, and a retracted wording is excused only by withdrawal language carrying the exact
-numbered retraction label. These are machinery controls, not new
-measurement evidence.
+numbered retraction label rather than a withdrawal coupled only to a different label; coordinated
+or plural parenthesized label lists count only when the withdrawal grammar couples the whole list. D178 further requires a passing byte or semantic lane to carry a
+complete schema-v2 evidence object for its exact lane; malformed or incomplete evidence turns
+an otherwise positive numerical comparison into `fail-machine-class-evidence-incomplete`, and
+success is printed only after that admission.
+Probe reference/readback entries have exact shape admission before comparison, and comparator
+artifact finiteness checking is iterative so deeply nested hostile payloads remain typed schema
+failures. Tracked-file enumeration is NUL-delimited and fail-closed; missing, symlinked or
+nonregular scan inputs are typed failures, UTF-8 text is scanned even under binary-looking
+suffixes, every tracked PDF is scanned, PDF extraction is checked raw and dehyphenated, and
+opaque non-UTF8 image/model/archive bytes remain a documented lexical-scanner residual rather
+than clearance of UTF-8 text by suffix. Pilot-field readers catch JSON Unicode escapes, YAML Unicode escape spellings, unspaced YAML flow mappings and UTF-8 BOMs;
+semantically valid JSON beyond the scanner parser boundary is an uninspectable-input failure.
+These are machinery controls, not new measurement evidence.
 
 **Execution status, 2026-12-10 D117 correction:** the D116 execution record is
 historical evidence for the pre-glibc-probe boundary only; it does not adjudicate the corrected

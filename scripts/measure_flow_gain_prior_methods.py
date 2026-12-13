@@ -1867,19 +1867,43 @@ def _finite_number(value: Any) -> bool:
 
 
 def _json_finite(value: Any) -> bool:
-    """True when every JSON numeric leaf is finite; bools are not numeric here."""
-    if isinstance(value, bool) or value is None or isinstance(value, str):
-        return True
-    if isinstance(value, int):
-        return True
-    if isinstance(value, float):
-        return bool(np.isfinite(value))
-    if isinstance(value, list):
-        return all(_json_finite(child) for child in value)
-    if isinstance(value, dict):
-        return all(isinstance(key, str) and _json_finite(child)
-                   for key, child in value.items())
-    return False
+    """True when every JSON numeric leaf is finite; bools are not numeric here.
+
+    Traversal is iterative so parser-accepted deeply nested hostile input cannot turn schema
+    admission into an untyped `RecursionError`. Object identity memoization also makes cyclic
+    Python objects terminating test inputs rather than infinite traversals; JSON itself has no
+    cycles.
+    """
+    pending = [value]
+    seen_containers: set[int] = set()
+    while pending:
+        current = pending.pop()
+        if isinstance(current, bool) or current is None or isinstance(current, str):
+            continue
+        if isinstance(current, int):
+            continue
+        if isinstance(current, float):
+            if not np.isfinite(current):
+                return False
+            continue
+        if isinstance(current, list):
+            marker = id(current)
+            if marker in seen_containers:
+                continue
+            seen_containers.add(marker)
+            pending.extend(current)
+            continue
+        if isinstance(current, dict):
+            marker = id(current)
+            if marker in seen_containers:
+                continue
+            seen_containers.add(marker)
+            if not all(isinstance(key, str) for key in current):
+                return False
+            pending.extend(current.values())
+            continue
+        return False
+    return True
 
 
 def _valid_execution_numeric_readbacks(execution: Mapping[str, Any]) -> list[str]:

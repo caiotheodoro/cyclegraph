@@ -51,6 +51,15 @@ def _pin_reproducing_runtime(monkeypatch: pytest.MonkeyPatch, tmp_path: Path) ->
                          lambda: {"mismatches": []})
     monkeypatch.setattr(reproduce, "canonical_cpu_mismatches", lambda: [])
     monkeypatch.setattr(reproduce, "raft_checkpoint_preflight", lambda root: ([], {}))
+    image_id = "sha256:" + "a" * 64
+    monkeypatch.setenv("CYCLEGRAPH_REPRO_IMAGE_ID", image_id)
+    monkeypatch.setenv("CYCLEGRAPH_REPRO_IMAGE_REPO_DIGESTS", "[]")
+    monkeypatch.setenv("CYCLEGRAPH_REPRO_IMAGE_CONFIG", json.dumps({"Env": [], "Labels": {}}))
+    monkeypatch.setenv(
+        "CYCLEGRAPH_REPRO_IMAGE_ROOTFS",
+        json.dumps({"Type": "layers", "Layers": [image_id]}))
+    monkeypatch.setenv("CYCLEGRAPH_REPRO_IMAGE_METADATA", json.dumps({"LastTagTime": "test"}))
+    monkeypatch.setenv("CYCLEGRAPH_REPRO_DOCKER_ENGINE_VERSION", json.dumps("test-engine"))
 
 
 def _regenerate_expected_outputs(argv: list[str], cwd: Path) -> None:
@@ -150,6 +159,15 @@ def test_reproduce_fails_closed_when_the_stakes_check_fails(
 
 
 def _fake_semantic_driver(monkeypatch: pytest.MonkeyPatch) -> list[list[str]]:
+    image_id = "sha256:" + "a" * 64
+    monkeypatch.setenv("CYCLEGRAPH_REPRO_IMAGE_ID", image_id)
+    monkeypatch.setenv("CYCLEGRAPH_REPRO_IMAGE_REPO_DIGESTS", "[]")
+    monkeypatch.setenv("CYCLEGRAPH_REPRO_IMAGE_CONFIG", json.dumps({"Env": [], "Labels": {}}))
+    monkeypatch.setenv(
+        "CYCLEGRAPH_REPRO_IMAGE_ROOTFS",
+        json.dumps({"Type": "layers", "Layers": [image_id]}))
+    monkeypatch.setenv("CYCLEGRAPH_REPRO_IMAGE_METADATA", json.dumps({"LastTagTime": "test"}))
+    monkeypatch.setenv("CYCLEGRAPH_REPRO_DOCKER_ENGINE_VERSION", json.dumps("test-engine"))
     monkeypatch.setattr(reproduce, "git_diff_quiet", lambda *args: True)
     # The drift gate flags any protected entry absent from the post-run fingerprint, so the
     # double must return a complete fingerprint shape rather than an empty dict. The real

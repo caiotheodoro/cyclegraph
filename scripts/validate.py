@@ -16,6 +16,7 @@ import io
 import json
 import re
 import shutil
+import stat
 import subprocess
 import sys
 from collections.abc import Sequence
@@ -92,6 +93,44 @@ def _git(*args: str) -> str:
 def _git_ok(*args: str) -> bool:
     proc = subprocess.run(["git", *args], cwd=ROOT, capture_output=True, check=False)
     return proc.returncode == 0
+
+
+def _tracked_files() -> tuple[list[str], list[str]]:
+    """NUL-delimited tracked paths, with enumeration/decoding failures closed."""
+    proc = subprocess.run(
+        ["git", "ls-files", "-z"], cwd=ROOT, capture_output=True, check=False)
+    if proc.returncode != 0:
+        detail = proc.stderr.decode("utf-8", errors="replace").strip()[:240]
+        return [], [f"tracked-tree enumeration failed; refusing to treat unscanned files as clear ({detail})"]
+    names: list[str] = []
+    for raw in proc.stdout.split(b"\0"):
+        if not raw:
+            continue
+        try:
+            names.append(raw.decode("utf-8"))
+        except UnicodeDecodeError:
+            return [], ["tracked-tree enumeration produced a non-UTF8 path; refusing to treat "
+                        "the tree as scanned"]
+    return names, []
+
+
+def _tracked_regular_bytes(rel: str) -> tuple[bytes | None, str | None]:
+    """Bytes of a tracked regular file, refusing symlinks/missing/nonregular inputs."""
+    path = ROOT / rel
+    try:
+        mode = path.lstat().st_mode
+    except FileNotFoundError:
+        return None, "tracked file is missing from the worktree"
+    except OSError as exc:
+        return None, f"tracked file cannot be inspected: {exc}"
+    if stat.S_ISLNK(mode):
+        return None, "tracked input is a symlink; validation will not depend on mutable target state"
+    if not stat.S_ISREG(mode):
+        return None, "tracked input is not a regular file"
+    try:
+        return path.read_bytes(), None
+    except OSError as exc:
+        return None, f"tracked file cannot be read: {exc}"
 
 
 def _manifest(name: str) -> set[str]:
@@ -434,7 +473,7 @@ _PILOT_JSON_KEY = re.compile(r'"(%s)"\s*:' % _PILOT_NAME)
 # YAML: a key at the start of a line (after indentation or a `- ` item marker) or inside a
 # flow mapping, optionally quoted.
 _PILOT_YAML_KEY = re.compile(
-    r"""(?:^[ \t]*(?:-[ \t]+)*|[{,][ \t]*)["']?(%s)["']?[ \t]*:(?=[ \t]|$)""" % _PILOT_NAME,
+    r"""(?:^[ \t]*(?:-[ \t]+)*|[{,][ \t]*)["']?(%s)["']?[ \t]*:""" % _PILOT_NAME,
     re.MULTILINE)
 # "676" alone is the release test's figure; across a whole repository it matches unrelated
 # numbers, so here it is anchored to its unit.
@@ -503,12 +542,78 @@ def _delimited_pilot_fields(text: str, delimiter: str) -> set[str]:
     return found
 
 
+def _yaml_escape_expanded(text: str) -> str:
+    """A conservative scan variant with YAML-style Unicode escape spelling decoded.
+
+    This is not a YAML parser. It deliberately over-approximates escape decoding even inside
+    YAML constructs where a backslash would be literal: a false tripwire is safe, while a
+    byte-level spelling difference must not hide a semantically exact pilot key.
+    """
+    def short(match: re.Match[str]) -> str:
+        try:
+            return chr(int(match.group(1), 16))
+        except (ValueError, OverflowError):
+            return match.group(0)
+
+    def long(match: re.Match[str]) -> str:
+        try:
+            return chr(int(match.group(1), 16))
+        except (ValueError, OverflowError):
+            return match.group(0)
+
+    text = re.sub(r"\\u([0-9a-fA-F]{4})", short, text)
+    return re.sub(r"\\U([0-9a-fA-F]{8})", long, text)
+
+
 def _yaml_pilot_fields(text: str) -> set[str]:
     """Pilot fields that are keys in a YAML file. A key with an inline value, a key with a
     block under it and a key with nothing after it (YAML's null) are all counted, as JSON's
     are. No YAML parser is imported: this file runs before any dependency is installed, and a
     pattern is enough for a key and a colon."""
-    return {m.group(1) for m in _PILOT_YAML_KEY.finditer(text)}
+    return {m.group(1) for variant in (text, _yaml_escape_expanded(text))
+            for m in _PILOT_YAML_KEY.finditer(variant)}
+
+
+def _json_keys(value: object) -> set[str]:
+    """All object keys in one decoded JSON value, recursively."""
+    if isinstance(value, dict):
+        object_keys = {key for key in value if isinstance(key, str)}
+        for child in value.values():
+            object_keys.update(_json_keys(child))
+        return object_keys
+    if isinstance(value, list):
+        list_keys: set[str] = set()
+        for child in value:
+            list_keys.update(_json_keys(child))
+        return list_keys
+    return set()
+
+
+def _json_pilot_fields(text: str) -> set[str]:
+    """Pilot fields in JSON/JSONL, including keys written with JSON Unicode escapes.
+
+    The lexical reader remains as a fallback for malformed JSON because a malformed file is
+    still text that can publish a value. When the input is syntactically valid, semantic
+    decoding catches keys such as `\u0070airs_per_s` that are byte-different but semantically
+    exact.
+    """
+    fields = {m.group(1) for m in _PILOT_JSON_KEY.finditer(text)}
+    decoded: list[object] = []
+    try:
+        decoded.append(json.loads(text))
+    except json.JSONDecodeError:
+        for line in text.splitlines():
+            if not line.strip():
+                continue
+            try:
+                decoded.append(json.loads(line))
+            except json.JSONDecodeError:
+                continue
+    for value in decoded:
+        for key in _json_keys(value):
+            if _PILOT_NAME_RE.fullmatch(key):
+                fields.add(key)
+    return fields
 
 
 def pilot_hits(rel: str, data: bytes) -> list[str]:
@@ -522,12 +627,18 @@ def pilot_hits(rel: str, data: bytes) -> list[str]:
         if suffix in _PILOT_KNOWN_BINARY_SUFFIXES:
             return []
         return ["non-UTF8 bytes in a file the pilot-value gate otherwise scans"]
+    text = text.removeprefix("\ufeff")
     hits = [f"figure {fig!r}" for fig in PILOT_FIGURES if fig in text]
     hits += [f"figure {name!r}" for name, pattern in _PILOT_FIGURE_VARIANTS
              if pattern.search(text)]
     fields: set[str] = set()
     if suffix in _JSON_SUFFIXES:
-        fields = {m.group(1) for m in _PILOT_JSON_KEY.finditer(text)}
+        try:
+            fields = _json_pilot_fields(text)
+        except (ValueError, RecursionError):
+            hits.append("JSON input exceeds the scanner's parser boundary; refusing to treat "
+                        "an uninspectable JSON file as clear")
+            fields = set()
     elif suffix in _DELIMITED_SUFFIXES:
         fields = _delimited_pilot_fields(text, _DELIMITED_SUFFIXES[suffix])
     elif suffix in _YAML_SUFFIXES:
@@ -568,6 +679,35 @@ def as_published_files(text: str) -> set[str]:
             if line.strip().startswith("as-published")}
 
 
+def _shared_plural_parenthetical_label_list(
+        window: str, strong_at: int, target_at: int, number: str) -> bool:
+    """Whether a plural withdrawal sentence explicitly couples a parenthesized label list.
+
+    This admits `Two statements ... are withdrawn ... (R4, R5)` while refusing a singular
+    withdrawal of one label followed by a parenthetical that merely mentions another.
+    """
+    opening = window.rfind("(", strong_at, target_at)
+    closing = window.find(")", target_at, min(len(window), target_at + 120))
+    if opening == -1 or closing == -1 or ")" in window[opening + 1:target_at]:
+        return False
+    labels = re.findall(r"\bR\d+\b", window[opening + 1:closing])
+    if number not in labels or len(labels) < 2:
+        return False
+    context = window[max(0, strong_at - 120):strong_at + 40]
+    return re.search(r"\b(?:two|three|four|several|both|statements|things|claims)\b",
+                     context, re.I) is not None
+
+
+def _structurally_coordinated_label_gap(gap: str) -> bool:
+    """Whether a gap containing other retraction labels is only a coordination list.
+
+    `R1, R2 and R3` or `: R1, R2 and` may couple one withdrawal verb to several exact labels.
+    Ordinary prose, a semicolon clause boundary, or another verb between labels may not.
+    """
+    return re.fullmatch(
+        r"(?:[\s,:()\[\]]|\bR\d+\b|\band\b|\bor\b)+", gap, re.I) is not None
+
+
 def _withdrawal_excuses(label: str, window: str) -> bool:
     """Whether nearby prose explicitly withdraws this numbered retraction, not merely any one.
 
@@ -579,10 +719,49 @@ def _withdrawal_excuses(label: str, window: str) -> bool:
     if match is None:
         return False
     number = match.group(0)
-    return bool(
-        WITHDRAWAL_LANGUAGE.search(window)
-        and re.search(rf"\b{re.escape(number)}\b", window)
+    strong = (
+        r"withdrawn|withdraws|withdraw|withdrew|retracted|retracts|retract"
+        r"|does not stand|do not stand|did not survive"
     )
+    # Require explicit coupling in one sentence/clause span. A bare correction label, a wrong
+    # retraction's withdrawal, or withdrawal language in one sentence plus a bare label in the
+    # next is not evidence that this numbered claim was withdrawn.
+    before = rf"\b{re.escape(number)}\b(?:[\s\S]{{0,180}}?)\b(?:{strong})\b"
+    after = rf"\b(?:{strong})\b(?:[\s\S]{{0,180}}?)\b{re.escape(number)}\b"
+    strong_in_segment = re.compile(rf"\b(?:{strong})\b", re.I)
+    for pattern in (before, after):
+        for coupled in re.finditer(pattern, window, re.I):
+            segment = coupled.group(0)
+            if re.search(r"[.!?](?:\s|$)", segment):
+                continue
+            strong_match = strong_in_segment.search(segment)
+            if strong_match is None:
+                continue
+            number_match = re.search(rf"\b{re.escape(number)}\b", segment)
+            if number_match is None:
+                continue
+            if number_match.start() < strong_match.start():
+                coupling_gap = segment[number_match.end():strong_match.start()]
+            else:
+                coupling_gap = segment[strong_match.end():number_match.start()]
+            gap_labels = re.findall(r"\bR\d+\b", coupling_gap)
+            other_gap_labels = [gap_label for gap_label in gap_labels if gap_label != number]
+            strong_at = coupled.start() + strong_match.start()
+            target_at = coupled.start() + number_match.start()
+            if (other_gap_labels
+                    and not _structurally_coordinated_label_gap(coupling_gap)
+                    and not _shared_plural_parenthetical_label_list(
+                        window, strong_at, target_at, number)):
+                continue
+            prefix = window[max(0, strong_at - 120):strong_at]
+            sentence_breaks = list(re.finditer(r"[.!?](?:\s|$)", prefix))
+            if sentence_breaks:
+                prefix = prefix[sentence_breaks[-1].end():]
+            labels_before = re.findall(r"\bR\d+\b", prefix)
+            if any(label != number for label in labels_before) and number not in labels_before:
+                continue
+            return True
+    return False
 
 
 def as_published_hits(text: str, patterns: list[tuple[str, re.Pattern[str]]]) -> list[str]:
@@ -631,6 +810,37 @@ def retracted_hits(text: str, patterns: list[tuple[str, re.Pattern[str]]]) -> li
     return hits
 
 
+def _dehyphenated_pdf_text(text: str) -> str:
+    """PDF scan variant joining words split at line, page or indentation boundaries."""
+    return re.sub(r"[-\u00ad\u2010\u2011\u2012\u2013\u2014\u2212]\s+", "", text)
+
+
+def _pdf_retraction_failures(
+        rel: str, patterns: list[tuple[str, re.Pattern[str]]]) -> list[str]:
+    """Fail-closed pdftotext scan of one tracked PDF."""
+    pdf = ROOT / rel
+    pdftotext = shutil.which("pdftotext")
+    if pdftotext is None:
+        return [f"{rel}: pdftotext is absent; refusing to treat the tracked PDF as clear "
+                "without scanning its text"]
+    out: subprocess.CompletedProcess[str] | None
+    try:
+        out = subprocess.run([pdftotext, str(pdf), "-"], capture_output=True, text=True)
+    except (OSError, UnicodeDecodeError) as exc:
+        return [f"{rel}: pdftotext output cannot be inspected; refusing to treat the PDF as "
+                f"clear ({exc})"]
+    if out.returncode != 0:
+        detail = (out.stderr or out.stdout or "no diagnostic").strip()[:240]
+        return [f"{rel}: pdftotext failed; refusing to treat the tracked PDF as clear ({detail})"]
+    if not out.stdout.strip():
+        return [f"{rel}: pdftotext produced an empty text layer; refusing to treat an "
+                "unscanned PDF as clear"]
+    hits: list[str] = []
+    for variant in {out.stdout, _dehyphenated_pdf_text(out.stdout)}:
+        hits.extend(retracted_hits(variant, patterns))
+    return [f"{rel}: {hit}" for hit in sorted(set(hits))]
+
+
 def gate_retracted_claims() -> list[str]:
     """No tracked file states a withdrawn claim as if it stood."""
     if not RETRACTED_PHRASES.exists():
@@ -643,55 +853,42 @@ def gate_retracted_claims() -> list[str]:
     for name in sorted(as_published):
         if not (ROOT / name).exists():
             failures.append(f"{name}: listed as-published and not in the tree")
-    for name in (f for f in _git("ls-files").splitlines() if f):
+    tracked, enumeration_failures = _tracked_files()
+    failures.extend(f"retracted-claims: {failure}" for failure in enumeration_failures)
+    if enumeration_failures:
+        return failures
+    contents: dict[str, bytes] = {}
+    for name in sorted(tracked):
+        data, error = _tracked_regular_bytes(name)
+        if error is not None or data is None:
+            if name not in RETRACTION_RECORD and not name.startswith("tests/"):
+                failures.append(f"{name}: {error}")
+            continue
+        contents[name] = data
         if name in RETRACTION_RECORD or name.startswith("tests/"):
             continue
-        if name.endswith(BINARY_SUFFIXES):
-            continue
         try:
-            text = (ROOT / name).read_text()
-        except FileNotFoundError:
-            continue
+            text = data.decode("utf-8")
         except UnicodeDecodeError as exc:
-            failures.append(f"{name}: tracked text-scan input is not UTF-8 ({exc}); refusing "
-                            "to treat an unscanned file as clear")
+            if not name.lower().endswith(BINARY_SUFFIXES):
+                failures.append(f"{name}: tracked text-scan input is not UTF-8 ({exc}); refusing "
+                                "to treat an unscanned file as clear")
             continue
         scan = as_published_hits if name in as_published else retracted_hits
         failures += [f"{name}: {hit}" for hit in scan(text, patterns)]
-    pdf = ROOT / "paper" / "cyclegraph.pdf"
-    if pdf.exists():
-        pdftotext = shutil.which("pdftotext")
-        if pdftotext is None:
-            failures.append("paper/cyclegraph.pdf: pdftotext is absent; refusing to treat the "
-                            "deposited PDF as clear without scanning its text")
-        else:
-            out: subprocess.CompletedProcess[str] | None
-            try:
-                out = subprocess.run([pdftotext, str(pdf), "-"], capture_output=True, text=True)
-            except (OSError, UnicodeDecodeError) as exc:
-                out = None
-                failures.append(f"paper/cyclegraph.pdf: pdftotext output cannot be inspected; "
-                                f"refusing to treat the PDF as clear ({exc})")
-            if out is not None and out.returncode != 0:
-                detail = (out.stderr or out.stdout or "no diagnostic").strip()[:240]
-                failures.append(f"paper/cyclegraph.pdf: pdftotext failed; refusing to treat "
-                                f"the deposited PDF as clear ({detail})")
-            elif out is not None and not out.stdout.strip():
-                failures.append("paper/cyclegraph.pdf: pdftotext produced an empty text layer; "
-                                "refusing to treat an unscanned PDF as clear")
-            elif out is not None:
-                # Hyphenation at line ends splits words in the PDF's text layer.
-                text = re.sub(r"-\n", "", out.stdout)
-                failures += [f"paper/cyclegraph.pdf: {hit}"
-                             for hit in retracted_hits(text, patterns)]
-    return failures
-
+    for name in sorted(name for name in tracked if name.lower().endswith(".pdf")):
+        if name in contents:
+            failures.extend(_pdf_retraction_failures(name, patterns))
+    return list(dict.fromkeys(failures))
 
 def gate_no_pilot_value_in_tracked_tree() -> list[str]:
     """No pilot value in any tracked file that the allowlist does not account for."""
     allowed, failures = pilot_allowlist()
     decisions = set(DECISION_HEADING.findall((ROOT / DECISIONS).read_text()))
-    tracked = [f for f in _git("ls-files").splitlines() if f]
+    tracked, enumeration_failures = _tracked_files()
+    failures.extend(f"pilot-values: {failure}" for failure in enumeration_failures)
+    if enumeration_failures:
+        return failures
     for rel, decision in sorted(allowed.items()):
         if decision not in decisions:
             failures.append(f"pilot-values: {rel} is allowed under {decision}, which is not "
@@ -700,17 +897,17 @@ def gate_no_pilot_value_in_tracked_tree() -> list[str]:
             failures.append(f"pilot-values: {PILOT_ALLOWLIST} lists {rel}, which is not "
                             "tracked; remove the line, an allowance outlives its file otherwise")
     for rel in tracked:
-        p = ROOT / rel
-        if not p.is_file():
+        data, error = _tracked_regular_bytes(rel)
+        if error is not None or data is None:
+            failures.append(f"pilot-values: {rel}: {error}")
             continue
-        hits = pilot_hits(rel, p.read_bytes())
+        hits = pilot_hits(rel, data)
         if hits and rel not in allowed:
             failures.append(f"pilot-values: {rel}: {'; '.join(hits)}")
         if not hits and rel in allowed:
             failures.append(f"pilot-values: {rel} is on the allowlist and no longer trips the "
                             "gate; remove the line")
     return failures
-
 
 def gate_external_figure_consistency() -> list[str]:
     """Flattened external figures are exact copies of their pinned source metadata."""

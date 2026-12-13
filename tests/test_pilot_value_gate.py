@@ -56,7 +56,7 @@ def test_a_new_tracked_file_with_a_pilot_value_fails_the_gate(
     (tmp_path / validate.PILOT_ALLOWLIST).write_text("results/old.json  D084  already public\n")
     tracked = ["docs/DECISIONS.md", "results/old.json", "results/clean.json"]
     monkeypatch.setattr(validate, "ROOT", tmp_path)
-    monkeypatch.setattr(validate, "_git", lambda *a: "\n".join(tracked) + "\n")
+    monkeypatch.setattr(validate, "_tracked_files", lambda: (list(tracked), []))
     assert validate.gate_no_pilot_value_in_tracked_tree() == []
 
     (tmp_path / "results" / "new.json").write_text('{"clips_probed": 12}')
@@ -80,8 +80,8 @@ def test_the_allowlist_cannot_rot(monkeypatch: pytest.MonkeyPatch, tmp_path: Pat
         "a line with no decision id\n")
     monkeypatch.setattr(validate, "ROOT", tmp_path)
     monkeypatch.setattr(
-        validate, "_git",
-        lambda *a: "docs/DECISIONS.md\nresults/old.json\nresults/cleaned.json\n")
+        validate, "_tracked_files",
+        lambda: (["docs/DECISIONS.md", "results/old.json", "results/cleaned.json"], []))
     failures = "\n".join(validate.gate_no_pilot_value_in_tracked_tree())
     assert "D999, which is not an entry" in failures
     assert "results/gone.json, which is not tracked" in failures
@@ -205,7 +205,7 @@ def test_a_new_tracked_csv_or_yaml_with_a_pilot_value_fails_the_gate(
     tracked = ["docs/DECISIONS.md", "results/leak.csv", "results/leak.yaml",
                "results/schema.csv"]
     monkeypatch.setattr(validate, "ROOT", tmp_path)
-    monkeypatch.setattr(validate, "_git", lambda *a: "\n".join(tracked) + "\n")
+    monkeypatch.setattr(validate, "_tracked_files", lambda: (list(tracked), []))
     failures = validate.gate_no_pilot_value_in_tracked_tree()
     assert len(failures) == 2
     assert any("results/leak.csv" in f for f in failures)
@@ -218,3 +218,31 @@ def test_the_decision_states_the_formats_the_gate_reads() -> None:
     entry = decisions[decisions.index("## D087"):]
     for suffix in validate._DATA_SUFFIXES:
         assert f"`{suffix}`" in entry, suffix
+
+
+@pytest.mark.parametrize("rel, leak", [
+    ("results/leak.json", b'{"\\u0070airs_per_s": 1.0}'),
+    ("results/leak.jsonl", b'{"\\u0063lips_probed": 12}\n'),
+    ("results/leak.yaml", b'{"pairs_per_s":1.0}'),
+    ("results/leak.yaml", b'\xef\xbb\xbfpairs_per_s: 1.0\n'),
+    ("results/leak.csv", b'\xef\xbb\xbfpairs_per_s,value\n1,2\n'),
+    ("results/leak.tsv", b'\xef\xbb\xbfpairs_per_s\tvalue\n1\t2\n'),
+])
+def test_semantically_equivalent_key_encodings_trip_the_gate(rel: str, leak: bytes) -> None:
+    assert validate.pilot_hits(rel, leak)
+
+
+def test_semantically_valid_but_uninspectable_json_fails_closed() -> None:
+    huge_integer = b'{"safe": ' + b"1" * 5000 + b'}'
+    assert any("parser boundary" in hit for hit in validate.pilot_hits("results/x.json", huge_integer))
+    deep = b"[" * 2000 + b"0" + b"]" * 2000
+    assert any("parser boundary" in hit for hit in validate.pilot_hits("results/x.json", deep))
+
+
+def test_yaml_double_quoted_unicode_key_spelling_trips_the_gate() -> None:
+    assert validate.pilot_hits("results/leak.yaml", b'"\\u0070airs_per_s": 1.0\n')
+    assert validate.pilot_hits("results/leak.yaml", b'"\\U00000070airs_per_s": 1.0\n')
+
+
+def test_out_of_range_yaml_unicode_escape_spelling_does_not_crash_the_gate() -> None:
+    assert validate.pilot_hits("results/note.yaml", b'"\\UFFFFFFFF": 1.0\n') == []
