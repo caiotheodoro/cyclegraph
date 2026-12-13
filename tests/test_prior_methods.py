@@ -917,6 +917,14 @@ def test_postfreeze_missing_assets_fail_loudly_not_with_the_freeze_refusal(
     assert "after the freeze gate" in capsys.readouterr().err
 
 
+@pytest.mark.parametrize("payload", [[], None, True, 0, "x", {"a": 1}])
+def test_check_artifact_wrong_top_level_json_types_fail_typed(payload: object) -> None:
+    failures = prior.check_artifact(payload)
+    assert failures
+    if not isinstance(payload, dict):
+        assert failures == ["artifact payload is not a JSON object"]
+
+
 def test_recursive_tracked_seed_scan_sees_nested_json_and_ignores_untracked(
         tmp_path: Path) -> None:
     repo = _freeze_repo(tmp_path)

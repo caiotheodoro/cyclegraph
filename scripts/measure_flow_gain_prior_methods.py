@@ -2414,7 +2414,7 @@ def _valid_registration_binding(registration: Any) -> bool:
     return (_object_name(commit) and _object_name(head) and commit == head)
 
 
-def check_artifact(payload: Mapping[str, Any]) -> list[str]:
+def check_artifact(payload: Any) -> list[str]:
     """Strict schema plus locally verifiable-provenance audit for the outcome artifact.
 
     This checker binds row identity/order and abstention shape, recomputes registered
@@ -2426,6 +2426,8 @@ def check_artifact(payload: Mapping[str, Any]) -> list[str]:
     evidence by itself.
     """
     failures: list[str] = []
+    if not isinstance(payload, dict):
+        return ["artifact payload is not a JSON object"]
     if not _json_finite(payload):
         failures.append("artifact payload contains nonfinite or non-JSON numeric values")
     expected_top_level = {

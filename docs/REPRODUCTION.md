@@ -227,7 +227,9 @@ float literals, integer literals beyond the canonical parser's fixed 4300-digit
 representability boundary, and inputs exceeding Python's parser nesting-depth boundary; the
 semantic contract remains hash-pinned with overlapping/shadowing rules rejected, its schema is
 closed to unknown keys, and no tolerance byte changed. The canonical probe contract, container
-marker and torch preflight records use the same strict measurement-admission boundary.
+marker and torch preflight records use the same strict measurement-admission boundary. The
+comparator outcome schema checker refuses well-formed non-object JSON as a typed schema
+failure rather than crashing on attribute access.
 Validation gates likewise fail closed when scanned text or the deposited PDF cannot be
 inspected, and a retracted wording is excused only by withdrawal language carrying the exact
 numbered retraction label. These are machinery controls, not new
