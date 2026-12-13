@@ -949,3 +949,41 @@ def test_tilde_dotdot_path_uses_one_canonical_write_target(
     assert replicate_semantic.main(["--report-out", "~/../results/report.json"]) == 2
     assert not (repo / "~").exists()
     assert (repo / "results" / "report.json").exists()
+
+
+def test_machine_class_evidence_rejects_internal_identity_inconsistencies(
+        monkeypatch: pytest.MonkeyPatch) -> None:
+    import reproduction_evidence
+
+    _pin_machine_image_identity(monkeypatch)
+    report = reproduction_evidence.machine_class_evidence(
+        reproduction_evidence.BYTE_REPRODUCTION_LANE,
+        reproduction_evidence.source_identity(_MachineEvidenceSource()))
+    lane = reproduction_evidence.BYTE_REPRODUCTION_LANE
+    assert reproduction_evidence.machine_class_evidence_failures(report, lane) == []
+
+    mutations: list[Callable[[dict[str, Any]], None]] = [
+        lambda mutant: mutant["environment_identity"]["canonical_environment_admission"].update(
+            {"dropped_parent_key_count": mutant["environment_identity"][
+                "canonical_environment_admission"]["dropped_parent_key_count"] + 1}),
+        lambda mutant: mutant["environment_identity"]["canonical_environment_admission"].update(
+            {"canonical_control_keys": sorted(
+                mutant["environment_identity"]["canonical_environment_admission"]
+                ["canonical_control_keys"] + ["OMP_NUM_THREADS"])}),
+        lambda mutant: mutant["image_identity"].update(
+            {"rootfs_diff_ids": list(mutant["image_identity"]["rootfs_diff_ids"]) + [
+                mutant["image_identity"]["rootfs_diff_ids"][0]]}),
+        lambda mutant: mutant["image_identity"].update(
+            {"local_image_rootfs_sha256": "0" * 64}),
+        lambda mutant: mutant["environment_identity"]["package_wheel_identities"][
+            "numpy"].update({"unexpected_canary": "raw"}),
+        lambda mutant: mutant["environment_identity"]["host_fingerprint"]["cpu"][
+            "heterogeneous_identity_fields"].update({"unexpected_canary": ["raw"]}),
+        lambda mutant: mutant["environment_identity"]["host_fingerprint"].update(
+            {"canonical_container_marker": {"image": "x", "platform": "y", "python": "z",
+                                            "glibc": "2.36", "unexpected_canary": "raw"}}),
+    ]
+    for mutate in mutations:
+        mutant = copy.deepcopy(report)
+        mutate(mutant)
+        assert reproduction_evidence.machine_class_evidence_failures(mutant, lane)

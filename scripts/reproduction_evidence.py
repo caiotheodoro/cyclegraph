@@ -535,8 +535,24 @@ def _host_fingerprint_failures(fingerprint: Mapping[str, Any]) -> list[str]:
         for key in ("homogeneous_flags", "homogeneous_identity"):
             if type(cpu.get(key)) is not bool:
                 failures.append(f"machine-class evidence CPU {key} is malformed")
-        if not isinstance(cpu.get("heterogeneous_identity_fields"), dict):
+        heterogeneous = cpu.get("heterogeneous_identity_fields")
+        allowed_heterogeneous = {
+            "vendor_id", "cpu_family", "model", "stepping", "microcode", "cache_size",
+        }
+        if not isinstance(heterogeneous, dict):
             failures.append("machine-class evidence heterogeneous CPU identity is malformed")
+        else:
+            if any(key not in allowed_heterogeneous for key in heterogeneous):
+                failures.append("machine-class evidence heterogeneous CPU identity has unexpected fields")
+            for values in heterogeneous.values():
+                if (not isinstance(values, list) or not values
+                        or not all(isinstance(item, str) and item for item in values)):
+                    failures.append("machine-class evidence heterogeneous CPU identity values are malformed")
+                    break
+            if cpu.get("homogeneous_identity") is True and heterogeneous:
+                failures.append("machine-class evidence homogeneous CPU identity is inconsistent")
+            if cpu.get("homogeneous_identity") is False and not heterogeneous:
+                failures.append("machine-class evidence heterogeneous CPU identity is absent")
     cache = fingerprint.get("cache")
     if not isinstance(cache, dict) or set(cache) != {"cpu0_cache"}:
         failures.append("machine-class evidence cache topology is incomplete")
@@ -599,6 +615,13 @@ def _host_fingerprint_failures(fingerprint: Mapping[str, Any]) -> list[str]:
         failures.append("machine-class evidence kernel identity is incomplete")
     if not isinstance(fingerprint.get("python"), str) or not fingerprint.get("python"):
         failures.append("machine-class evidence Python version is absent")
+    marker = fingerprint.get("canonical_container_marker")
+    if marker != "absent":
+        if (not isinstance(marker, dict)
+                or set(marker) != {"glibc", "image", "platform", "python"}
+                or not all(isinstance(marker.get(key), str) and marker.get(key)
+                           for key in ("glibc", "image", "platform", "python"))):
+            failures.append("machine-class evidence canonical container marker is malformed")
     return failures
 
 
@@ -688,12 +711,13 @@ def _environment_admission_failures(admission: Mapping[str, Any]) -> list[str]:
     if admission.get("values_recorded") is not False:
         failures.append("machine-class evidence records admitted environment values")
     for key in ("admitted_passthrough_keys", "canonical_control_keys", "fixed_custody_control_keys"):
-        if not isinstance(admission.get(key), list) or not all(
-                isinstance(item, str) for item in admission[key]):
+        if (not isinstance(admission.get(key), list) or not all(
+                isinstance(item, str) for item in admission[key])
+                or admission[key] != sorted(set(admission[key]))):
             failures.append(f"machine-class evidence admission {key} is malformed")
-    if set(admission.get("canonical_control_keys", [])) != set(CANONICAL_ENV):
+    if admission.get("canonical_control_keys") != sorted(CANONICAL_ENV):
         failures.append("machine-class evidence canonical control key list is incorrect")
-    if set(admission.get("fixed_custody_control_keys", [])) != set(CANONICAL_CUSTODY_ENV):
+    if admission.get("fixed_custody_control_keys") != sorted(CANONICAL_CUSTODY_ENV):
         failures.append("machine-class evidence custody control key list is incorrect")
     values = admission.get("admitted_passthrough_values")
     passthrough_keys = admission.get("admitted_passthrough_keys")
@@ -713,11 +737,15 @@ def _environment_admission_failures(admission: Mapping[str, Any]) -> list[str]:
                     or type(row.get("value_bytes")) is not int or row.get("value_bytes", -1) < 0):
                 failures.append("machine-class evidence admitted environment digest row is malformed")
                 break
-    if type(admission.get("dropped_parent_key_count")) is not int:
+    dropped_count = admission.get("dropped_parent_key_count")
+    if type(dropped_count) is not int or dropped_count < 0:
         failures.append("machine-class evidence dropped environment count is malformed")
     dropped = admission.get("dropped_parent_key_sha256")
-    if not isinstance(dropped, list) or not all(_sha256_hex(item) for item in dropped):
+    if (not isinstance(dropped, list) or not all(_sha256_hex(item) for item in dropped)
+            or dropped != sorted(set(dropped))):
         failures.append("machine-class evidence dropped environment digests are malformed")
+    elif type(dropped_count) is int and dropped_count != len(dropped):
+        failures.append("machine-class evidence dropped environment count and digests disagree")
     return failures
 
 
@@ -725,9 +753,14 @@ def _package_identity_failures(packages: Any) -> list[str]:
     if not isinstance(packages, dict) or set(packages) != PACKAGE_IDENTITY_KEYS:
         return ["machine-class evidence package identity keys are incomplete"]
     failures: list[str] = []
+    pass_keys = {"status", "version", "metadata_sha256", "record_sha256", "file_count"}
     for name, row in packages.items():
         if not isinstance(row, dict) or row.get("status") not in ("pass", "absent"):
             failures.append(f"machine-class evidence package {name} status is malformed")
+            continue
+        expected_keys = pass_keys if row["status"] == "pass" else {"status"}
+        if set(row) != expected_keys:
+            failures.append(f"machine-class evidence package {name} keys are malformed")
             continue
         if row["status"] == "absent":
             continue
@@ -784,6 +817,44 @@ def _machine_json_value_failures(report: Mapping[str, Any]) -> list[str]:
     if problems:
         return list(dict.fromkeys(problems[:12]))
     return []
+
+
+def _lane_record_evidence_failures(report: Mapping[str, Any], expected_lane: str) -> list[str]:
+    """Lane-completion consistency required when a full passing execution record is admitted."""
+    failures: list[str] = []
+    expected_verdict = ("pass-machine-class-scoped-byte-equality"
+                        if expected_lane == BYTE_REPRODUCTION_LANE else "pass")
+    if report.get("verdict") != expected_verdict:
+        failures.append("machine-class evidence pass verdict is absent or incorrect")
+    if report.get("failures") != []:
+        failures.append("machine-class evidence pass carries nonempty failures")
+    for key in ("host_fingerprint", "host_fingerprint_end"):
+        fingerprint = report.get(key)
+        if not isinstance(fingerprint, dict):
+            failures.append(f"machine-class evidence {key} is absent")
+        else:
+            failures.extend(_host_fingerprint_failures(fingerprint))
+    stability = report.get("host_fingerprint_stability")
+    if (not isinstance(stability, dict)
+            or set(stability) != {"compared", "mismatches", "stable"}
+            or stability.get("compared") is not True
+            or stability.get("stable") is not True
+            or stability.get("mismatches") != []):
+        failures.append("machine-class evidence host stability is absent or unstable")
+    if expected_lane == BYTE_REPRODUCTION_LANE:
+        if report.get("machine_class_scope_only") is not True:
+            failures.append("machine-class evidence does not enforce machine-class scope")
+        if report.get("arbitrary_host_byte_equality_claimed") is not False:
+            failures.append("machine-class evidence overclaims arbitrary-host byte equality")
+        if report.get("scientific_or_exposure_claimed") is not False:
+            failures.append("machine-class evidence overclaims scientific or exposure evidence")
+        if report.get("raw_logs_preserved") is not True:
+            failures.append("machine-class evidence does not record raw-log preservation")
+        if report.get("environment_recorded") is not False:
+            failures.append("machine-class evidence records raw ambient environment")
+        if report.get("independence") != "implementation-generated; independent verification not implied":
+            failures.append("machine-class evidence independence boundary is absent")
+    return failures
 
 
 def machine_class_evidence_failures(
@@ -866,12 +937,17 @@ def machine_class_evidence_failures(
             failures.append("machine-class evidence rootfs object is absent")
         else:
             failures.extend(_rootfs_shape_failures(image["local_image_rootfs"]))
+            if image.get("local_image_rootfs_sha256") != stable_json_sha256(image["local_image_rootfs"]):
+                failures.append("machine-class evidence rootfs digest does not recompute")
         if not _sha256_hex(image.get("local_image_rootfs_sha256")):
             failures.append("machine-class evidence rootfs digest is absent")
         rootfs_diff_ids = image.get("rootfs_diff_ids")
         if (not isinstance(rootfs_diff_ids, list) or not rootfs_diff_ids
                 or not all(_image_sha256(value) for value in rootfs_diff_ids)):
             failures.append("machine-class evidence rootfs diff IDs are absent")
+        elif (isinstance(image.get("local_image_rootfs"), dict)
+                and rootfs_diff_ids != image["local_image_rootfs"].get("Layers")):
+            failures.append("machine-class evidence rootfs diff IDs do not match launched layers")
         if not isinstance(image.get("local_image_metadata"), dict):
             failures.append("machine-class evidence image metadata is absent")
         else:
@@ -926,6 +1002,10 @@ def machine_class_evidence_failures(
         if not isinstance(residuals, list) or not residuals or not all(
                 isinstance(item, str) and item for item in residuals):
             failures.append("machine-class evidence residual boundary list is absent")
+    lane_record_keys = (BYTE_REPRODUCTION_RECORD_KEYS if expected_lane == BYTE_REPRODUCTION_LANE
+                        else SEMANTIC_REPLICATION_RECORD_KEYS)
+    if set(report) == lane_record_keys:
+        failures.extend(_lane_record_evidence_failures(report, expected_lane))
     return failures
 
 

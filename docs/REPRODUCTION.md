@@ -260,7 +260,9 @@ malformed JSON `\uXXXX` keys are scanned lexically, fullwidth hyphen line splits
 post-target predicates and ambiguous/selective retraction coordination do
 not excuse a hit, the retraction control file is itself tracked-regular input, PDF text extraction
 is bounded, redacted image-config
-and host/machine/environment evidence are closed-shape admission objects, non-JSON serialization
+and host/machine/environment evidence are closed-shape admission objects with internal key/digest/count
+and rootfs recomputation consistency; complete lane records also enforce exact pass verdicts,
+empty failures, stable complete host fingerprints and machine-class/nonclaim boundaries; non-JSON serialization
 failures are typed refusals, and comparator/probe numeric constants use exact-type equality rather
 than Python boolean/float equality. The gates remain
 lexical tripwires, not natural-language proof or a complete YAML parser. D178 further requires a passing byte or semantic lane to carry a

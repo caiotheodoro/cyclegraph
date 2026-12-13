@@ -433,6 +433,24 @@ def test_reproduce_command_order_isolated_copy_and_real_bytes_unchanged(
     assert execution_record["environment_identity"]["canonical_environment_admission"]["closed_world"] is True
     assert "package_wheel_identities" in execution_record["environment_identity"]
     assert execution_record["host_fingerprint_stability"]["stable"] is True
+    assert reproduction_evidence.machine_class_evidence_failures(
+        execution_record, reproduction_evidence.BYTE_REPRODUCTION_LANE) == []
+    wrong_verdict = json.loads(json.dumps(execution_record))
+    wrong_verdict["verdict"] = "pass"
+    assert reproduction_evidence.machine_class_evidence_failures(
+        wrong_verdict, reproduction_evidence.BYTE_REPRODUCTION_LANE)
+    overclaiming = json.loads(json.dumps(execution_record))
+    overclaiming["scientific_or_exposure_claimed"] = True
+    assert reproduction_evidence.machine_class_evidence_failures(
+        overclaiming, reproduction_evidence.BYTE_REPRODUCTION_LANE)
+    reduced_host = json.loads(json.dumps(execution_record))
+    reduced_host["host_fingerprint"]["cpu"].pop("cache_size")
+    assert reproduction_evidence.machine_class_evidence_failures(
+        reduced_host, reproduction_evidence.BYTE_REPRODUCTION_LANE)
+    unstable_host = json.loads(json.dumps(execution_record))
+    unstable_host["host_fingerprint_stability"]["stable"] = False
+    assert reproduction_evidence.machine_class_evidence_failures(
+        unstable_host, reproduction_evidence.BYTE_REPRODUCTION_LANE)
     assert rendered[1].endswith("scripts/summarise_seed_intervals.py")
     assert rendered[2].endswith("scripts/make_readme_figure.py")
     assert any(command.endswith("scripts/export_paper_tables.py --check")

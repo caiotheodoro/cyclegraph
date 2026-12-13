@@ -259,6 +259,20 @@ def test_semantic_driver_passes_when_the_reference_input_stakes_check_passes(
     assert replicate_semantic.main(["--report-out", str(report_out)]) == 0
     report = json.loads(report_out.read_text())
     assert report["downstream_consistency"]["verdict"] == "pass"
+    assert reproduction_evidence.machine_class_evidence_failures(
+        report, reproduction_evidence.SEMANTIC_REPLICATION_LANE) == []
+    wrong_verdict = json.loads(json.dumps(report))
+    wrong_verdict["verdict"] = "pass-machine-class-scoped-byte-equality"
+    assert reproduction_evidence.machine_class_evidence_failures(
+        wrong_verdict, reproduction_evidence.SEMANTIC_REPLICATION_LANE)
+    reduced_host = json.loads(json.dumps(report))
+    reduced_host["host_fingerprint_end"]["cpu"].pop("stepping")
+    assert reproduction_evidence.machine_class_evidence_failures(
+        reduced_host, reproduction_evidence.SEMANTIC_REPLICATION_LANE)
+    unstable_host = json.loads(json.dumps(report))
+    unstable_host["host_fingerprint_stability"]["mismatches"] = ["cpu changed"]
+    assert reproduction_evidence.machine_class_evidence_failures(
+        unstable_host, reproduction_evidence.SEMANTIC_REPLICATION_LANE)
     stakes_calls = [call for call in calls if Path(call[1]).name == "stakes.py"]
     assert len(stakes_calls) == 1
 
