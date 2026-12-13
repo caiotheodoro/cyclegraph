@@ -124,7 +124,11 @@ def main(argv: list[str] | None = None) -> int:
                         help="where the machine-readable comparison report is written")
     args = parser.parse_args(argv)
 
-    report_path = Path(args.report_out)
+    try:
+        report_path = Path(args.report_out).expanduser().resolve(strict=False)
+    except (OSError, RuntimeError) as exc:
+        print(f"REFUSING: --report-out cannot be canonicalized: {exc}", file=sys.stderr)
+        return 2
     source_input_paths: Iterable[str]
     source_commit = None
     source_entries: dict[str, dict[str, str]] = {}
@@ -210,8 +214,9 @@ def main(argv: list[str] | None = None) -> int:
             return 1
         report_path.parent.mkdir(parents=True, exist_ok=True)
         try:
-            atomic_write_text_once(report_path, json.dumps(report, indent=1, sort_keys=True) + "\n")
-        except (OSError, FileExistsError) as exc:
+            atomic_write_text_once(
+                report_path, json.dumps(report, allow_nan=False, indent=1, sort_keys=True) + "\n")
+        except (OSError, FileExistsError, ValueError) as exc:
             print(f"REFUSING: semantic replication report cannot be written once: {exc}",
                   file=sys.stderr)
             return 1

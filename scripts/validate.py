@@ -480,7 +480,11 @@ _PILOT_YAML_KEY = re.compile(
 # Anchors/tags may precede an ordinary key. These are still lexical over-approximations, not
 # a YAML parser; matching them is safer than treating standard spellings as invisible.
 _PILOT_YAML_EXPLICIT_KEY = re.compile(
-    r"""^[ \t]*\?[ \t]+(?:[&!]\S+[ \t]+)*["']?(%s)["']?[ \t]*\r?\n[ \t]*:""" % _PILOT_NAME,
+    r"""^[ \t]*\?[ \t]+(?:[&!]\S+[ \t]+)*["']?(%s)["']?[ \t]*(?:\#[^\r\n]*)?\r?\n[ \t]*:""" % _PILOT_NAME,
+    re.MULTILINE)
+_PILOT_YAML_EXPLICIT_MULTILINE_KEY = re.compile(
+    r"""^[ \t]*\?[ \t]*(?:\#[^\r\n]*)?\r?\n[ \t]+(?:[&!]\S+[ \t]+)*["']?(%s)["']?[ \t]*"""
+    r"""(?:\#[^\r\n]*)?\r?\n[ \t]*:""" % _PILOT_NAME,
     re.MULTILINE)
 _PILOT_YAML_ANCHORED_KEY = re.compile(
     r"""(?:^[ \t]*(?:-[ \t]+)*|[{,][ \t]*)(?:[&!][^\s,{}\[\]]+[ \t]+)+"""
@@ -586,7 +590,8 @@ def _yaml_pilot_fields(text: str) -> set[str]:
     block under it and a key with nothing after it (YAML's null) are all counted, as JSON's
     are. No YAML parser is imported: this file runs before any dependency is installed, and a
     pattern is enough for a key and a colon."""
-    patterns = (_PILOT_YAML_KEY, _PILOT_YAML_EXPLICIT_KEY, _PILOT_YAML_ANCHORED_KEY)
+    patterns = (_PILOT_YAML_KEY, _PILOT_YAML_EXPLICIT_KEY,
+                _PILOT_YAML_EXPLICIT_MULTILINE_KEY, _PILOT_YAML_ANCHORED_KEY)
     return {m.group(1) for variant in (text, _yaml_escape_expanded(text))
             for pattern in patterns for m in pattern.finditer(variant)}
 
@@ -791,10 +796,12 @@ def _withdrawal_excuses(label: str, window: str) -> bool:
                     and not _shared_plural_parenthetical_label_list(
                         window, strong_at, target_at, number)):
                 continue
-            prefix = window[max(0, strong_at - 120):strong_at]
+            prefix = window[:strong_at]
             sentence_breaks = list(re.finditer(r"[.!?](?:\s|$)", prefix))
             if sentence_breaks:
                 prefix = prefix[sentence_breaks[-1].end():]
+            if re.search(r"\bnot\b|\bnever\b|\bno\s+longer\b|n't|n’t", prefix, re.I):
+                continue
             labels_before = re.findall(r"\bR\d+\b", prefix)
             if any(label != number for label in labels_before) and number not in labels_before:
                 continue

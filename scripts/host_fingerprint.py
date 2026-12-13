@@ -22,6 +22,8 @@ import platform
 from pathlib import Path
 from typing import Any
 
+from artifact_io import StrictJsonError, strict_json_loads_bytes
+
 CPU_FIELDS = ("vendor_id", "cpu family", "model", "stepping", "microcode", "cache size")
 
 
@@ -160,8 +162,8 @@ def host_fingerprint(
     except OSError as exc:
         cpu = {"parse_error": f"/proc/cpuinfo unreadable: {exc}"}
     try:
-        marker: Any = json.loads(container_marker.read_text())
-    except (OSError, json.JSONDecodeError):
+        marker: Any = strict_json_loads_bytes(container_marker.read_bytes())
+    except (OSError, StrictJsonError):
         marker = "absent"
     return {
         "schema_version": 2,

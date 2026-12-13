@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import copy
 import json
 import os
 import py_compile
@@ -516,6 +517,37 @@ def test_machine_class_evidence_validator_accepts_a_complete_shared_object(
         wrong_lane, reproduction_evidence.BYTE_REPRODUCTION_LANE)
 
 
+def test_machine_class_evidence_validator_rejects_values_that_cannot_round_trip_as_strict_json(
+        monkeypatch: pytest.MonkeyPatch) -> None:
+    import reproduction_evidence
+
+    _pin_machine_image_identity(monkeypatch)
+    report = reproduction_evidence.machine_class_evidence(
+        reproduction_evidence.BYTE_REPRODUCTION_LANE,
+        reproduction_evidence.source_identity(_MachineEvidenceSource()))
+    lane = reproduction_evidence.BYTE_REPRODUCTION_LANE
+
+    nonfinite = copy.deepcopy(report)
+    nonfinite["nested_probe"] = {"value": float("nan")}
+    failures = reproduction_evidence.machine_class_evidence_failures(nonfinite, lane)
+    assert any("not finite" in failure for failure in failures)
+
+    cyclic = copy.deepcopy(report)
+    cyclic["nested_probe"] = cyclic
+    failures = reproduction_evidence.machine_class_evidence_failures(cyclic, lane)
+    assert any("cyclic" in failure for failure in failures)
+
+    oversized = copy.deepcopy(report)
+    oversized["nested_probe"] = 10 ** 4301
+    failures = reproduction_evidence.machine_class_evidence_failures(oversized, lane)
+    assert any("representable range" in failure for failure in failures)
+
+    non_json = copy.deepcopy(report)
+    non_json["nested_probe"] = b"raw"
+    failures = reproduction_evidence.machine_class_evidence_failures(non_json, lane)
+    assert any("not a JSON value" in failure for failure in failures)
+
+
 def test_malformed_image_config_types_are_redacted_not_emitted(
         monkeypatch: pytest.MonkeyPatch) -> None:
     import reproduction_evidence
@@ -714,3 +746,124 @@ def test_machine_schema_accepts_redacted_nonempty_image_environment(
         reproduction_evidence.source_identity(_MachineEvidenceSource()))
     assert reproduction_evidence.machine_class_evidence_failures(
         report, reproduction_evidence.BYTE_REPRODUCTION_LANE) == []
+
+
+def test_malformed_env_and_label_shapes_are_not_pass_admissible(
+        monkeypatch: pytest.MonkeyPatch) -> None:
+    import reproduction_evidence
+
+    for config in (
+            {"Env": ["MALFORMED_NO_EQUALS"], "Labels": {}},
+            {"Env": ["=empty-key"], "Labels": {}},
+            {"Env": [], "Labels": {"valid": 3}},
+            {"Env": [], "Labels": {"valid": None}},
+            {"Env": [], "Labels": {"": "empty-key"}},
+    ):
+        _pin_machine_image_identity(monkeypatch)
+        monkeypatch.setenv("CYCLEGRAPH_REPRO_IMAGE_CONFIG", json.dumps(config))
+        report = reproduction_evidence.machine_class_evidence(
+            reproduction_evidence.BYTE_REPRODUCTION_LANE,
+            reproduction_evidence.source_identity(_MachineEvidenceSource()))
+        assert reproduction_evidence.machine_class_evidence_failures(
+            report, reproduction_evidence.BYTE_REPRODUCTION_LANE), config
+
+
+def test_unexpected_rootfs_and_metadata_members_are_not_copied_or_admitted(
+        monkeypatch: pytest.MonkeyPatch) -> None:
+    import reproduction_evidence
+
+    _pin_machine_image_identity(monkeypatch)
+    image_id = "sha256:" + "a" * 64
+    monkeypatch.setenv(
+        "CYCLEGRAPH_REPRO_IMAGE_ROOTFS",
+        json.dumps({"Type": "layers", "Layers": [image_id], "Unexpected": "CANARY_ROOTFS"}))
+    monkeypatch.setenv(
+        "CYCLEGRAPH_REPRO_IMAGE_METADATA",
+        json.dumps({"LastTagTime": "test", "Unexpected": "CANARY_METADATA"}))
+    report = reproduction_evidence.machine_class_evidence(
+        reproduction_evidence.BYTE_REPRODUCTION_LANE,
+        reproduction_evidence.source_identity(_MachineEvidenceSource()))
+    rendered = json.dumps(report)
+    assert "CANARY_ROOTFS" not in rendered
+    assert "CANARY_METADATA" not in rendered
+    assert reproduction_evidence.machine_class_evidence_failures(
+        report, reproduction_evidence.BYTE_REPRODUCTION_LANE)
+
+
+def test_canonical_container_marker_uses_strict_json(tmp_path: Path) -> None:
+    import host_fingerprint
+
+    marker = tmp_path / "marker.json"
+    marker.write_text('{"image": NaN}')
+    fingerprint = host_fingerprint.host_fingerprint(
+        cpuinfo_path=tmp_path / "missing-cpuinfo", container_marker=marker)
+    assert fingerprint["canonical_container_marker"] == "absent"
+
+
+def test_byte_and_semantic_refusal_records_do_not_emit_nonfinite_json(
+        tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    hostile_fingerprint = {"canonical_container_marker": {"image": float("nan")}}
+    monkeypatch.setattr(reproduce, "git_tree_problems", lambda: ["forced refusal"])
+    monkeypatch.setattr(reproduce, "host_fingerprint", lambda: dict(hostile_fingerprint))
+    evidence = tmp_path / "byte-evidence"
+    assert reproduce.main(["--evidence-dir", str(evidence)]) == 2
+    assert not list(evidence.glob("*/execution-record.json"))
+
+    monkeypatch.setattr(reproduce, "git_tree_problems", lambda: ["forced refusal"])
+    monkeypatch.setattr(replicate_semantic, "host_fingerprint", lambda: dict(hostile_fingerprint))
+    report = tmp_path / "semantic.json"
+    assert replicate_semantic.main(["--report-out", str(report)]) == 1
+    assert not report.exists()
+
+
+def test_output_path_symlink_loops_are_typed_refusals(tmp_path: Path) -> None:
+    loop = tmp_path / "loop"
+    loop.symlink_to("loop", target_is_directory=True)
+    assert reproduce.main(["--evidence-dir", str(loop / "evidence")]) == 2
+    assert replicate_semantic.main(["--report-out", str(loop / "report.json")]) == 2
+
+
+def test_tilde_report_and_evidence_paths_use_one_canonical_write_target(
+        tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    repo = tmp_path / "repo"
+    repo.mkdir()
+    home = tmp_path / "home"
+    monkeypatch.setenv("HOME", str(home))
+    monkeypatch.setattr(reproduce, "ROOT", repo)
+    monkeypatch.setattr(reproduce, "git_head_identity", lambda: ("a" * 40, "b" * 40, "sha1"))
+    monkeypatch.setattr(reproduce, "committed_regular_entries", lambda tree, fmt: {})
+    monkeypatch.setattr(reproduce, "git_tree_problems", lambda: ["forced refusal"])
+    assert reproduce.main(["--evidence-dir", "~/evidence"]) == 2
+    assert not (repo / "~" / "evidence").exists()
+    assert (home / "evidence").exists()
+
+    monkeypatch.setattr(replicate_semantic, "ROOT", repo)
+    monkeypatch.setattr(reproduce, "git_head_identity",
+                        lambda: ("a" * 40, "b" * 40, "sha1"))
+    monkeypatch.setattr(reproduce, "committed_regular_entries",
+                        lambda tree, fmt: {})
+    monkeypatch.setattr(reproduce, "git_tree_problems", lambda: ["forced refusal"])
+    assert replicate_semantic.main(["--report-out", "~/report.json"]) == 2
+    assert not (repo / "~" / "report.json").exists()
+    assert (home / "report.json").exists()
+
+
+def test_tilde_dotdot_path_uses_one_canonical_write_target(
+        tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    repo = tmp_path / "repo"
+    repo.mkdir()
+    home = repo / "home"
+    monkeypatch.setenv("HOME", str(home))
+    monkeypatch.setattr(reproduce, "ROOT", repo)
+    monkeypatch.setattr(reproduce, "git_head_identity", lambda: ("a" * 40, "b" * 40, "sha1"))
+    monkeypatch.setattr(reproduce, "committed_regular_entries", lambda tree, fmt: {})
+    monkeypatch.setattr(reproduce, "git_tree_problems", lambda: ["forced refusal"])
+    assert reproduce.main(["--evidence-dir", "~/../results/evidence"]) == 2
+    assert not (repo / "results" / "evidence").exists()
+
+    monkeypatch.setattr(replicate_semantic, "ROOT", repo)
+    monkeypatch.setattr(replicate_semantic, "host_fingerprint",
+                        lambda: {"canonical_container_marker": "absent"})
+    assert replicate_semantic.main(["--report-out", "~/../results/report.json"]) == 2
+    assert not (repo / "~").exists()
+    assert (repo / "results" / "report.json").exists()

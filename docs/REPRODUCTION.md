@@ -248,7 +248,13 @@ D179 also closes validation admission gaps found by the same probes: negated or 
 withdrawal prose is not a retraction excuse, invisible format characters do not split scanned
 withdrawn wording, standard YAML explicit/anchored pilot-key spellings are scanned, malformed
 CSV/TSV input becomes typed fail-closed evidence rather than an uncaught parser exception, and
-allowlisted pilot files are bound to the exact bytes accounted for by sha256. The gates remain
+allowlisted pilot files are bound to the exact bytes accounted for by sha256. D180 closes the next
+verification round's residuals: lane evidence emission itself refuses non-finite JSON and machine-class pass admission rejects in-memory values that cannot serialize as strict custody JSON, malformed
+image `Env`/`Labels` shapes and unexpected rootfs/metadata members are invalid rather than
+pass-admissible, output-path validation and writing use one canonical target with typed canonicalization failures, negation before a
+withdrawal verb is not an excuse, multiline/commented YAML explicit keys are scanned, mixed-type
+seed-scan entries are typed failures before sorting, and finite-overflowing recomputation is typed
+schema/audit failure evidence rather than a traceback. The gates remain
 lexical tripwires, not natural-language proof or a complete YAML parser. D178 further requires a passing byte or semantic lane to carry a
 complete schema-v2 evidence object for its exact lane; malformed or incomplete evidence turns
 an otherwise positive numerical comparison into `fail-machine-class-evidence-incomplete`, and

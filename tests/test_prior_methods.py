@@ -2934,3 +2934,41 @@ def test_parser_representable_oversized_integers_are_typed_schema_failures() -> 
     assert not prior._json_finite({"value": huge})
     assert not prior._finite_number(huge)
     assert prior._finite_number(3)
+
+
+def test_mixed_type_malformed_seed_scan_entries_are_typed_schema_failures() -> None:
+    malformed_cases: list[list[Any]] = [["a", 0], [{}, {}]]
+    for malformed in malformed_cases:
+        payload = _mutated_artifact(
+            lambda p, malformed=malformed: p["seed_scan"].update({"malformed_json": malformed}))
+        failures = prior.check_artifact(payload)
+        assert failures
+        assert any("seed scan" in failure for failure in failures), failures
+
+
+def test_boolean_counts_are_not_integer_schema_values() -> None:
+    payload = _mutated_artifact(
+        lambda p: p["seed_scan"].update({"distinct_seed_value_count": False}))
+    assert any("seed scan" in failure for failure in prior.check_artifact(payload))
+
+    payload = _mutated_artifact(
+        lambda p: p["asset_manifest"]["files"]["gmflow_checkpoint"].update({"bytes": True}))
+    assert any("asset manifest" in failure for failure in prior.check_artifact(payload))
+
+
+def test_finite_recomputation_overflow_is_a_typed_schema_failure() -> None:
+    def inflate(value: Any) -> None:
+        if isinstance(value, dict):
+            for key, child in value.items():
+                if key in {"gain", "estimator_elapsed_s"} and isinstance(child, int | float):
+                    value[key] = 1e308
+                else:
+                    inflate(child)
+        elif isinstance(value, list):
+            for child in value:
+                inflate(child)
+
+    payload = _mutated_artifact(inflate)
+    failures = prior.check_artifact(payload)
+    assert failures
+    assert any("row-level" in failure or "audit error" in failure for failure in failures), failures

@@ -284,3 +284,15 @@ def test_explicit_negated_withdrawal_does_not_excuse_a_hit() -> None:
 def test_disjunctive_label_coordination_does_not_withdraw_both_labels() -> None:
     text = ("This withdraws R4 or R5. The knee is governed by the velocity discontinuity.")
     assert validate.retracted_hits(text, PATTERNS)
+
+
+def test_negation_before_the_withdrawal_verb_does_not_excuse_a_hit() -> None:
+    for prefix in (
+        "This correction does not withdraw R5.",
+        "Not withdrawn: R5.",
+        "We never retract R5.",
+        "This correction doesn't withdraw R5.",
+        "This correction does not, despite the long explanation that follows for context only, withdraw R5.",
+    ):
+        text = prefix + " The knee is governed by the velocity discontinuity."
+        assert validate.retracted_hits(text, PATTERNS), prefix

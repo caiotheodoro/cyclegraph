@@ -12,6 +12,7 @@ from __future__ import annotations
 import hashlib
 import importlib.metadata
 import json
+import math
 import os
 import platform
 import shutil
@@ -145,34 +146,53 @@ def _sanitized_image_config(config: Any) -> Any:
                 rows.append({"malformed_type": type(item).__name__})
                 continue
             key, separator, value = item.partition("=")
-            row: dict[str, Any] = {"key": _digest_string(key)} if separator else {"key": "malformed"}
-            row["value" if separator else "entry"] = _digest_string(value if separator else item)
+            if separator and key:
+                row: dict[str, Any] = {"key": _digest_string(key)}
+                row["value"] = _digest_string(value)
+            else:
+                row = {"key": "malformed", "entry": _digest_string(item)}
             rows.append(row)
         sanitized["Env"] = rows
     elif env is not None:
         sanitized["Env"] = {"malformed_type": type(env).__name__, "value_redacted": True}
     labels = config.get("Labels")
     if isinstance(labels, dict):
-        sanitized["Labels"] = {
-            "entries": [
-                {
-                    "key": _digest_string(str(key)),
-                    "value": _digest_string(str(value)) if value is not None else "absent",
-                }
-                for key, value in sorted(labels.items(), key=lambda item: str(item[0]))
-            ]
-        }
+        entries: list[dict[str, Any]] = []
+        for key, value in sorted(labels.items(), key=lambda item: str(item[0])):
+            if isinstance(key, str) and key and isinstance(value, str):
+                entries.append({"key": _digest_string(key), "value": _digest_string(value)})
+            else:
+                entries.append({"malformed_type": "label-entry", "value_redacted": True})
+        sanitized["Labels"] = {"entries": entries}
     elif labels is not None:
         sanitized["Labels"] = {"malformed_type": type(labels).__name__, "value_redacted": True}
     sanitized["sensitive_values_redacted"] = True
     return sanitized
 
 
+def _projected_image_object(value: Any, admitted_keys: tuple[str, ...]) -> Any:
+    """Project a Docker-inspect object to required identity keys and mark any extras.
+
+    Unknown nested wrapper members may carry operator/host text, so they are never copied. A
+    digest of their names is retained only as failure evidence that admission must reject.
+    """
+    if not isinstance(value, dict):
+        return value
+    projected = {key: value[key] for key in admitted_keys if key in value}
+    extras = sorted(str(key) for key in value if key not in admitted_keys)
+    if extras:
+        projected["unexpected_key_count"] = len(extras)
+        projected["unexpected_keys_sha256"] = stable_json_sha256(extras)
+    return projected
+
+
 def image_identity() -> dict[str, Any]:
     """Declared image boundary plus locally inspected immutable/config/rootfs identity."""
     config = _json_env(os.environ.get(LOCAL_IMAGE_CONFIG_ENV))
-    rootfs = _json_env(os.environ.get(LOCAL_IMAGE_ROOTFS_ENV))
-    metadata = _json_env(os.environ.get(LOCAL_IMAGE_METADATA_ENV))
+    rootfs = _projected_image_object(
+        _json_env(os.environ.get(LOCAL_IMAGE_ROOTFS_ENV)), ("Type", "Layers"))
+    metadata = _projected_image_object(
+        _json_env(os.environ.get(LOCAL_IMAGE_METADATA_ENV)), ("LastTagTime",))
     docker_engine_version = _json_env(os.environ.get(LOCAL_DOCKER_ENGINE_VERSION_ENV))
     return {
         "declared_base_image": CANONICAL_CONTAINER["image"],
@@ -418,9 +438,8 @@ def _image_config_shape_failures(config: Mapping[str, Any]) -> list[str]:
                 if not isinstance(row, dict) or "malformed_type" in row:
                     failures.append("machine-class evidence image config Env entry is malformed")
                     break
-                digest = row.get("value", row.get("entry"))
-                key_valid = row.get("key") == "malformed" or _redacted_digest_shape(row.get("key"))
-                if not key_valid or not _redacted_digest_shape(digest):
+                digest = row.get("value")
+                if not _redacted_digest_shape(row.get("key")) or not _redacted_digest_shape(digest):
                     failures.append("machine-class evidence image config Env entry is not redacted")
                     break
     labels = config.get("Labels")
@@ -429,12 +448,39 @@ def _image_config_shape_failures(config: Mapping[str, Any]) -> list[str]:
             failures.append("machine-class evidence image config Labels is malformed")
         else:
             for row in labels["entries"]:
-                key_digest = row.get("key") if isinstance(row, dict) else None
-                value_digest = row.get("value") if isinstance(row, dict) else None
-                value_valid = value_digest == "absent" or _redacted_digest_shape(value_digest)
-                if (not _redacted_digest_shape(key_digest) or not value_valid):
+                if not isinstance(row, dict) or "malformed_type" in row:
+                    failures.append("machine-class evidence image config label is malformed")
+                    break
+                if not _redacted_digest_shape(row.get("key")) or not _redacted_digest_shape(row.get("value")):
                     failures.append("machine-class evidence image config label is not redacted")
                     break
+    return failures
+
+
+def _unexpected_projection_failures(value: Mapping[str, Any], admitted_keys: tuple[str, ...],
+                                    label: str) -> list[str]:
+    allowed = set(admitted_keys) | {"unexpected_key_count", "unexpected_keys_sha256"}
+    if set(value) - allowed:
+        return [f"machine-class evidence {label} object keys are malformed"]
+    if "unexpected_key_count" in value or "unexpected_keys_sha256" in value:
+        return [f"machine-class evidence {label} object contains unexpected wrapper members"]
+    return []
+
+
+def _rootfs_shape_failures(rootfs: Mapping[str, Any]) -> list[str]:
+    failures = _unexpected_projection_failures(rootfs, ("Type", "Layers"), "rootfs")
+    if rootfs.get("Type") != "layers":
+        failures.append("machine-class evidence rootfs type is absent or incorrect")
+    layers = rootfs.get("Layers")
+    if not isinstance(layers, list) or not layers or not all(_image_sha256(item) for item in layers):
+        failures.append("machine-class evidence rootfs layer object is malformed")
+    return failures
+
+
+def _metadata_shape_failures(metadata: Mapping[str, Any]) -> list[str]:
+    failures = _unexpected_projection_failures(metadata, ("LastTagTime",), "image metadata")
+    if not isinstance(metadata.get("LastTagTime"), str) or not metadata.get("LastTagTime"):
+        failures.append("machine-class evidence image metadata timestamp is absent")
     return failures
 
 
@@ -492,6 +538,53 @@ def _package_identity_failures(packages: Any) -> list[str]:
     return failures
 
 
+def _machine_json_value_failures(report: Mapping[str, Any]) -> list[str]:
+    """Typed in-memory admission for values that must serialize as strict custody JSON."""
+    problems: list[str] = []
+    active: set[int] = set()
+    stack: list[tuple[Any, str, int, bool]] = [(report, "$", 0, False)]
+    while stack:
+        value, path, depth, exiting = stack.pop()
+        if exiting:
+            active.discard(id(value))
+            continue
+        if value is None or isinstance(value, (str, bool)):
+            continue
+        if type(value) is int:
+            if abs(value) >= 10 ** 4300:
+                problems.append(f"machine-class evidence integer at {path} exceeds the representable range")
+            continue
+        if type(value) is float:
+            if not math.isfinite(value):
+                problems.append(f"machine-class evidence number at {path} is not finite")
+            continue
+        if isinstance(value, (list, tuple, dict)):
+            if depth >= 64:
+                problems.append(f"machine-class evidence value at {path} exceeds the admission depth boundary")
+                continue
+            marker = id(value)
+            if marker in active:
+                problems.append(f"machine-class evidence value at {path} is cyclic")
+                continue
+            active.add(marker)
+            stack.append((value, path, depth, True))
+            if isinstance(value, (list, tuple)):
+                children = list(enumerate(value))
+            else:
+                children = list(value.items())
+            for key, child in reversed(list(children)):
+                if isinstance(value, dict) and not isinstance(key, str):
+                    problems.append(f"machine-class evidence object key at {path} is not a string")
+                    continue
+                child_path = f"{path}[{key!r}]" if isinstance(value, dict) else f"{path}[{key}]"
+                stack.append((child, child_path, depth + 1, False))
+            continue
+        problems.append(f"machine-class evidence value at {path} is not a JSON value")
+    if problems:
+        return list(dict.fromkeys(problems[:12]))
+    return []
+
+
 def machine_class_evidence_failures(
         report: Mapping[str, Any], expected_lane: str) -> list[str]:
     """Closed common schema-v2 custody admission required before any pass verdict.
@@ -501,6 +594,7 @@ def machine_class_evidence_failures(
     evidence and must become a typed failure.
     """
     failures: list[str] = []
+    failures.extend(_machine_json_value_failures(report))
     if type(report.get("schema_version")) is not int or report.get("schema_version") != 2:
         failures.append("machine-class evidence schema version is not integer 2")
     if report.get("lane") != expected_lane:
@@ -562,6 +656,8 @@ def machine_class_evidence_failures(
             failures.append("machine-class evidence image config digest is absent")
         if not isinstance(image.get("local_image_rootfs"), dict):
             failures.append("machine-class evidence rootfs object is absent")
+        else:
+            failures.extend(_rootfs_shape_failures(image["local_image_rootfs"]))
         if not _sha256_hex(image.get("local_image_rootfs_sha256")):
             failures.append("machine-class evidence rootfs digest is absent")
         rootfs_diff_ids = image.get("rootfs_diff_ids")
@@ -570,6 +666,8 @@ def machine_class_evidence_failures(
             failures.append("machine-class evidence rootfs diff IDs are absent")
         if not isinstance(image.get("local_image_metadata"), dict):
             failures.append("machine-class evidence image metadata is absent")
+        else:
+            failures.extend(_metadata_shape_failures(image["local_image_metadata"]))
         if (not isinstance(image.get("local_docker_engine_version"), str)
                 or not image.get("local_docker_engine_version")
                 or image.get("local_docker_engine_version") in ("absent", "unparseable", "malformed")):

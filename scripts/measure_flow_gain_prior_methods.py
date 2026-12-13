@@ -2187,7 +2187,11 @@ def _arms_rows_valid(arms: Mapping[str, Any]) -> bool:
             if not all(_valid_seed_payload(seed_payload, seed, arm)
                        for seed_payload, seed in zip(per_seed, HELDOUT_SEEDS, strict=True)):
                 return False
-            if payload != _summarise_arm(per_seed):
+            try:
+                recomputed = _summarise_arm(per_seed)
+            except ArithmeticError:
+                return False
+            if payload != recomputed:
                 return False
     return True
 
@@ -2244,8 +2248,8 @@ def _valid_seed_scan_manifest(scan: Mapping[str, Any]) -> bool:
             or set(scan) != {"treeish", "schema", "seed_key_rule", "file_selection_rule",
                              "files", "malformed_json",
                              "distinct_seed_value_count", "manifest_sha256"}
-            or not isinstance(scan.get("distinct_seed_value_count"), int)
-            or int(scan.get("distinct_seed_value_count", -1)) < 0
+            or type(scan.get("distinct_seed_value_count")) is not int
+            or scan.get("distinct_seed_value_count", -1) < 0
             or "_seed_values" in scan or not _object_name(str(scan.get("treeish", "")))):
         return False
     files = scan.get("files")
@@ -2263,11 +2267,11 @@ def _valid_seed_scan_manifest(scan: Mapping[str, Any]) -> bool:
             return False
         if not _object_name(str(entry["git_object"])) or not _sha256_hex(str(entry["sha256"])):
             return False
-        if not isinstance(entry["seed_value_count"], int) or entry["seed_value_count"] < 0:
+        if type(entry["seed_value_count"]) is not int or entry["seed_value_count"] < 0:
             return False
     if files != sorted(files, key=lambda item: str(item["path"])):
         return False
-    if malformed != sorted(malformed) or not all(isinstance(path, str) for path in malformed):
+    if not all(isinstance(path, str) for path in malformed) or malformed != sorted(malformed):
         return False
     material = {"treeish": scan.get("treeish"), "files": files, "malformed": malformed}
     expected = hashlib.sha256(json.dumps(
@@ -2357,7 +2361,7 @@ def _valid_asset_manifest_schema(assets: Any) -> bool:
                 or entry["path"] != str(spec.relative_path)
                 or entry["pinned_revision"] != spec.upstream_revision
                 or entry["sha256"] != spec.sha256
-                or not isinstance(entry["bytes"], int) or entry["bytes"] <= 0
+                or type(entry["bytes"]) is not int or entry["bytes"] <= 0
                 or entry["licence_status"] != spec.licence_status):
             return False
     if set(sources) != set(SOURCE_ASSETS):
@@ -2378,8 +2382,8 @@ def _valid_asset_manifest_schema(assets: Any) -> bool:
         if (not isinstance(binding, dict)
                 or set(binding) != {"mode", "tracked_files", "tracked_bytes"}
                 or binding["mode"] != WORKTREE_OBJECT_BINDING_MODE
-                or not isinstance(binding["tracked_files"], int) or binding["tracked_files"] <= 0
-                or not isinstance(binding["tracked_bytes"], int) or binding["tracked_bytes"] <= 0):
+                or type(binding["tracked_files"]) is not int or binding["tracked_files"] <= 0
+                or type(binding["tracked_bytes"]) is not int or binding["tracked_bytes"] <= 0):
             return False
     attestation = assets.get("licence_attestation")
     if (not isinstance(attestation, dict)
@@ -2388,7 +2392,7 @@ def _valid_asset_manifest_schema(assets: Any) -> bool:
                                     "upstream_evidence", "legal_status"}
             or attestation["path"] != "third_party/licence-attestation.json"
             or not _sha256_hex(str(attestation["sha256"]))
-            or not isinstance(attestation["bytes"], int) or attestation["bytes"] <= 0
+            or type(attestation["bytes"]) is not int or attestation["bytes"] <= 0
             or attestation["schema"] != "cyclegraph-comparator-licence-attestation-v2"
             or not isinstance(attestation["decision_id"], str) or not attestation["decision_id"]
             or not isinstance(attestation["decision_date"], str) or not attestation["decision_date"]
@@ -2600,7 +2604,8 @@ def check_artifact(payload: Any) -> list[str]:
                 failures.append("renderer comparisons do not recompute from rows")
             if payload.get("decisions") != expected_decisions:
                 failures.append("renderer decisions do not recompute from rows")
-        except (KeyError, TypeError, ValueError, RuntimeError, OSError, json.JSONDecodeError) as error:
+        except (KeyError, TypeError, ValueError, RuntimeError, OSError, json.JSONDecodeError,
+                ArithmeticError) as error:
             failures.append(f"renderer comparison audit error: {type(error).__name__}")
 
     config = payload.get("registered_configuration")
@@ -2635,8 +2640,8 @@ def check_artifact(payload: Any) -> list[str]:
         if (not isinstance(cpu, dict) or set(cpu) != {
                 "model_name", "flag_count", "x86_64_v2_baseline_checked"}
                 or not isinstance(cpu.get("model_name"), str) or not cpu.get("model_name")
-                or not isinstance(cpu.get("flag_count"), int)
-                or int(cpu.get("flag_count", 0)) <= 0
+                or type(cpu.get("flag_count")) is not int
+                or cpu.get("flag_count", 0) <= 0
                 or cpu.get("x86_64_v2_baseline_checked") is not True):
             failures.append("cpu provenance")
         try:

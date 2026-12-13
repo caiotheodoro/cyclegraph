@@ -259,6 +259,9 @@ def test_yaml_explicit_anchored_and_unicode_keys_trip_the_gate() -> None:
         b"? pairs_per_s\n: 999.0\n",
         b'? "pairs_per_s"\n: 999.0\n',
         b'? "\\u0070airs_per_s"\n: 999.0\n',
+        b"? pairs_per_s # comment\n: 999.0\n",
+        b"?\n  pairs_per_s\n: 999.0\n",
+        b"?\n  pairs_per_s # comment\n: 999.0\n",
         b"&anchor pairs_per_s: 999.0\n",
         b"!tag pairs_per_s: 999.0\n",
     ):

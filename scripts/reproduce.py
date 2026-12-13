@@ -708,9 +708,14 @@ def main(argv: list[str] | None = None) -> int:
     except ProtectedArtifactError as exc:
         source_input_paths = ()
         source_input_error = str(exc)
-    evidence_base = Path(args.evidence_dir)
     try:
-        evidence_base.expanduser().resolve(strict=False).relative_to(ROOT.resolve(strict=False))
+        evidence_base = Path(args.evidence_dir).expanduser().resolve(strict=False)
+    except (OSError, RuntimeError) as exc:
+        print(f"REFUSING: reproduction evidence output is not admitted: path cannot be "
+              f"canonicalized: {exc}", file=sys.stderr)
+        return 2
+    try:
+        evidence_base.relative_to(ROOT.resolve(strict=False))
         inside_repository = True
     except ValueError:
         inside_repository = False
@@ -733,7 +738,7 @@ def main(argv: list[str] | None = None) -> int:
     started_monotonic = time.monotonic()
     started_at = datetime.now(timezone.utc).isoformat().replace("+00:00", "Z")
     try:
-        evidence_dir = prepare_evidence_dir(Path(args.evidence_dir))
+        evidence_dir = prepare_evidence_dir(evidence_base)
     except OSError as exc:
         print(f"REFUSING: reproduction evidence directory cannot be created before measurement: {exc}",
               file=sys.stderr)
@@ -810,8 +815,9 @@ def main(argv: list[str] | None = None) -> int:
                   "evidence was not written", file=sys.stderr)
             return 1
         try:
-            atomic_write_text_once(record_path, json.dumps(record, indent=1, sort_keys=True) + "\n")
-        except OSError as exc:
+            atomic_write_text_once(
+                record_path, json.dumps(record, allow_nan=False, indent=1, sort_keys=True) + "\n")
+        except (OSError, ValueError) as exc:
             print(f"REFUSING: execution record could not be written: {exc}", file=sys.stderr)
             return 1 if code == 0 else code
         print(f"reproduce execution evidence written to {evidence_dir}", file=sys.stderr)
