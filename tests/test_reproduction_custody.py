@@ -426,6 +426,18 @@ def test_strict_json_rejects_oversized_integer_as_typed_failure() -> None:
         raise AssertionError("an integer beyond the canonical parser limit was accepted")
 
 
+def test_strict_json_deep_nesting_is_a_typed_failure() -> None:
+    import artifact_io
+
+    hostile = b"[" * 2000 + b"0" + b"]" * 2000
+    try:
+        artifact_io.strict_json_loads_bytes(hostile)
+    except artifact_io.StrictJsonError as exc:
+        assert "nesting-depth" in str(exc)
+    else:
+        raise AssertionError("hostile parser-recursion input was accepted")
+
+
 def test_image_config_evidence_redacts_environment_and_label_values(
         monkeypatch: pytest.MonkeyPatch) -> None:
     import reproduction_evidence

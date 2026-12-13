@@ -223,7 +223,8 @@ provenance, not independent supply-chain proof. The base image digest, kernel, h
 physical hardware remain residuals: they are fingerprinted or declared, not independently
 proven from inside the container. Strict custody JSON rejects
 duplicate keys recursively, non-UTF8 input, nonstandard non-finite constants, overflowing
-float literals and integer literals beyond the canonical parser's representable range; the
+float literals, integer literals beyond the canonical parser's fixed 4300-digit
+representability boundary, and inputs exceeding Python's parser nesting-depth boundary; the
 semantic contract remains hash-pinned with overlapping/shadowing rules rejected, its schema is
 closed to unknown keys, and no tolerance byte changed. The canonical probe contract, container
 marker and torch preflight records use the same strict measurement-admission boundary.

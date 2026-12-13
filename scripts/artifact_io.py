@@ -19,7 +19,6 @@ or bytes, and a successful write is exactly that payload.
 from __future__ import annotations
 
 import json
-import sys
 import os
 import secrets
 import stat
@@ -195,8 +194,7 @@ def strict_json_loads_bytes(raw: bytes) -> Any:
 
     def strict_int(token: str) -> int:
         digit_count = len(token.lstrip("-"))
-        limit = (sys.get_int_max_str_digits() if hasattr(sys, "get_int_max_str_digits") else 4300)
-        if digit_count > limit:
+        if digit_count > 4300:
             raise StrictJsonError("JSON integer literal exceeds the representable range")
         try:
             return int(token)
@@ -217,6 +215,8 @@ def strict_json_loads_bytes(raw: bytes) -> Any:
         )
     except json.JSONDecodeError as exc:
         raise StrictJsonError(f"JSON input cannot be parsed: {exc}") from exc
+    except RecursionError as exc:
+        raise StrictJsonError("JSON input exceeds the parser nesting-depth boundary") from exc
 
 
 def strict_json_loads_file(path: Path) -> Any:

@@ -129,7 +129,7 @@ def load_semantic_contract(path: Path, *, expected_sha256: str | None = SEMANTIC
                 "quantized": {"pattern", "rule", "tolerance", "justification"},
                 "diagnostic": {"pattern", "rule", "justification"},
             }
-            if kind in allowed_rule_keys and set(rule) != allowed_rule_keys[kind]:
+            if isinstance(kind, str) and kind in allowed_rule_keys and set(rule) != allowed_rule_keys[kind]:
                 raise SemanticContractError(
                     f"artifact {name}: rule {rule.get('pattern')!r} keys are {sorted(rule)!r}, "
                     f"required exactly {sorted(allowed_rule_keys[kind])!r} for {kind}")

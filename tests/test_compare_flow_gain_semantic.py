@@ -439,3 +439,26 @@ def test_contract_schema_is_closed_to_unknown_keys(tmp_path: Path) -> None:
     target.write_text(json.dumps(mutated))
     with pytest.raises(compare.SemanticContractError, match="required exactly"):
         compare.load_semantic_contract(target, expected_sha256=None)
+
+
+
+def test_contract_wrong_typed_rule_kind_is_a_typed_schema_failure(tmp_path: Path) -> None:
+    base = json.loads(CONTRACT.read_text())
+    artifact = "results/flow_gain_seeds.json"
+    base["artifacts"][artifact]["rules"][0]["rule"] = []
+    target = tmp_path / "semantic-contract-hostile-rule-type.json"
+    target.write_text(json.dumps(base))
+    with pytest.raises(compare.SemanticContractError, match="unknown rule kind"):
+        compare.load_semantic_contract(target, expected_sha256=None)
+
+
+
+def test_contract_boolean_quantized_tolerance_is_a_typed_schema_failure(tmp_path: Path) -> None:
+    base = json.loads(CONTRACT.read_text())
+    artifact = "results/flow_gain_seeds.json"
+    quantized = next(rule for rule in base["artifacts"][artifact]["rules"] if rule["rule"] == "quantized")
+    quantized["tolerance"] = True
+    target = tmp_path / "semantic-contract-hostile-tolerance.json"
+    target.write_text(json.dumps(base))
+    with pytest.raises(compare.SemanticContractError, match="has no numeric tolerance"):
+        compare.load_semantic_contract(target, expected_sha256=None)
