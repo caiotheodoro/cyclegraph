@@ -9,6 +9,7 @@ import py_compile
 import subprocess
 import sys
 from collections.abc import Callable
+from decimal import Decimal
 from pathlib import Path
 from typing import Any, cast
 
@@ -1664,3 +1665,74 @@ def test_reconstructed_git_tree_deep_nesting_is_a_typed_non_tree() -> None:
     deep_path = "/".join(["x"] * 1200)
     entries = [{"path": deep_path, "git_mode": "100644", "git_object_id": "7" * 40}]
     assert reproduction_evidence.reconstructed_git_tree_object_id(entries, "sha1") is None
+
+
+def test_semantic_movement_tolerance_uses_exact_decimal_ordering(
+        monkeypatch: pytest.MonkeyPatch) -> None:
+    """Binary-rounded movement display may not launder an exact decimal tolerance excess."""
+    import reproduction_evidence
+
+    contract = {
+        "artifacts": {
+            "results/flow_gain_seed_intervals.json": {
+                "default_rule": {"rule": "exact"},
+                "rules": [{
+                    "justification": "fixture",
+                    "pattern": "/x",
+                    "rule": "quantized",
+                    "tolerance": 0.001,
+                }],
+            },
+        },
+    }
+    monkeypatch.setattr(reproduction_evidence, "_semantic_contract_reference", lambda: contract)
+
+    def with_difference(reference: float, regenerated: float) -> dict[str, object]:
+        report = _complete_lane_record(
+            monkeypatch, reproduction_evidence.SEMANTIC_REPLICATION_LANE)
+        comparisons = cast(dict[str, Any], report["semantic_comparisons"])
+        row = cast(dict[str, Any], comparisons["results/flow_gain_seed_intervals.json"])
+        row["byte_equal"] = False
+        row["reference_sha256"] = "1" * 64
+        row["regenerated_sha256"] = "2" * 64
+        difference = float(abs(Decimal(str(reference)) - Decimal(str(regenerated))))
+        row["movements"] = [{
+            "abs_difference": difference,
+            "json_path": "/x",
+            "reference": reference,
+            "regenerated": regenerated,
+            "tolerance": 0.001,
+        }]
+        return report
+
+    over = with_difference(1.2999999999999998e-06, 0.0010013)
+    failures = reproduction_evidence.machine_class_evidence_failures(
+        over, reproduction_evidence.SEMANTIC_REPLICATION_LANE)
+    assert any("movement row contradicts the pinned contract" in failure for failure in failures)
+
+    boundary = with_difference(0.0, 0.001)
+    assert reproduction_evidence.machine_class_evidence_failures(
+        boundary, reproduction_evidence.SEMANTIC_REPLICATION_LANE) == []
+
+
+def test_shared_reference_cannot_mask_a_deep_occurrence_depth_violation() -> None:
+    import reproduction_evidence
+
+    shared: dict[str, object] = {"x": 1}
+    branch: dict[str, object] = shared
+    for _ in range(63):
+        branch = {"x": branch}
+    report = {"shared": shared, "deep": branch}
+    failures = reproduction_evidence._machine_json_value_failures(report)
+    assert any("exceeds the admission depth boundary" in failure for failure in failures)
+
+
+def test_container_subclasses_are_not_exact_machine_evidence_json_values() -> None:
+    import reproduction_evidence
+
+    class HostileDict(dict[str, object]):
+        pass
+
+    report = {"nested_probe": HostileDict(a=1)}
+    failures = reproduction_evidence._machine_json_value_failures(report)
+    assert any("not a JSON value" in failure for failure in failures)

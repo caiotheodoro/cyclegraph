@@ -523,3 +523,19 @@ def test_json_surrogate_pair_compatibility_spellings_do_not_hide_pilot_keys() ->
         "x.yaml", ('note: "' + long_yaml + '"').encode()) == ["figure '7.568'"]
     malformed = '{"' + escaped + '": 1,'
     assert validate.pilot_hits("x.json", malformed.encode()) == ["field 'pairs_per_s' with a value"]
+
+
+def test_flow_explicit_key_non_delimiting_colon_does_not_truncate_scan() -> None:
+    payload = b'{? a:b pairs_per_s: 1}\n'
+    assert validate.pilot_hits("x.yaml", payload) == ["field 'pairs_per_s' with a value"]
+
+
+def test_repeated_literal_question_marks_hit_a_bounded_yaml_scan_failure() -> None:
+    payload = ("key: |\n" + "  ? x\n" * 2000).encode()
+    hits = validate.pilot_hits("x.yaml", payload)
+    assert any("YAML input exceeds the scanner's parser boundary" in hit for hit in hits)
+
+
+def test_hash_inside_plain_explicit_key_is_not_a_yaml_comment() -> None:
+    payload = b'{? x#y pairs_per_s: 1}\n'
+    assert validate.pilot_hits("x.yaml", payload) == ["field 'pairs_per_s' with a value"]

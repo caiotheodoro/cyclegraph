@@ -293,7 +293,15 @@ suffixes, every tracked PDF is scanned, PDF extraction is checked raw and dehyph
 opaque non-UTF8 image/model/archive bytes remain a documented lexical-scanner residual rather
 than clearance of UTF-8 text by suffix. Pilot-field readers catch JSON Unicode escapes, YAML Unicode escape spellings, unspaced YAML flow mappings and UTF-8 BOMs;
 semantically valid JSON beyond the scanner parser boundary is an uninspectable-input failure.
-These are machinery controls, not new measurement evidence.
+D188 further requires the canonical numerical probe contract bytes themselves to hash to the
+governed pin before use, adjudicates semantic movement tolerance with independently recomputed
+exact decimal differences rather than binary-rounded producer rows, bounds YAML explicit-key
+scanning with typed failure at the work boundary, scans valid non-delimiting-colon explicit
+keys, separates PDF container bytes from the checked extracted text layer, rejects malformed
+bare-count subject coordination and negative/evidential/modal/attributed withdrawal forms, invalidates
+nominal/unwithdrawn/modal-negative/continued-in-force reversals, and prevents shared in-memory
+object references from masking depth violations in both machine-evidence admission and canonical
+probe JSON shape validation. These are machinery controls, not new measurement evidence.
 
 **Execution status, 2026-12-10 D117 correction:** the D116 execution record is
 historical evidence for the pre-glibc-probe boundary only; it does not adjudicate the corrected

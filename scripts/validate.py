@@ -666,6 +666,14 @@ def _yaml_continuation_expanded(text: str) -> str:
     return re.sub(r"\\[ \t]*\r?\n[ \t]*", "", text)
 
 
+class PilotScanBoundaryError(ValueError):
+    """A YAML lexical-scan work boundary was reached; the input is not clear."""
+
+
+_YAML_EXPLICIT_KEY_SLICE_LIMIT = 4096
+_YAML_EXPLICIT_KEY_TOTAL_SCAN_LIMIT = 262144
+
+
 def _yaml_explicit_key_slice(text: str, question_index: int) -> str:
     """The conservative lexical slice after a YAML explicit-key marker.
 
@@ -694,7 +702,7 @@ def _yaml_explicit_key_slice(text: str, question_index: int) -> str:
                 quote = None
             index += 1
             continue
-        if character == "#":
+        if character == "#" and (index == 0 or text[index - 1] in " \t\r\n"):
             comment = True
             index += 1
             continue
@@ -713,14 +721,19 @@ def _yaml_explicit_key_slice(text: str, question_index: int) -> str:
             index += 1
             continue
         if character == ":" and depth == 0:
-            break
+            following = text[index + 1] if index + 1 < len(text) else ""
+            if not following or following.isspace() or following in "[{]},":
+                break
         index += 1
+        if index - (question_index + 1) >= _YAML_EXPLICIT_KEY_SLICE_LIMIT:
+            raise PilotScanBoundaryError("one YAML explicit-key scan exceeded its bounded slice")
     return text[question_index + 1:index]
 
 
 def _yaml_explicit_key_fields_lexically(text: str) -> set[str]:
     """Scan explicit-key slices whether they are block-style or embedded in flow YAML."""
     fields: set[str] = set()
+    scanned = 0
     for index, character in enumerate(text):
         if character != "?":
             continue
@@ -728,7 +741,11 @@ def _yaml_explicit_key_fields_lexically(text: str) -> set[str]:
         after_ok = index + 1 == len(text) or text[index + 1] in " \t\r\n"
         if not before_ok or not after_ok:
             continue
-        found = _PILOT_NAME_RE.search(_yaml_explicit_key_slice(text, index))
+        key_slice = _yaml_explicit_key_slice(text, index)
+        scanned += len(key_slice)
+        if scanned > _YAML_EXPLICIT_KEY_TOTAL_SCAN_LIMIT:
+            raise PilotScanBoundaryError("YAML explicit-key scanning exceeded its total work bound")
+        found = _PILOT_NAME_RE.search(key_slice)
         if found is not None:
             fields.add(found.group(0))
     return fields
@@ -746,6 +763,7 @@ def _yaml_explicit_block_key_fields(text: str) -> set[str]:
     """
     fields: set[str] = set()
     lines = text.splitlines()
+    scanned = 0
     starter = re.compile(r"^([ \t]*)(?:-[ \t]+)*\?(?:[ \t]+(.*))?$")
     for index, line in enumerate(lines):
         match = starter.match(line)
@@ -769,6 +787,9 @@ def _yaml_explicit_block_key_fields(text: str) -> set[str]:
                     continue
                 break
             regions.append(following)
+        scanned += sum(len(region) + 1 for region in regions)
+        if scanned > _YAML_EXPLICIT_KEY_TOTAL_SCAN_LIMIT:
+            raise PilotScanBoundaryError("YAML explicit-key block scanning exceeded its total work bound")
         for region in regions:
             found = _PILOT_NAME_RE.search(region)
             if found is not None:
@@ -916,7 +937,12 @@ def pilot_hits(rel: str, data: bytes) -> list[str]:
                         "treat an uninspectable CSV/TSV file as clear")
             fields = set()
     elif suffix in _YAML_SUFFIXES:
-        fields = _yaml_pilot_fields(key_text)
+        try:
+            fields = _yaml_pilot_fields(key_text)
+        except (ValueError, RecursionError):
+            hits.append("YAML input exceeds the scanner's parser boundary; refusing to treat "
+                        "an uninspectable YAML file as clear")
+            fields = set()
     elif suffix in _PILOT_KNOWN_BINARY_SUFFIXES:
         # A binary-looking suffix does not clear decodable UTF-8 text. There is no reliable
         # format admission signal in such a file, so scan it conservatively as every supported
@@ -926,7 +952,11 @@ def pilot_hits(rel: str, data: bytes) -> list[str]:
         except (ValueError, RecursionError):
             hits.append("binary-looking UTF-8 input exceeds the scanner's JSON parser boundary")
             fields = set()
-        fields.update(_yaml_pilot_fields(key_text))
+        try:
+            fields.update(_yaml_pilot_fields(key_text))
+        except (ValueError, RecursionError):
+            hits.append("binary-looking UTF-8 input exceeds the scanner's YAML parser boundary")
+            fields = set()
         for delimiter in (",", "\t"):
             try:
                 if "\x00" in key_text:
@@ -1043,7 +1073,7 @@ def _post_coupling_invalidates(window: str, start: int, number: str,
         r"\b(?:not|false|incorrect|wrong|untrue|inaccurate|invalid)\b[^.!?]*?\bthat\b", re.I)
     falsehood = re.compile(
         r"\b(?:false|incorrect|wrong|untrue|inaccurate|invalid)\b|\bnot\s+(?:true|correct|accurate)\b", re.I)
-    claim_word = re.compile(r"\b(?:claim|statement|assertion)\b", re.I)
+    claim_word = re.compile(r"\b(?:claim|statement|assertion|sentence)\b", re.I)
     label_word = re.compile(rf"\b{escaped}\b", re.I)
     nominal_of_label = re.compile(
         rf"(?:\b(?:withdrawal|retraction)\s+(?:of|for)\s+{escaped}\b|"
@@ -1051,14 +1081,24 @@ def _post_coupling_invalidates(window: str, start: int, number: str,
     nominal_negative = re.compile(
         r"\b(?:not|never|no|false|incorrect|wrong|untrue|invalid|partial|incomplete|"
         r"provisional|tentative|temporary|conditional|omit|omits|omitted|fail|fails|failed|"
-        r"decline|declines|declined|refuse|refuses|refused|absent|missing|ineffective|void)\b", re.I)
+        r"decline|declines|declined|refuse|refuses|refused|absent|missing|ineffective|ineffectual|void|nominal)\b", re.I)
     unlabelled_nominal_qualification = re.compile(
         r"\b(?:this|that|the)\s+(?:withdrawal|retraction)\b[^.!?]*?"
         r"(?:\b(?:partial|incomplete|provisional|tentative|temporary|conditional|"
         r"rescinded|reversed|cancelled|canceled)\b|"
         r"\bnot\s+(?:final|complete|effective)\b)", re.I)
+    direct_withdrawal_qualification = re.compile(
+        r"\b(?:partial|partially|incomplete|incompletely|provisional|provisionally|"
+        r"tentative|tentatively|temporary|temporarily|conditional|nominal|nominally|"
+        r"ineffective|ineffectual|rescinded|reversed|cancelled|canceled|apparently|"
+        r"reportedly|allegedly|supposedly|seemingly|effectively|virtually|practically)\b|"
+        r"\bnot\s+(?:final|finally|complete|completely|effective|effectively)\b", re.I)
     for sentence in trailing_sentences:
         if unlabelled_nominal_qualification.search(sentence):
+            return True
+        if not (label_word.search(sentence) and withdrawal_word.search(sentence)):
+            continue
+        if direct_withdrawal_qualification.search(sentence):
             return True
         if matrix_prefix.search(sentence) and label_word.search(sentence) and withdrawal_word.search(sentence):
             return True
@@ -1091,11 +1131,46 @@ def _post_coupling_invalidates(window: str, start: int, number: str,
     never_withdraw = re.compile(
         rf"\bnever\b[^.!?]*?\b(?:withdraw|withdrawn|withdrew|retract|retracted)\w*\b"
         rf"[^.!?]*?\b{escaped}\b", re.I)
+    negative_subject_withdrawal = re.compile(
+        rf"\b(?:nobody|none|no\s+(?:one|correction|part|reading|sense|way))\b"
+        rf"[^.!?]*?\b(?:withdraw|withdrawn|withdrew|retract|retracted)\w*\b"
+        rf"[^.!?]*?\b{escaped}\b", re.I)
+    negative_inversion = re.compile(
+        rf"\b(?:under\s+no\s+\w+|in\s+no\s+(?:sense|way)|no\s+sense\s+in\s+which)\b"
+        rf"[^.!?]*?\b(?:withdraw|withdrawn|withdrew|retract|retracted)\w*\b"
+        rf"[^.!?]*?\b{escaped}\b", re.I)
+    modal_negative_withdrawal = re.compile(
+        rf"\b{escaped}\b[^.!?]*?"
+        rf"\b(?:can(?:not|['’]t)|could\s+not|will\s+never|shall\s+never|won['’]t|"
+        rf"must\s+not|may\s+not|might\s+not|should\s+not|would\s+not|"
+        rf"(?:can|could|will|would|shall|should|may|might|must)\s+never)\b"
+        rf"[^.!?]*?\b(?:be\s+)?(?:withdrawn|retracted)\b", re.I)
+    unwithdrawn_or_nominal = re.compile(
+        rf"\b{escaped}\b[^.!?]*?\b(?:is|are|was|were|remains?|continues?)\b"
+        rf"[^.!?]*?\b(?:unwithdrawn|unretracted|"
+        rf"(?:only\s+)?(?:nominally|technically)\s+(?:withdrawn|retracted)|"
+        rf"only\s+formally\s+(?:withdrawn|retracted)|"
+        rf"(?:withdrawn|retracted)\s+in\s+name\s+only)\b", re.I)
+    incapable_of_withdrawal = re.compile(
+        rf"\b{escaped}\b[^.!?]*?\b(?:is|are|was|were|remains?)\b"
+        rf"[^.!?]*?\bincapable\s+of\s+being\s+(?:withdrawn|retracted)\b", re.I)
+    bare_continued_validity = re.compile(
+        rf"\b{escaped}\b\s+(?:holds?|stands?|applies|obtains|endures|persists)\b", re.I)
+    continued_in_force = re.compile(
+        rf"\b{escaped}\b[^.!?]*?\b(?:is|are|was|were|remains?|continues?)\s+"
+        r"(?:\w+\s+){0,2}?in\s+(?:force|effect)\b", re.I)
     if (direct_verb_negation.search(trailing)
             or contracted_direct_negation.search(trailing)
             or contracted_label_negation.search(trailing)
             or failure_to_withdraw.search(trailing)
-            or never_withdraw.search(trailing)):
+            or never_withdraw.search(trailing)
+            or negative_subject_withdrawal.search(trailing)
+            or negative_inversion.search(trailing)
+            or modal_negative_withdrawal.search(trailing)
+            or unwithdrawn_or_nominal.search(trailing)
+            or incapable_of_withdrawal.search(trailing)
+            or bare_continued_validity.search(trailing)
+            or continued_in_force.search(trailing)):
         return True
     labelled_validity = re.compile(
         rf"\b{escaped}\b[^.!?]*?\b(?:is|are|was|were|remains?|continues?|still)\s+"
@@ -1142,6 +1217,149 @@ def _object_coupling_gap(gap: str) -> bool:
     """A verb-to-label gap only for a direct object/parenthetical or rigid label list."""
     return (re.fullmatch(r"[\s(:]+", gap) is not None
             or _structurally_coordinated_label_gap(gap))
+
+
+def _withdrawal_lead_text(prefix: str) -> str:
+    """The semantic lead after markup, not LaTeX/Markdown scaffolding."""
+    lead = prefix.strip()
+    while True:
+        stripped = re.sub(
+            r"^\\[A-Za-z]+\*?(?:\[[^\]]*\])?(?:\{[^{}]*\})?\s*",
+            "", lead)
+        if stripped == lead:
+            break
+        lead = stripped
+    return lead.lstrip(" \t\r\n>*_#`\"'()[]{}.,;:")
+
+
+_NEGATIVE_WITHDRAWAL_LEAD = re.compile(
+    r"\b(?:no|none|nobody|nothing|no\s+one|never|not|without|under|neither|nor|hardly|barely|"
+    r"scarcely|rarely|seldom)\b", re.I)
+
+
+def _rigid_subject_withdrawal_prefix(prefix: str, number: str) -> bool:
+    """Whether subject-first labels form one rigid coordinated withdrawal subject.
+
+    The label sequence may have institutional count prose before it, but malformed adjacency
+    such as `R4 R5 are withdrawn` may not borrow the well-formed local tail for R5.
+    """
+    label_subject = re.search(
+        r"(R\d+(?:(?:\s*,\s*|\s+and\s+)R\d+)*)\s+(?:is|are|was|were)\s*$",
+        prefix, re.I)
+    if label_subject is None:
+        return False
+    labels = re.findall(r"\bR\d+\b", label_subject.group(1))
+    if number not in labels or len(labels) != len(set(labels)):
+        return False
+    lead = _positive_withdrawal_lead(prefix[:label_subject.start()])
+    if re.search(r"\bR\d+\b", lead):
+        return False
+    if _NEGATIVE_WITHDRAWAL_LEAD.search(lead):
+        return False
+    if not lead:
+        return True
+    return _counted_withdrawal_lead_valid(lead)
+
+
+def _positive_withdrawal_lead(prefix: str) -> str:
+    """The normalized semantic actor lead, with correction headings removed."""
+    lead = _withdrawal_lead_text(prefix)
+    lead = re.sub(r"\r?\n[ \t]*>[ \t]?", " ", lead)
+    lead = re.sub(r"\s*>\s*", " ", lead)
+    lead = re.sub(r"\s+", " ", lead).strip()
+    lead = re.sub(
+        r"^(?:correction|corrected)\s*,?\s*\d{4}-\d{2}-\d{2}[\W]*",
+        "", lead, flags=re.I).strip()
+    lead = re.sub(r"^correction\s*[:;]\s*", "", lead, flags=re.I).strip()
+    return lead.rstrip(":").strip()
+
+
+def _counted_withdrawal_lead_valid(lead: str) -> bool:
+    """Whether a count lead is a closed correction subject, not attributed speech."""
+    counted = re.match(r"^(?:the\s+)?(?:two|both|three|four|several)\b", lead, re.I)
+    if counted is None:
+        return False
+    if re.fullmatch(r"(?:the\s+)?(?:two|both|three|four|several)", lead, re.I):
+        return True
+    if not re.search(
+            r"\b(?:things|statements|claims|retractions|corrections|rows|items|entries|paragraphs)\b",
+            lead, re.I):
+        return False
+    allowed_tokens = {
+        "two", "both", "three", "four", "several", "the", "a", "an", "of", "in",
+        "things", "statements", "claims", "retractions", "corrections", "rows", "items",
+        "entries", "paragraphs", "more", "below", "above", "earlier", "here", "this",
+        "that", "these", "those", "correction", "document", "deposited", "version", "i",
+        "said", "wrote", "is", "are", "was", "were",
+    }
+    tokens = re.findall(r"[a-z]+(?:\d+(?:\.\d+)*)?|\d+(?:\.\d+)*", lead, re.I)
+    lowered = [token.lower() for token in tokens]
+    for token in lowered:
+        if (token not in allowed_tokens
+                and re.fullmatch(r"v\d+(?:\.\d+)*", token) is None):
+            return False
+    content_nouns = {
+        "things", "statements", "claims", "retractions", "corrections", "rows", "items",
+        "entries", "paragraphs",
+    }
+    noun_positions = [index for index, token in enumerate(lowered) if token in content_nouns]
+    if any(second - first == 1 for first, second in zip(noun_positions, noun_positions[1:])):
+        return False
+    speech = list(re.finditer(
+        r"\b(?:say|says|said|report|reports|reported|claim|claimed|assert|asserts|asserted|"
+        r"write|writes|wrote|state|states|stated|declare|declares|declared|mention|mentions|mentioned|"
+        r"note|notes|noted|according)\b", lead, re.I))
+    if speech:
+        if len(speech) != 1 or speech[0].group(0).lower() not in ("said", "wrote"):
+            return False
+        verb = re.escape(speech[0].group(0).lower())
+        if re.search(rf"\bi\s+{verb}(?:\s+(?:is|are|was|were))?$", lead, re.I) is None:
+            return False
+    return True
+
+
+def _positive_active_withdrawal_prefix(prefix: str, strong_word: str) -> bool:
+    """Whether a verb-first withdrawal has a closed positive correction voice.
+
+    This is an allowlist of actor shapes, not a negative-word blacklist. Reported or
+    attributed speech is outside the completed-withdrawal forms even when it embeds the
+    words `correction` or `withdraw` near the start of the sentence.
+    """
+    lead = _positive_withdrawal_lead(prefix)
+    if not lead:
+        return strong_word in ("withdraw", "withdrawn", "retract", "retracted")
+    if _NEGATIVE_WITHDRAWAL_LEAD.search(lead):
+        return False
+    passive = strong_word in ("withdrawn", "retracted")
+    simple_pronoun = re.fullmatch(
+        r"(?:this|that|it|we|i)(?:\s+(?:is|are|was|were))?(?:\s+(?:hereby|explicitly|formally))?",
+        lead, re.I)
+    correction_actor = re.fullmatch(
+        r"(?:this|the)\s+correction(?:\s+(?:hereby|explicitly|formally))?",
+        lead, re.I)
+    if simple_pronoun is not None or (correction_actor is not None and not passive):
+        return True
+    return _counted_withdrawal_lead_valid(lead)
+
+
+def _active_withdrawal_voice_agrees(lead_text: str, strong_word: str) -> bool:
+    """Closed subject/verb number agreement for the positive forms the gate excuses."""
+    lead = _positive_withdrawal_lead(lead_text).lower()
+    plural_lead = re.match(r"^(?:we|two|both|three|four|several)\b", lead, re.I) is not None
+    singular_lead = re.match(
+        r"^(?:this|that|it|i|correction|this\s+correction|the\s+correction)\b",
+        lead, re.I) is not None
+    if re.search(r"\b(?:is|was)\s*$", lead) and plural_lead:
+        return False
+    if re.search(r"\b(?:are|were)\s*$", lead) and singular_lead:
+        return False
+    first_person_i = re.match(r"^i\b", lead) is not None
+    if strong_word in ("withdraw", "retract") and singular_lead and not first_person_i:
+        return False
+    if (strong_word in ("withdraws", "retracts")
+            and (plural_lead or first_person_i)):
+        return False
+    return True
 
 
 def _withdrawal_excuses(label: str, window: str,
@@ -1269,7 +1487,12 @@ def _withdrawal_excuses(label: str, window: str,
             if re.search(
                     r"\b(?:hypothetically|conditionally|partially|partly|provisionally|"
                     r"tentatively|temporarily|perhaps|possibly|potentially|would|could|"
-                    r"might|may|will|shall|should|can)\b|\bin\s+part\b|"
+                    r"might|may|will|shall|should|can|must|apparently|reportedly|allegedly|"
+                    r"ostensibly|supposedly|seemingly|somewhat|incompletely|effectively|"
+                    r"virtually|practically|essentially|nearly|almost)\b|\bin\s+part\b|"
+                    r"\bin\s+(?:a|some)\s+sense\b|\bin\s+(?:spirit|effect)\b|"
+                    r"\bto\s+some\s+extent\b|\bas\s+it\s+were\b|"
+                    r"\b(?:sort|kind)\s+of\b|\bit\s+is\s+said\s+that\b|\b(?:rumored|rumoured|purported)\b|"
                     r"\bfor\s+now\b|\bfor\s+the\s+time\s+being\b|\bat\s+this\s+time\b|"
                     r"\bpending\b|\bsubject\s+to\b|"
                     r"\bto\b[^.!?]*?\b(?:withdraw|retract)\b|"
@@ -1289,6 +1512,8 @@ def _withdrawal_excuses(label: str, window: str,
                     singular_auxiliary = auxiliary.group(1).lower() in ("is", "was")
                     if singular_auxiliary != (label_count == 1):
                         continue
+                    if strong_match.group(0).lower() not in ("withdrawn", "retracted"):
+                        continue
             counted = re.search(
                 r"\b(two|both|three|four)\s+(?:\w+\s+){0,2}?"
                 r"(?:statements|claims|retractions|corrections)\b", sentence_span, re.I)
@@ -1304,6 +1529,16 @@ def _withdrawal_excuses(label: str, window: str,
                     continue
             labels_before = re.findall(r"\bR\d+\b", prefix)
             if any(label != number for label in labels_before) and number not in labels_before:
+                continue
+            if subject_coupled and not _rigid_subject_withdrawal_prefix(prefix, number):
+                continue
+            if (not subject_coupled
+                    and not _positive_active_withdrawal_prefix(
+                        prefix, strong_match.group(0).lower())):
+                continue
+            if (not subject_coupled
+                    and not _active_withdrawal_voice_agrees(
+                        prefix, strong_match.group(0).lower())):
                 continue
             return True
     return False
@@ -1459,8 +1694,11 @@ def gate_retracted_claims() -> list[str]:
                 failures.append(f"{name}: tracked text-scan input is not UTF-8 ({exc}); refusing "
                                 "to treat an unscanned file as clear")
             continue
-        scan = as_published_hits if name in as_published else retracted_hits
-        failures += [f"{name}: {hit}" for hit in scan(text, patterns)]
+        # PDF bytes are container syntax, not rendered prose. Scanning raw ASCII PDF syntax
+        # can corrupt sentence boundaries; the extracted text layer below is the PDF scan.
+        if not name.lower().endswith(".pdf"):
+            scan = as_published_hits if name in as_published else retracted_hits
+            failures += [f"{name}: {hit}" for hit in scan(text, patterns)]
     for name in sorted(name for name in tracked if name.lower().endswith(".pdf")):
         if name in contents:
             failures.extend(_pdf_retraction_failures(name, patterns))

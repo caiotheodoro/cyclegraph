@@ -35,6 +35,8 @@ ROOT = Path(__file__).resolve().parent.parent
 # verification therefore resolves the tracked source tree exactly as the measurement script does.
 sys.path.insert(0, str(ROOT / "src"))
 CONTRACT_RELATIVE_PATH = "scripts/canonical_numeric_probe_contract.json"
+CANONICAL_NUMERIC_PROBE_CONTRACT_SHA256 = (
+    "95171900fca2f31c15b8bd41585a58a3003ad3c32e47caec7f62c8c305ef1044")
 CONTRACT_SCHEMA_VERSION = 1
 INPUT_GENERATION_SCHEMA_VERSION = 1
 CONTRACT_NAME = "cyclegraph-canonical-numeric-probes-v1"
@@ -568,15 +570,16 @@ def exact_probe_json_equal(expected: object, actual: object) -> bool:
 def probe_json_value_shape_valid(value: object, depth: int = 0) -> bool:
     """Whether an in-memory value is finite, acyclic, shallow JSON-shaped data.
 
-    This is iterative for the same reason strict file parsing is depth-limited: hostile
-    constructor output must become malformed evidence, not recursion or nontermination.
+    Object heights are memoized rather than occurrences being treated as shallow merely
+    because a shared acyclic object was first seen near the root. Shared identity is not
+    JSON data; its duplicated logical expansion must satisfy the same depth boundary.
     """
     active: set[int] = set()
-    done: set[int] = set()
+    heights: dict[int, int] = {}
     stack: list[tuple[object, int, bool]] = [(value, depth, True)]
     while stack:
         current, current_depth, entering = stack.pop()
-        if not isinstance(current, dict | list):
+        if type(current) not in (dict, list):
             if current is None or isinstance(current, str | bool):
                 continue
             if type(current) is int:
@@ -589,17 +592,33 @@ def probe_json_value_shape_valid(value: object, depth: int = 0) -> bool:
         marker = id(current)
         if not entering:
             active.remove(marker)
-            done.add(marker)
+            if type(current) is dict:
+                assert isinstance(current, dict)
+                children = list(current.values())
+            else:
+                assert isinstance(current, list)
+                children = list(current)
+            child_heights = [heights.get(id(child), 0) for child in children
+                             if type(child) in (dict, list)]
+            height = max(child_heights, default=0) + (1 if child_heights else 0)
+            heights[marker] = height
+            if current_depth + height >= 64:
+                return False
             continue
         if marker in active or current_depth >= 64:
             return False
-        if marker in done:
+        if marker in heights:
             continue
-        if isinstance(current, dict) and not all(isinstance(key, str) for key in current):
+        if type(current) is dict and not all(isinstance(key, str) for key in current):
             return False
         active.add(marker)
         stack.append((current, current_depth, False))
-        children = current.values() if isinstance(current, dict) else current
+        if type(current) is dict:
+            assert isinstance(current, dict)
+            children = list(current.values())
+        else:
+            assert isinstance(current, list)
+            children = list(current)
         stack.extend((child, current_depth + 1, True) for child in children)
     return True
 
@@ -775,7 +794,11 @@ def load_contract(root: Path | None = None) -> tuple[dict[str, Any], str]:
         raise ProbeContractError(f"canonical numerical probe contract cannot be parsed strictly: {exc}") from exc
     if not isinstance(contract, dict):
         raise ProbeContractError("canonical numerical probe contract is not a JSON object")
-    return contract, hashlib.sha256(raw).hexdigest()
+    contract_sha256 = hashlib.sha256(raw).hexdigest()
+    if contract_sha256 != CANONICAL_NUMERIC_PROBE_CONTRACT_SHA256:
+        raise ProbeContractError(
+            "canonical numerical probe contract hash is not the governed pinned bytes")
+    return contract, contract_sha256
 
 
 def _check_contract_static(contract: dict[str, Any]) -> None:

@@ -30,6 +30,7 @@ from artifact_io import StrictJsonError, atomic_write_text_once, strict_json_loa
 from canonical_numeric_probes import (
     CONTRACT_RELATIVE_PATH,
     CONTRACT_SCHEMA_VERSION,
+    CANONICAL_NUMERIC_PROBE_CONTRACT_SHA256 as GOVERNED_PROBE_CONTRACT_SHA256,
     exact_probe_json_equal,
     probe_entry_shape_failures,
 )
@@ -509,8 +510,7 @@ SEMANTIC_DOWNSTREAM_BYTE_PROVENANCE_KEYS = frozenset({
 })
 SEMANTIC_DIAGNOSTIC_CLASSIFICATION = (
     "exact numerical probe output-byte provenance; not a measurement value")
-CANONICAL_NUMERIC_PROBE_CONTRACT_SHA256 = (
-    "95171900fca2f31c15b8bd41585a58a3003ad3c32e47caec7f62c8c305ef1044")
+CANONICAL_NUMERIC_PROBE_CONTRACT_SHA256 = GOVERNED_PROBE_CONTRACT_SHA256
 PACKAGE_IDENTITY_KEYS = frozenset({
     "numpy",
     "opencv-python-headless",
@@ -855,13 +855,25 @@ def _machine_json_value_failures(report: Mapping[str, Any]) -> list[str]:
     """Typed in-memory admission for values that must serialize as strict custody JSON."""
     problems: list[str] = []
     active: set[int] = set()
-    done: set[int] = set()
+    heights: dict[int, int] = {}
     stack: list[tuple[Any, str, int, bool]] = [(report, "$", 0, False)]
     while stack:
         value, path, depth, exiting = stack.pop()
         if exiting:
-            active.discard(id(value))
-            done.add(id(value))
+            marker = id(value)
+            active.discard(marker)
+            if isinstance(value, (list, tuple)):
+                children = list(value)
+            elif isinstance(value, dict):
+                children = list(value.values())
+            else:
+                children = []
+            child_heights = [heights.get(id(child), 0) for child in children
+                             if type(child) in (list, tuple, dict)]
+            height = max(child_heights, default=0) + (1 if child_heights else 0)
+            heights[marker] = height
+            if depth + height >= 64:
+                problems.append(f"machine-class evidence value at {path} exceeds the admission depth boundary")
             continue
         if value is None or isinstance(value, (str, bool)):
             continue
@@ -873,15 +885,12 @@ def _machine_json_value_failures(report: Mapping[str, Any]) -> list[str]:
             if not math.isfinite(value):
                 problems.append(f"machine-class evidence number at {path} is not finite")
             continue
-        if isinstance(value, (list, tuple, dict)):
-            if depth >= 64:
-                problems.append(f"machine-class evidence value at {path} exceeds the admission depth boundary")
-                continue
+        if type(value) in (list, tuple, dict):
             marker = id(value)
             if marker in active:
                 problems.append(f"machine-class evidence value at {path} is cyclic")
                 continue
-            if marker in done:
+            if marker in heights:
                 continue
             active.add(marker)
             stack.append((value, path, depth, True))
@@ -1282,6 +1291,14 @@ def _finite_number(value: Any) -> bool:
     return type(value) in (int, float) and math.isfinite(value)
 
 
+def _semantic_movement_decimal_difference(value: Mapping[str, Any]) -> Decimal | None:
+    """The exact decimal movement whose ordering the pinned semantic contract governs."""
+    try:
+        return abs(Decimal(str(value["reference"])) - Decimal(str(value["regenerated"])))
+    except (InvalidOperation, ValueError, OverflowError, KeyError, TypeError):
+        return None
+
+
 def _valid_semantic_movement_row(value: Any) -> bool:
     if not isinstance(value, dict) or set(value) != {
             "abs_difference", "json_path", "reference", "regenerated", "tolerance"}:
@@ -1648,11 +1665,13 @@ def _validate_semantic_lane_details(report: Mapping[str, Any], source: Mapping[s
             elif movements_well_formed and diagnostics_well_formed:
                 for movement in cast(list[dict[str, Any]], movements):
                     rule = _semantic_contract_rule(contract, artifact_path, movement["json_path"])
+                    exact_difference = _semantic_movement_decimal_difference(movement)
                     if (rule is None or rule.get("rule") != "quantized"
                             or type(movement["tolerance"]) is not type(rule.get("tolerance"))
                             or movement["tolerance"] != rule.get("tolerance")
                             or movement["abs_difference"] == 0
-                            or movement["abs_difference"] > movement["tolerance"]):
+                            or exact_difference is None
+                            or exact_difference > Decimal(str(rule["tolerance"]))):
                         failures.append("machine-class evidence semantic movement row contradicts the pinned contract")
                         break
                 for diagnostic in cast(list[dict[str, Any]], diagnostics):

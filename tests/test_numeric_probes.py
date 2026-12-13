@@ -320,27 +320,30 @@ def test_canonical_probe_contract_duplicate_keys_fail_strictly(tmp_path: Path) -
 
 
 @pytest.mark.parametrize("bad_entry", [None, [], "x"])
-def test_probe_contract_wrong_typed_entries_fail_typed(
-        tmp_path: Path, bad_entry: object) -> None:
+def test_probe_contract_wrong_typed_entries_fail_typed(bad_entry: object) -> None:
     source = json.loads((ROOT / probes.CONTRACT_RELATIVE_PATH).read_text())
     first = next(iter(source["probes"]))
     source["probes"][first] = bad_entry
+    with pytest.raises(probes.ProbeContractError, match="exact declared key set|not an object"):
+        probes._check_contract_static(source)
+
+
+def test_shape_valid_but_unpinned_probe_contract_bytes_are_refused(tmp_path: Path) -> None:
+    source = json.loads((ROOT / probes.CONTRACT_RELATIVE_PATH).read_text())
+    source["limits"] = list(source["limits"]) + ["shape-valid but unauthorized mutation"]
     contract_path = tmp_path / probes.CONTRACT_RELATIVE_PATH
     contract_path.parent.mkdir(parents=True)
     contract_path.write_text(json.dumps(source))
-    with pytest.raises(probes.ProbeContractError, match="exact declared key set|not an object"):
+    with pytest.raises(probes.ProbeContractError, match="not the governed pinned bytes"):
         probes.expected_probe_manifest(tmp_path)
 
 
-def test_probe_contract_wrong_output_descriptor_shape_fails_typed(tmp_path: Path) -> None:
+def test_probe_contract_wrong_output_descriptor_shape_fails_typed() -> None:
     source = json.loads((ROOT / probes.CONTRACT_RELATIVE_PATH).read_text())
     first = next(iter(source["probes"]))
     source["probes"][first]["output_descriptors"] = [{"dtype": "float32"}]
-    contract_path = tmp_path / probes.CONTRACT_RELATIVE_PATH
-    contract_path.parent.mkdir(parents=True)
-    contract_path.write_text(json.dumps(source))
     with pytest.raises(probes.ProbeContractError, match="exact declared key set"):
-        probes.expected_probe_manifest(tmp_path)
+        probes._check_contract_static(source)
 
 
 def test_byte_probe_verification_applies_shape_admission_before_comparison(
@@ -372,11 +375,9 @@ def test_byte_probe_verification_applies_shape_admission_before_comparison(
         probes.verify_torch_probes(object(), ROOT)
 
 
-def test_probe_contract_descriptor_values_use_the_declared_vocabulary(tmp_path: Path) -> None:
+def test_probe_contract_descriptor_values_use_the_declared_vocabulary() -> None:
     source = json.loads((ROOT / probes.CONTRACT_RELATIVE_PATH).read_text())
     first = next(iter(source["probes"]))
-    contract_path = tmp_path / probes.CONTRACT_RELATIVE_PATH
-    contract_path.parent.mkdir(parents=True)
     for key, value in (
             ("dtype", "complex256"),
             ("endianness", "middle"),
@@ -384,25 +385,19 @@ def test_probe_contract_descriptor_values_use_the_declared_vocabulary(tmp_path: 
             ("nan_rule", "sometimes")):
         payload = json.loads(json.dumps(source))
         payload["probes"][first]["output_descriptors"][0][key] = value
-        contract_path.write_text(json.dumps(payload))
         with pytest.raises(probes.ProbeContractError,
                            match="outside the declared descriptor vocabulary"):
-            probes.expected_probe_manifest(tmp_path)
+            probes._check_contract_static(payload)
 
 
-def test_probe_contract_schema_versions_and_top_level_keys_are_closed_and_exactly_typed(
-        tmp_path: Path) -> None:
+def test_probe_contract_schema_versions_and_top_level_keys_are_closed_and_exactly_typed() -> None:
     source = json.loads((ROOT / "scripts" / "canonical_numeric_probe_contract.json").read_text())
-    target = tmp_path / "scripts"
-    target.mkdir()
-    contract_path = target / "canonical_numeric_probe_contract.json"
 
     def rejected(mutate: Callable[[dict[str, Any]], None]) -> None:
         payload = json.loads(json.dumps(source))
         mutate(payload)
-        contract_path.write_text(json.dumps(payload))
         with pytest.raises(probes.ProbeContractError):
-            probes.expected_probe_manifest(tmp_path)
+            probes._check_contract_static(payload)
 
     rejected(lambda payload: payload.update({"schema_version": True}))
     rejected(lambda payload: payload.update({"schema_version": 1.0}))
@@ -415,3 +410,23 @@ def test_probe_contract_schema_versions_and_top_level_keys_are_closed_and_exactl
     rejected(lambda payload: payload.update({"bit_rules": "x"}))
     rejected(lambda payload: payload.update({"limits": {}}))
     rejected(lambda payload: payload.update({"limits": [False]}))
+
+
+def test_probe_shape_shared_reference_cannot_mask_deep_logical_expansion() -> None:
+    shared: dict[str, object] = {"x": 1}
+    branch: dict[str, object] = shared
+    for _ in range(63):
+        branch = {"x": branch}
+    assert not probes.probe_json_value_shape_valid(
+        {"shared": shared, "deep": branch})
+    assert not probes.probe_json_value_shape_valid(
+        {"deep": branch, "shared": shared})
+
+
+def test_probe_shape_and_exact_equality_reject_container_subclasses() -> None:
+    class HostileDict(dict[str, object]):
+        pass
+
+    assert not probes.probe_json_value_shape_valid(HostileDict(a=1))
+    assert not probes.exact_probe_json_equal(
+        HostileDict(a=1), HostileDict(a=1))
