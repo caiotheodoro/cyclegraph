@@ -1907,37 +1907,40 @@ def _json_finite(value: Any) -> bool:
     Python objects terminating test inputs rather than infinite traversals; JSON itself has no
     cycles.
     """
-    pending = [value]
-    seen_containers: set[int] = set()
+    # Iterative DFS keeps parser-depth hostile input total. `active` is the current object
+    # graph path: a repeated active container is cyclic and therefore not JSON-representable.
+    # `done` permits shared acyclic objects, which ordinary generated evidence may contain.
+    pending: list[tuple[Any, bool]] = [(value, True)]
+    active_containers: set[int] = set()
+    done_containers: set[int] = set()
     while pending:
-        current = pending.pop()
-        if isinstance(current, bool) or current is None or isinstance(current, str):
-            continue
-        if isinstance(current, int):
-            if not _finite_number(current):
-                return False
-            continue
-        if isinstance(current, float):
-            if not np.isfinite(current):
-                return False
-            continue
-        if isinstance(current, list):
-            marker = id(current)
-            if marker in seen_containers:
+        current, entering = pending.pop()
+        if not isinstance(current, list | dict):
+            if isinstance(current, bool) or current is None or isinstance(current, str):
                 continue
-            seen_containers.add(marker)
-            pending.extend(current)
-            continue
-        if isinstance(current, dict):
-            marker = id(current)
-            if marker in seen_containers:
+            if isinstance(current, int):
+                if not _finite_number(current):
+                    return False
                 continue
-            seen_containers.add(marker)
-            if not all(isinstance(key, str) for key in current):
-                return False
-            pending.extend(current.values())
+            if isinstance(current, float):
+                if not np.isfinite(current):
+                    return False
+                continue
+            return False
+        marker = id(current)
+        if not entering:
+            active_containers.remove(marker)
+            done_containers.add(marker)
             continue
-        return False
+        if marker in active_containers:
+            return False
+        if marker in done_containers:
+            continue
+        if isinstance(current, dict) and not all(isinstance(key, str) for key in current):
+            return False
+        active_containers.add(marker)
+        pending.append((current, False))
+        pending.extend((child, True) for child in (current.values() if isinstance(current, dict) else current))
     return True
 
 
@@ -2096,6 +2099,11 @@ def _valid_outcome_row(row: Any, translation: float, arm: str) -> bool:
             if row["flow_returned_none"] and no_output_reason:
                 return False
             if not isinstance(metrics, dict):
+                return False
+            expected_metric_keys = {
+                "query_count", "visible_count", "visible_fraction", "finite_track_count",
+                "visible_finite_count", "visible_finite_fraction", "visible_finite", "all_finite"}
+            if set(metrics) != expected_metric_keys:
                 return False
             count_keys = ("query_count", "visible_count", "finite_track_count", "visible_finite_count")
             if not all(type(metrics.get(key)) is int and metrics[key] >= 0 for key in count_keys):

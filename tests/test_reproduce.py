@@ -22,7 +22,9 @@ import canonical_numeric_probes as numeric_probes  # noqa: E402
 import canonical_numeric_runtime as canonical_runtime  # noqa: E402
 from tests.machine_fixtures import (  # noqa: E402
     canonical_runtime_corroboration_pass,
+    fake_successful_command_record,
     passing_package_wheel_identities,
+    passing_raft_checkpoint_preflight,
     synthetic_machine_fingerprint,
 )
 from canonical_numeric_runtime import (  # noqa: E402
@@ -82,6 +84,8 @@ def _pin_reproducing_runtime(monkeypatch: pytest.MonkeyPatch, tmp_path: Path) ->
     monkeypatch.setattr(reproduce, "runtime_platform", lambda: ("Linux", "x86_64"))
     monkeypatch.setattr(reproduce, "host_fingerprint", synthetic_machine_fingerprint)
     monkeypatch.setattr(reproduction_evidence, "host_fingerprint", synthetic_machine_fingerprint)
+    monkeypatch.setattr(reproduction_evidence.platform, "python_version",
+                        lambda: CANONICAL_CONTAINER["python"])
     marker = tmp_path / "canonical-container.json"
     marker.write_text(json.dumps(CANONICAL_CONTAINER))
     monkeypatch.setattr(canonical_runtime, "CANONICAL_CONTAINER_FILE", marker)
@@ -94,7 +98,7 @@ def _pin_reproducing_runtime(monkeypatch: pytest.MonkeyPatch, tmp_path: Path) ->
         reproduction_evidence, "package_wheel_identities",
         lambda: passing_package_wheel_identities(reproduction_evidence.PACKAGE_IDENTITY_KEYS))
     monkeypatch.setattr(reproduce, "canonical_cpu_mismatches", lambda: [])
-    monkeypatch.setattr(reproduce, "raft_checkpoint_preflight", lambda root: ([], {}))
+    monkeypatch.setattr(reproduce, "raft_checkpoint_preflight", lambda root: ([], passing_raft_checkpoint_preflight()))
     image_id = "sha256:" + "a" * 64
     monkeypatch.setenv("CYCLEGRAPH_REPRO_IMAGE_ID", image_id)
     monkeypatch.setenv("CYCLEGRAPH_REPRO_IMAGE_REPO_DIGESTS", "[]")
@@ -392,13 +396,15 @@ def test_reproduce_command_order_isolated_copy_and_real_bytes_unchanged(
     _pin_reproducing_runtime(monkeypatch, tmp_path)
 
     def fake_run(argv: list[str], cwd: Path, env: dict[str, str] | None = None,
-                 **kwargs: object) -> None:
+                 **kwargs: object) -> dict[str, object] | None:
         assert cwd != ROOT
         assert cwd.is_dir()
         commands.append(argv)
         workspaces.append(cwd)
         envs.append(env)
         _regenerate_expected_outputs(argv, cwd)
+        return fake_successful_command_record(
+            argv, cwd, kwargs.get("evidence_dir"), str(kwargs.get("step_name", "command")))
 
     monkeypatch.setattr(reproduce, "run", fake_run)
     before = reproduce.fingerprint_protected(ROOT)

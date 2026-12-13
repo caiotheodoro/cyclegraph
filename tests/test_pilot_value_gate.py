@@ -271,6 +271,12 @@ def test_yaml_explicit_anchored_and_unicode_keys_trip_the_gate() -> None:
         b"{? pairs_per_s: 999}\n",
         b'{ ? "pairs_per_s" : 999 }\n',
         b'{\n  ? pairs_per_s\n  : 999\n}\n',
+        b"? pairs_per_s\n",
+        b"{? pairs_per_s}\n",
+    b"?\n  pairs_per_s\n",
+    b"- ?\n  pairs_per_s\n",
+        b'? "pairs_\\\n per_s"\n: 999.0\n',
+        b'{? "pairs_\\\n per_s": 999.0}\n',
     ):
         assert validate.pilot_hits("results/leak.yaml", leak), leak
 

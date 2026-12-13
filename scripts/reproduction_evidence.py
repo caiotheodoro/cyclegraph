@@ -14,15 +14,21 @@ import importlib.metadata
 import json
 import math
 import os
-import platform
+import platform as platform
+import re
 import shutil
 import secrets
 import sys
-from datetime import datetime, timezone
+from datetime import datetime, timedelta, timezone
 from pathlib import Path
 from typing import Any, Mapping, cast
 
 from artifact_io import StrictJsonError, atomic_write_text_once, strict_json_loads_bytes
+from canonical_numeric_probes import (
+    CONTRACT_RELATIVE_PATH,
+    CONTRACT_SCHEMA_VERSION,
+    probe_entry_shape_failures,
+)
 from canonical_numeric_runtime import (
     CANONICAL_CONTAINER,
     CANONICAL_CONTRACT,
@@ -33,6 +39,8 @@ from canonical_numeric_runtime import (
     canonical_environment_admission,
 )
 from host_fingerprint import fingerprint_stability_mismatches, host_fingerprint
+from protected_outputs import PROTECTED
+from raft_checkpoint import RAFT_CHECKPOINT_BYTES, RAFT_CHECKPOINT_NAME, RAFT_CHECKPOINT_SHA256
 
 LOCAL_IMAGE_ID_ENV = "CYCLEGRAPH_REPRO_IMAGE_ID"
 LOCAL_IMAGE_REPO_DIGESTS_ENV = "CYCLEGRAPH_REPRO_IMAGE_REPO_DIGESTS"
@@ -346,10 +354,13 @@ def _image_sha256(value: Any) -> bool:
 
 
 def _repo_digest(value: Any) -> bool:
-    if not isinstance(value, str) or "@sha256:" not in value:
+    if not isinstance(value, str):
         return False
-    suffix = value.rsplit("@sha256:", 1)[1]
-    return bool(value.split("@sha256:", 1)[0]) and _sha256_hex(suffix)
+    match = re.fullmatch(
+        r"[a-z0-9]+(?:[._-][a-z0-9]+)*(?:/[a-z0-9]+(?:[._-][a-z0-9]+)*)*"
+        r"@sha256:[0-9a-f]{64}",
+        value)
+    return match is not None
 
 
 SOURCE_IDENTITY_KEYS = frozenset({
@@ -526,15 +537,29 @@ def _host_fingerprint_failures(fingerprint: Mapping[str, Any]) -> list[str]:
         for key in ("processor_count", "distinct_flag_sets"):
             if type(cpu.get(key)) is not int or cpu.get(key, 0) <= 0:
                 failures.append(f"machine-class evidence CPU {key} is malformed")
+        if (type(cpu.get("processor_count")) is int
+                and type(cpu.get("distinct_flag_sets")) is int
+                and cpu["distinct_flag_sets"] > cpu["processor_count"]):
+            failures.append("machine-class evidence CPU distinct flag sets exceed the processor count")
         if not _sha256_hex(cpu.get("flags_sha256")):
             failures.append("machine-class evidence CPU flag digest is absent")
         for key in ("siblings_values", "cpu_cores_values"):
             if (not isinstance(cpu.get(key), list)
-                    or not all(isinstance(item, str) for item in cpu[key])):
+                    or not all(isinstance(item, str) for item in cpu[key])
+                    or cpu[key] != sorted(set(cpu[key]))):
                 failures.append(f"machine-class evidence CPU {key} is malformed")
+        if (cpu.get("homogeneous_identity") is True
+                and not isinstance(cpu.get("model_name"), str)):
+            failures.append("machine-class evidence homogeneous CPU identity carries ambiguous model names")
+        if isinstance(model_name, list) and model_name != sorted(set(model_name)):
+            failures.append("machine-class evidence CPU model-name list is malformed")
         for key in ("homogeneous_flags", "homogeneous_identity"):
             if type(cpu.get(key)) is not bool:
                 failures.append(f"machine-class evidence CPU {key} is malformed")
+        if (type(cpu.get("homogeneous_flags")) is bool
+                and type(cpu.get("distinct_flag_sets")) is int
+                and cpu["homogeneous_flags"] != (cpu["distinct_flag_sets"] == 1)):
+            failures.append("machine-class evidence CPU flag homogeneity is internally inconsistent")
         heterogeneous = cpu.get("heterogeneous_identity_fields")
         allowed_heterogeneous = {
             "vendor_id", "cpu_family", "model", "stepping", "microcode", "cache_size",
@@ -545,7 +570,8 @@ def _host_fingerprint_failures(fingerprint: Mapping[str, Any]) -> list[str]:
             if any(key not in allowed_heterogeneous for key in heterogeneous):
                 failures.append("machine-class evidence heterogeneous CPU identity has unexpected fields")
             for values in heterogeneous.values():
-                if (not isinstance(values, list) or not values
+                if (not isinstance(values, list) or len(values) < 2
+                        or values != sorted(set(values))
                         or not all(isinstance(item, str) and item for item in values)):
                     failures.append("machine-class evidence heterogeneous CPU identity values are malformed")
                     break
@@ -613,8 +639,12 @@ def _host_fingerprint_failures(fingerprint: Mapping[str, Any]) -> list[str]:
             or not all(isinstance(kernel.get(key), str) and kernel.get(key)
                        for key in ("system", "release", "machine"))):
         failures.append("machine-class evidence kernel identity is incomplete")
+    elif kernel.get("system") != "Linux" or kernel.get("machine") not in ("x86_64", "AMD64"):
+        failures.append("machine-class evidence kernel identity is inconsistent with the canonical platform")
     if not isinstance(fingerprint.get("python"), str) or not fingerprint.get("python"):
         failures.append("machine-class evidence Python version is absent")
+    elif fingerprint.get("python") != CANONICAL_CONTAINER["python"]:
+        failures.append("machine-class evidence fingerprint Python version contradicts the canonical contract")
     marker = fingerprint.get("canonical_container_marker")
     if marker != "absent":
         if (not isinstance(marker, dict)
@@ -622,6 +652,9 @@ def _host_fingerprint_failures(fingerprint: Mapping[str, Any]) -> list[str]:
                 or not all(isinstance(marker.get(key), str) and marker.get(key)
                            for key in ("glibc", "image", "platform", "python"))):
             failures.append("machine-class evidence canonical container marker is malformed")
+        elif any(marker.get(key) != CANONICAL_CONTAINER[key]
+                 for key in ("glibc", "image", "platform", "python")):
+            failures.append("machine-class evidence canonical container marker contradicts the canonical contract")
     return failures
 
 
@@ -777,11 +810,13 @@ def _machine_json_value_failures(report: Mapping[str, Any]) -> list[str]:
     """Typed in-memory admission for values that must serialize as strict custody JSON."""
     problems: list[str] = []
     active: set[int] = set()
+    done: set[int] = set()
     stack: list[tuple[Any, str, int, bool]] = [(report, "$", 0, False)]
     while stack:
         value, path, depth, exiting = stack.pop()
         if exiting:
             active.discard(id(value))
+            done.add(id(value))
             continue
         if value is None or isinstance(value, (str, bool)):
             continue
@@ -801,6 +836,8 @@ def _machine_json_value_failures(report: Mapping[str, Any]) -> list[str]:
             if marker in active:
                 problems.append(f"machine-class evidence value at {path} is cyclic")
                 continue
+            if marker in done:
+                continue
             active.add(marker)
             stack.append((value, path, depth, True))
             if isinstance(value, (list, tuple)):
@@ -818,6 +855,449 @@ def _machine_json_value_failures(report: Mapping[str, Any]) -> list[str]:
     if problems:
         return list(dict.fromkeys(problems[:12]))
     return []
+
+
+def _finite_nonnegative_number(value: Any) -> bool:
+    return (type(value) in (int, float) and math.isfinite(value) and value >= 0)
+
+
+def _utc_timestamp(value: Any) -> datetime | None:
+    if not isinstance(value, str) or not value.endswith("Z"):
+        return None
+    try:
+        parsed = datetime.fromisoformat(value[:-1] + "+00:00")
+    except ValueError:
+        return None
+    if parsed.utcoffset() != timedelta(0):
+        return None
+    return parsed
+
+
+def _relative_evidence_path(value: Any) -> bool:
+    return (isinstance(value, str) and bool(value) and not value.startswith("/")
+            and all(part not in ("", ".", "..") for part in value.split("/")))
+
+
+def _validate_raft_preflight(value: Any) -> list[str]:
+    keys = {
+        "acquisition_boundary", "actual_bytes", "actual_sha256", "checkpoint_location",
+        "checkpoint_name", "expected_artifact_sha256", "registered_bytes", "registered_sha256",
+        "status", "verified_before_model_construction",
+    }
+    if not isinstance(value, dict) or set(value) != keys:
+        return ["machine-class evidence RAFT checkpoint preflight keys are incomplete"]
+    failures: list[str] = []
+    if value.get("status") != "pass":
+        failures.append("machine-class evidence RAFT checkpoint preflight is not a pass")
+    if value.get("verified_before_model_construction") is not True:
+        failures.append("machine-class evidence RAFT checkpoint was not verified before model construction")
+    if value.get("checkpoint_name") != RAFT_CHECKPOINT_NAME:
+        failures.append("machine-class evidence RAFT checkpoint name is incorrect")
+    for key in ("registered_bytes", "actual_bytes"):
+        if type(value.get(key)) is not int or value.get(key) != RAFT_CHECKPOINT_BYTES:
+            failures.append("machine-class evidence RAFT checkpoint byte count is incorrect")
+    for key in ("registered_sha256", "actual_sha256", "expected_artifact_sha256"):
+        if value.get(key) != RAFT_CHECKPOINT_SHA256:
+            failures.append("machine-class evidence RAFT checkpoint digest is incorrect")
+    for key in ("checkpoint_location", "acquisition_boundary"):
+        if not isinstance(value.get(key), str) or not value.get(key):
+            failures.append(f"machine-class evidence RAFT checkpoint {key} is absent")
+    return failures
+
+
+def _validate_input_custody(value: Any, source: Mapping[str, Any]) -> list[str]:
+    keys = {
+        "archive_bytes", "archive_sha256", "blob_object_hashes_verified", "entries",
+        "head_commit", "head_revision", "head_tree", "input_manifest_sha256", "method",
+        "object_format", "replacement_objects_disabled", "tracked_file_count",
+        "untracked_files_copied", "working_tree_bytes_copied",
+    }
+    if not isinstance(value, dict) or set(value) != keys:
+        return ["machine-class evidence input custody keys are incomplete"]
+    failures: list[str] = []
+    object_format = source.get("object_format")
+    if value.get("object_format") != object_format:
+        failures.append("machine-class evidence input custody object format disagrees with source identity")
+    for key in ("head_revision", "head_commit"):
+        if value.get(key) != source.get("commit"):
+            failures.append(f"machine-class evidence input custody {key} disagrees with source identity")
+    if value.get("head_tree") != source.get("tree"):
+        failures.append("machine-class evidence input custody tree disagrees with source identity")
+    if value.get("replacement_objects_disabled") is not True:
+        failures.append("machine-class evidence input custody does not record replace-object isolation")
+    if value.get("blob_object_hashes_verified") is not True:
+        failures.append("machine-class evidence input custody does not verify blob object identity")
+    if value.get("working_tree_bytes_copied") is not False:
+        failures.append("machine-class evidence input custody may include mutable working-tree bytes")
+    if value.get("untracked_files_copied") is not False:
+        failures.append("machine-class evidence input custody may include untracked bytes")
+    if not _sha256_hex(value.get("archive_sha256")):
+        failures.append("machine-class evidence input archive digest is malformed")
+    if type(value.get("archive_bytes")) is not int or value.get("archive_bytes", 0) <= 0:
+        failures.append("machine-class evidence input archive byte count is malformed")
+    if not isinstance(value.get("method"), str) or not value.get("method"):
+        failures.append("machine-class evidence input custody method is absent")
+    entries = value.get("entries")
+    if not isinstance(entries, list) or not entries:
+        failures.append("machine-class evidence input custody entries are absent")
+        entries = []
+    if type(value.get("tracked_file_count")) is not int or value.get("tracked_file_count") != len(entries):
+        failures.append("machine-class evidence input custody tracked count disagrees with entries")
+    entry_keys = {
+        "archive_mode", "git_mode", "git_object_id", "mode", "object_hash_verified",
+        "path", "sha256", "size",
+    }
+    paths: list[str] = []
+    for entry in entries if isinstance(entries, list) else []:
+        if not isinstance(entry, dict) or set(entry) != entry_keys:
+            failures.append("machine-class evidence input custody entry keys are incomplete")
+            break
+        path = entry.get("path")
+        if not isinstance(path, str) or not _relative_evidence_path(path):
+            failures.append("machine-class evidence input custody entry path is unsafe")
+            break
+        paths.append(path)
+        if not _sha256_hex(entry.get("sha256")):
+            failures.append("machine-class evidence input custody entry sha256 is malformed")
+            break
+        if type(entry.get("size")) is not int or entry.get("size", -1) < 0:
+            failures.append("machine-class evidence input custody entry size is malformed")
+            break
+        if not _object_name(entry.get("git_object_id"), object_format):
+            failures.append("machine-class evidence input custody entry object identity is malformed")
+            break
+        if entry.get("git_mode") not in ("100644", "100755"):
+            failures.append("machine-class evidence input custody entry Git mode is malformed")
+            break
+        for key in ("mode", "archive_mode"):
+            if not isinstance(entry.get(key), str) or re.fullmatch(r"[0-7]{4}", entry[key]) is None:
+                failures.append("machine-class evidence input custody entry mode is malformed")
+                break
+        if entry.get("object_hash_verified") is not True:
+            failures.append("machine-class evidence input custody entry blob object is unverified")
+            break
+    else:
+        if paths != sorted(paths) or len(paths) != len(set(paths)):
+            failures.append("machine-class evidence input custody entry paths are not sorted distinct paths")
+        try:
+            manifest_payload = json.dumps(entries, sort_keys=True, separators=(",", ":"))
+        except (TypeError, ValueError):
+            failures.append("machine-class evidence input custody manifest does not serialize")
+        else:
+            if value.get("input_manifest_sha256") != hashlib.sha256(manifest_payload.encode()).hexdigest():
+                failures.append("machine-class evidence input custody manifest digest does not recompute")
+    return failures
+
+
+def _validate_input_tree_status(value: Any, lane: str) -> list[str]:
+    byte_keys = {"problems", "staged_changes_refused", "strict_clean_tree_required",
+                 "untracked_nonignored_files_refused"}
+    semantic_keys = byte_keys | {"source_input_resolution_error"}
+    keys = semantic_keys if lane == SEMANTIC_REPLICATION_LANE else byte_keys
+    if not isinstance(value, dict) or set(value) != keys:
+        return ["machine-class evidence input tree status keys are incomplete"]
+    failures: list[str] = []
+    if value.get("problems") != []:
+        failures.append("machine-class evidence pass carries input tree problems")
+    for key in ("staged_changes_refused", "strict_clean_tree_required", "untracked_nonignored_files_refused"):
+        if value.get(key) is not True:
+            failures.append("machine-class evidence input tree refusal boundary is absent")
+    if lane == SEMANTIC_REPLICATION_LANE and value.get("source_input_resolution_error") is not None:
+        failures.append("machine-class evidence pass carries a semantic input-resolution error")
+    return failures
+
+
+def _validate_protected_fingerprints(value: Any, label: str) -> list[str]:
+    if not isinstance(value, dict) or set(value) != set(PROTECTED):
+        return [f"machine-class evidence {label} protected artifact keys are incomplete"]
+    for fingerprint in value.values():
+        if (not isinstance(fingerprint, (list, tuple)) or len(fingerprint) != 2
+                or not _sha256_hex(fingerprint[0])
+                or type(fingerprint[1]) is not int or fingerprint[1] < 0):
+            return [f"machine-class evidence {label} protected artifact fingerprint is malformed"]
+    return []
+
+
+def _validate_command_rows(value: Any) -> list[str]:
+    if not isinstance(value, list) or not value:
+        return ["machine-class evidence command rows are absent"]
+    row_keys = {
+        "argv", "cwd", "duration_seconds", "environment_not_recorded_reason",
+        "environment_recorded", "exit_code", "started_at_utc", "stderr_log", "stdout_log",
+    }
+    log_keys = {"bytes", "path", "sha256"}
+    for row in value:
+        if not isinstance(row, dict) or set(row) != row_keys:
+            return ["machine-class evidence command row keys are incomplete"]
+        if (not isinstance(row.get("argv"), list) or not row["argv"]
+                or not all(isinstance(item, str) and item for item in row["argv"])):
+            return ["machine-class evidence command argv is malformed"]
+        if type(row.get("exit_code")) is not int or row.get("exit_code") != 0:
+            return ["machine-class evidence pass carries a failed command"]
+        if row.get("environment_recorded") is not False:
+            return ["machine-class evidence command environment was recorded"]
+        if not _finite_nonnegative_number(row.get("duration_seconds")):
+            return ["machine-class evidence command duration is malformed"]
+        for key in ("cwd", "environment_not_recorded_reason"):
+            if not isinstance(row.get(key), str) or not row.get(key):
+                return ["machine-class evidence command metadata is absent"]
+        if _utc_timestamp(row.get("started_at_utc")) is None:
+            return ["machine-class evidence command start timestamp is malformed"]
+        for key in ("stderr_log", "stdout_log"):
+            log = row.get(key)
+            if (not isinstance(log, dict) or set(log) != log_keys
+                    or type(log.get("bytes")) is not int or log.get("bytes", -1) < 0
+                    or not _sha256_hex(log.get("sha256"))
+                    or not _relative_evidence_path(log.get("path"))):
+                return ["machine-class evidence command log custody is malformed"]
+    return []
+
+
+def _validate_byte_lane_details(report: Mapping[str, Any], source: Mapping[str, Any]) -> list[str]:
+    failures: list[str] = []
+    for key in ("evidence_directory", "independence"):
+        if not isinstance(report.get(key), str) or not report.get(key):
+            failures.append(f"machine-class evidence byte-lane {key} is absent")
+    started = _utc_timestamp(report.get("started_at_utc"))
+    ended = _utc_timestamp(report.get("ended_at_utc"))
+    elapsed_seconds: float | None = None
+    if started is None or ended is None:
+        failures.append("machine-class evidence byte-lane timestamps are malformed")
+    elif ended < started:
+        failures.append("machine-class evidence byte-lane end precedes start")
+    else:
+        elapsed_seconds = (ended - started).total_seconds()
+    if not _finite_nonnegative_number(report.get("duration_seconds")):
+        failures.append("machine-class evidence byte-lane duration is malformed")
+    elif elapsed_seconds is not None and abs(float(report["duration_seconds"]) - elapsed_seconds) > 1.0:
+        failures.append("machine-class evidence byte-lane duration is inconsistent with its timestamps")
+    failures.extend(_validate_input_tree_status(report.get("input_tree_status"), BYTE_REPRODUCTION_LANE))
+    postrun = report.get("postrun_input_tree_status")
+    if (not isinstance(postrun, dict)
+            or set(postrun) != {"head_matches_extracted_input", "head_revision", "problems"}):
+        failures.append("machine-class evidence postrun input tree keys are incomplete")
+    else:
+        if postrun.get("head_matches_extracted_input") is not True:
+            failures.append("machine-class evidence postrun input head no longer matches measurement input")
+        if postrun.get("head_revision") != source.get("commit"):
+            failures.append("machine-class evidence postrun input head disagrees with source identity")
+        if postrun.get("problems") != []:
+            failures.append("machine-class evidence pass carries postrun input problems")
+    failures.extend(_validate_raft_preflight(report.get("raft_checkpoint_preflight")))
+    failures.extend(_validate_input_custody(report.get("input_custody"), source))
+    fingerprint_keys = (
+        "baseline_protected_fingerprints", "extracted_protected_fingerprints",
+        "reproduced_protected_fingerprints", "postrun_real_protected_fingerprints")
+    maps: list[Any] = []
+    for key in fingerprint_keys:
+        failures.extend(_validate_protected_fingerprints(report.get(key), key))
+        maps.append(report.get(key))
+    if all(isinstance(item, dict) for item in maps) and len({json.dumps(item, sort_keys=True) for item in maps}) != 1:
+        failures.append("machine-class evidence protected artifact fingerprints are inconsistent")
+    comparison = report.get("byte_comparison")
+    if (not isinstance(comparison, dict)
+            or set(comparison) != {"byte_equal", "comparison", "protected_mismatches"}):
+        failures.append("machine-class evidence byte comparison keys are incomplete")
+    else:
+        if comparison.get("byte_equal") is not True:
+            failures.append("machine-class evidence byte comparison is not exact")
+        if comparison.get("protected_mismatches") != []:
+            failures.append("machine-class evidence byte comparison carries protected mismatches")
+        if not isinstance(comparison.get("comparison"), str) or not comparison.get("comparison"):
+            failures.append("machine-class evidence byte comparison method is absent")
+    if report.get("runtime_refusals") != []:
+        failures.append("machine-class evidence byte-lane pass carries runtime refusals")
+    failures.extend(_validate_command_rows(report.get("commands")))
+    commands = report.get("commands")
+    if isinstance(commands, list) and started is not None and ended is not None:
+        for row in commands:
+            if not isinstance(row, dict):
+                break
+            command_started = _utc_timestamp(row.get("started_at_utc"))
+            if command_started is not None and not (started <= command_started <= ended):
+                failures.append("machine-class evidence command timestamp lies outside the lane execution span")
+                break
+    return failures
+
+
+def _validate_semantic_lane_details(report: Mapping[str, Any], source: Mapping[str, Any]) -> list[str]:
+    failures: list[str] = []
+    if not _sha256_hex(report.get("contract_sha256")):
+        failures.append("machine-class evidence semantic contract digest is malformed")
+    if report.get("contract_source") != "committed-input extraction":
+        failures.append("machine-class evidence semantic contract source is not committed input")
+    if not isinstance(report.get("decision"), str) or not report.get("decision"):
+        failures.append("machine-class evidence semantic decision provenance is absent")
+    failures.extend(_validate_input_tree_status(report.get("input_tree_status"), SEMANTIC_REPLICATION_LANE))
+    failures.extend(_validate_raft_preflight(report.get("raft_checkpoint_preflight")))
+    failures.extend(_validate_input_custody(report.get("input_custody"), source))
+
+    torch_preflight = report.get("torch_preflight")
+    torch_keys = {
+        "contract_sha256", "exact_contract", "host_fingerprint", "schema_version",
+        "torch_component_diagnostics", "torch_probe_manifest", "torch_version", "verdict",
+        "what_this_is",
+    }
+    if not isinstance(torch_preflight, dict) or set(torch_preflight) != torch_keys:
+        failures.append("machine-class evidence semantic torch preflight keys are incomplete")
+    else:
+        if torch_preflight.get("verdict") != "pass":
+            failures.append("machine-class evidence semantic torch preflight is not a pass")
+        if not _sha256_hex(torch_preflight.get("contract_sha256")):
+            failures.append("machine-class evidence semantic torch contract digest is malformed")
+        if type(torch_preflight.get("schema_version")) is not int:
+            failures.append("machine-class evidence semantic torch schema version is malformed")
+        if not isinstance(torch_preflight.get("what_this_is"), str) or not torch_preflight.get("what_this_is"):
+            failures.append("machine-class evidence semantic torch boundary statement is absent")
+        if not isinstance(torch_preflight.get("torch_version"), str) or not torch_preflight.get("torch_version"):
+            failures.append("machine-class evidence semantic torch version is absent")
+        manifest = torch_preflight.get("torch_probe_manifest")
+        if (not isinstance(manifest, dict)
+                or set(manifest) != {"contract_path", "contract_sha256", "probes", "schema_version"}):
+            failures.append("machine-class evidence semantic torch probe manifest keys are incomplete")
+        else:
+            if manifest.get("contract_path") != CONTRACT_RELATIVE_PATH:
+                failures.append("machine-class evidence semantic torch probe contract path is incorrect")
+            if not _sha256_hex(manifest.get("contract_sha256")):
+                failures.append("machine-class evidence semantic torch probe contract digest is malformed")
+            if type(manifest.get("schema_version")) is not int or manifest.get("schema_version") != CONTRACT_SCHEMA_VERSION:
+                failures.append("machine-class evidence semantic torch probe schema version is incorrect")
+            probes = manifest.get("probes")
+            if not isinstance(probes, dict) or set(probes) != {"torch_kernels"}:
+                failures.append("machine-class evidence semantic torch probe membership is incorrect")
+            elif probe_entry_shape_failures(probes, "semantic torch manifest"):
+                failures.append("machine-class evidence semantic torch probe entries are malformed")
+            else:
+                input_schema = probes["torch_kernels"].get("input_schema")
+                if (not isinstance(input_schema, dict)
+                        or set(input_schema) != {"cases", "construction", "not_a_full_raft_inference_probe"}
+                        or not isinstance(input_schema.get("cases"), list)
+                        or not input_schema.get("cases")
+                        or not all(isinstance(case, str) and case for case in input_schema.get("cases", []))
+                        or not isinstance(input_schema.get("construction"), str)
+                        or not input_schema.get("construction")
+                        or input_schema.get("not_a_full_raft_inference_probe") is not True):
+                    failures.append("machine-class evidence semantic torch probe input schema is malformed")
+        diagnostics = torch_preflight.get("torch_component_diagnostics")
+        if (not isinstance(diagnostics, dict)
+                or set(diagnostics) != {"components", "purpose"}
+                or not isinstance(diagnostics.get("purpose"), str)
+                or not diagnostics.get("purpose")):
+            failures.append("machine-class evidence semantic torch diagnostics keys are incomplete")
+        else:
+            components = diagnostics.get("components")
+            expected_components = {"arithmetic", "convolution", "gemm_reduction", "interpolation"}
+            if not isinstance(components, dict) or set(components) != expected_components:
+                failures.append("machine-class evidence semantic torch component membership is incorrect")
+            else:
+                for component in components.values():
+                    if (not isinstance(component, dict)
+                            or set(component) != {"output_bytes", "output_sha256"}
+                            or type(component.get("output_bytes")) is not int
+                            or component.get("output_bytes", -1) < 0
+                            or not _sha256_hex(component.get("output_sha256"))):
+                        failures.append("machine-class evidence semantic torch component row is malformed")
+                        break
+        fingerprint = torch_preflight.get("host_fingerprint")
+        if not isinstance(fingerprint, dict):
+            failures.append("machine-class evidence semantic torch host fingerprint is absent")
+        else:
+            failures.extend(_host_fingerprint_failures(fingerprint))
+            lane_start = report.get("host_fingerprint")
+            if (not isinstance(lane_start, dict)
+                    or stable_json_sha256(fingerprint) != stable_json_sha256(lane_start)):
+                failures.append("machine-class evidence semantic torch host fingerprint is inconsistent with lane start")
+        exact = torch_preflight.get("exact_contract")
+        if (not isinstance(exact, dict)
+                or set(exact) != {"match", "mode", "numerical_output_hash_mismatches", "what_this_is"}):
+            failures.append("machine-class evidence semantic exact-probe contract keys are incomplete")
+        else:
+            if type(exact.get("match")) is not bool:
+                failures.append("machine-class evidence semantic exact-probe match is malformed")
+            if exact.get("mode") != "semantic-diagnostic":
+                failures.append("machine-class evidence semantic exact-probe mode is incorrect")
+            if not isinstance(exact.get("numerical_output_hash_mismatches"), list):
+                failures.append("machine-class evidence semantic exact-probe mismatch list is malformed")
+            if exact.get("match") is True and exact.get("numerical_output_hash_mismatches") != []:
+                failures.append("machine-class evidence semantic exact-probe match carries mismatches")
+            if not isinstance(exact.get("what_this_is"), str) or not exact.get("what_this_is"):
+                failures.append("machine-class evidence semantic exact-probe boundary statement is absent")
+
+    provenance = report.get("probe_exact_contract_provenance")
+    provenance_keys = {
+        "artifact_probe_hash_diagnostics", "torch_preflight_exact_contract_match",
+        "torch_preflight_numerical_output_hash_mismatches", "torch_preflight_verdict", "what_this_is",
+    }
+    if not isinstance(provenance, dict) or set(provenance) != provenance_keys:
+        failures.append("machine-class evidence semantic probe provenance keys are incomplete")
+    else:
+        if provenance.get("torch_preflight_verdict") != "pass":
+            failures.append("machine-class evidence semantic probe preflight verdict is not a pass")
+        if type(provenance.get("torch_preflight_exact_contract_match")) is not bool:
+            failures.append("machine-class evidence semantic probe exact match is malformed")
+        for key in ("artifact_probe_hash_diagnostics", "torch_preflight_numerical_output_hash_mismatches"):
+            if not isinstance(provenance.get(key), list):
+                failures.append(f"machine-class evidence semantic probe {key} is malformed")
+        if not isinstance(provenance.get("what_this_is"), str) or not provenance.get("what_this_is"):
+            failures.append("machine-class evidence semantic probe boundary statement is absent")
+        if (provenance.get("torch_preflight_exact_contract_match") is True
+                and provenance.get("torch_preflight_numerical_output_hash_mismatches") != []):
+            failures.append("machine-class evidence semantic probe exact match carries mismatches")
+
+    comparisons = report.get("semantic_comparisons")
+    expected_comparison_paths = {"results/flow_gain_seeds.json", "results/flow_gain_seed_intervals.json"}
+    required_comparison_keys = {
+        "byte_equal", "diagnostics", "failures", "movements", "reference", "reference_sha256",
+        "regenerated", "regenerated_sha256", "verdict",
+    }
+    if not isinstance(comparisons, dict) or set(comparisons) != expected_comparison_paths:
+        failures.append("machine-class evidence semantic comparison artifact keys are incomplete")
+    else:
+        for row in comparisons.values():
+            if (not isinstance(row, dict) or not required_comparison_keys.issubset(row)
+                    or not set(row).issubset(required_comparison_keys | {"derived_spread_consistency"})):
+                failures.append("machine-class evidence semantic comparison row keys are incomplete")
+                continue
+            if ("derived_spread_consistency" in row
+                    and row.get("derived_spread_consistency") != "checked"):
+                failures.append("machine-class evidence semantic derived-spread consistency is malformed")
+            if row.get("verdict") != "pass" or row.get("failures") != []:
+                failures.append("machine-class evidence semantic comparison row is not a clean pass")
+            if type(row.get("byte_equal")) is not bool:
+                failures.append("machine-class evidence semantic byte-provenance flag is malformed")
+            for key in ("reference_sha256", "regenerated_sha256"):
+                if not _sha256_hex(row.get(key)):
+                    failures.append("machine-class evidence semantic comparison digest is malformed")
+            for key in ("reference", "regenerated"):
+                if not isinstance(row.get(key), str) or not row.get(key):
+                    failures.append("machine-class evidence semantic comparison path is absent")
+            for key in ("diagnostics", "movements"):
+                if not isinstance(row.get(key), list):
+                    failures.append("machine-class evidence semantic comparison list is malformed")
+
+    downstream = report.get("downstream_consistency")
+    if (not isinstance(downstream, dict)
+            or set(downstream) != {"failures", "verdict", "what_this_is"}):
+        failures.append("machine-class evidence semantic downstream consistency keys are incomplete")
+    else:
+        if downstream.get("verdict") != "pass" or downstream.get("failures") != []:
+            failures.append("machine-class evidence semantic downstream consistency is not a clean pass")
+        if not isinstance(downstream.get("what_this_is"), str) or not downstream.get("what_this_is"):
+            failures.append("machine-class evidence semantic downstream boundary statement is absent")
+
+    provenance_rows = report.get("downstream_byte_provenance")
+    if not isinstance(provenance_rows, dict) or not provenance_rows:
+        failures.append("machine-class evidence semantic downstream byte provenance is absent")
+    else:
+        for row in provenance_rows.values():
+            if (not isinstance(row, dict)
+                    or set(row) != {"byte_equal", "reference_sha256", "regenerated_sha256"}
+                    or type(row.get("byte_equal")) is not bool
+                    or not _sha256_hex(row.get("reference_sha256"))
+                    or not _sha256_hex(row.get("regenerated_sha256"))):
+                failures.append("machine-class evidence semantic downstream byte-provenance row is malformed")
+                break
+    return failures
 
 
 def _lane_record_evidence_failures(report: Mapping[str, Any], expected_lane: str) -> list[str]:
@@ -851,6 +1331,12 @@ def _lane_record_evidence_failures(report: Mapping[str, Any], expected_lane: str
         actual_mismatches = fingerprint_stability_mismatches(start_fingerprint, end_fingerprint)
         if actual_mismatches:
             failures.append("machine-class evidence start/end host fingerprints are inconsistent")
+        environment = report.get("environment_identity")
+        environment_fingerprint = (environment.get("host_fingerprint")
+                                   if isinstance(environment, Mapping) else None)
+        if (not isinstance(environment_fingerprint, dict)
+                or stable_json_sha256(environment_fingerprint) != stable_json_sha256(start_fingerprint)):
+            failures.append("machine-class evidence environment host fingerprint is inconsistent with lane start")
     if expected_lane == BYTE_REPRODUCTION_LANE:
         if report.get("machine_class_scope_only") is not True:
             failures.append("machine-class evidence does not enforce machine-class scope")
@@ -864,6 +1350,12 @@ def _lane_record_evidence_failures(report: Mapping[str, Any], expected_lane: str
             failures.append("machine-class evidence records raw ambient environment")
         if report.get("independence") != "implementation-generated; independent verification not implied":
             failures.append("machine-class evidence independence boundary is absent")
+    source = report.get("source_identity")
+    if isinstance(source, Mapping):
+        if expected_lane == BYTE_REPRODUCTION_LANE:
+            failures.extend(_validate_byte_lane_details(report, source))
+        else:
+            failures.extend(_validate_semantic_lane_details(report, source))
     return failures
 
 
@@ -876,7 +1368,9 @@ def machine_class_evidence_failures(
     evidence and must become a typed failure.
     """
     failures: list[str] = []
-    failures.extend(_machine_json_value_failures(report))
+    serialization_failures = _machine_json_value_failures(report)
+    if serialization_failures:
+        return serialization_failures
     admitted_keysets = {
         MACHINE_EVIDENCE_BASE_KEYS,
         BYTE_REPRODUCTION_RECORD_KEYS if expected_lane == BYTE_REPRODUCTION_LANE
@@ -999,11 +1493,22 @@ def machine_class_evidence_failures(
                 failures.append("machine-class evidence runtime mismatch list is malformed")
             elif corroboration["mismatches"] != []:
                 failures.append("machine-class evidence canonical runtime does not corroborate the contract")
+            if (corroboration.get("python") != CANONICAL_CONTAINER["python"]
+                    or corroboration.get("glibc") != CANONICAL_CONTAINER["glibc"]
+                    or corroboration.get("system") != "Linux"
+                    or corroboration.get("machine") not in ("x86_64", "AMD64")):
+                failures.append("machine-class evidence runtime corroboration facts are inconsistent with the canonical contract")
+            if corroboration.get("corroborated_fields") != ["python", "glibc", "system", "machine"]:
+                failures.append("machine-class evidence corroborated runtime fields are inconsistent with the canonical contract")
+            if corroboration.get("self_attested_residual_fields") != ["image", "platform"]:
+                failures.append("machine-class evidence self-attested runtime residual fields are inconsistent with the canonical contract")
             if corroboration.get("base_image_digest_independently_proven_inside_container") is not False:
                 failures.append("machine-class evidence overclaims inside-container base-image proof")
         for key in ("python_version", "python_implementation"):
             if not isinstance(environment.get(key), str) or not environment.get(key):
                 failures.append(f"machine-class evidence {key} is absent")
+        if environment.get("python_version") != CANONICAL_CONTAINER["python"]:
+            failures.append("machine-class evidence python version does not match the canonical contract")
         for key in ("python_executable_sha256", "git_executable_sha256"):
             if not _sha256_hex(environment.get(key)):
                 failures.append(f"machine-class evidence {key} is absent")

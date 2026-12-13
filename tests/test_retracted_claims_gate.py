@@ -283,6 +283,9 @@ def test_a_withdrawal_coupled_to_another_label_in_the_same_clause_does_not_excus
     coordinated = ("This withdraws R4 and R5. The knee is governed by the velocity "
                    "discontinuity.")
     assert validate.retracted_hits(coordinated, PATTERNS) == []
+    parenthesized = ("Withdrawn (R4 and R5). The knee is governed by the velocity "
+                     "discontinuity.")
+    assert validate.retracted_hits(parenthesized, PATTERNS) == []
     crossed = ("R5 is corrected; R4 is withdrawn. The knee is governed by the velocity "
                "discontinuity.")
     assert validate.retracted_hits(crossed, PATTERNS)
@@ -331,6 +334,45 @@ def test_plural_parenthetical_coupling_rejects_denial_and_count_mismatch() -> No
         "Two statements are withdrawn (R5, R5). The knee is governed by the velocity discontinuity.",
     ):
         assert validate.retracted_hits(text, PATTERNS), text
+
+
+def test_modal_or_malformed_coordination_is_not_positive_withdrawal() -> None:
+    for text in (
+        "This correction hypothetically withdraws R5. The knee is governed by the velocity discontinuity.",
+        "This correction conditionally withdraws R5. The knee is governed by the velocity discontinuity.",
+        "This correction partially withdraws R5. The knee is governed by the velocity discontinuity.",
+        "This correction will withdraw R5. The knee is governed by the velocity discontinuity.",
+        "This correction plans to withdraw R5. The knee is governed by the velocity discontinuity.",
+        "R5 should be withdrawn. The knee is governed by the velocity discontinuity.",
+        "This withdraws R4 R5. The knee is governed by the velocity discontinuity.",
+        "This withdraws R4 are R5. The knee is governed by the velocity discontinuity.",
+        "This withdraws R4, R5, R5. The knee is governed by the velocity discontinuity.",
+        "Three statements R4 and R5 are withdrawn. The knee is governed by the velocity discontinuity.",
+    ):
+        assert validate.retracted_hits(text, PATTERNS), text
+
+
+def test_next_sentence_denial_or_continued_validity_does_not_complete_a_withdrawal() -> None:
+    pair_patterns = validate.retracted_patterns(
+        "R4 synthetic | CLAIM\nR5 synthetic | CLAIM\n")
+    r5_only = validate.retracted_patterns("R5 synthetic | CLAIM\n")
+    for text, patterns in (
+        ("Two statements are withdrawn (R4, R5). R5 remains valid. CLAIM", pair_patterns),
+        ("Two statements are withdrawn (R4, R5). However, R5 is not withdrawn. CLAIM", pair_patterns),
+        ("R5 is withdrawn. R5 is not withdrawn. CLAIM", r5_only),
+        ("R5 is withdrawn. Not withdrawn: R5. CLAIM", r5_only),
+        ("R5 is withdrawn. It remains valid. CLAIM", r5_only),
+    ):
+        assert validate.retracted_hits(text, patterns), text
+
+    for text, patterns in (
+        ("Two statements are withdrawn (R4, R5). CLAIM", pair_patterns),
+        ("R5 is withdrawn. The label is not mentioned again. CLAIM", r5_only),
+        ("R5 is withdrawn. The retraction is recorded in R5. CLAIM", r5_only),
+        ("R5 is withdrawn. However, this correction is incomplete. CLAIM", r5_only),
+        ("This correction withdraws R5. CLAIM", r5_only),
+    ):
+        assert validate.retracted_hits(text, patterns) == [], text
 
 
 def test_html_character_references_do_not_hide_retracted_wording() -> None:

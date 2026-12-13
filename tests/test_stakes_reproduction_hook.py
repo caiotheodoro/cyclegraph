@@ -27,7 +27,12 @@ import stakes  # noqa: E402
 import canonical_numeric_runtime as canonical_runtime  # noqa: E402
 from tests.machine_fixtures import (  # noqa: E402
     canonical_runtime_corroboration_pass,
+    fake_successful_command_record,
+    passing_input_custody,
     passing_package_wheel_identities,
+    passing_raft_checkpoint_preflight,
+    passing_semantic_comparison,
+    passing_torch_preflight_record,
     synthetic_machine_fingerprint,
 )
 from canonical_numeric_runtime import CANONICAL_CONTAINER  # noqa: E402
@@ -52,6 +57,8 @@ def _pin_reproducing_runtime(monkeypatch: pytest.MonkeyPatch, tmp_path: Path) ->
     monkeypatch.setattr(reproduce, "runtime_platform", lambda: ("Linux", "x86_64"))
     monkeypatch.setattr(reproduce, "host_fingerprint", synthetic_machine_fingerprint)
     monkeypatch.setattr(reproduction_evidence, "host_fingerprint", synthetic_machine_fingerprint)
+    monkeypatch.setattr(reproduction_evidence.platform, "python_version",
+                        lambda: CANONICAL_CONTAINER["python"])
     marker = tmp_path / "canonical-container.json"
     marker.write_text(json.dumps(CANONICAL_CONTAINER))
     monkeypatch.setattr(canonical_runtime, "CANONICAL_CONTAINER_FILE", marker)
@@ -64,7 +71,7 @@ def _pin_reproducing_runtime(monkeypatch: pytest.MonkeyPatch, tmp_path: Path) ->
         reproduction_evidence, "package_wheel_identities",
         lambda: passing_package_wheel_identities(reproduction_evidence.PACKAGE_IDENTITY_KEYS))
     monkeypatch.setattr(reproduce, "canonical_cpu_mismatches", lambda: [])
-    monkeypatch.setattr(reproduce, "raft_checkpoint_preflight", lambda root: ([], {}))
+    monkeypatch.setattr(reproduce, "raft_checkpoint_preflight", lambda root: ([], passing_raft_checkpoint_preflight()))
     image_id = "sha256:" + "a" * 64
     monkeypatch.setenv("CYCLEGRAPH_REPRO_IMAGE_ID", image_id)
     monkeypatch.setenv("CYCLEGRAPH_REPRO_IMAGE_REPO_DIGESTS", "[]")
@@ -131,11 +138,13 @@ def test_reproduce_hook_runs_inside_the_isolated_copy_after_the_export_checks(
     _pin_reproducing_runtime(monkeypatch, tmp_path)
 
     def fake_run(argv: list[str], cwd: Path, env: dict[str, str] | None = None,
-                 **kwargs: object) -> None:
+                 **kwargs: object) -> dict[str, object] | None:
         assert cwd != ROOT
         commands.append(argv)
         workspaces.append(cwd)
         _regenerate_expected_outputs(argv, cwd)
+        return fake_successful_command_record(
+            argv, cwd, kwargs.get("evidence_dir"), str(kwargs.get("step_name", "command")))
 
     monkeypatch.setattr(reproduce, "run", fake_run)
     before = reproduce.fingerprint_protected(ROOT)
@@ -186,6 +195,8 @@ def _fake_semantic_driver(monkeypatch: pytest.MonkeyPatch) -> list[list[str]]:
     monkeypatch.setattr(reproduce, "host_fingerprint", synthetic_machine_fingerprint)
     monkeypatch.setattr(replicate_semantic, "host_fingerprint", synthetic_machine_fingerprint)
     monkeypatch.setattr(reproduction_evidence, "host_fingerprint", synthetic_machine_fingerprint)
+    monkeypatch.setattr(reproduction_evidence.platform, "python_version",
+                        lambda: CANONICAL_CONTAINER["python"])
     monkeypatch.setattr(
         reproduction_evidence, "canonical_container_runtime_corroboration",
         lambda: canonical_runtime_corroboration_pass(CANONICAL_CONTAINER))
@@ -201,13 +212,12 @@ def _fake_semantic_driver(monkeypatch: pytest.MonkeyPatch) -> list[list[str]]:
     monkeypatch.setattr(reproduce, "runtime_platform", lambda: ("Linux", "x86_64"))
     monkeypatch.setattr(reproduce, "runtime_refusals", lambda *args: [])
     monkeypatch.setattr(reproduce, "declared_numeric_runtime_refusals", lambda root: [])
-    monkeypatch.setattr(reproduce, "raft_checkpoint_preflight", lambda root: ([], {}))
+    monkeypatch.setattr(reproduce, "raft_checkpoint_preflight", lambda root: ([], passing_raft_checkpoint_preflight()))
     monkeypatch.setattr(replicate_semantic, "canonical_container_mismatches", lambda: [])
     monkeypatch.setattr(replicate_semantic, "canonical_cpu_mismatches", lambda: [])
     monkeypatch.setattr(
         replicate_semantic, "compare_artifact_files",
-        lambda reference, regenerated, spec: {"failures": [], "byte_equal": False,
-                                              "diagnostics": []})
+        lambda reference, regenerated, spec: passing_semantic_comparison(byte_equal=False))
 
     def fake_copy_tracked_tree(workspace: Path) -> dict[str, object]:
         for relative in reproduce.PROTECTED:
@@ -217,21 +227,12 @@ def _fake_semantic_driver(monkeypatch: pytest.MonkeyPatch) -> list[list[str]]:
         contract = workspace / "scripts" / "semantic_reproduction_contract.json"
         contract.parent.mkdir(parents=True, exist_ok=True)
         contract.write_bytes((ROOT / "scripts" / "semantic_reproduction_contract.json").read_bytes())
-        return {"method": "fixture copy"}
+        commit = subprocess.check_output(["git", "rev-parse", "HEAD"], cwd=ROOT, text=True).strip()
+        tree = subprocess.check_output(["git", "rev-parse", "HEAD^{tree}"], cwd=ROOT, text=True).strip()
+        return passing_input_custody(commit, tree)
 
     monkeypatch.setattr(reproduce, "copy_tracked_tree", fake_copy_tracked_tree)
-    valid_record = {
-        "verdict": "pass",
-        "exact_contract": {
-            "match": True,
-            "mode": "semantic-diagnostic",
-            "numerical_output_hash_mismatches": [],
-        },
-        "torch_component_diagnostics": {"components": {
-            name: {"output_sha256": "d" * 64, "output_bytes": 4}
-            for name in ("convolution", "gemm_reduction", "interpolation", "arithmetic")
-        }},
-    }
+    valid_record = passing_torch_preflight_record(synthetic_machine_fingerprint())
     calls: list[list[str]] = []
 
     def fake_run(argv: list[str], cwd: Path, env: dict[str, str]) -> tuple[int, str]:

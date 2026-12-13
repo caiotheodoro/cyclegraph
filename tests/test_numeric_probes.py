@@ -11,7 +11,7 @@ import subprocess
 import sys
 from collections.abc import Callable
 from pathlib import Path
-from typing import Any
+from typing import Any, cast
 
 import pytest
 
@@ -164,6 +164,33 @@ def _entry(payload: bytes, *, output_bytes: int | None = None) -> dict[str, obje
     }
 
 
+def test_probe_input_schema_comparison_uses_exact_json_types() -> None:
+    contract, _ = probes.load_contract(ROOT)
+    probes._check_contract_static(contract)
+    expected = {
+        name: value for name, value in contract["probes"].items()
+        if not name.startswith(probes.TORCH_PROBE_PREFIX)
+    }
+    name = next(iter(expected))
+    schema = expected[name]["input_schema"]
+    assert isinstance(schema, dict)
+
+    def with_scalar(value: object) -> tuple[dict[str, Any], dict[str, Any]]:
+        actual = json.loads(json.dumps(expected))
+        actual[name]["input_schema"] = {"probe_scalar": value}
+        expected_schema = {"probe_scalar": True if value != 0 else False}
+        expected_copy = json.loads(json.dumps(expected))
+        expected_copy[name]["input_schema"] = expected_schema
+        return actual, expected_copy
+
+    for confused in (1, 1.0):
+        actual, expected_copy = with_scalar(confused)
+        assert probes.compare_probe_entry_differences(expected_copy, actual)
+
+    bool_actual, bool_expected = with_scalar(True)
+    assert probes.compare_probe_entry_differences(bool_expected, bool_actual) == []
+
+
 def test_probe_comparison_detects_bit_mutation_truncation_and_absent_key() -> None:
     expected = {"probe": _entry(b"abcdef")}
     assert probes.compare_probe_entries(expected, {"probe": _entry(b"abcdef")}) == []
@@ -314,6 +341,53 @@ def test_probe_contract_wrong_output_descriptor_shape_fails_typed(tmp_path: Path
     contract_path.write_text(json.dumps(source))
     with pytest.raises(probes.ProbeContractError, match="exact declared key set"):
         probes.expected_probe_manifest(tmp_path)
+
+
+def test_byte_probe_verification_applies_shape_admission_before_comparison(
+        monkeypatch: pytest.MonkeyPatch) -> None:
+    contract, _ = probes.load_contract(ROOT)
+    probes._check_contract_static(contract)
+
+    def entries(torch_only: bool) -> dict[str, Any]:
+        return cast(dict[str, Any], json.loads(json.dumps({
+            name: value for name, value in contract["probes"].items()
+            if name.startswith(probes.TORCH_PROBE_PREFIX) == torch_only
+        })))
+
+    non_torch = entries(False)
+    first_non_torch = next(iter(non_torch))
+    non_torch[first_non_torch]["unexpected_control"] = "hostile"
+    monkeypatch.setattr(probes, "non_torch_probe_entries", lambda: non_torch)
+    with pytest.raises(probes.ProbeContractError,
+                       match="actual non-torch probe readback is malformed"):
+        probes.verify_non_torch_probes(ROOT)
+
+    torch_entries = entries(True)
+    first_torch = next(iter(torch_entries))
+    shape = torch_entries[first_torch]["output_descriptors"][0]["shape"]
+    shape[0] = bool(shape[0])
+    monkeypatch.setattr(probes, "torch_probe_entries", lambda torch: torch_entries)
+    with pytest.raises(probes.ProbeContractError,
+                       match="actual torch probe readback is malformed"):
+        probes.verify_torch_probes(object(), ROOT)
+
+
+def test_probe_contract_descriptor_values_use_the_declared_vocabulary(tmp_path: Path) -> None:
+    source = json.loads((ROOT / probes.CONTRACT_RELATIVE_PATH).read_text())
+    first = next(iter(source["probes"]))
+    contract_path = tmp_path / probes.CONTRACT_RELATIVE_PATH
+    contract_path.parent.mkdir(parents=True)
+    for key, value in (
+            ("dtype", "complex256"),
+            ("endianness", "middle"),
+            ("memory_order", "astral"),
+            ("nan_rule", "sometimes")):
+        payload = json.loads(json.dumps(source))
+        payload["probes"][first]["output_descriptors"][0][key] = value
+        contract_path.write_text(json.dumps(payload))
+        with pytest.raises(probes.ProbeContractError,
+                           match="outside the declared descriptor vocabulary"):
+            probes.expected_probe_manifest(tmp_path)
 
 
 def test_probe_contract_schema_versions_and_top_level_keys_are_closed_and_exactly_typed(

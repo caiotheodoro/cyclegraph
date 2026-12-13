@@ -502,6 +502,8 @@ def _pin_machine_image_identity(monkeypatch: pytest.MonkeyPatch) -> None:
     import reproduction_evidence
 
     monkeypatch.setattr(reproduction_evidence, "host_fingerprint", synthetic_machine_fingerprint)
+    monkeypatch.setattr(reproduction_evidence.platform, "python_version",
+                        lambda: canonical_runtime.CANONICAL_CONTAINER["python"])
     monkeypatch.setattr(
         reproduction_evidence, "canonical_container_runtime_corroboration",
         lambda: canonical_runtime_corroboration_pass(canonical_runtime.CANONICAL_CONTAINER))
@@ -563,6 +565,246 @@ def test_machine_class_evidence_validator_rejects_values_that_cannot_round_trip_
     non_json["nested_probe"] = b"raw"
     failures = reproduction_evidence.machine_class_evidence_failures(non_json, lane)
     assert any("not a JSON value" in failure for failure in failures)
+
+
+def _complete_lane_record(monkeypatch: pytest.MonkeyPatch, lane: str) -> dict[str, object]:
+    """A compact schema-complete synthetic passing lane record for admission regression tests."""
+    import hashlib
+
+    import reproduction_evidence
+
+    _pin_machine_image_identity(monkeypatch)
+    report = reproduction_evidence.machine_class_evidence(
+        lane, reproduction_evidence.source_identity(_MachineEvidenceSource()))
+    fingerprint = synthetic_machine_fingerprint()
+    entry = {
+        "archive_mode": "0644",
+        "git_mode": "100644",
+        "git_object_id": "7" * 40,
+        "mode": "0644",
+        "object_hash_verified": True,
+        "path": "input.py",
+        "sha256": "8" * 64,
+        "size": 1,
+    }
+    entries = [entry]
+    manifest = hashlib.sha256(json.dumps(entries, sort_keys=True, separators=(",", ":")).encode()).hexdigest()
+    custody = {
+        "archive_bytes": 100,
+        "archive_sha256": "9" * 64,
+        "blob_object_hashes_verified": True,
+        "entries": entries,
+        "head_commit": "a" * 40,
+        "head_revision": "a" * 40,
+        "head_tree": "9" * 40,
+        "input_manifest_sha256": manifest,
+        "method": "git archive HEAD",
+        "object_format": "sha1",
+        "replacement_objects_disabled": True,
+        "tracked_file_count": 1,
+        "untracked_files_copied": False,
+        "working_tree_bytes_copied": False,
+    }
+    raft = {
+        "acquisition_boundary": "wrapper preflight only",
+        "actual_bytes": 4006189,
+        "actual_sha256": "01064c6dba73b0fc9fc8edf772248560a00a3acfd62ac6677e9eeebad9680e27",
+        "checkpoint_location": "TORCH_HOME/hub/checkpoints",
+        "checkpoint_name": "raft_small_C_T_V2-01064c6d.pth",
+        "expected_artifact_sha256": "01064c6dba73b0fc9fc8edf772248560a00a3acfd62ac6677e9eeebad9680e27",
+        "registered_bytes": 4006189,
+        "registered_sha256": "01064c6dba73b0fc9fc8edf772248560a00a3acfd62ac6677e9eeebad9680e27",
+        "status": "pass",
+        "verified_before_model_construction": True,
+    }
+    report.update({
+        "host_fingerprint": copy.deepcopy(fingerprint),
+        "host_fingerprint_end": copy.deepcopy(fingerprint),
+        "host_fingerprint_stability": {"compared": True, "mismatches": [], "stable": True},
+        "input_custody": custody,
+        "raft_checkpoint_preflight": raft,
+        "failures": [],
+    })
+    if lane == reproduction_evidence.BYTE_REPRODUCTION_LANE:
+        fingerprints = {
+            "results/flow_gain_seeds.json": ["a" * 64, 1],
+            "results/flow_gain_seed_intervals.json": ["b" * 64, 1],
+            "docs/assets/fig-flow-gain-light.svg": ["c" * 64, 1],
+            "docs/assets/fig-flow-gain-dark.svg": ["d" * 64, 1],
+        }
+        report.update({
+            "independence": "implementation-generated; independent verification not implied",
+            "machine_class_scope_only": True,
+            "arbitrary_host_byte_equality_claimed": False,
+            "scientific_or_exposure_claimed": False,
+            "started_at_utc": "2026-12-13T00:00:00Z",
+            "ended_at_utc": "2026-12-13T00:00:01Z",
+            "evidence_directory": "/evidence",
+            "raw_logs_preserved": True,
+            "environment_recorded": False,
+            "duration_seconds": 1.0,
+            "input_tree_status": {
+                "problems": [],
+                "staged_changes_refused": True,
+                "strict_clean_tree_required": True,
+                "untracked_nonignored_files_refused": True,
+            },
+            "postrun_input_tree_status": {
+                "head_matches_extracted_input": True,
+                "head_revision": "a" * 40,
+                "problems": [],
+            },
+            "baseline_protected_fingerprints": copy.deepcopy(fingerprints),
+            "extracted_protected_fingerprints": copy.deepcopy(fingerprints),
+            "reproduced_protected_fingerprints": copy.deepcopy(fingerprints),
+            "postrun_real_protected_fingerprints": copy.deepcopy(fingerprints),
+            "byte_comparison": {
+                "byte_equal": True,
+                "comparison": "sha256 plus exact byte length",
+                "protected_mismatches": [],
+            },
+            "runtime_refusals": [],
+            "commands": [{
+                "argv": ["python", "scripts/measure_flow_gain_seeds.py"],
+                "cwd": "/tmp/input",
+                "duration_seconds": 1.0,
+                "environment_not_recorded_reason": "secrets",
+                "environment_recorded": False,
+                "exit_code": 0,
+                "started_at_utc": "2026-12-13T00:00:00Z",
+                "stderr_log": {"bytes": 0, "path": "stderr.log", "sha256": "e" * 64},
+                "stdout_log": {"bytes": 0, "path": "stdout.log", "sha256": "f" * 64},
+            }],
+            "verdict": "pass-machine-class-scoped-byte-equality",
+        })
+        return report
+
+    comparison_row = {
+        "byte_equal": True,
+        "diagnostics": [],
+        "failures": [],
+        "movements": [],
+        "reference": "/work/results/x.json",
+        "reference_sha256": "1" * 64,
+        "regenerated": "/tmp/results/x.json",
+        "regenerated_sha256": "1" * 64,
+        "verdict": "pass",
+    }
+    report.update({
+        "decision": "docs/DECISIONS.md D119",
+        "input_tree_status": {
+            "problems": [],
+            "source_input_resolution_error": None,
+            "staged_changes_refused": True,
+            "strict_clean_tree_required": True,
+            "untracked_nonignored_files_refused": True,
+        },
+        "contract_sha256": "2" * 64,
+        "contract_source": "committed-input extraction",
+        "torch_preflight": {
+            "contract_sha256": "3" * 64,
+            "exact_contract": {
+                "match": True,
+                "mode": "semantic-diagnostic",
+                "numerical_output_hash_mismatches": [],
+                "what_this_is": "probe provenance",
+            },
+            "host_fingerprint": copy.deepcopy(fingerprint),
+            "schema_version": 1,
+            "torch_component_diagnostics": {
+                "components": {
+                    name: {"output_bytes": 1, "output_sha256": "5" * 64}
+                    for name in ("arithmetic", "convolution", "gemm_reduction", "interpolation")
+                },
+                "purpose": "diagnostic",
+            },
+            "torch_probe_manifest": {
+                "contract_path": "scripts/canonical_numeric_probe_contract.json",
+                "contract_sha256": "6" * 64,
+                "probes": {
+                    "torch_kernels": {
+                        "input_bytes": 1,
+                        "input_schema": {
+                            "cases": ["fixed probe"],
+                            "construction": "fixed tensors",
+                            "not_a_full_raft_inference_probe": True,
+                        },
+                        "input_sha256": "7" * 64,
+                        "output_bytes": 1,
+                        "output_descriptors": [{
+                            "dtype": "float32",
+                            "endianness": "little",
+                            "memory_order": "C",
+                            "nan_rule": "exact output bytes; NaN payload bits are preserved and never float-compared",
+                            "shape": [1],
+                        }],
+                        "output_sha256": "8" * 64,
+                    },
+                },
+                "schema_version": 1,
+            },
+            "torch_version": "fixture",
+            "verdict": "pass",
+            "what_this_is": "preflight",
+        },
+        "probe_exact_contract_provenance": {
+            "artifact_probe_hash_diagnostics": [],
+            "torch_preflight_exact_contract_match": True,
+            "torch_preflight_numerical_output_hash_mismatches": [],
+            "torch_preflight_verdict": "pass",
+            "what_this_is": "probe provenance",
+        },
+        "semantic_comparisons": {
+            "results/flow_gain_seeds.json": copy.deepcopy(comparison_row),
+            "results/flow_gain_seed_intervals.json": copy.deepcopy(comparison_row),
+        },
+        "downstream_byte_provenance": {
+            "paper/generated/numbers.tex": {
+                "byte_equal": True,
+                "reference_sha256": "4" * 64,
+                "regenerated_sha256": "4" * 64,
+            },
+        },
+        "downstream_consistency": {
+            "failures": [],
+            "verdict": "pass",
+            "what_this_is": "downstream",
+        },
+        "verdict": "pass",
+    })
+    return report
+
+
+def test_full_lane_record_schema_rejects_garbled_operational_custody(
+        monkeypatch: pytest.MonkeyPatch) -> None:
+    """A passing full execution record may not carry arbitrary unstructured lane payloads."""
+    import reproduction_evidence
+
+    for lane in (reproduction_evidence.BYTE_REPRODUCTION_LANE,
+                 reproduction_evidence.SEMANTIC_REPLICATION_LANE):
+        positive = _complete_lane_record(monkeypatch, lane)
+        assert reproduction_evidence.machine_class_evidence_failures(positive, lane) == []
+        for key in ("input_tree_status", "raft_checkpoint_preflight", "input_custody"):
+            mutant = copy.deepcopy(positive)
+            mutant[key] = "garbage"
+            assert reproduction_evidence.machine_class_evidence_failures(mutant, lane)
+
+    byte_positive = _complete_lane_record(
+        monkeypatch, reproduction_evidence.BYTE_REPRODUCTION_LANE)
+    for key in ("byte_comparison", "commands", "baseline_protected_fingerprints"):
+        mutant = copy.deepcopy(byte_positive)
+        mutant[key] = "garbage"
+        assert reproduction_evidence.machine_class_evidence_failures(
+            mutant, reproduction_evidence.BYTE_REPRODUCTION_LANE)
+
+    semantic_positive = _complete_lane_record(
+        monkeypatch, reproduction_evidence.SEMANTIC_REPLICATION_LANE)
+    for key in ("torch_preflight", "probe_exact_contract_provenance", "semantic_comparisons",
+                "downstream_byte_provenance", "downstream_consistency"):
+        mutant = copy.deepcopy(semantic_positive)
+        mutant[key] = "garbage"
+        assert reproduction_evidence.machine_class_evidence_failures(
+            mutant, reproduction_evidence.SEMANTIC_REPLICATION_LANE)
 
 
 def test_malformed_image_config_types_are_redacted_not_emitted(
@@ -990,6 +1232,19 @@ def test_machine_class_evidence_rejects_internal_identity_inconsistencies(
             "numpy"].update({"unexpected_canary": "raw"}),
         lambda mutant: mutant["environment_identity"]["host_fingerprint"]["cpu"][
             "heterogeneous_identity_fields"].update({"unexpected_canary": ["raw"]}),
+        lambda mutant: mutant["environment_identity"]["host_fingerprint"]["cpu"].update(
+            {"distinct_flag_sets": 2, "homogeneous_flags": True}),
+        lambda mutant: mutant["environment_identity"]["host_fingerprint"]["cpu"].update(
+            {"processor_count": 1, "distinct_flag_sets": 2, "homogeneous_flags": False}),
+        lambda mutant: mutant["environment_identity"]["host_fingerprint"]["cpu"].update(
+            {"siblings_values": ["2", "1", "1"]}),
+        lambda mutant: mutant["environment_identity"]["host_fingerprint"].update(
+            {"python": "3.11.0"}),
+        lambda mutant: mutant["environment_identity"]["host_fingerprint"]["kernel"].update(
+            {"system": "Darwin"}),
+        lambda mutant: mutant["environment_identity"]["host_fingerprint"].update(
+            {"canonical_container_marker": {"image": "wrong-image", "platform": "linux/amd64",
+                                            "python": "3.11.18", "glibc": "2.36"}}),
         lambda mutant: mutant["environment_identity"]["host_fingerprint"].update(
             {"canonical_container_marker": {"image": "x", "platform": "y", "python": "z",
                                             "glibc": "2.36", "unexpected_canary": "raw"}}),
@@ -997,6 +1252,14 @@ def test_machine_class_evidence_rejects_internal_identity_inconsistencies(
             float("inf")),
         lambda mutant: mutant["environment_identity"][
             "canonical_container_runtime_corroboration"]["mismatches"].append("glibc changed"),
+        lambda mutant: mutant["environment_identity"][
+            "canonical_container_runtime_corroboration"].update({"python": "3.11.0"}),
+        lambda mutant: mutant["environment_identity"][
+            "canonical_container_runtime_corroboration"].update({"corroborated_fields": []}),
+        lambda mutant: mutant["environment_identity"][
+            "canonical_container_runtime_corroboration"].update(
+                {"self_attested_residual_fields": []}),
+        lambda mutant: mutant["environment_identity"].update({"python_version": "3.11.0"}),
         lambda mutant: mutant["environment_identity"]["package_wheel_identities"].update(
             {"torch": {"status": "absent"}}),
         lambda mutant: mutant["image_identity"].update(

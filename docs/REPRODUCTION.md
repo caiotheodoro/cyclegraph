@@ -272,8 +272,15 @@ regular UTF-8 inputs with duplicate allowlist paths rejected; validation Git enu
 ambient repository-selection/config/fsmonitor state; HTML-decoded Unicode marks/control-use characters do
 not split exact visible text, PDF dehyphenation covers Unicode dash punctuation, flow-mapping explicit YAML
 keys are scanned, unhashable hostile comparator values are typed schema failures; non-JSON serialization
-failures are typed refusals, and comparator/probe numeric constants use exact-type equality rather
-than Python boolean/float equality. The gates remain
+failures are typed refusals, comparator/probe numeric constants use exact-type equality rather
+than Python boolean/float equality, null-only and backslash-continuation YAML explicit keys are scanned,
+modal/conditional/partial withdrawal wordings and malformed or count-inconsistent coordination do not excuse a hit,
+machine-evidence runtime corroboration facts must match the canonical contract rather than merely carrying an empty mismatch list,
+track-metrics objects are closed to their exact registered keys, cyclic auxiliary objects are not finite JSON evidence,
+probe descriptors use their declared vocabulary before exact contract comparison, byte-lane probe verification shape-admits actual readbacks before comparison,
+sentence punctuation does not launder a later direct denial or continued-validity qualification of a withdrawal, while mere citation of the retraction record remains admissible,
+probe input-schema comparison uses exact JSON types, host fingerprints reject internally inconsistent homogeneity/container-marker facts,
+repository digest names use the declared grammar, and cyclic machine evidence is a typed admission failure rather than an equality-comparison crash. D183 closes full lane-record operational custody shapes as well: a pass may not carry arbitrary strings or objects in input-tree status, RAFT preflight, input custody, command rows, protected fingerprints, probe provenance, semantic comparisons or downstream consistency; critical digest/count/path/object shapes and pass-internal consistency are validated before success. These lane-record checks are internal consistency controls, not independent proof of host time, command output or measurement correctness. The gates remain
 lexical tripwires, not natural-language proof or a complete YAML parser. D178 further requires a passing byte or semantic lane to carry a
 complete schema-v2 evidence object for its exact lane; malformed or incomplete evidence turns
 an otherwise positive numerical comparison into `fail-machine-class-evidence-incomplete`, and

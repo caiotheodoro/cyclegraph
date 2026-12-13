@@ -499,11 +499,18 @@ _PILOT_YAML_EXPLICIT_KEY = re.compile(
     r"""^[ \t]*\?[ \t]+(?:[&!]\S+[ \t]+)*["']?(%s)["']?[ \t]*(?:\#[^\r\n]*)?\r?\n[ \t]*:""" % _PILOT_NAME,
     re.MULTILINE)
 _PILOT_YAML_EXPLICIT_MULTILINE_KEY = re.compile(
-    r"""^[ \t]*\?[ \t]*(?:\#[^\r\n]*)?\r?\n[ \t]+(?:[&!]\S+[ \t]+)*["']?(%s)["']?[ \t]*"""
-    r"""(?:\#[^\r\n]*)?\r?\n[ \t]*:""" % _PILOT_NAME,
+    r"""^[ \t]*(?:-[ \t]+)*\?[ \t]*(?:\#[^\r\n]*)?\r?\n[ \t]+"""
+    r"""(?:[&!]\S+[ \t]+)*["']?(%s)["']?[ \t]*(?:\#[^\r\n]*)?(?:\r?\n[ \t]*:)?""" % _PILOT_NAME,
     re.MULTILINE)
 _PILOT_YAML_FLOW_EXPLICIT_KEY = re.compile(
     r"""[{,][ \t\r\n]*\?[ \t\r\n]*(?:[&!]\S+[ \t\r\n]+)*["']?(%s)["']?[ \t\r\n]*:""" % _PILOT_NAME)
+# A bare explicit YAML key is still a key; its value is null. Treat null as a cell rather
+# than permitting a schema-shaped spelling to bypass a gate whose own contract counts nulls.
+_PILOT_YAML_EXPLICIT_NULL_KEY = re.compile(
+    r"""^[ \t]*(?:-[ \t]+)*\?[ \t]+(?:[&!]\S+[ \t]+)*["']?(%s)["']?[ \t]*(?:\#[^\r\n]*)?$""" % _PILOT_NAME,
+    re.MULTILINE)
+_PILOT_YAML_FLOW_EXPLICIT_NULL_KEY = re.compile(
+    r"""[{,][ \t\r\n]*\?[ \t\r\n]*(?:[&!]\S+[ \t\r\n]+)*["']?(%s)["']?[ \t\r\n]*(?=[,}])""" % _PILOT_NAME)
 _PILOT_YAML_ANCHORED_KEY = re.compile(
     r"""(?:^[ \t]*(?:-[ \t]+)*|[{,][ \t]*)(?:[&!][^\s,{}\[\]]+[ \t]+)+"""
     r"""["']?(%s)["']?[ \t]*:""" % _PILOT_NAME,
@@ -614,6 +621,11 @@ def _yaml_escape_expanded(text: str) -> str:
     return re.sub(r"\\U([0-9a-fA-F]{8})", long, text)
 
 
+def _yaml_continuation_expanded(text: str) -> str:
+    """A scan variant joining YAML double-quoted backslash-newline continuations."""
+    return re.sub(r"\\[ \t]*\r?\n[ \t]*", "", text)
+
+
 def _yaml_pilot_fields(text: str) -> set[str]:
     """Pilot fields that are keys in a YAML file. A key with an inline value, a key with a
     block under it and a key with nothing after it (YAML's null) are all counted, as JSON's
@@ -621,8 +633,12 @@ def _yaml_pilot_fields(text: str) -> set[str]:
     pattern is enough for a key and a colon."""
     patterns = (_PILOT_YAML_KEY, _PILOT_YAML_EXPLICIT_KEY,
                 _PILOT_YAML_EXPLICIT_MULTILINE_KEY, _PILOT_YAML_FLOW_EXPLICIT_KEY,
+                _PILOT_YAML_EXPLICIT_NULL_KEY, _PILOT_YAML_FLOW_EXPLICIT_NULL_KEY,
                 _PILOT_YAML_ANCHORED_KEY)
-    return {m.group(1) for variant in (text, _yaml_escape_expanded(text))
+    escaped = _yaml_escape_expanded(text)
+    continued = _yaml_continuation_expanded(text)
+    escaped_continued = _yaml_escape_expanded(continued)
+    return {m.group(1) for variant in (text, escaped, continued, escaped_continued)
             for pattern in patterns for m in pattern.finditer(variant)}
 
 
@@ -813,8 +829,11 @@ def _plural_parenthetical_label_list_state(
     sentence_end = (closing + 1 + sentence_end_match.start()
                     if sentence_end_match is not None else len(window))
     sentence = window[sentence_start:sentence_end]
-    trailing_after_list = window[closing + 1:sentence_end]
-    if re.search(r"\bR\d+\b", trailing_after_list):
+    # Sentence punctuation does not launder a direct denial or continued-validity claim.
+    # Mere later citation of the retraction label is not itself a reversal: legitimate
+    # corrections cite their own retraction records while explaining the replacement claim.
+    trailing_after_list = window[closing + 1:]
+    if _post_coupling_invalidates(window, closing + 1, number):
         return False
     continued_validity = re.compile(
         r"\b(?:is|are|was|were|remains?|continues?|still)\s+"
@@ -837,6 +856,37 @@ def _plural_parenthetical_label_list_state(
             and len(labels) == expected_count and len(set(labels)) == len(labels))
 
 
+def _post_coupling_invalidates(window: str, start: int, number: str) -> bool:
+    """Whether later text directly reverses or continues the exact withdrawn label.
+
+    Sentence punctuation does not launder a denial: `R5 is withdrawn. R5 remains valid.`
+    cannot be used as a completed withdrawal of R5. Mere re-citation of the label is not a
+    reversal because legitimate corrections cite their retraction records; the screen is for
+    direct negated-withdrawal or continued-validity constructions only.
+    """
+    trailing = window[start:]
+    escaped = re.escape(number)
+    negated_withdrawal = re.compile(
+        rf"\b{escaped}\b[^.!?]{{0,100}}?\b(?:is|are|was|were)\s+"
+        r"(?:not|never|no\s+longer)(?:\s+\w+){0,2}?\s+(?:withdrawn|retracted)\b", re.I)
+    if negated_withdrawal.search(trailing):
+        return True
+    reverse_order_denial = re.compile(
+        rf"\b(?:not|never)\s+(?:withdrawn|retracted)\s*:\s*{escaped}\b", re.I)
+    if reverse_order_denial.search(trailing):
+        return True
+    labelled_validity = re.compile(
+        rf"\b{escaped}\b[^.!?]{{0,100}}?\b(?:is|are|was|were|remains?|continues?|still)\s+"
+        r"(?:to\s+)?(?:still\s+)?(?:valid|correct|true|supported|holds?|stands?)\b", re.I)
+    if labelled_validity.search(trailing):
+        return True
+    unlabelled_validity = re.compile(
+        r"\b(?:it|this|that|the\s+(?:claim|statement|row|mechanism))\b[^.!?]{0,100}?"
+        r"\b(?:is|are|was|were|remains?|continues?|still)\s+"
+        r"(?:to\s+)?(?:still\s+)?(?:valid|correct|true|supported|holds?|stands?)\b", re.I)
+    return unlabelled_validity.search(trailing) is not None
+
+
 def _shared_plural_parenthetical_label_list(
         window: str, strong_at: int, target_at: int, number: str) -> bool:
     """Whether a plural withdrawal sentence explicitly couples a parenthesized label list."""
@@ -849,10 +899,13 @@ def _structurally_coordinated_label_gap(gap: str) -> bool:
     `R1, R2 and R3` or `: R1, R2 and` may couple one withdrawal verb to several exact labels; `or` is ambiguous and may not.
     Ordinary prose, a semicolon clause boundary, or another verb between labels may not.
     """
-    if "(" in gap or ")" in gap:
-        return False
+    if re.fullmatch(r"[\s,:\[\]()]+", gap) is not None:
+        return True
+    # Every other label in the gap must be separated from the target by an explicit comma
+    # or conjunction. Bare whitespace or a second verb (`R4 are R5`) is not coordination.
     return re.fullmatch(
-        r"(?:[\s,:\[\]]|\bR\d+\b|\band\b|\bare\b|\bwere\b)+", gap, re.I) is not None
+        r"[\s,:\[\]()]*(?:\bR\d+\b(?:\s*,\s*|\s+and\s+))*",
+        gap, re.I) is not None
 
 
 def _subject_coupling_gap(gap: str) -> bool:
@@ -914,13 +967,16 @@ def _withdrawal_excuses(label: str, window: str) -> bool:
             plural_state = _plural_parenthetical_label_list_state(
                 window, strong_at, target_at, number)
             shared_plural = plural_state is True
+            subject_coupled = False
             if number_match.start() < strong_match.start():
-                if not _subject_coupling_gap(coupling_gap):
+                subject_coupled = _subject_coupling_gap(coupling_gap)
+                if not subject_coupled:
                     continue
             elif not shared_plural and (
                     plural_state is False or not _object_coupling_gap(coupling_gap)):
                 continue
             if (other_gap_labels
+                    and not subject_coupled
                     and not _structurally_coordinated_label_gap(coupling_gap)
                     and not shared_plural):
                 continue
@@ -935,6 +991,9 @@ def _withdrawal_excuses(label: str, window: str) -> bool:
                     trailing_clause = trailing_clause[coordinated.end():]
                 if re.search(r"[A-Za-z0-9]", trailing_clause):
                     continue
+                if sentence_end is not None and _post_coupling_invalidates(
+                        window, target_end + sentence_end.end(), number):
+                    continue
             if number_match.start() < strong_match.start():
                 strong_end = strong_at + len(strong_match.group(0))
                 trailing_after_strong = window[strong_end:]
@@ -943,6 +1002,9 @@ def _withdrawal_excuses(label: str, window: str) -> bool:
                     trailing_after_strong = trailing_after_strong[:trailing_end.start()]
                 trailing_words = trailing_after_strong.strip(" \t\r\n,;:")
                 if trailing_words.lower() not in ("", "here", "in this correction", "in this document"):
+                    continue
+                if trailing_end is not None and _post_coupling_invalidates(
+                        window, strong_end + trailing_end.end(), number):
                     continue
             prefix = window[:strong_at]
             sentence_breaks = list(re.finditer(r"[.!?](?:\s|$)", prefix))
@@ -958,6 +1020,22 @@ def _withdrawal_excuses(label: str, window: str) -> bool:
             if re.search(r"\bor\b|\brather\s+than\b|\bonly\b|\bexcept\b|\beither\b|\bneither\b",
                          sentence_span, re.I):
                 continue
+            if re.search(
+                    r"\b(?:hypothetically|conditionally|partially|perhaps|possibly|"
+                    r"potentially|would|could|might|may|will|shall|should|can)\b|"
+                    r"\b(?:plans?|intends?|expects?|proposes?)\s+to\b", sentence_span, re.I):
+                continue
+            sentence_labels = re.findall(r"\bR\d+\b", sentence_span)
+            if len(sentence_labels) != len(set(sentence_labels)):
+                continue
+            counted = re.search(
+                r"\b(two|both|three|four)\s+(?:\w+\s+){0,2}?"
+                r"(?:statements|claims|retractions|corrections)\b", sentence_span, re.I)
+            if counted is not None:
+                expected_counts = {"two": 2, "both": 2, "three": 3, "four": 4}
+                expected_count = expected_counts[counted.group(1).lower()]
+                if len(sentence_labels) != expected_count:
+                    continue
             labels_before = re.findall(r"\bR\d+\b", prefix)
             if any(label != number for label in labels_before) and number not in labels_before:
                 continue

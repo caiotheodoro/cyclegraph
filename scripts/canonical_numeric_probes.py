@@ -519,6 +519,91 @@ def torch_probe_entries(torch: Any) -> dict[str, dict[str, object]]:
     }
 
 
+def exact_probe_json_equal(expected: object, actual: object) -> bool:
+    """Iterative exact-type equality for JSON-shaped probe metadata.
+
+    Python equality deliberately is not enough here: JSON booleans, integers and floats are
+    distinct schema values even when `True == 1` or `1 == 1.0`. Pair memoization keeps shared
+    acyclic metadata from exponential retraversal; cyclic input is simply not exact JSON.
+    """
+    if not probe_json_value_shape_valid(expected) or not probe_json_value_shape_valid(actual):
+        return False
+    pending: list[tuple[object, object]] = [(expected, actual)]
+    compared_pairs: set[tuple[int, int]] = set()
+    while pending:
+        left, right = pending.pop()
+        if type(left) is not type(right):
+            return False
+        if isinstance(left, dict):
+            assert isinstance(right, dict)
+            pair = (id(left), id(right))
+            if pair in compared_pairs:
+                continue
+            compared_pairs.add(pair)
+            if (set(left) != set(right)
+                    or not all(isinstance(key, str) for key in left)
+                    or not all(isinstance(key, str) for key in right)):
+                return False
+            pending.extend((left[key], right[key]) for key in left)
+            continue
+        if isinstance(left, list):
+            assert isinstance(right, list)
+            pair = (id(left), id(right))
+            if pair in compared_pairs:
+                continue
+            compared_pairs.add(pair)
+            if len(left) != len(right):
+                return False
+            pending.extend(zip(left, right, strict=True))
+            continue
+        if isinstance(left, float) and isinstance(right, float):
+            if left != right:
+                return False
+            continue
+        if left != right:
+            return False
+    return True
+
+
+def probe_json_value_shape_valid(value: object, depth: int = 0) -> bool:
+    """Whether an in-memory value is finite, acyclic, shallow JSON-shaped data.
+
+    This is iterative for the same reason strict file parsing is depth-limited: hostile
+    constructor output must become malformed evidence, not recursion or nontermination.
+    """
+    active: set[int] = set()
+    done: set[int] = set()
+    stack: list[tuple[object, int, bool]] = [(value, depth, True)]
+    while stack:
+        current, current_depth, entering = stack.pop()
+        if not isinstance(current, dict | list):
+            if current is None or isinstance(current, str | bool):
+                continue
+            if type(current) is int:
+                if abs(current) >= 10 ** 4300:
+                    return False
+                continue
+            if type(current) is float and math.isfinite(current):
+                continue
+            return False
+        marker = id(current)
+        if not entering:
+            active.remove(marker)
+            done.add(marker)
+            continue
+        if marker in active or current_depth >= 64:
+            return False
+        if marker in done:
+            continue
+        if isinstance(current, dict) and not all(isinstance(key, str) for key in current):
+            return False
+        active.add(marker)
+        stack.append((current, current_depth, False))
+        children = current.values() if isinstance(current, dict) else current
+        stack.extend((child, current_depth + 1, True) for child in children)
+    return True
+
+
 def compare_probe_entry_differences(
         expected: dict[str, dict[str, object]],
         actual: dict[str, dict[str, object]]) -> list[dict[str, object]]:
@@ -543,7 +628,7 @@ def compare_probe_entry_differences(
     )
     for name in sorted(set(expected) & set(actual)):
         for key in keys:
-            if actual[name].get(key) != expected[name].get(key):
+            if not exact_probe_json_equal(expected[name].get(key), actual[name].get(key)):
                 differences.append({
                     "probe": name,
                     "key": key,
@@ -592,6 +677,13 @@ PROBE_OUTPUT_DESCRIPTOR_KEYS = frozenset({
     "nan_rule",
     "shape",
 })
+PROBE_OUTPUT_DTYPES = frozenset({"float32", "float64", "uint8"})
+PROBE_OUTPUT_ENDIANNESS = frozenset({"little", "not-applicable"})
+PROBE_OUTPUT_MEMORY_ORDERS = frozenset({"C", "packed-struct-<d"})
+PROBE_OUTPUT_NAN_RULES = frozenset({
+    "exact IEEE-754 bit patterns; NaN payload bits are preserved",
+    "exact output bytes; NaN payload bits are preserved and never float-compared",
+})
 
 
 def probe_entry_shape_failures(
@@ -616,6 +708,8 @@ def probe_entry_shape_failures(
                 failures.append(f"{label} {key} is not a sha256 hex digest")
         if not isinstance(entry["input_schema"], dict):
             failures.append(f"{label} input_schema is not an object")
+        elif not probe_json_value_shape_valid(entry["input_schema"]):
+            failures.append(f"{label} input_schema is not finite acyclic JSON-shaped data")
         descriptors = entry["output_descriptors"]
         if not isinstance(descriptors, list) or not descriptors:
             failures.append(f"{label} output_descriptors is not a nonempty list")
@@ -628,6 +722,15 @@ def probe_entry_shape_failures(
             for key in ("dtype", "endianness", "memory_order", "nan_rule"):
                 if not isinstance(descriptor[key], str) or not descriptor[key]:
                     failures.append(f"{descriptor_label} {key} is not a nonempty string")
+                    continue
+                allowed = {
+                    "dtype": PROBE_OUTPUT_DTYPES,
+                    "endianness": PROBE_OUTPUT_ENDIANNESS,
+                    "memory_order": PROBE_OUTPUT_MEMORY_ORDERS,
+                    "nan_rule": PROBE_OUTPUT_NAN_RULES,
+                }[key]
+                if descriptor[key] not in allowed:
+                    failures.append(f"{descriptor_label} {key} is outside the declared descriptor vocabulary")
             shape = descriptor["shape"]
             if (not isinstance(shape, list)
                     or not all(type(dimension) is int and dimension >= 0 for dimension in shape)):
@@ -787,6 +890,10 @@ def verify_non_torch_probes(root: Path | None = None) -> dict[str, object]:
     _check_contract_static(contract)
     expected = _expected_entries(contract, torch_only=False)
     actual = non_torch_probe_entries()
+    shape_failures = probe_entry_shape_failures(actual, "actual non-torch probe readback")
+    if shape_failures:
+        raise ProbeContractError("actual non-torch probe readback is malformed: "
+                                 + "; ".join(shape_failures))
     failures = compare_probe_entries(expected, actual)
     if failures:
         raise ProbeContractError("canonical numerical probe mismatch: " + "; ".join(failures))
@@ -826,6 +933,10 @@ def verify_torch_probes(torch: Any, root: Path | None = None) -> dict[str, objec
     _check_contract_static(contract)
     expected = _expected_entries(contract, torch_only=True)
     actual = torch_probe_entries(torch)
+    shape_failures = probe_entry_shape_failures(actual, "actual torch probe readback")
+    if shape_failures:
+        raise ProbeContractError("actual torch probe readback is malformed: "
+                                 + "; ".join(shape_failures))
     failures = compare_probe_entries(expected, actual)
     if failures:
         raise ProbeContractError("canonical torch numerical probe mismatch: " + "; ".join(failures))

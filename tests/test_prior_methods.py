@@ -3010,6 +3010,25 @@ def test_cotracker_numeric_metrics_require_exact_types_and_row_invariants() -> N
     assert not prior._valid_outcome_row(inconsistent_endpoint, translation, "cotracker3")
 
 
+def test_track_metrics_schema_is_closed_and_cyclic_metrics_are_not_json() -> None:
+    seed_payload = _schema_seed_payload(1, "cotracker3")
+    base = seed_payload["rows"][0]
+    translation = base["translation_m_per_pair"]
+
+    extra = copy.deepcopy(base)
+    extra["track_metrics"]["operator_note"] = "covert"
+    assert not prior._valid_outcome_row(extra, translation, "cotracker3")
+
+    cyclic_metrics = copy.deepcopy(base)
+    cyclic_metrics["track_metrics"]["self"] = cyclic_metrics["track_metrics"]
+    assert not prior._json_finite(cyclic_metrics)
+    assert not prior._valid_outcome_row(cyclic_metrics, translation, "cotracker3")
+
+    cyclic_list: list[Any] = []
+    cyclic_list.append(cyclic_list)
+    assert not prior._json_finite(cyclic_list)
+
+
 def test_numeric_schema_constants_require_exact_types_not_python_equality() -> None:
     mutations: list[tuple[str, Any, str]] = [
         ("torch threads bool", lambda p: p["numerical_runtime"].update(
