@@ -198,6 +198,11 @@ def _is_sha256_hex(value: Any) -> bool:
             and all(character in "0123456789abcdef" for character in value))
 
 
+def _exact_scalar(value: Any, expected: Any) -> bool:
+    """Scalar equality with exact JSON type identity; `True` is not `1` or `1.0`."""
+    return type(value) is type(expected) and value == expected
+
+
 def _spread(values: list[float]) -> dict[str, float]:
     """The exact derived-spread calculation used by scripts/measure_flow_gain_seeds.py."""
     return {
@@ -214,7 +219,7 @@ def _spread_leaf_mismatches(
         return [f"{path}: {side} derived-spread consistency refusal: aggregate is not an object"]
     failures = []
     for key, expected in _spread(values).items():
-        if actual.get(key) != expected:
+        if not _exact_scalar(actual.get(key), expected):
             failures.append(
                 f"{path}/{key}: {side} derived-spread consistency failure: "
                 f"aggregate is {actual.get(key)!r}, recomputed from per-seed rows is {expected!r}")
@@ -298,7 +303,7 @@ def _arm_spread_consistency_failures(node: Any, path: str, side: str) -> list[st
             failures.append(f"{aggregate_path}: {side} derived-spread consistency refusal: "
                             "aggregate is absent or not an object")
             continue
-        if aggregate.get(count_key) != len(aggregate_values):
+        if not _exact_scalar(aggregate.get(count_key), len(aggregate_values)):
             failures.append(f"{aggregate_path}/{count_key}: {side} derived-spread consistency "
                             f"failure: count is {aggregate.get(count_key)!r}, per-seed rows yield "
                             f"{len(aggregate_values)!r}")
@@ -342,6 +347,8 @@ def compare_values(rule: dict[str, Any], path: str, reference: Any, regenerated:
             return None
         return f"{path}: null mismatch ({reference!r} vs {regenerated!r})"
     if _is_number(reference) and _is_number(regenerated):
+        if type(reference) is not type(regenerated):
+            return f"{path}: type changed ({type(reference).__name__} vs {type(regenerated).__name__})"
         if math.isnan(float(reference)) or math.isnan(float(regenerated)):
             return f"{path}: NaN is never reproduction evidence"
         if math.isinf(float(reference)) or math.isinf(float(regenerated)):

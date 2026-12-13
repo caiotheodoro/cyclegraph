@@ -76,6 +76,7 @@ from diff_flow_gain_scalars import scalar_delta
 from host_fingerprint import fingerprint_stability_mismatches, host_fingerprint
 from canonical_numeric_probes import (
     ProbeContractError,
+    exact_probe_json_equal,
     expected_probe_manifest,
 )
 from canonical_numeric_runtime import (
@@ -349,7 +350,7 @@ def declared_numeric_runtime_refusals(root: Path) -> list[str]:
     reasons = []
     if probe_error is not None:
         reasons.append(f"the canonical numerical probe contract cannot be enforced: {probe_error}")
-    if actual != expected:
+    if not exact_probe_json_equal(actual, expected):
         reasons.append(
             f"the protected artifact {FLOW_GAIN_SEEDS} does not declare exact numerical_runtime "
             "provenance for the canonical CPU ISA/thread contract; its measured bytes are not "
@@ -364,11 +365,12 @@ def declared_numeric_runtime_refusals(root: Path) -> list[str]:
             "torch_deterministic_algorithms": True,
         }
         actual_raft = {key: raft.get(key) for key in expected_raft}
-        if actual_raft != expected_raft:
+        if not exact_probe_json_equal(actual_raft, expected_raft):
             reasons.append(
                 f"the protected artifact {FLOW_GAIN_SEEDS} does not declare the pinned torch "
                 f"execution values {expected_raft!r}; got {actual_raft!r}.")
-        if expected_torch_probe is not None and raft.get("numeric_probe_torch") != expected_torch_probe:
+        if (expected_torch_probe is not None
+                and not exact_probe_json_equal(raft.get("numeric_probe_torch"), expected_torch_probe)):
             reasons.append(
                 f"the protected artifact {FLOW_GAIN_SEEDS} does not declare exact torch "
                 "numerical-probe readbacks for the committed probe contract.")

@@ -1563,3 +1563,45 @@ def test_semantic_probe_artifact_diagnostics_must_match_comparison_rows(
     missing_row["diagnostics"] = []
     assert any("artifact diagnostics are inconsistent" in failure
                for failure in reproduction_evidence.machine_class_evidence_failures(missing_source, lane))
+
+
+def test_cpu_topology_cardinality_is_consistent_with_processor_count(
+        monkeypatch: pytest.MonkeyPatch) -> None:
+    import reproduction_evidence
+
+    lane = reproduction_evidence.BYTE_REPRODUCTION_LANE
+    record = _complete_lane_record(monkeypatch, lane)
+    assert reproduction_evidence.machine_class_evidence_failures(record, lane) == []
+    for key in ("siblings_values", "cpu_cores_values"):
+        mutant = copy.deepcopy(record)
+        for host_key in ("host_fingerprint", "host_fingerprint_end"):
+            cast(dict[str, Any], mutant[host_key])["cpu"][key] = ["1", "2"]
+        environment = cast(dict[str, Any], mutant["environment_identity"])
+        cast(dict[str, Any], environment["host_fingerprint"])["cpu"][key] = ["1", "2"]
+        assert any("exceeds the processor count" in failure
+                   for failure in reproduction_evidence.machine_class_evidence_failures(mutant, lane))
+
+
+def test_semantic_comparison_side_paths_must_be_canonical_not_merely_distinct(
+        monkeypatch: pytest.MonkeyPatch) -> None:
+    import reproduction_evidence
+
+    lane = reproduction_evidence.SEMANTIC_REPLICATION_LANE
+    record = _complete_lane_record(monkeypatch, lane)
+    comparisons = cast(dict[str, Any], record["semantic_comparisons"])
+    row = cast(dict[str, Any], comparisons["results/flow_gain_seeds.json"])
+    row["reference"] = "/tmp/results/flow_gain_seeds.json"
+    row["regenerated"] = "/tmp/x/../results/flow_gain_seeds.json"
+    assert any("not canonical" in failure
+               for failure in reproduction_evidence.machine_class_evidence_failures(record, lane))
+
+
+def test_semantic_movement_rows_require_exact_numeric_types() -> None:
+    import reproduction_evidence
+
+    row = {"json_path": "/x", "reference": 1.0, "regenerated": 1.0005,
+           "abs_difference": 0.0005, "tolerance": 0.001}
+    assert reproduction_evidence._valid_semantic_movement_row(dict(row))
+    mixed = dict(row)
+    mixed["reference"] = 1
+    assert not reproduction_evidence._valid_semantic_movement_row(mixed)

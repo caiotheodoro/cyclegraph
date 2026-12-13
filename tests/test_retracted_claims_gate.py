@@ -498,3 +498,23 @@ def test_unicode_dash_punctuation_line_splits_are_joined() -> None:
         text = ("the knee is governed by the velocity discontinu" + hyphen +
                 "\n  ity at the box edge")
         assert validate.retracted_hits(validate._dehyphenated_pdf_text(text), PATTERNS), repr(hyphen)
+
+
+def test_later_perfect_contraction_and_label_first_rescission_invalidate_excuses() -> None:
+    for denial in (
+            "R5 has not been withdrawn.",
+            "the R5 withdrawal was rescinded.",
+            "This correction doesn't withdraw R5.",
+            "This correction has not withdrawn R5.",
+            "R5 isn't withdrawn.",
+    ):
+        text = ("R5 is withdrawn. " + denial +
+                " The knee is governed by the velocity discontinuity.")
+        assert validate.retracted_hits(text, PATTERNS), denial
+
+
+def test_long_direct_negated_withdrawal_still_invalidates_excuses() -> None:
+    text = ("R5 is withdrawn. R5, despite the lengthy explanation offered in the prior "
+            "paragraph and the additional context in this correction, is not withdrawn. "
+            "The knee is governed by the velocity discontinuity.")
+    assert validate.retracted_hits(text, PATTERNS)

@@ -580,6 +580,9 @@ def _host_fingerprint_failures(fingerprint: Mapping[str, Any]) -> list[str]:
                     or not all(isinstance(item, str) for item in cpu[key])
                     or cpu[key] != sorted(set(cpu[key]))):
                 failures.append(f"machine-class evidence CPU {key} is malformed")
+            elif (type(cpu.get("processor_count")) is int
+                    and len(cpu[key]) > cpu["processor_count"]):
+                failures.append(f"machine-class evidence CPU {key} exceeds the processor count")
         if (cpu.get("homogeneous_identity") is True
                 and not isinstance(cpu.get("model_name"), str)):
             failures.append("machine-class evidence homogeneous CPU identity carries ambiguous model names")
@@ -609,6 +612,10 @@ def _host_fingerprint_failures(fingerprint: Mapping[str, Any]) -> list[str]:
                     break
                 if key in allowed_heterogeneous and cpu.get(key) not in values:
                     failures.append("machine-class evidence heterogeneous CPU identity omits the first processor value")
+                    break
+                if (type(cpu.get("processor_count")) is int
+                        and len(values) > cpu["processor_count"]):
+                    failures.append("machine-class evidence heterogeneous CPU identity exceeds the processor count")
                     break
             if cpu.get("homogeneous_identity") is True and heterogeneous:
                 failures.append("machine-class evidence homogeneous CPU identity is inconsistent")
@@ -1204,6 +1211,8 @@ def _valid_semantic_movement_row(value: Any) -> bool:
     if not (isinstance(value.get("json_path"), str) and bool(value.get("json_path"))
             and _finite_number(value.get("reference"))
             and _finite_number(value.get("regenerated"))
+            and type(value.get("reference")) is type(value.get("regenerated"))
+            and type(value.get("abs_difference")) is float
             and _finite_nonnegative_number(value.get("abs_difference"))
             and _finite_nonnegative_number(value.get("tolerance"))):
         return False
@@ -1526,7 +1535,13 @@ def _validate_semantic_lane_details(report: Mapping[str, Any], source: Mapping[s
                     failures.append("machine-class evidence semantic comparison path is absent")
                     comparison_paths_well_formed = False
             if comparison_paths_well_formed:
-                if (not cast(str, reference_path).endswith("/" + artifact_path)
+                def canonical_side(value: str) -> bool:
+                    return (value.startswith("/")
+                            and all(part not in ("", ".", "..") for part in value.split("/")[1:]))
+                if (not canonical_side(cast(str, reference_path))
+                        or not canonical_side(cast(str, regenerated_path))):
+                    failures.append("machine-class evidence semantic comparison path is not canonical")
+                elif (not cast(str, reference_path).endswith("/" + artifact_path)
                         or not cast(str, regenerated_path).endswith("/" + artifact_path)):
                     failures.append("machine-class evidence semantic comparison path does not name its artifact")
                 if reference_path == regenerated_path:

@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import copy
 import hashlib
 import json
 import shutil
@@ -868,7 +869,8 @@ def test_raft_preflight_refuses_parent_symlink_without_writing_outside_cache(
     refusals, record = raft_checkpoint.ensure_checkpoint(cache)
 
     assert refusals
-    assert record["acquisition"] == "invalid-cache-not-admitted"
+    assert record["status"] == "invalid-cache-component"
+    assert record["acquisition"] == "refused-existing-invalid-cache-entry"
     assert not (outside_hub / "checkpoints" / raft_checkpoint.RAFT_CHECKPOINT_NAME).exists()
 
 
@@ -955,3 +957,61 @@ def test_raft_oversized_checkpoint_read_is_bounded_before_rejection(
     assert record["sha256_computed"] is False
     assert record["actual_bytes"] == len(payload) + len(b"extra")
     assert "actual_sha256" not in record
+
+
+@pytest.mark.parametrize("component", ["cache", "hub", "checkpoints"])
+def test_raft_invalid_parent_cache_component_is_refused_before_acquisition(
+        tmp_path: Path, monkeypatch: pytest.MonkeyPatch, component: str) -> None:
+    import raft_checkpoint
+
+    cache = tmp_path / "cache"
+    outside = tmp_path / "outside"
+    if component == "cache":
+        outside.mkdir()
+        cache.symlink_to(outside, target_is_directory=True)
+    elif component == "hub":
+        target = outside / "hub"
+        (target / "checkpoints").mkdir(parents=True)
+        cache.mkdir()
+        (cache / "hub").symlink_to(target, target_is_directory=True)
+    else:
+        target = outside / "checkpoints"
+        target.mkdir(parents=True)
+        (cache / "hub").mkdir(parents=True)
+        (cache / "hub" / "checkpoints").symlink_to(target, target_is_directory=True)
+
+    def forbidden_urlopen(*_args: object, **_kwargs: object) -> object:
+        raise AssertionError("invalid cache parent must not enter acquisition")
+
+    monkeypatch.setattr("urllib.request.urlopen", forbidden_urlopen)
+    refusals, record = raft_checkpoint.ensure_checkpoint(cache)
+
+    assert refusals
+    assert record["status"] == "invalid-cache-component"
+    assert record["acquisition"] == "refused-existing-invalid-cache-entry"
+
+
+def test_numeric_runtime_comparison_rejects_exact_type_laundering(tmp_path: Path) -> None:
+    scripts = tmp_path / "scripts"
+    scripts.mkdir()
+    shutil.copyfile(ROOT / "scripts/canonical_numeric_probe_contract.json",
+                    scripts / "canonical_numeric_probe_contract.json")
+    current = json.loads((ROOT / "results" / "flow_gain_seeds.json").read_text())
+    target = tmp_path / "results" / "flow_gain_seeds.json"
+    target.parent.mkdir(parents=True)
+
+    baseline = copy.deepcopy(current)
+    target.write_text(json.dumps(baseline) + "\n")
+    assert reproduce.declared_numeric_runtime_refusals(tmp_path) == []
+
+    laundered_probe = copy.deepcopy(current)
+    probe = laundered_probe["numerical_runtime"]["numeric_probe_pre_measurement"]["probes"][
+        "control_state_behavior"]
+    probe["input_bytes"] = float(probe["input_bytes"])
+    target.write_text(json.dumps(laundered_probe) + "\n")
+    assert reproduce.declared_numeric_runtime_refusals(tmp_path)
+
+    laundered_torch = copy.deepcopy(current)
+    laundered_torch["raft"]["torch_deterministic_algorithms"] = 1
+    target.write_text(json.dumps(laundered_torch) + "\n")
+    assert reproduce.declared_numeric_runtime_refusals(tmp_path)

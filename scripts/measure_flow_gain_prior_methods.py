@@ -36,7 +36,7 @@ sys.path.insert(0, str(ROOT / "src"))
 sys.path.insert(0, str(ROOT / "scripts"))
 
 from artifact_io import StrictJsonError, atomic_write_text_once, strict_json_loads_bytes, strict_json_loads_file  # noqa: E402
-from canonical_numeric_probes import expected_probe_manifest  # noqa: E402
+from canonical_numeric_probes import exact_probe_json_equal, expected_probe_manifest  # noqa: E402
 from canonical_numeric_runtime import (  # noqa: E402
     CANONICAL_CONTAINER,
     CANONICAL_CONTRACT,
@@ -1862,25 +1862,8 @@ def _exact_scalar(value: Any, expected: Any) -> bool:
 
 
 def _exact_json_equal(value: Any, expected: Any) -> bool:
-    """Recursive equality requiring exact scalar types at every nested JSON leaf."""
-    pending = [(value, expected)]
-    while pending:
-        actual, wanted = pending.pop()
-        if type(actual) is not type(wanted):
-            return False
-        if isinstance(wanted, dict):
-            if set(actual) != set(wanted):
-                return False
-            pending.extend((actual[key], wanted[key]) for key in wanted)
-            continue
-        if isinstance(wanted, list):
-            if len(actual) != len(wanted):
-                return False
-            pending.extend(zip(actual, wanted, strict=True))
-            continue
-        if actual != wanted:
-            return False
-    return True
+    """Total recursive equality requiring exact scalar types at every nested JSON leaf."""
+    return exact_probe_json_equal(value, expected)
 
 
 def artifact_seed_scan(scan: Mapping[str, Any]) -> dict[str, Any]:
@@ -1953,14 +1936,13 @@ def _valid_execution_numeric_readbacks(execution: Mapping[str, Any]) -> list[str
 
     def real(key: str) -> float | None:
         value = execution.get(key)
-        if not _finite_number(value):
-            failures.append(f"execution {key} is not a finite nonnegative number")
+        if type(value) is not float or not _finite_number(value):
+            failures.append(f"execution {key} is not a finite nonnegative floating-point number")
             return None
-        numeric = cast(int | float, value)
-        if float(numeric) < 0:
-            failures.append(f"execution {key} is not a finite nonnegative number")
+        if value < 0:
+            failures.append(f"execution {key} is not a finite nonnegative floating-point number")
             return None
-        return float(numeric)
+        return value
 
     def integer(key: str) -> int | None:
         value = execution.get(key)
@@ -2048,13 +2030,13 @@ def _valid_outcome_row(row: Any, translation: float, arm: str) -> bool:
         return False
     if arm != "cotracker3" and ({"track_metrics", "track_endpoint_error_px"} & set(row)):
         return False
-    if row["translation_m_per_pair"] != translation:
+    if not _exact_scalar(row["translation_m_per_pair"], translation):
         return False
-    if not _finite_number(row["hand_displacement_px"]) or float(row["hand_displacement_px"]) <= 0:
+    if type(row["hand_displacement_px"]) is not float or float(row["hand_displacement_px"]) <= 0:
         return False
     if not isinstance(row["flow_returned_none"], bool):
         return False
-    if not _finite_number(row["estimator_elapsed_s"]) or float(row["estimator_elapsed_s"]) < 0:
+    if type(row["estimator_elapsed_s"]) is not float or float(row["estimator_elapsed_s"]) < 0:
         return False
     if row["flow_returned_none"]:
         if any(row[key] is not None for key in ("recovered_px", "gain", "endpoint_error_px")):
@@ -2064,7 +2046,7 @@ def _valid_outcome_row(row: Any, translation: float, arm: str) -> bool:
     else:
         if "abstention_reason" in row:
             return False
-        if not all(_finite_number(row[key]) for key in ("recovered_px", "gain", "endpoint_error_px")):
+        if not all(type(row[key]) is float for key in ("recovered_px", "gain", "endpoint_error_px")):
             return False
         if float(row["recovered_px"]) < 0 or float(row["gain"]) < 0 or float(row["endpoint_error_px"]) < 0:
             return False
@@ -2134,7 +2116,7 @@ def _valid_outcome_row(row: Any, translation: float, arm: str) -> bool:
                 if set(selected) != {"count", "median_endpoint_error_px", "mean_endpoint_error_px",
                                      "delta_accuracy", "delta_within_counts"}:
                     return False
-                if not all(_finite_number(selected.get(key)) and float(selected[key]) >= 0
+                if not all(type(selected.get(key)) is float and float(selected[key]) >= 0
                            for key in ("median_endpoint_error_px", "mean_endpoint_error_px")):
                     return False
                 accuracy = selected.get("delta_accuracy")
@@ -2168,9 +2150,8 @@ def _valid_outcome_row(row: Any, translation: float, arm: str) -> bool:
             endpoint_count = metrics["visible_finite"].get("count", 0)
             endpoint = row.get("track_endpoint_error_px")
             if endpoint_count:
-                if not _finite_number(endpoint):
+                if type(endpoint) is not float:
                     return False
-                assert endpoint is not None
                 if float(endpoint) < 0:
                     return False
                 median_endpoint = metrics["visible_finite"].get("median_endpoint_error_px")
@@ -2338,7 +2319,7 @@ def _seed_scan_repo_verification_failures(scan: Mapping[str, Any], root: Path = 
         recomputed = artifact_seed_scan(tracked_seed_scan(root, treeish))
     except (RuntimeError, OSError, TypeError, ValueError) as error:
         return [f"seed scan cannot be recomputed from the object database: {type(error).__name__}"]
-    if recomputed != dict(scan):
+    if not _exact_json_equal(recomputed, dict(scan)):
         return ["seed scan is not the complete canonical enumeration of the recorded freeze tree"]
     if recomputed.get("malformed_json"):
         return ["seed scan contains malformed tracked JSON and fails closed"]
@@ -2376,7 +2357,7 @@ def _asset_manifest_repo_verification_failures(assets: Mapping[str, Any], root: 
         actual = validate_comparator_assets(root)
     except (OSError, RuntimeError, json.JSONDecodeError, TypeError, AttributeError, KeyError) as error:
         return [f"asset manifest is not locally repo/file-verifiable: {type(error).__name__}"]
-    if assets != actual:
+    if not _exact_json_equal(assets, actual):
         return ["asset manifest does not match the locally verified pinned inputs"]
     return []
 
@@ -2417,7 +2398,8 @@ def _valid_asset_manifest_schema(assets: Any) -> bool:
                 or entry["pinned_revision"] != source_spec["commit"]
                 or entry["observed_revision"] != source_spec["commit"]
                 or entry["licence_status"] != source_spec["licence_status"]
-                or entry["licence_evidence"] != UPSTREAM_LICENSE_EVIDENCE[evidence_key]):
+                or not _exact_json_equal(entry["licence_evidence"],
+                                         UPSTREAM_LICENSE_EVIDENCE[evidence_key])):
             return False
         binding = entry.get("worktree_object_binding")
         if (not isinstance(binding, dict)
@@ -2438,8 +2420,8 @@ def _valid_asset_manifest_schema(assets: Any) -> bool:
             or not isinstance(attestation["decision_id"], str) or not attestation["decision_id"]
             or not isinstance(attestation["decision_date"], str) or not attestation["decision_date"]
             or attestation["outcome"] != LICENCE_OUTCOME
-            or attestation["scope"] != LICENCE_SCOPE
-            or attestation["upstream_evidence"] != UPSTREAM_LICENSE_EVIDENCE
+            or not _exact_json_equal(attestation["scope"], LICENCE_SCOPE)
+            or not _exact_json_equal(attestation["upstream_evidence"], UPSTREAM_LICENSE_EVIDENCE)
             or attestation["legal_status"] != (
                 "owner attestation envelope only; legal status is not resolved by the harness")):
         return False
@@ -2522,24 +2504,24 @@ def check_artifact(payload: Any) -> list[str]:
         failures.append("what_this_is")
     if payload.get("heldout_tag") != HELDOUT_TAG:
         failures.append("heldout_tag")
-    if payload.get("seeds") != list(HELDOUT_SEEDS):
+    if not _exact_json_equal(payload.get("seeds"), list(HELDOUT_SEEDS)):
         failures.append("seeds")
-    if payload.get("renderers") != list(RENDERERS):
+    if not _exact_json_equal(payload.get("renderers"), list(RENDERERS)):
         failures.append("renderers")
-    if payload.get("frame_size") != [WIDTH, scaled_camera(WIDTH).height]:
+    if not _exact_json_equal(payload.get("frame_size"), [WIDTH, scaled_camera(WIDTH).height]):
         failures.append("frame size")
-    if payload.get("translations_m") != list(TRANSLATIONS_M):
+    if not _exact_json_equal(payload.get("translations_m"), list(TRANSLATIONS_M)):
         failures.append("translations")
-    if payload.get("pair_interval_s") != PAIR_INTERVAL_S:
+    if not _exact_scalar(payload.get("pair_interval_s"), PAIR_INTERVAL_S):
         failures.append("pair interval")
     if payload.get("device") != "cpu":
         failures.append("device")
-    if payload.get("floor_ratio_expected") != FLOOR_RATIO:
+    if not _exact_scalar(payload.get("floor_ratio_expected"), FLOOR_RATIO):
         failures.append("floor ratio")
     if not _exact_json_equal(payload.get("geometry"), registered_geometry()):
         failures.append("geometry provenance")
-    if payload.get("bootstrap") != {"B": BOOTSTRAP_B, "seed": BOOTSTRAP_SEED,
-                                    "ci_level": CI_LEVEL}:
+    if not _exact_json_equal(payload.get("bootstrap"), {"B": BOOTSTRAP_B, "seed": BOOTSTRAP_SEED,
+                                                        "ci_level": CI_LEVEL}):
         failures.append("bootstrap registration")
     for key in ("arms", "paired_comparisons", "decisions", "decision_rules",
                 "registered_configuration", "asset_manifest", "numerical_runtime",

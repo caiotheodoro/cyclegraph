@@ -462,3 +462,26 @@ def test_contract_boolean_quantized_tolerance_is_a_typed_schema_failure(tmp_path
     target.write_text(json.dumps(base))
     with pytest.raises(compare.SemanticContractError, match="has no numeric tolerance"):
         compare.load_semantic_contract(target, expected_sha256=None)
+
+
+def test_derived_spread_recomputation_uses_exact_numeric_types() -> None:
+    expected_values = [1.0]
+    exact = {"mean": 1.0, "sd": 0.0, "min": 1.0, "max": 1.0}
+    assert compare._spread_leaf_mismatches(dict(exact), expected_values, "/x", "reference") == []
+    for key in exact:
+        for mutated_value in (1, True) if exact[key] == 1.0 else (0, False):
+            mutated = dict(exact)
+            mutated[key] = mutated_value
+            assert compare._spread_leaf_mismatches(mutated, expected_values, "/x", "reference")
+
+
+def test_quantized_numeric_comparison_rejects_numeric_type_changes(tmp_path: Path, contract: tuple[dict[str, Any], str]) -> None:
+    reference = json.loads(SEEDS.read_text())
+    regenerated = copy.deepcopy(reference)
+    leaf = regenerated["farneback_by_width"]["1440"]["knee_px"]
+    leaf["sd"] = int(leaf["sd"]) if float(leaf["sd"]).is_integer() else int(leaf["sd"])
+    before, after = _write_pair(tmp_path, reference, regenerated)
+    report = compare.compare_artifact_files(
+        before, after, _spec(contract, "results/flow_gain_seeds.json"))
+    assert report["verdict"] == "fail"
+    assert any("type changed" in failure for failure in report["failures"])

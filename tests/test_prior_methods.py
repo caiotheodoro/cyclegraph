@@ -3105,3 +3105,62 @@ def test_seed_payload_rejects_boolean_and_float_count_type_laundering() -> None:
     float_count = copy.deepcopy(valid)
     float_count["n_abstained"] = 1.0
     assert not prior._valid_seed_payload(float_count, prior.HELDOUT_SEEDS[0], "gmflow")
+
+
+def test_comparator_exact_recursive_equality_is_total_on_cyclic_and_shared_objects() -> None:
+    cyclic: list[Any] = []
+    cyclic.append(cyclic)
+    assert not prior._exact_json_equal(cyclic, cyclic)
+    shared: Any = {"leaf": 1}
+    for _ in range(23):
+        shared = [shared, shared]
+    assert prior._exact_json_equal(shared, shared)
+
+
+def test_producer_float_row_leaves_reject_integer_encodings() -> None:
+    seed_payload = _schema_seed_payload(1, "gmflow")
+    base = seed_payload["rows"][0]
+    translation = base["translation_m_per_pair"]
+    assert prior._valid_outcome_row(copy.deepcopy(base), translation, "gmflow")
+    for key in ("hand_displacement_px", "estimator_elapsed_s", "recovered_px", "gain",
+                "endpoint_error_px"):
+        mutated = copy.deepcopy(base)
+        mutated[key] = int(mutated[key])
+        assert not prior._valid_outcome_row(mutated, translation, "gmflow"), key
+    mutated_translation = copy.deepcopy(base)
+    mutated_translation["translation_m_per_pair"] = int(translation) if float(translation).is_integer() else 1
+    assert not prior._valid_outcome_row(mutated_translation, translation, "gmflow")
+
+
+def test_top_level_registered_integer_constants_reject_float_encodings() -> None:
+    float_seeds = _mutated_artifact(
+        lambda p: p.update({"seeds": [float(seed) for seed in p["seeds"]]}))
+    assert any("seeds" in failure for failure in prior.check_artifact(float_seeds))
+
+    float_frame = _mutated_artifact(
+        lambda p: p.update({"frame_size": [float(value) for value in p["frame_size"]]}))
+    assert any("frame size" in failure for failure in prior.check_artifact(float_frame))
+
+    float_bootstrap = _mutated_artifact(
+        lambda p: p["bootstrap"].update({"B": float(p["bootstrap"]["B"]),
+                                         "seed": float(p["bootstrap"]["seed"])}))
+    assert any("bootstrap registration" in failure
+               for failure in prior.check_artifact(float_bootstrap))
+
+
+def test_execution_wall_clock_readbacks_reject_integer_encodings() -> None:
+    for key in ("wall_clock_s", "monotonic_s"):
+        payload = _mutated_artifact(lambda p, key=key: p["execution"].update({key: 0}))
+        assert any(key in failure for failure in prior.check_artifact(payload)), key
+
+
+def test_asset_manifest_nested_numeric_and_boolean_leaves_require_exact_types() -> None:
+    scope_bool = _mutated_artifact(
+        lambda p: p["asset_manifest"]["licence_attestation"]["scope"].update(
+            {"redistribution_or_vendoring": 0}))
+    assert any("asset manifest" in failure for failure in prior.check_artifact(scope_bool))
+
+    evidence_float = _mutated_artifact(
+        lambda p: p["asset_manifest"]["licence_attestation"]["upstream_evidence"]
+        ["cotracker_source_license"].update({"bytes": 19332.0}))
+    assert any("asset manifest" in failure for failure in prior.check_artifact(evidence_float))

@@ -421,3 +421,13 @@ def test_duplicate_allowlist_paths_are_malformed_control_input(
 def test_yaml_explicit_keys_with_intervening_comment_lines_are_scanned() -> None:
     assert validate.pilot_hits("docs/leak.yaml", b"?\n # comment\n pairs_per_s\n")
     assert validate.pilot_hits("docs/leak.yaml", b"{?\n # comment\n pairs_per_s}")
+
+
+def test_yaml_explicit_null_keys_with_crlf_are_scanned() -> None:
+    assert validate.pilot_hits("docs/leak.yaml", b"? pairs_per_s\r\n")
+    assert validate.pilot_hits("docs/leak.yaml", b'? "pairs_\\\r\n per_s"\r\n')
+
+
+def test_sequence_nested_yaml_explicit_keys_are_scanned() -> None:
+    assert validate.pilot_hits("docs/leak.yaml", b"?\n  - pairs_per_s\n: 999.0\n")
+    assert validate.pilot_hits("docs/leak.yaml", b"?\n  - pairs_per_s\n")

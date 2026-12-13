@@ -109,6 +109,22 @@ def _inspect_checkpoint_once(
     }
     refusals: list[str] = []
     boundary = cache_root if cache_root is not None else _infer_cache_root(path)
+    if boundary is not None:
+        try:
+            parent_fd = _open_cache_directories(boundary, create=False)
+        except FileNotFoundError:
+            record["status"] = "absent"
+            return ["RAFT checkpoint is absent before model construction"], record, None
+        except OSError as exc:
+            if exc.errno in (errno.ELOOP, errno.ENOTDIR):
+                record["status"] = "invalid-cache-component"
+                return [
+                    "RAFT checkpoint cache path is not a regular non-symlink directory chain"
+                ], record, None
+            record["status"] = "unreadable"
+            return [f"RAFT checkpoint cache cannot be inspected before model construction: {exc}"], record, None
+        else:
+            os.close(parent_fd)
     try:
         initial = path.lstat()
     except FileNotFoundError:

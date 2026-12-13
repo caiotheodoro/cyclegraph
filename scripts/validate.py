@@ -500,7 +500,7 @@ _PILOT_YAML_EXPLICIT_KEY = re.compile(
     re.MULTILINE)
 _PILOT_YAML_EXPLICIT_MULTILINE_KEY = re.compile(
     r"""^[ \t]*(?:-[ \t]+)*\?[ \t]*(?:\#[^\r\n]*)?\r?\n"""
-    r"""(?:[ \t]*\#[^\r\n]*\r?\n)*[ \t]+"""
+    r"""(?:[ \t]*\#[^\r\n]*\r?\n)*[ \t]+(?:-[ \t]+)*"""
     r"""(?:[&!]\S+[ \t]+)*["']?(%s)["']?[ \t]*(?:\#[^\r\n]*)?(?:\r?\n[ \t]*:)?""" % _PILOT_NAME,
     re.MULTILINE)
 _PILOT_YAML_FLOW_EXPLICIT_KEY = re.compile(
@@ -509,7 +509,7 @@ _PILOT_YAML_FLOW_EXPLICIT_KEY = re.compile(
 # A bare explicit YAML key is still a key; its value is null. Treat null as a cell rather
 # than permitting a schema-shaped spelling to bypass a gate whose own contract counts nulls.
 _PILOT_YAML_EXPLICIT_NULL_KEY = re.compile(
-    r"""^[ \t]*(?:-[ \t]+)*\?[ \t]+(?:[&!]\S+[ \t]+)*["']?(%s)["']?[ \t]*(?:\#[^\r\n]*)?$""" % _PILOT_NAME,
+    r"""^[ \t]*(?:-[ \t]+)*\?[ \t]+(?:[&!]\S+[ \t]+)*["']?(%s)["']?[ \t]*(?:\#[^\r\n]*)?\r?$""" % _PILOT_NAME,
     re.MULTILINE)
 _PILOT_YAML_FLOW_EXPLICIT_NULL_KEY = re.compile(
     r"""[{,](?:[ \t]|\r?\n|\#[^\r\n]*(?:\r?\n|$))*\?(?:[ \t]|\r?\n|\#[^\r\n]*(?:\r?\n|$))*"""
@@ -870,8 +870,8 @@ def _post_coupling_invalidates(window: str, start: int, number: str) -> bool:
     trailing = window[start:]
     escaped = re.escape(number)
     negated_withdrawal = re.compile(
-        rf"\b{escaped}\b[^.!?]{{0,100}}?\b(?:is|are|was|were)\s+"
-        r"(?:\w+\s+){0,3}?(?:not|never|no\s+longer)(?:\s+\w+){0,2}?\s+(?:withdrawn|retracted)\b", re.I)
+        rf"\b{escaped}\b[^.!?]*?\b(?:is|are|was|were|has|have|had)\s+"
+        r"(?:\w+\s+){0,3}?(?:not|never|no\s+longer)(?:\s+\w+){0,2}?\s+(?:been\s+)?(?:withdrawn|retracted)\b", re.I)
     if negated_withdrawal.search(trailing):
         return True
     reverse_order_denial = re.compile(
@@ -879,14 +879,25 @@ def _post_coupling_invalidates(window: str, start: int, number: str) -> bool:
     if reverse_order_denial.search(trailing):
         return True
     rescission = re.compile(
-        rf"\b(?:withdrawal|retraction)\s+of\s+{escaped}\b[^.!?]{{0,60}}?"
+        rf"\b(?:withdrawal|retraction)\s+of\s+{escaped}\b[^.!?]*?"
         r"\b(?:is|are|was|were)?\s*(?:rescinded|reversed|cancelled|canceled|withdrawn|retracted)\b", re.I)
-    if rescission.search(trailing):
+    label_first_rescission = re.compile(
+        rf"\b{escaped}\s+(?:withdrawal|retraction)\b[^.!?]*?"
+        r"\b(?:is|are|was|were)\s+(?:\w+\s+){0,2}?(?:rescinded|reversed|cancelled|canceled|withdrawn|retracted)\b", re.I)
+    if rescission.search(trailing) or label_first_rescission.search(trailing):
         return True
     direct_verb_negation = re.compile(
         rf"\b(?:does|do|did|has|have|had)\s+(?:\w+\s+){{0,2}}?not(?:\s+\w+){{0,2}}?"
-        rf"\s+(?:withdraw|retract)s?\s+{escaped}\b", re.I)
-    if direct_verb_negation.search(trailing):
+        rf"\s+(?:withdraw|withdrawn|retract|retracted)s?\s+{escaped}\b", re.I)
+    contracted_direct_negation = re.compile(
+        rf"\b(?:doesn't|don't|didn't|hasn't|haven't|hadn't)\s+"
+        rf"(?:\w+\s+){{0,2}}?(?:withdraw|withdrawn|retract|retracted)s?\s+{escaped}\b", re.I)
+    contracted_label_negation = re.compile(
+        rf"\b{escaped}\b[^.!?]*?\b(?:isn't|aren't|wasn't|weren't|hasn't|haven't|hadn't)\s+"
+        r"(?:been\s+)?(?:withdrawn|retracted)\b", re.I)
+    if (direct_verb_negation.search(trailing)
+            or contracted_direct_negation.search(trailing)
+            or contracted_label_negation.search(trailing)):
         return True
     labelled_validity = re.compile(
         rf"\b{escaped}\b[^.!?]{{0,100}}?\b(?:is|are|was|were|remains?|continues?|still)\s+"
