@@ -20,6 +20,9 @@ from pathlib import Path
 from typing import Any, Mapping
 
 from artifact_io import StrictJsonError, strict_json_loads_file
+from raft_checkpoint import RAFT_CHECKPOINT_BYTES as RAFT_CHECKPOINT_BYTES
+from raft_checkpoint import RAFT_CHECKPOINT_NAME as RAFT_CHECKPOINT_NAME
+from raft_checkpoint import RAFT_CHECKPOINT_SHA256 as RAFT_CHECKPOINT_SHA256
 
 ROOT = Path(__file__).resolve().parent.parent
 
@@ -28,9 +31,6 @@ COTRACKER_COMMIT = "82e02e8029753ad4ef13cf06be7f4fc5facdda4d"
 COTRACKER_HF_REVISION = "bf55ea50d4390e1820a267f131cd6587240fb2c5"
 GMFLOW_CHECKPOINT_SHA256 = "e9887eda6165e0813c03f35998d6af86e265aafce2e3349af93d691a59696088"
 COTRACKER_CHECKPOINT_SHA256 = "2670d4562ed69326dda775a26e54883925cd11b6fc9b24cb7aa9f8078bce7834"
-RAFT_CHECKPOINT_SHA256 = "01064c6dba73b0fc9fc8edf772248560a00a3acfd62ac6677e9eeebad9680e27"
-RAFT_CHECKPOINT_NAME = "raft_small_C_T_V2-01064c6d.pth"
-RAFT_CHECKPOINT_BYTES = 4006189
 
 GMFLOW_CHECKPOINT = Path("third_party/checkpoints/gmflow-scale1-things-e9887eda.pth")
 COTRACKER_CHECKPOINT = Path("third_party/checkpoints/cotracker3-scaled_offline-bf55ea50.pth")

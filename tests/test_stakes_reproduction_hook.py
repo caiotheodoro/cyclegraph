@@ -47,7 +47,10 @@ def _pin_reproducing_runtime(monkeypatch: pytest.MonkeyPatch, tmp_path: Path) ->
     marker = tmp_path / "canonical-container.json"
     marker.write_text(json.dumps(CANONICAL_CONTAINER))
     monkeypatch.setattr(canonical_runtime, "CANONICAL_CONTAINER_FILE", marker)
+    monkeypatch.setattr(canonical_runtime, "canonical_container_runtime_corroboration",
+                         lambda: {"mismatches": []})
     monkeypatch.setattr(reproduce, "canonical_cpu_mismatches", lambda: [])
+    monkeypatch.setattr(reproduce, "raft_checkpoint_preflight", lambda root: ([], {}))
 
 
 def _regenerate_expected_outputs(argv: list[str], cwd: Path) -> None:
@@ -157,6 +160,7 @@ def _fake_semantic_driver(monkeypatch: pytest.MonkeyPatch) -> list[list[str]]:
     monkeypatch.setattr(reproduce, "runtime_platform", lambda: ("Linux", "x86_64"))
     monkeypatch.setattr(reproduce, "runtime_refusals", lambda *args: [])
     monkeypatch.setattr(reproduce, "declared_numeric_runtime_refusals", lambda root: [])
+    monkeypatch.setattr(reproduce, "raft_checkpoint_preflight", lambda root: ([], {}))
     monkeypatch.setattr(replicate_semantic, "canonical_container_mismatches", lambda: [])
     monkeypatch.setattr(replicate_semantic, "canonical_cpu_mismatches", lambda: [])
     monkeypatch.setattr(

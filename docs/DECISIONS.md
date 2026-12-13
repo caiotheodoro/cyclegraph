@@ -7162,3 +7162,43 @@ canonical multiset/digest representation having equal or stronger deterministic 
 the owner/maintainer rejects this machinery before merge, in which case no evidence may cite
 it. Any weakening after verdicts governed by this machinery exist may not be applied
 retroactively.
+
+## D174 — Canonical measurement environments are closed-world, with secret-free admission evidence
+
+2026-12-13. **Engineering/evidence-custody correction before any comparator measurement, corpus access, licence acceptance, endpoint spend or new scientific outcome.** No frozen pre-registration text, historical result, tolerance, seed, artifact byte, paper source or owner decision is edited or created. This entry governs reproduction and replication evidence machinery only; it is not numerical evidence and does not permit a comparator outcome row.
+
+The prior canonical child environment copied every ambient parent variable and then overwrote a small control set. That made unrecorded loader, Python, compiler, credential-bearing and dependency-selection variables potential numerical inputs even when their values were never printed in evidence. The canonical subprocess environment is now closed-world: only explicitly allowlisted operational variables pass through, canonical numerical controls dominate collisions, and driver-controlled exceptions such as the isolated protected-output capability and exact immutable-tree `PYTHONPATH` are added deliberately after construction. Comparator release identity variables are explicit allowlisted inputs because the frozen comparator harness already requires them.
+
+Environment admission evidence is secret-free: admitted variable values are represented by digest and length, non-admitted parent variable names by digest/count, and no ambient environment copy is emitted. Runtime evidence also records measured Python/glibc/system/machine corroboration of the canonical container contract, explicitly separating corroborated fields from the residual self-attested base-image/platform fields that cannot be proven from inside the container.
+
+**Reverses if:** a later dated pre-measurement decision replaces this boundary with a stronger authenticated runtime or admits another variable class; or the owner/maintainer rejects this machinery before merge, in which case no reproduction evidence may cite it. A weakening after evidence governed by this boundary exists may not be applied retroactively.
+
+## D175 — RAFT checkpoint bytes are admitted before model construction and reproduction measurement has no network capability
+
+2026-12-13. **Engineering/evidence-custody correction before any comparator measurement, corpus access, licence acceptance, endpoint spend or new scientific outcome.** No frozen pre-registration text, historical result, tolerance, seed, artifact byte, paper source or owner decision is edited or created. This entry governs synthetic RAFT reproduction machinery only; it is not numerical evidence and does not permit a comparator outcome row.
+
+Torchvision's `weights=` constructor path can acquire or substitute checkpoint bytes during model construction. That is an acquisition channel, not measurement custody. The pinned RAFT checkpoint now has one central name/length/sha256 definition. A committed preflight helper acquires absent bytes outside the measurement container, refuses to overwrite mismatched existing cache bytes, and admits only the exact registered length/hash. The measurement loader reads those local bytes, verifies them before model construction, constructs RAFT with `weights=None`, and loads the verified state dictionary explicitly. Reproduction preflight now treats absent or wrong bytes as a refusal rather than a reason to download during measurement.
+
+Both byte-reproduction and semantic-replication containers now run with `--network none`, and the verified checkpoint cache mounts read-only. Acquisition remains possible only in the explicit preflight stage outside the measurement container. This does not claim protection against a hostile Docker daemon, host compromise, malicious Python/Git binary, supply-chain substitution during preflight, or mutation of the host cache after inspection beyond the read-only mount boundary.
+
+**Reverses if:** a later dated pre-measurement decision replaces checkpoint custody with a stronger signed-content or hermetic-object-store boundary; or the owner/maintainer rejects this machinery before merge, in which case no reproduction evidence may cite it. A weakening after evidence governed by this boundary exists may not be applied retroactively.
+
+## D176 — Machine-class evidence schema v2 records image, package, host and stability identity
+
+2026-12-13. **Engineering/evidence-custody correction before any comparator measurement, corpus access, licence acceptance, endpoint spend or new scientific outcome.** No frozen pre-registration text, historical result, tolerance, seed, artifact byte, paper source or owner decision is edited or created. This entry governs machine-class reproduction evidence only; it is not numerical evidence and not arbitrary-host byte-equality evidence.
+
+Machine-class evidence objects now carry schema version 2. In addition to the existing exact source commit/tree/blob identity, declared image boundary, immutable local image ID and canonical numerical contract, the wrappers pass Docker-inspected image config, rootfs diff IDs, metadata and builder version for the exact image object launched; emitted config evidence represents environment/label values by digest and length rather than publishing them. Environment evidence records pinned package/wheel metadata digests where available. Host fingerprints now include homogeneous/heterogeneous CPU identity, cache topology, affinity, cgroup membership digests and NUMA topology digests where visible, while continuing to exclude hostnames, accounts, network identity, cloud instance identity and raw cgroup paths. Byte and semantic lanes compare start/end host fingerprints; a pass while the measured machine class changes is converted to a typed failure rather than silent evidence.
+
+These additions are machine-class custody evidence. They do not independently prove image construction from the declared base, fixed physical hardware, hypervisor honesty, kernel behavior, or heterogeneous-host numerical portability; those residuals remain explicit.
+
+**Reverses if:** a later dated pre-measurement decision supersedes this schema with a stronger signed evidence object; or the owner/maintainer rejects this machinery before merge, in which case no reproduction evidence may cite schema v2. A weakening after evidence governed by schema v2 exists may not be applied retroactively.
+
+## D177 — Strict custody JSON and retraction/pilot gates fail closed on uninspectable input
+
+2026-12-13. **Engineering/evidence-custody correction before any comparator measurement, corpus access, licence acceptance, endpoint spend or new scientific outcome.** No frozen pre-registration text, historical result, tolerance, seed, artifact byte, paper source, retraction or owner decision is edited or created. This entry governs validation and evidence parsing only; it is not numerical evidence and does not alter any measured value.
+
+Strict custody JSON already rejected duplicate object keys recursively and non-UTF8 input. It now also rejects nonstandard `NaN`/`Infinity` constants and numeric literals that overflow the finite float range, so parser-specific non-finite values cannot enter custody comparison as either silent data or an untyped crash. The semantic reproduction contract remains hash-pinned and rejects duplicate, overlapping or shadowing rule patterns; no contract byte or tolerance is changed.
+
+The tracked-tree pilot-value gate now fails closed for non-UTF8 input in files it otherwise scans, while known binary artifacts remain outside its text/data domain. The retracted-claims gate now treats a non-UTF8 tracked text-scan input as a failure rather than a clear file, requires `pdftotext` presence, nonzero exit and a non-empty PDF text layer, and excuses a retracted wording only when withdrawal language and that wording's exact retraction label appear in the withdrawal window. A generic correction, a bare label or the wrong label no longer excuses a hit. As-published files must name the exact label with withdrawal language in their opening correction.
+
+**Reverses if:** a later dated pre-measurement decision replaces these gates with a stronger complete parser or scanner; or the owner/maintainer rejects this machinery before merge, in which case validation evidence may not cite it. A weakening after evidence governed by these gates exists may not be applied retroactively.

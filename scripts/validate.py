@@ -455,6 +455,9 @@ _DATA_SUFFIXES = _JSON_SUFFIXES | frozenset(_DELIMITED_SUFFIXES) | _YAML_SUFFIXE
 # need its own line.
 _MODEL_SUFFIXES = frozenset({".joblib", ".pkl", ".pickle", ".pt", ".pth", ".ckpt",
                              ".safetensors", ".onnx", ".npz", ".npy"})
+# Binary artifacts outside the pilot-gate text/data domain are not silently decoded; every
+# other unreadable/non-UTF8 tracked file is a fail-closed inspection failure.
+_PILOT_KNOWN_BINARY_SUFFIXES = frozenset({".pdf", ".woff", ".woff2"})
 PILOT_ALLOWLIST = "PILOT-VALUE-ALLOWLIST.txt"
 _ALLOW_LINE = re.compile(r"^(\S+)\s+(D\d{3})\s+\S.*$")
 
@@ -516,7 +519,9 @@ def pilot_hits(rel: str, data: bytes) -> list[str]:
     try:
         text = data.decode("utf-8")
     except UnicodeDecodeError:
-        return []
+        if suffix in _PILOT_KNOWN_BINARY_SUFFIXES:
+            return []
+        return ["non-UTF8 bytes in a file the pilot-value gate otherwise scans"]
     hits = [f"figure {fig!r}" for fig in PILOT_FIGURES if fig in text]
     hits += [f"figure {name!r}" for name, pattern in _PILOT_FIGURE_VARIANTS
              if pattern.search(text)]
@@ -544,9 +549,13 @@ def pilot_hits(rel: str, data: bytes) -> list[str]:
 
 RETRACTED_PHRASES = ROOT / "RETRACTED-PHRASES.txt"
 RETRACTION_RECORD = ("docs/RETRACTIONS.md", "docs/DECISIONS.md", "RETRACTED-PHRASES.txt")
-WITHDRAWAL_MARK = re.compile(
+WITHDRAWAL_LANGUAGE = re.compile(
     r"withdr[ae]w|retract|corrected|correction|does not stand|do not stand|did not survive"
-    r"|used to say|v2\.0 (said|advised)|earlier version|\bR[1-6]\b", re.I)
+    r"|used to say|v2\.0 (said|advised)|earlier version", re.I)
+# Kept as a compatibility alias for tests/importers; it is deliberately not sufficient on
+# its own. A hit is excused only when the window carries both withdrawal language and the
+# exact retraction label for that hit.
+WITHDRAWAL_MARK = WITHDRAWAL_LANGUAGE
 WITHDRAWAL_WINDOW = 400
 AS_PUBLISHED_HEAD = 2500
 BINARY_SUFFIXES = (".pdf", ".png", ".jpg", ".jpeg", ".gif", ".woff", ".woff2", ".joblib",
@@ -558,17 +567,26 @@ def as_published_files(text: str) -> set[str]:
             if line.strip().startswith("as-published")}
 
 
+def _withdrawal_excuses(label: str, window: str) -> bool:
+    """Whether nearby prose explicitly withdraws this retraction label, not merely any one."""
+    number = label.split()[0]
+    return bool(
+        WITHDRAWAL_LANGUAGE.search(window)
+        and re.search(rf"\b{re.escape(number)}\b", window)
+    )
+
+
 def as_published_hits(text: str, patterns: list[tuple[str, re.Pattern[str]]]) -> list[str]:
     """For a dated publication kept as published: a retracted wording anywhere in it must be
-    answered by that retraction's number in the correction the file opens with."""
+    answered by that retraction's number and withdrawal language in the correction it opens with."""
     flat = re.sub(r"\s+", " ", text)
     head = flat[:AS_PUBLISHED_HEAD]
     hits: list[str] = []
     for label, pattern in patterns:
         number = label.split()[0]
-        if pattern.search(flat) and not re.search(rf"\b{re.escape(number)}\b", head):
-            hits.append(f"{label}: carried as published and {number} is not named in the "
-                        f"correction at the top")
+        if pattern.search(flat) and not _withdrawal_excuses(label, head):
+            hits.append(f"{label}: carried as published and {number} is not explicitly "
+                        "withdrawn in the correction at the top")
     return hits
 
 
@@ -589,8 +607,9 @@ def retracted_hits(text: str, patterns: list[tuple[str, re.Pattern[str]]]) -> li
     """Labels of retracted wordings stated in `text` with no withdrawal beside them.
 
     Whitespace is flattened first, because the published sentences wrap across lines. A match
-    is let through only when a withdrawal word sits within `WITHDRAWAL_WINDOW` characters of
-    it, which is what lets an erratum quote the sentence it withdraws.
+    is let through only when withdrawal language and that match's exact retraction label both
+    sit within `WITHDRAWAL_WINDOW` characters of it, which is what lets an erratum quote the
+    sentence it withdraws without excusing a bare label or the wrong label.
     """
     flat = re.sub(r"\s+", " ", text)
     hits: list[str] = []
@@ -598,7 +617,7 @@ def retracted_hits(text: str, patterns: list[tuple[str, re.Pattern[str]]]) -> li
         for match in pattern.finditer(flat):
             around = flat[max(0, match.start() - WITHDRAWAL_WINDOW):
                           match.end() + WITHDRAWAL_WINDOW]
-            if not WITHDRAWAL_MARK.search(around):
+            if not _withdrawal_excuses(label, around):
                 hits.append(f"{label}: \"{match.group(0)}\"")
     return hits
 
@@ -622,18 +641,40 @@ def gate_retracted_claims() -> list[str]:
             continue
         try:
             text = (ROOT / name).read_text()
-        except (UnicodeDecodeError, FileNotFoundError):
+        except FileNotFoundError:
+            continue
+        except UnicodeDecodeError as exc:
+            failures.append(f"{name}: tracked text-scan input is not UTF-8 ({exc}); refusing "
+                            "to treat an unscanned file as clear")
             continue
         scan = as_published_hits if name in as_published else retracted_hits
         failures += [f"{name}: {hit}" for hit in scan(text, patterns)]
     pdf = ROOT / "paper" / "cyclegraph.pdf"
-    if pdf.exists() and shutil.which("pdftotext"):
-        out = subprocess.run(["pdftotext", str(pdf), "-"], capture_output=True, text=True)
-        if out.returncode == 0:
-            # Hyphenation at line ends splits words in the PDF's text layer.
-            text = re.sub(r"-\n", "", out.stdout)
-            failures += [f"paper/cyclegraph.pdf: {hit}"
-                         for hit in retracted_hits(text, patterns)]
+    if pdf.exists():
+        pdftotext = shutil.which("pdftotext")
+        if pdftotext is None:
+            failures.append("paper/cyclegraph.pdf: pdftotext is absent; refusing to treat the "
+                            "deposited PDF as clear without scanning its text")
+        else:
+            out: subprocess.CompletedProcess[str] | None
+            try:
+                out = subprocess.run([pdftotext, str(pdf), "-"], capture_output=True, text=True)
+            except (OSError, UnicodeDecodeError) as exc:
+                out = None
+                failures.append(f"paper/cyclegraph.pdf: pdftotext output cannot be inspected; "
+                                f"refusing to treat the PDF as clear ({exc})")
+            if out is not None and out.returncode != 0:
+                detail = (out.stderr or out.stdout or "no diagnostic").strip()[:240]
+                failures.append(f"paper/cyclegraph.pdf: pdftotext failed; refusing to treat "
+                                f"the deposited PDF as clear ({detail})")
+            elif out is not None and not out.stdout.strip():
+                failures.append("paper/cyclegraph.pdf: pdftotext produced an empty text layer; "
+                                "refusing to treat an unscanned PDF as clear")
+            elif out is not None:
+                # Hyphenation at line ends splits words in the PDF's text layer.
+                text = re.sub(r"-\n", "", out.stdout)
+                failures += [f"paper/cyclegraph.pdf: {hit}"
+                             for hit in retracted_hits(text, patterns)]
     return failures
 
 

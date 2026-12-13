@@ -63,9 +63,9 @@ from canonical_numeric_runtime import (
     canonical_cpu_mismatches,
     canonical_subprocess_env,
 )
-from host_fingerprint import host_fingerprint
+from host_fingerprint import fingerprint_stability_mismatches, host_fingerprint
 from protected_outputs import install_isolated_capability, tracked_input_alias
-from reproduction_evidence import environment_identity, image_identity
+from reproduction_evidence import custody_input_blobs, environment_identity, image_identity
 
 ROOT = Path(__file__).resolve().parent.parent
 SEEDS = "results/flow_gain_seeds.json"
@@ -122,10 +122,11 @@ def main(argv: list[str] | None = None) -> int:
     report_path = Path(args.report_out)
     source_input_paths: Iterable[str]
     source_commit = None
+    source_entries: dict[str, dict[str, str]] = {}
     try:
         source_commit, source_tree_id, source_object_format = reproduce.git_head_identity()
-        source_input_paths = reproduce.committed_regular_entries(
-            source_tree_id, source_object_format).keys()
+        source_entries = reproduce.committed_regular_entries(source_tree_id, source_object_format)
+        source_input_paths = source_entries.keys()
         source_input_error = None
     except reproduce.ProtectedArtifactError as exc:
         source_input_paths = ()
@@ -145,8 +146,9 @@ def main(argv: list[str] | None = None) -> int:
               "reports are never source or governance rewrite targets", file=sys.stderr)
         return 2
 
+    started_host_fingerprint = host_fingerprint()
     report: dict[str, object] = {
-        "schema_version": 1,
+        "schema_version": 2,
         "what_this_is": (
             "Independent semantic numerical replication report for the synthetic flow-gain "
             "headline. The comparison contract is scripts/semantic_reproduction_contract.json. "
@@ -157,18 +159,34 @@ def main(argv: list[str] | None = None) -> int:
             "byte reproduction and never claims it; byte equality flags and exact probe output "
             "hashes are provenance only."),
         "decision": "docs/DECISIONS.md D119, D120, D121 and D134",
-        "host_fingerprint": host_fingerprint(),
+        "host_fingerprint": started_host_fingerprint,
         "source_identity": {
             "commit": source_commit or "unresolved",
             "tree": source_tree_id or "unresolved",
             "object_format": source_object_format or "unresolved",
             "replacement_objects_disabled": True,
             "resolution_error": source_input_error,
+            "custody_input_blobs": custody_input_blobs(source_entries),
         },
         "image_identity": image_identity(),
         "environment_identity": environment_identity(),
     }
     def finish(verdict: str, failures: list[str], code: int) -> int:
+        ended_host_fingerprint = host_fingerprint()
+        stability_mismatches = fingerprint_stability_mismatches(
+            started_host_fingerprint, ended_host_fingerprint)
+        report["host_fingerprint_end"] = ended_host_fingerprint
+        report["host_fingerprint_stability"] = {
+            "compared": True,
+            "mismatches": stability_mismatches,
+            "stable": not stability_mismatches,
+        }
+        if stability_mismatches and verdict == "pass":
+            failures = list(failures) + [
+                "machine-class fingerprint changed during replication: "
+                + "; ".join(stability_mismatches)]
+            verdict = "fail"
+            code = 1
         report["verdict"] = verdict
         report["failures"] = failures
         write_protected = protected_report_path(report_path)

@@ -21,6 +21,7 @@ import reproduce  # noqa: E402
 from canonical_numeric_runtime import (  # noqa: E402
     CANONICAL_ENV,
     canonical_env_mismatches,
+    canonical_environment_admission,
     canonical_subprocess_env,
 )
 
@@ -50,6 +51,32 @@ def test_canonical_subprocess_env_reaches_process_initial_environment() -> None:
         [sys.executable, "-c", "import os; print(os.environ.get('GLIBC_TUNABLES', ''))"],
         env=canonical_subprocess_env(), check=True, capture_output=True, text=True)
     assert child.stdout.strip() == EXACT_GLIBC_TUNABLES
+
+
+def test_canonical_subprocess_env_is_closed_world_and_admission_is_secret_free() -> None:
+    parent = {
+        "PATH": "/pinned-bin",
+        "LD_PRELOAD": "/hostile.so",
+        "PYTHONPATH": "/hostile-python",
+        "CYCLEGRAPH_HELDOUT_RELEASE_ID": "release-synthetic",
+        "SECRET_TOKEN": "do-not-propagate",
+    }
+    env = canonical_subprocess_env(parent)
+    assert env["PATH"] == "/pinned-bin"
+    assert env["CYCLEGRAPH_HELDOUT_RELEASE_ID"] == "release-synthetic"
+    assert "LD_PRELOAD" not in env
+    assert "PYTHONPATH" not in env
+    assert "SECRET_TOKEN" not in env
+    assert env["PYTHONNOUSERSITE"] == "1"
+    assert env["PYTHONDONTWRITEBYTECODE"] == "1"
+    admission = canonical_environment_admission(parent)
+    assert admission["closed_world"] is True
+    assert admission["unexpected_variables_propagated"] is False
+    admitted_keys = admission["admitted_passthrough_keys"]
+    assert isinstance(admitted_keys, list)
+    assert "SECRET_TOKEN" not in admitted_keys
+    assert admission["dropped_parent_key_count"] == 3
+    assert "do-not-propagate" not in str(admission)
 
 
 class _FakeTorchCapability:

@@ -201,6 +201,13 @@ def test_semantic_report_identity_and_write_once(tmp_path: Path, monkeypatch: py
     assert "local_image_id" in payload["image_identity"]
     assert "canonical_env_sha256" in payload["environment_identity"]
     assert payload["environment_identity"]["ambient_environment_recorded"] is False
+    assert payload["environment_identity"]["canonical_environment_admission"]["closed_world"] is True
+    assert "canonical_container_runtime_corroboration" in payload["environment_identity"]
+    assert "package_wheel_identities" in payload["environment_identity"]
+    assert "local_image_config" in payload["image_identity"]
+    assert "local_image_rootfs" in payload["image_identity"]
+    assert payload["host_fingerprint_stability"]["compared"] is True
+    assert payload["host_fingerprint_end"]["schema_version"] == 2
 
     assert replicate_semantic.main(["--report-out", str(report)]) == 1
     assert report.read_bytes() == before
@@ -228,6 +235,10 @@ def test_container_wrappers_execute_an_exact_clone_without_ignored_payloads(
         target = scripts / name
         target.write_text((ROOT / "scripts" / name).read_text())
         target.chmod(0o755)
+    # The custody fixture pins a no-network no-op acquisition helper; the real helper is
+    # tested separately. The wrapper still must execute exactly the committed blob bytes.
+    (scripts / "raft_checkpoint.py").write_text(
+        "import sys\nprint('fixture checkpoint preflight')\nsys.exit(0)\n")
     (repo / ".gitignore").write_text("__pycache__/\n*.py[cod]\n.venv/\n")
     (repo / "input.txt").write_text("clean\n")
     _commit_all(repo)
@@ -283,16 +294,17 @@ def test_container_wrappers_execute_an_exact_clone_without_ignored_payloads(
     venv_bin.mkdir(parents=True)
     python_link = venv_bin / "python3"
     python_link.symlink_to(Path(sys.executable).resolve())
-    (venv / "pyvenv.cfg").write_text("home = test\n")
+    (venv / "pyvenv.cfg").write_text(
+        f"home = {Path(sys.executable).resolve().parent}\n")
     site_packages = (
         venv / "lib" / f"python{sys.version_info.major}.{sys.version_info.minor}" /
         "site-packages")
     site_packages.mkdir(parents=True)
     site_marker = tmp_path / ("site-marker-" + script_name)
-    (site_packages / "sitecustomize.py").write_text(
-        "import os\n"
-        "from pathlib import Path\n"
-        "Path(os.environ['SITE_MARKER']).write_text('executed')\n")
+    # A system `sitecustomize` can shadow a venv-local module before site-packages is
+    # reached; `.pth` interpretation is the reliable positive control here.
+    (site_packages / "hostile.pth").write_text(
+        "import os;open(os.environ['SITE_MARKER'], 'w').write('executed')\n")
     site_env = os.environ.copy()
     site_env["SITE_MARKER"] = str(site_marker)
     subprocess.run([str(python_link), "-I", "-c", "pass"], env=site_env, check=True)
@@ -360,3 +372,30 @@ def test_container_wrappers_execute_an_exact_clone_without_ignored_payloads(
     assert not filter_marker.exists()
     assert not site_marker.exists()
     assert f"{linked}:/work:ro" not in record["argv"]
+    assert "--network" in record["argv"]
+    assert "none" in record["argv"]
+    assert any(item.endswith(":/torch-home:ro") for item in record["argv"])
+
+
+def test_image_config_evidence_redacts_environment_and_label_values(
+        monkeypatch: pytest.MonkeyPatch) -> None:
+    import reproduction_evidence
+
+    monkeypatch.setenv(
+        "CYCLEGRAPH_REPRO_IMAGE_CONFIG",
+        json.dumps({
+            "Env": ["SECRET_TOKEN=do-not-propagate", "PATH=/usr/local/bin"],
+            "Labels": {"operator": "secret-label-value"},
+            "Cmd": ["python"],
+        }))
+    identity = reproduction_evidence.image_identity()
+    rendered = json.dumps(identity)
+    assert "do-not-propagate" not in rendered
+    assert "secret-label-value" not in rendered
+    config = identity["local_image_config"]
+    assert isinstance(config, dict)
+    assert config["sensitive_values_redacted"] is True
+    env = config["Env"]
+    assert isinstance(env, list)
+    assert env[0]["key"] == "SECRET_TOKEN"
+    assert env[0]["value"]["bytes"] == len("do-not-propagate")

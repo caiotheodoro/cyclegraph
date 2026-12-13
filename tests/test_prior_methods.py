@@ -2435,6 +2435,10 @@ def test_strict_json_loader_rejects_duplicate_keys_recursively_and_non_utf8() ->
     assert strict_json_loads_bytes(b'{"a": {"seed": 3}}') == {"a": {"seed": 3}}
     for raw in (b'{"seed": 1000, "seed": 3}',
                 b'{"outer": {"seed": 1000, "seed": 3}}',
+                b'{"seed": NaN}',
+                b'{"seed": Infinity}',
+                b'{"seed": -Infinity}',
+                b'{"seed": 1e999}',
                 b'{"seed": "\xff"}'):
         with pytest.raises(StrictJsonError):
             strict_json_loads_bytes(raw)

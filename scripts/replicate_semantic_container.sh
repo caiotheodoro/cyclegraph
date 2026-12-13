@@ -55,16 +55,31 @@ git_clean -C "$ROOT" cat-file blob "$HEAD_COMMIT:scripts/audit_exact_worktree.py
 }
 env -i PATH="$PATH" HOME="$HOME" TMPDIR="${TMPDIR:-/tmp}" python3 -I -S "$AUDIT_SCRIPT" "$HARNESS" "$HEAD_COMMIT"
 
+# Checkpoint acquisition is a pinned preflight act executed from the committed blob bytes,
+# never inside the networkless measurement container. Existing mismatched cache bytes are
+# refused rather than overwritten silently.
+RAFT_PREFETCH_SCRIPT="$HARNESS_PARENT/raft_checkpoint.py"
+git_clean -C "$ROOT" cat-file blob "$HEAD_COMMIT:scripts/raft_checkpoint.py" > "$RAFT_PREFETCH_SCRIPT" || {
+    echo "REFUSING: pinned RAFT checkpoint preflight helper is absent from HEAD." >&2
+    exit 2
+}
+env -i PATH="$PATH" HOME="$HOME" TMPDIR="${TMPDIR:-/tmp}" python3 -I -S "$RAFT_PREFETCH_SCRIPT" "$CACHE"
+
 # Build from the audited harness rather than the mutable launcher checkout. Image content is
 # therefore governed by the same exact committed-byte boundary as the executed harness.
 IMAGE_ID_FILE="$HARNESS_PARENT/image.id"
 docker build --iidfile "$IMAGE_ID_FILE" -f "$HARNESS/Dockerfile.reproduce" -t "$IMAGE" "$HARNESS"
 IMAGE_ID=$(cat "$IMAGE_ID_FILE")
 IMAGE_REPO_DIGESTS=$(docker image inspect --format '{{json .RepoDigests}}' "$IMAGE_ID")
+IMAGE_CONFIG=$(docker image inspect --format '{{json .Config}}' "$IMAGE_ID")
+IMAGE_ROOTFS=$(docker image inspect --format '{{json .RootFS}}' "$IMAGE_ID")
+IMAGE_METADATA=$(docker image inspect --format '{{json .Metadata}}' "$IMAGE_ID")
+IMAGE_DOCKER_VERSION=$(docker image inspect --format '{{json .DockerVersion}}' "$IMAGE_ID")
 
 echo "semantic replication evidence directory: $OUT" >&2
 run_container() {
     docker run --rm \
+        --network none \
         --user "$(id -u):$(id -g)" \
         -e HOME=/tmp \
         -e TORCH_HOME=/torch-home \
@@ -72,8 +87,12 @@ run_container() {
         -e PYTHONDONTWRITEBYTECODE=1 \
         -e CYCLEGRAPH_REPRO_IMAGE_ID="$IMAGE_ID" \
         -e CYCLEGRAPH_REPRO_IMAGE_REPO_DIGESTS="$IMAGE_REPO_DIGESTS" \
+        -e CYCLEGRAPH_REPRO_IMAGE_CONFIG="$IMAGE_CONFIG" \
+        -e CYCLEGRAPH_REPRO_IMAGE_ROOTFS="$IMAGE_ROOTFS" \
+        -e CYCLEGRAPH_REPRO_IMAGE_METADATA="$IMAGE_METADATA" \
+        -e CYCLEGRAPH_REPRO_IMAGE_DOCKER_VERSION="$IMAGE_DOCKER_VERSION" \
         -v "$HARNESS:/work:ro" \
-        -v "$CACHE:/torch-home" \
+        -v "$CACHE:/torch-home:ro" \
         -v "$OUT:/out" \
         -w /work \
         "$IMAGE_ID" python scripts/replicate_semantic.py --report-out /out/semantic_replication_report.json

@@ -9,6 +9,8 @@ from __future__ import annotations
 import sys
 from pathlib import Path
 
+import pytest
+
 ROOT = Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(ROOT / "scripts"))
 
@@ -85,3 +87,58 @@ def test_a_line_with_no_expression_is_refused() -> None:
 def test_the_as_published_list_names_files_that_exist() -> None:
     names = validate.as_published_files((ROOT / "RETRACTED-PHRASES.txt").read_text())
     assert names and all((ROOT / name).exists() for name in names)
+
+
+def test_generic_correction_without_the_exact_label_does_not_excuse_a_hit() -> None:
+    text = ("This correction revises the interpretation. The knee is governed by the "
+            "velocity discontinuity.")
+    assert validate.retracted_hits(text, PATTERNS)
+
+
+def test_the_wrong_retraction_label_does_not_excuse_a_hit() -> None:
+    text = ("This is withdrawn (R4). The knee is governed by the velocity discontinuity.")
+    assert validate.retracted_hits(text, PATTERNS)
+
+
+def test_the_exact_label_without_withdrawal_language_does_not_excuse_a_hit() -> None:
+    text = "See R5. The knee is governed by the velocity discontinuity."
+    assert validate.retracted_hits(text, PATTERNS)
+
+
+def test_as_published_correction_requires_exact_label_and_withdrawal_language() -> None:
+    body = "Body. " * 600 + "The gain falls off a cliff."
+    assert validate.as_published_hits("Correction: see R2.\n" + body, PATTERNS)
+    assert validate.as_published_hits("Correction: R1 is withdrawn.\n" + body, PATTERNS) == []
+
+
+def test_pilot_gate_fails_closed_for_non_utf8_scanned_input() -> None:
+    assert validate.pilot_hits("notes.txt", b"\xff\xfe")
+    assert validate.pilot_hits("figure.png", b"\xff\xfe")
+    assert validate.pilot_hits("paper/cyclegraph.pdf", b"\xff\xfe") == []
+
+
+def _isolated_retraction_root(monkeypatch: pytest.MonkeyPatch, tmp_path: Path) -> None:
+    monkeypatch.setattr(validate, "ROOT", tmp_path)
+    phrases = tmp_path / "RETRACTED-PHRASES.txt"
+    phrases.write_text("R5 mechanism | governed by the velocity discontinuity\n")
+    monkeypatch.setattr(validate, "RETRACTED_PHRASES", phrases)
+    monkeypatch.setattr(validate, "_git", lambda *args: "bad.txt\n")
+    (tmp_path / "bad.txt").write_bytes(b"\xff\xfe")
+    paper = tmp_path / "paper"
+    paper.mkdir()
+    (paper / "cyclegraph.pdf").write_bytes(b"%PDF-1.4\n")
+
+
+def test_retracted_gate_fails_closed_for_non_utf8_tracked_scan_input(monkeypatch: pytest.MonkeyPatch, tmp_path: Path) -> None:
+    _isolated_retraction_root(monkeypatch, tmp_path)
+    monkeypatch.setattr("validate.shutil.which", lambda name: None)
+    failures = validate.gate_retracted_claims()
+    assert any("bad.txt" in failure and "not UTF-8" in failure for failure in failures)
+    assert any("pdftotext is absent" in failure for failure in failures)
+
+
+def test_retracted_gate_fails_closed_for_empty_pdf_text_layer(monkeypatch: pytest.MonkeyPatch, tmp_path: Path) -> None:
+    _isolated_retraction_root(monkeypatch, tmp_path)
+    monkeypatch.setattr("validate.shutil.which", lambda name: "/bin/true")
+    failures = validate.gate_retracted_claims()
+    assert any("empty text layer" in failure for failure in failures)

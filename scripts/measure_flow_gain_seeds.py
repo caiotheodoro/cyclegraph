@@ -26,6 +26,7 @@ from __future__ import annotations
 
 import argparse
 import hashlib
+import io
 import json
 import os
 import statistics
@@ -40,6 +41,7 @@ sys.path.insert(0, str(ROOT / "scripts"))
 
 from artifact_io import atomic_write_text  # noqa: E402
 from protected_outputs import ProtectedOutputError, require_output_admission  # noqa: E402
+from raft_checkpoint import verified_checkpoint_bytes  # noqa: E402
 from canonical_numeric_probes import (  # noqa: E402
     diagnostic_non_torch_probes,
     diagnostic_torch_probes,
@@ -135,28 +137,11 @@ def _arm(estimator: Any, width: int, translations: tuple[float, ...],
     }
 
 
-def _sha256(path: Path) -> str:
-    digest = hashlib.sha256()
-    with path.open("rb") as handle:
-        for chunk in iter(lambda: handle.read(1024 * 1024), b""):
-            digest.update(chunk)
-    return digest.hexdigest()
-
-
-def _raft_provenance(torch_mod: Any, weights: Any) -> dict[str, object]:
-    """The exact runtime and checkpoint bytes behind the measured RAFT arm.
-
-    The model constructor may download the checkpoint, so the hash is taken only after
-    construction and from torch's own cache path. A missing checkpoint is an error rather
-    than a silent empty provenance field.
-    """
-    filename = str(weights.url).rsplit("/", 1)[-1]
-    checkpoint = Path(torch_mod.hub.get_dir()) / "checkpoints" / filename
-    if not checkpoint.exists():
-        raise RuntimeError(f"RAFT checkpoint missing after model construction: {checkpoint}")
+def _raft_provenance(torch_mod: Any, checkpoint_bytes: bytes) -> dict[str, object]:
+    """The exact runtime and verified checkpoint bytes behind the measured RAFT arm."""
     return {
         "torch_version": str(torch_mod.__version__),
-        "weights_sha256": _sha256(checkpoint),
+        "weights_sha256": hashlib.sha256(checkpoint_bytes).hexdigest(),
         "torch_num_threads": torch_mod.get_num_threads(),
         "torch_num_interop_threads": torch_mod.get_num_interop_threads(),
         "torch_deterministic_algorithms": torch_mod.are_deterministic_algorithms_enabled(),
@@ -166,7 +151,7 @@ def _raft_provenance(torch_mod: Any, weights: Any) -> dict[str, object]:
 def _load_raft_cpu(*, semantic_probe_diagnostics: bool = False) -> tuple[Any, dict[str, object]]:
     import torch
     from bench_flow import RaftFlow
-    from torchvision.models.optical_flow import Raft_Small_Weights, raft_small
+    from torchvision.models.optical_flow import raft_small
 
     torch.set_num_threads(CANONICAL_TORCH_THREADS)
     torch.set_num_interop_threads(CANONICAL_TORCH_THREADS)
@@ -186,9 +171,16 @@ def _load_raft_cpu(*, semantic_probe_diagnostics: bool = False) -> tuple[Any, di
     else:
         torch_probe_manifest = verify_torch_probes(torch, ROOT)
     torch.manual_seed(0)
-    weights = Raft_Small_Weights.DEFAULT
-    model = raft_small(weights=weights).eval()
-    provenance = _raft_provenance(torch, weights)
+    # Admission order is part of measurement custody: exact local checkpoint bytes are read,
+    # length/hash verified, and only then is the model constructed. `weights=None` prevents
+    # torchvision's constructor-triggered cache/download path from becoming an uncontrolled
+    # network or cache-mutation channel during measurement.
+    checkpoint_bytes, _checkpoint_record = verified_checkpoint_bytes()
+    model = raft_small(weights=None)
+    state = torch.load(io.BytesIO(checkpoint_bytes), map_location="cpu", weights_only=True)
+    model.load_state_dict(state, strict=True)
+    model.eval()
+    provenance = _raft_provenance(torch, checkpoint_bytes)
     provenance["numeric_probe_torch"] = torch_probe_manifest
     return RaftFlow(model, "cpu", torch), provenance
 

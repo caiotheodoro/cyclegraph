@@ -170,10 +170,12 @@ exercise the flow runtime.
 
 **Input-custody and execution-audit correction, 2026-12-12 (D131):** the reproduction machinery now
 uses the strict clean-tree refusal and immutable `HEAD` extraction described above, and both
-lanes preflight an already cached RAFT checkpoint against the committed artifact's
-`weights_sha256` before spending the sweep. A missing cache entry remains a first-run download
-case; a present checkpoint whose bytes differ is a cheap refusal. The byte container wrapper
-mounts a persistent evidence directory outside the read-only repository. For every invocation
+lanes preflight the RAFT checkpoint against the committed artifact's `weights_sha256` before
+spending the sweep. Under the D175 checkpoint boundary, acquisition is only an explicit
+preflight act outside the measurement container; absent or wrong checkpoint bytes refuse the
+run, the measurement container has no network capability, and the verified cache mounts
+read-only. The byte container wrapper mounts a persistent evidence directory outside the
+read-only repository. For every invocation
 the byte driver preserves complete raw stdout/stderr byte logs for each regeneration command
 plus a machine-readable `execution-record.json` containing input custody, command exit codes,
 log hashes and byte lengths, durations, protected before/after fingerprints, the sanitized host
@@ -203,6 +205,23 @@ semantic wrapper writes in a fresh per-run report directory. These are machinery
 validated by focused synthetic negative controls only. No corrected-custody end-to-end byte or
 semantic lane execution is claimed here, no historical artifact or measured value is edited,
 and the trusted-entrypoint/host-git/Docker/object-database residual remains explicit.
+
+**Evidence hardening, 2026-12-13 (D174, D175, D176, D177):** canonical measurement subprocesses
+are now closed-world rather than ambient copies with overrides. Only explicitly allowlisted
+operational variables pass through, canonical numerical controls dominate collisions, and
+environment admission evidence records secret-free digests/counts rather than variable values.
+The wrappers pass Docker-inspected config, rootfs and metadata identity for the exact immutable
+image object launched, with environment/label values represented by digest and length rather than
+published in evidence; schema-v2 machine-class evidence also records package/wheel metadata
+digests, expanded sanitized host identity and start/end host-fingerprint stability. The base
+image digest, kernel, hypervisor and physical hardware remain residuals: they are fingerprinted
+or declared, not independently proven from inside the container. Strict custody JSON rejects
+duplicate keys recursively, non-UTF8 input, nonstandard non-finite constants and overflowing
+numeric literals; the semantic contract remains hash-pinned with overlapping/shadowing rules
+rejected and no tolerance byte changed. Validation gates likewise fail closed when scanned
+text or the deposited PDF cannot be inspected, and a retracted wording is excused only by
+withdrawal language carrying the exact retraction label. These are machinery controls, not new
+measurement evidence.
 
 **Execution status, 2026-12-10 D117 correction:** the D116 execution record is
 historical evidence for the pre-glibc-probe boundary only; it does not adjudicate the corrected

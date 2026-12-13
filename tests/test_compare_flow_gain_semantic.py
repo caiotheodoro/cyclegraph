@@ -169,7 +169,7 @@ def test_nan_and_infinity_fail_closed(
         before, after = _write_pair(tmp_path, reference, regenerated)
         report = compare.compare_artifact_files(before, after, spec)
         assert report["verdict"] == "fail"
-        assert any("never reproduction evidence" in failure for failure in report["failures"])
+        assert any("nonstandard JSON numeric constant" in failure for failure in report["failures"])
 
 
 def test_null_movement_fails(contract: tuple[dict[str, Any], str], seeds_payload: dict[str, Any], tmp_path: Path) -> None:

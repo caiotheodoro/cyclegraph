@@ -298,6 +298,7 @@ def test_semantic_driver_reaches_measurement_when_only_exact_probe_output_bytes_
     monkeypatch.setattr(reproduce, "runtime_platform", lambda: ("Linux", "x86_64"))
     monkeypatch.setattr(reproduce, "runtime_refusals", lambda *args: [])
     monkeypatch.setattr(reproduce, "declared_numeric_runtime_refusals", lambda root: [])
+    monkeypatch.setattr(reproduce, "raft_checkpoint_preflight", lambda root: ([], {}))
     monkeypatch.setattr(replicate_semantic, "canonical_container_mismatches", lambda: [])
     monkeypatch.setattr(replicate_semantic, "canonical_cpu_mismatches", lambda: [])
 
@@ -367,6 +368,7 @@ def test_semantic_driver_rejects_malformed_preflight_output_before_measurement(
     monkeypatch.setattr(reproduce, "runtime_platform", lambda: ("Linux", "x86_64"))
     monkeypatch.setattr(reproduce, "runtime_refusals", lambda *args: [])
     monkeypatch.setattr(reproduce, "declared_numeric_runtime_refusals", lambda root: [])
+    monkeypatch.setattr(reproduce, "raft_checkpoint_preflight", lambda root: ([], {}))
     monkeypatch.setattr(replicate_semantic, "canonical_container_mismatches", lambda: [])
     monkeypatch.setattr(replicate_semantic, "canonical_cpu_mismatches", lambda: [])
 
