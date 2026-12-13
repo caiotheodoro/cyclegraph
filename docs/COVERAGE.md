@@ -65,16 +65,32 @@ the numbers turn out to be.
 
 ## Within what is measured, what is and is not tested
 
+<!-- coverage-status:start -->
+The registered-claim table below is regenerated from `MEASUREMENT_CARD.json`; the card,
+not this table, is the machine-readable record. `Not tested` means no registered evidence
+has been taken yet. Pilot verdicts are not corpus measurements. For an untested claim the
+evidence column is the registered output path, not a claim that the file exists.
+
+| Claim ID | Plain-language claim | State | Evidence path |
+|---|---|---|---|
+| `H1` | Duty cycle belongs to the clip, not to the labelling tool | **Not tested** | `results/pilot/h1.json` |
+| `H1a` | Independent label sources give the same duty cycle on the same clips | **Not tested** | `results/pilot/h1a.json` |
+| `H1b` | Low and high sampling rates give the same duty cycle | **Holds in the pilot** | `results/pilot/h1b.json` |
+| `H2` | Exertion frequency can be measured without first segmenting exertions | **Failed in the pilot** | `results/pilot/h2.json` |
+| `H2a` | Spectral frequency and transition counting agree where both resolve | **Failed in the pilot** | `results/pilot/h2a.json` |
+| `H2b` | Enough clips have a clear dominant cycle | **Holds in the pilot** | `results/pilot/h2b.json` |
+| `H2c` | Hands are detected often enough and flow fails rarely enough | **Holds in the pilot** | `results/pilot/h2c.json` |
+| `H3` | The measured-draw median HAL falls within the comparison cohort's range | **Not tested** | `results/h3_plausibility.json` |
+| `H4` | More exposure variation sits between sites than between people within a site | **Not tested** | `results/h4_variance.json` |
+| `H5` | Clips are clustered enough that treating them as independent would understate spread | **Not tested** | `results/h5_design_effect.json` |
+| `NC-dc` | Duty cycle separates factory work from non-factory work | **Not tested** | `results/nc_duty_cycle.json` |
+| `NC-f` | The speed path separates factory work from kitchen work | **Not tested** | `results/nc_frequency.json` |
+<!-- coverage-status:end -->
+
+The registered-claim table above is generated; the adjacent limits below are manually maintained coverage limits rather than registered claim-status rows.
+
 | | Status |
 |---|---|
-| Is duty cycle stable across label sources | Tested — H1 |
-| Is duty cycle stable across sampling rates | Tested — H1 |
-| Does spectral frequency agree with counting exertions | Tested — H2 |
-| How often does the spectrum resolve at all | Tested — H2's second bound, and it is the half that usually gets omitted |
-| Is the resulting distribution plausible against the literature | Tested — H3, and it is plausibility, not agreement |
-| Is exposure structured by site or by person | Tested — H4 |
-| Are clips independent observations | Tested — H5 |
-| Does the pipeline respond to repetition or merely to hands | Tested — the negative control |
 | **Does the pipeline agree with a certified ergonomist** | **Not tested, and this is the largest gap in the project.** No expert scored any sample. There is no agreement statistic. Everything above is internal consistency or literature comparison, and neither is validation. |
 | **Is the HAL scale mapping correct** | **Verified against the published table within its residual.** Golden tests hold the equations to Radwin 2015 Table 3 cells (`docs/SURVEY.md` S3). What is not verified is whether the ACGIH document has since revised the table; `scale_rev` pins the 2001 edition the fit was made to. |
 | **Is the vendor's manipulation label itself accurate** | **Not tested here.** It is measured in `../vernier/docs/COVERAGE.md`, on the same corpus, and that project found the judge's 2-hands figure off by ~6pp against its published value while manipulation reproduced within tolerance. cyclegraph inherits that limitation and does not re-measure it. |
