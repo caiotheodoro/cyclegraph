@@ -10,56 +10,78 @@ ROOT=$(CDPATH= cd -- "$(dirname "$0")/.." && pwd)
 IMAGE=cyclegraph-reproduce:canonical-cpu-v2
 CACHE=${XDG_CACHE_HOME:-"$HOME/.cache"}/cyclegraph/torch
 REPORTS=${XDG_CACHE_HOME:-"$HOME/.cache"}/cyclegraph/replication
+RUN_STAMP=$(date -u +%Y%m%dT%H%M%SZ)-$$
+OUT="$REPORTS/semantic/$RUN_STAMP"
 
-# Cheap host-side custody refusal before even a container build is spent. The in-container
-# driver repeats the complete check and, more importantly, extracts immutable HEAD bytes; this
-# preflight only avoids spending packaging work on a tree that cannot be reproduction input.
-if ! git -C "$ROOT" diff --quiet HEAD -- >/dev/null 2>&1 || \
-   ! git -C "$ROOT" diff --cached --quiet HEAD -- >/dev/null 2>&1; then
-    echo "REFUSING: semantic replication requires the tracked source tree to equal HEAD exactly." >&2
-    exit 2
-fi
-STATUS=$(git -C "$ROOT" status --porcelain=v1 --untracked-files=all 2>/dev/null) || {
-    echo "REFUSING: git status failed; input custody cannot be audited." >&2
-    exit 2
+git_clean() {
+  env -i PATH="$PATH" HOME="$HOME" TMPDIR="${TMPDIR:-/tmp}" \
+    GIT_OPTIONAL_LOCKS=0 GIT_NO_REPLACE_OBJECTS=1 GIT_CONFIG_NOSYSTEM=1 \
+    GIT_CONFIG_GLOBAL=/dev/null git --no-replace-objects -c core.fsmonitor=false "$@"
 }
-if [ -n "$STATUS" ]; then
-    echo "REFUSING: semantic replication requires a clean non-ignored tree with no staged or untracked input." >&2
-    exit 2
-fi
 
+# No host-side worktree status/diff preflight runs here. Those Git commands can execute
+# mutable local filter configuration while merely inspecting a dirty tree. Custody instead comes
+# from cloning exact HEAD and auditing the fresh harness before any build or harness execution;
+# dirty or ignored launcher-checkout state is simply not reproduction input.
 if ! command -v docker >/dev/null 2>&1; then
     echo "REFUSING: semantic replication requires Docker for the pinned numerical OS boundary." >&2
     exit 2
 fi
 
-mkdir -p "$CACHE" "$REPORTS"
-docker build -f "$ROOT/Dockerfile.reproduce" -t "$IMAGE" "$ROOT"
+mkdir -p "$CACHE" "$OUT"
 
-# A linked worktree's `.git` file points outside the mounted tree. Mount the common git
-# directory at its unchanged absolute path in that case; an ordinary clone already carries
-# its `.git` inside the root mount. Git is read-only (`GIT_OPTIONAL_LOCKS=0`) either way.
-GIT_COMMON=$(git -C "$ROOT" rev-parse --git-common-dir)
-case "$GIT_COMMON" in
-    /*) ;;
-    *) GIT_COMMON=$(CDPATH= cd -- "$ROOT/$GIT_COMMON" && pwd) ;;
-esac
-GIT_MOUNT_ARGS=
-case "$GIT_COMMON" in
-    "$ROOT"/*) ;;
-    *) GIT_MOUNT_ARGS="-v $GIT_COMMON:$GIT_COMMON:ro" ;;
-esac
+HEAD_COMMIT=$(git_clean -C "$ROOT" rev-parse --verify 'HEAD^{commit}') || {
+    echo "REFUSING: semantic replication launcher cannot resolve the exact HEAD commit." >&2
+    exit 2
+}
+HARNESS_PARENT=$(mktemp -d "${TMPDIR:-/tmp}/cyclegraph-semantic-harness.XXXXXX")
+HARNESS="$HARNESS_PARENT/repo"
+cleanup() {
+    if [ -n "${HARNESS_PARENT:-}" ] && [ -d "$HARNESS_PARENT" ]; then
+        rm -rf "$HARNESS_PARENT"
+    fi
+}
+trap cleanup EXIT
 
-# GIT_MOUNT_ARGS is exactly either empty or three shell words (-v source:target:ro).
-# shellcheck disable=SC2086
-exec docker run --rm \
-    --user "$(id -u):$(id -g)" \
-    -e HOME=/tmp \
-    -e TORCH_HOME=/torch-home \
-    -e GIT_OPTIONAL_LOCKS=0 \
-    -v "$ROOT:/work:ro" \
-    $GIT_MOUNT_ARGS \
-    -v "$CACHE:/torch-home" \
-    -v "$REPORTS:/out" \
-    -w /work \
-    "$IMAGE" python scripts/replicate_semantic.py --report-out /out/semantic_replication_report.json
+# The replication driver never executes the mutable source checkout in place. Clone exact
+# HEAD into a fresh harness worktree and audit every regular file against pinned blob identity;
+# ignored bytecode/extension payloads and mutable-index state cannot become harness code.
+git_clean clone --no-local --no-checkout --quiet "$ROOT" "$HARNESS"
+git_clean -C "$HARNESS" checkout --quiet --detach "$HEAD_COMMIT"
+AUDIT_SCRIPT="$HARNESS_PARENT/audit_exact_worktree.py"
+git_clean -C "$ROOT" cat-file blob "$HEAD_COMMIT:scripts/audit_exact_worktree.py" > "$AUDIT_SCRIPT" || {
+    echo "REFUSING: exact audit helper is absent from the pinned HEAD commit." >&2
+    exit 2
+}
+env -i PATH="$PATH" HOME="$HOME" TMPDIR="${TMPDIR:-/tmp}" python3 -I -S "$AUDIT_SCRIPT" "$HARNESS" "$HEAD_COMMIT"
+
+# Build from the audited harness rather than the mutable launcher checkout. Image content is
+# therefore governed by the same exact committed-byte boundary as the executed harness.
+IMAGE_ID_FILE="$HARNESS_PARENT/image.id"
+docker build --iidfile "$IMAGE_ID_FILE" -f "$HARNESS/Dockerfile.reproduce" -t "$IMAGE" "$HARNESS"
+IMAGE_ID=$(cat "$IMAGE_ID_FILE")
+IMAGE_REPO_DIGESTS=$(docker image inspect --format '{{json .RepoDigests}}' "$IMAGE_ID")
+
+echo "semantic replication evidence directory: $OUT" >&2
+run_container() {
+    docker run --rm \
+        --user "$(id -u):$(id -g)" \
+        -e HOME=/tmp \
+        -e TORCH_HOME=/torch-home \
+        -e GIT_OPTIONAL_LOCKS=0 \
+        -e PYTHONDONTWRITEBYTECODE=1 \
+        -e CYCLEGRAPH_REPRO_IMAGE_ID="$IMAGE_ID" \
+        -e CYCLEGRAPH_REPRO_IMAGE_REPO_DIGESTS="$IMAGE_REPO_DIGESTS" \
+        -v "$HARNESS:/work:ro" \
+        -v "$CACHE:/torch-home" \
+        -v "$OUT:/out" \
+        -w /work \
+        "$IMAGE_ID" python scripts/replicate_semantic.py --report-out /out/semantic_replication_report.json
+}
+
+if run_container; then
+    status=0
+else
+    status=$?
+fi
+exit "$status"

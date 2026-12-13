@@ -5698,3 +5698,1467 @@ the machinery-repair branch appear pre-decided, in which case the artifact is wi
 decision support and the owner-disposition question proceeds without it; or the owner later
 chooses one of the two disposition branches, in which case that later ruling supersedes only
 the unmade status here and never rewrites this entry or the terminal VISOR artifact.
+
+
+## D134 — Post-PR41 reproduction custody hardening binds object identity, machine identity, and derived-output admission
+
+2026-12-12. **Post hoc evidence-custody machinery correction. No frozen pre-registration text,
+protocol estimand, comparator algebra, measurement input, historical result artifact, measured
+value, corpus frame, licence state, human label, hosted external copy or scientific claim is
+edited or created.** This entry strengthens the synthetic reproduction machinery governed by
+D130 and D131; it is not a new measurement execution record and claims no corrected-driver
+end-to-end numerical lane execution.
+
+D131 closed editable-working-tree copying as an input lane but left four custody residuals.
+First, `git archive HEAD` was not yet bound to replacement-ref-disabled commit/tree/blob object
+identity, nor were archive transformations such as export-ignore or export-subst refused by
+object verification. Second, the byte execution record and semantic report did not carry a
+complete explicit source/image/canonical-environment identity family. Third, direct measurement
+and figure writers whose historical defaults name protected reference artifacts could still
+overwrite those artifacts outside the isolated regeneration boundary. Fourth, derived reports
+and evidence objects were not uniformly write-once or refused when their operator-selected paths
+aliased protected artifacts or tracked inputs.
+
+The corrected rule is as follows. Git custody commands scrub ambient `GIT_*` selection and
+configuration variables and disable replacement objects both in the environment and at the
+command boundary. The extraction resolves the exact commit, tree and object format, enumerates
+regular-file blob entries from that tree, and verifies every archive member's path, executable
+class, byte length and re-computed git blob object id. Tar encoding permission bits are not
+treated as committed identity because git stores only the executable class. Missing, extra,
+duplicate, nonregular, unsafe, transformed or object-mismatched entries fail closed. The git
+executable, object database, host tar/filesystem behavior and operator-controlled mounts remain
+trusted machinery residuals; this is an accident/contamination boundary, not a hostile-operator
+security boundary.
+
+Both lane reports carry exact source commit/tree/object-format identity, sanitized host,
+declared/local container-image and canonical numerical environment identity. Local image identity is machine-local custody provenance, not independent
+proof of image construction or registry identity. No ambient environment mapping, hostname,
+account, network identity, cloud instance identity, machine-id or secret-bearing state is
+recorded. The semantic comparison contract is read from the immutable committed-input
+extraction rather than reread from mutable checkout bytes after the clean-tree check.
+
+Protected-output custody is centralized. Direct writers for the protected seeds, interval and
+figure artifacts refuse exact, traversal, resolvable symlinked-parent, final-symlink and
+existing-hard-link aliases of protected reference bytes unless a fresh random file-plus-
+environment capability has been installed inside the reproduction driver's temporary isolated
+tree. The capability is explicitly an accident/contamination boundary and not a security
+boundary against a deliberate operator. Development regeneration uses explicit non-protected
+outputs. Byte evidence directories must be outside the repository input tree; byte execution
+records and semantic reports use no-replace write-once emission, refuse protected/tracked-input
+aliases both before the lane and again at write time, and the semantic container wrapper uses a
+fresh per-run report directory. A refusal report is still derived output and never becomes a
+rewrite target for inputs or immutable evidence.
+
+The pre-existing exactness contract is unchanged: seed sets, exact byte comparison, semantic
+tolerances, protected historical bytes, the carry-over exclusion and the machine-class scope
+are all unchanged. Focused synthetic negative controls cover archive transformation refusal,
+blob identity binding, protected writer refusal, symlink/hard-link aliases, evidence/report
+alias refusal, write-once behavior, contract extraction source and identity keys. No scientific,
+corpus, exposure, comparator or arbitrary-host reproduction claim is created.
+
+**Reverses if:** independent exact-head verification shows that mutable input bytes, archive
+transformations, replacement objects or protected/tracked-output aliases still cross the
+governed boundary, in which case the defective mechanism is repaired or the claim narrowed
+under a new dated entry; or the owner/maintainer rejects this custody design before merge, in
+which case it is superseded without effect on historical artifacts or measured values. A future
+owner-approved stronger supply-chain or hardware boundary may supersede the mechanism but does
+not reopen immutable historical evidence.
+
+## D154 — Reproduction container wrappers preserve spaced Git-common-dir mount arguments
+
+2026-12-12. **Engineering/evidence-custody correction before any comparator measurement,
+corpus access, licence acceptance, endpoint spend or new scientific outcome.** No frozen
+pre-registration text, historical result, tolerance, seed, artifact byte, paper source or
+owner decision is edited or created. This entry governs reproduction and semantic-replication
+launch machinery only; it is not numerical evidence and does not alter any measured value.
+
+Independent comparator-boundary verification exposed the general defect class first in the
+comparator container runner: an optional linked-worktree Git-common-dir bind mount was packed
+into a whitespace-expanded shell variable. The same launch idiom existed in the byte
+reproduction and semantic replication wrappers. In an ordinary filesystem layout whose Git
+common path contains spaces, Docker would receive truncated or unrelated argv words rather
+than the intended read-only mount specification. The defect is launch portability/custody
+machinery, not a silently altered numerical input: the byte lane still extracts and verifies
+committed blob objects inside the container, and the failure was demonstrated only through
+argv recording, with no image build, container execution or measurement.
+
+The correction removes the packed shell variable from both wrappers. Each now calls one shell
+function either with no extra argument or with the separate arguments `-v` and the exact
+`$GIT_COMMON:$GIT_COMMON:ro` string, so shell positional-parameter expansion preserves spaces
+inside that single volume specification. Regression fixtures create real linked worktrees
+whose common directory path contains spaces, substitute an argv-only fake Docker executable,
+and require the exact volume string to arrive as one argv word after a separate `-v` word.
+Paths containing Docker volume-syntax delimiters, hostile hosts, malicious Docker executables
+and post-launch mutation remain outside this correction.
+
+**Reverses if:** a later dated pre-measurement decision replaces this argv construction with
+a stronger exact mechanism; or the owner/maintainer rejects this machinery before merge, in
+which case no reproduction evidence may cite it. A weakening after evidence governed by these
+wrappers exists may not be applied retroactively.
+
+## D132 — Prefreeze comparator custody closure: upstream visibility semantics, exact object binding, licence evidence, and parser hardening
+
+2026-12-12. **Prefreeze engineering/evidence-custody decision before any comparator
+measurement, freeze tag, checkpoint download, model inference, licence acceptance, endpoint
+spend, corpus access or outcome row.** No frozen pre-registration text, historical result,
+D129 output-admission/scoring algebra, tolerance, seed, asset byte, paper source or owner
+decision is edited or created. `results/flow_gain_prior_methods.json` remains forbidden and
+absent in this lane. This entry governs machinery only; it is not comparator performance
+evidence and not a legal determination.
+
+The static pinned-upstream CoTracker inspection is closed into the registration without
+reopening D129. At CoTracker source commit
+`82e02e8029753ad4ef13cf06be7f4fc5facdda4d`, the registered adapter uses
+`CoTrackerPredictor` with `offline=True`, `v2=False` and window length 60. The raw offline
+model emits learned sigmoid visibility predictions (`cotracker3_offline.py` lines 204-216 and
+233); the public predictor thresholds them at 0.9 and then forces query-frame visibility true
+(`cotracker/predictor.py` lines 170-185). Registered queries all have frame index zero, so
+frame-zero visibility is tautological and the two-frame conjunction is operationally the
+frame-one thresholded prediction. Visibility is a predicted model bit, never independent
+physical occlusion truth. The pinned source also uses 384×512 internal model resolution,
+bilinear interpolation with `align_corners=True`, six refinement iterations, and an implicit
+zero-frame 6×6 support grid stripped before return. Exact source blob identities are carried
+in `COTRACKER_UPSTREAM_SEMANTICS`: predictor blob
+`da7e7aba1c4ad988a111c2c81bb492de966a375e`, offline-model blob
+`01990373612a7440ac6147acf5efd7f24e4dd5e2`, and online/base blob
+`8748a4f7eb59b63e717914cc2d1b54af0ad891ae`. D129's exact plain-array shape/dtype/admission
+and scoring rules are unchanged.
+
+Comparator provenance is strengthened at object boundaries. Freeze-tag parsing is byte-level
+and rejects duplicate headers and malformed/non-UTF8 headers, with Git's own peel of the exact
+tag object cross-checked. The recursive seed scan reads blobs by exact object identity rather
+than reparsed path expressions, uses strict UTF-8 duplicate-key-rejecting JSON parsing, treats
+malformed tracked JSON as a fail-closed tripwire state, and artifact verification recomputes
+the complete canonical enumeration so omissions, additions, duplicates, substituted object IDs
+or content hashes cannot pass as a selective well-formed subset. This remains a tracked-result
+tripwire, not proof that no operator ever saw a held-out seed.
+
+Upstream source execution custody is strengthened without vendoring or redistribution:
+porcelain cleanliness is no longer sufficient. Validation rejects skip-worktree,
+assume-unchanged, unmerged, duplicate, symlink, submodule and non-regular tracked payloads and
+recomputes every regular tracked file as its exact Git blob object before inference. This is a
+pre-execution custody gate, not proof against all post-check host mutation.
+
+The licence-attestation envelope is replaced pre-use by exact schema
+`cyclegraph-comparator-licence-attestation-v2`: strict duplicate-free UTF-8 JSON, an exact key
+set, valid ISO decision date, explicit registered outcome and measurement-only scope,
+affirmative determinations, decision/attribution evidence sha256 bindings, and exact upstream
+licence-evidence pins. Governed evidence constants bind the CoTracker source licence blob
+`e395ca3e2cdebf48a6375a3c1022d10caabba7db`, the UniMatch source licence blob
+`ba8baa58dafba728892f4ab0ffcdd097817b1786`, their byte sha256/length readbacks, the pinned
+CoTracker Hugging Face model-card sha256/byte count, CoTracker README blob
+`d7e05175054166c16aeaac5ddf937c5ffcc0f1b2`, UniMatch `MODEL_ZOO.md` blob
+`0872cd5a59231d0cd66893313d5ccfd5179704ca`, and torchvision `raft.py` blob
+`644adc2dc5c67c3517b697e2c0a3f0e273ea7277` with corresponding sha256/byte-count pins. The
+attestation remains only evidence
+that an owner/legal envelope was present. It does not prove legal permission, attribution
+sufficiency, noncommercial scope, owner intent, or scientific validity.
+
+RAFT-small comparator provenance now records the exact local checkpoint path, sha256 and byte
+length verified before torchvision model construction, in addition to the existing
+post-construction cache readback. No checkpoint bytes are downloaded in this lane.
+
+The semantic reproduction contract is custody-pinned at sha256
+`a19c07b93d365a918fbd0bea30684628b0950896166dc958d6eea05f96f42d4c`. Duplicate object keys are
+rejected in contract and compared artifacts, duplicate rule patterns are rejected, overlapping
+one-segment-star rule patterns are rejected rather than first-match shadowed, and any future
+contract-byte change requires a dated pre-outcome decision delta together with the pin update.
+This pin hardens custody of an already existing reproduction contract; it does not alter any
+tolerance or retroactively change a reported reproduction outcome.
+
+**Reverses if:** a later dated prefreeze decision written before the first registered held-out
+comparator inference corrects these source semantics, schema pins or custody gates with exact
+machine-readable disclosure; or the owner/maintainer rejects this machinery before merge or
+freeze, in which case no measurement may cite it. D129 may be superseded only under its own
+clause and is not reopened here. A weakening after any output governed by these gates exists
+may not be applied retroactively.
+
+## D133 — Prefreeze custody correction: replace-object lookup and symlinked asset paths are fail-closed
+
+2026-12-12. **Prefreeze engineering/evidence-custody correction before any comparator
+measurement, freeze tag, checkpoint download, model inference, licence acceptance, endpoint
+spend, corpus access or outcome row.** No frozen pre-registration text, historical result,
+D129 output-admission/scoring algebra, tolerance, seed, asset byte, paper source or owner
+decision is edited or created. `results/flow_gain_prior_methods.json` remains forbidden and
+absent in this lane. This entry governs machinery only; it is not comparator performance
+evidence and not a legal determination.
+
+Independent adversarial verification of D132 demonstrated a residual Git object-identity
+substitution class: a local replace ref can cause ordinary `git cat-file` lookup of a committed
+blob name to return replacement payload bytes while the scan still records the original object
+name. That behavior would violate the exact binding between object name and payload bytes even
+though the committed tree object itself is unchanged. The governed correction is that all
+comparator freeze, seed-scan, object-type, object-content, revision-peel and source-asset Git
+provenance reads use Git's disabled-replacement object view. The artifact seed-scan regression
+fixture first demonstrates that ordinary replacement-following lookup observes a held-out-shaped
+substitute payload, then requires the governed scanner and complete tree re-verification to read
+and bind the original committed object bytes instead. Freeze-tag artifact verification now uses
+the same strict byte-level tag parser as the measurement gate rather than a looser line parser.
+Regular-file asset hashing also rejects symlinks at the caller-selected measurement-custody
+boundary and every lexical component below it, not merely at the final filename, so a symlinked
+`third_party` or checkpoint-cache parent cannot redirect the attestation or weight bytes to
+substituted storage while preserving a regular-file final shape. Host-system ancestors above the
+selected custody boundary remain environmental location facts rather than asset-custody proof.
+
+This correction does not claim that disabling replace lookup proves the host object database is
+immutable. Direct object-database mutation, graft or shallow state, ref mutation, and post-check
+host mutation remain residuals requiring the external owner/maintainer governance and exact-head
+independent verification boundaries already stated in D124-D132. It also does not alter the
+D129 output algebra, comparator schema, scientific decision rules, asset pins, licence semantics,
+semantic reproduction tolerances, or any historical result. No comparator output exists.
+
+**Reverses if:** a later dated prefreeze decision written before the first registered held-out
+comparator inference replaces this object-database custody rule with a stronger exact mechanism;
+or the owner/maintainer rejects this machinery before merge or freeze, in which case no
+measurement may cite it. A weakening after any output governed by these gates exists may not be
+applied retroactively.
+
+## D143 — Prefreeze custody repair: ignored execution-visible payloads and seed-scan file selection close before any measurement
+
+2026-12-12. **Prefreeze engineering/evidence-custody correction before any comparator
+measurement, freeze tag, checkpoint download, model inference, licence acceptance, endpoint
+spend, corpus access or outcome row.** No frozen pre-registration text, historical result,
+D129 output-admission/scoring algebra, tolerance, seed, asset byte, paper source or owner
+decision is edited or created. `results/flow_gain_prior_methods.json` remains forbidden and
+absent in this lane. This entry governs machinery only; it is not comparator performance
+evidence and not a legal determination.
+
+Independent adversarial exact-head verification of the D132/D133 lane demonstrated two
+defects. First, merge-blocking: exact upstream source-byte binding did not bind the bytes
+Python can execute, because porcelain untracked-file reporting honors ignore rules while the
+import system does not. The verifier planted a cache-valid hostile bytecode payload under an
+ignored `__pycache__` in a copy of the real pinned UniMatch tree, restored the exact tracked
+source bytes and the cache-validation mtime, and observed source custody pass, porcelain
+empty, and a fresh interpreter execute the hostile payload. Because the payload was planted
+before validation, it was not covered by D133's post-check host-mutation residual. The
+governed repair is that source custody no longer depends on ignore semantics: every
+non-directory entry anywhere in the source tree — ignored or not — must be exactly a tracked
+regular file already recomputed as its pinned blob object, symlinked directories are refused,
+and only the top-level `.git` object-database storage entry is excluded. The upstream import
+boundary additionally disables bytecode-cache writes, so the measurement itself never writes
+execution-visible caches into the pinned trees (which would otherwise defeat later custody
+re-validation) and no cache can exist to be read at validation time. The independent attack
+was re-executed against this repair on a copy of the same pinned UniMatch clone: custody now
+fails closed naming the exact payload path, while the hostile control still demonstrates the
+substitution is exploitable when validation is bypassed. Mutation between validation and
+import, direct object-database mutation, graft/shallow state, malicious host executables and
+post-check host mutation remain residuals exactly as stated in D132/D133.
+
+Second, the seed scan parsed only lowercase `*.json` filenames, so a tracked `results/` blob
+such as `upper.JSON` was neither parsed nor recorded — an exact-registration mismatch with
+the stated recursive tracked-result JSON scan. The governed repair widens the tripwire
+without weakening it: every tracked blob under `results/` is enumerated and recorded with its
+object identity, content hash and a JSON status, so no tracked file is invisible; strict
+duplicate-rejecting JSON parsing is attempted on every blob rather than a filename-selected
+subset, so case variants and JSON bytes under extensionless or other filenames are scanned; a
+parse failure fails closed whenever the bytes are JSON-shaped by lowercase `.json` suffix or
+by an opening brace/bracket, while empty or binary blobs that make no JSON claim are recorded
+as non-JSON without seed scanning. The scan remains a tripwire, not proof of
+non-contamination: strings, floats, booleans, nonseed keys, compressed payloads, deleted
+files, notebooks, logs and operator memory remain outside it, and `docs/DESIGN-V2.md` now
+states the exact file-selection ontology.
+
+This correction does not alter the D129 output algebra, comparator schema, scientific
+decision rules, asset pins, licence semantics, semantic reproduction tolerances, the freeze
+rule, or any historical result. No comparator output exists.
+
+**Reverses if:** a later dated prefreeze decision written before the first registered held-out
+comparator inference replaces these custody or scan-selection rules with stronger exact
+mechanisms; or the owner/maintainer rejects this machinery before merge or freeze, in which
+case no measurement may cite it. A weakening after any output governed by these gates exists
+may not be applied retroactively.
+
+## D146 — Prefreeze execution custody uses an isolated exact-byte source copy, not the upstream checkout
+
+2026-12-12. **Prefreeze engineering/evidence-custody correction before any comparator
+measurement, freeze tag, checkpoint download, model inference, licence acceptance, endpoint
+spend, corpus access or outcome row.** No frozen pre-registration text, historical result,
+D129 output-admission/scoring algebra, tolerance, seed, asset byte, paper source or owner
+decision is edited or created. `results/flow_gain_prior_methods.json` remains forbidden and
+absent in this lane. This entry governs machinery only; it is not comparator performance
+evidence and not a legal determination.
+
+Independent adversarial exact-head verification of D143 demonstrated that the ignored-payload
+scan still was not a complete execution boundary. `os.walk` silently omitted the contents of
+an execute-only `__pycache__` directory because no error handler or auditability rule existed;
+Python does not need to list that directory to traverse it to a deterministic cache filename.
+A pre-planted cache-valid hostile payload therefore remained invisible to validation, while a
+fresh interpreter executed it from the upstream checkout. More generally, even a perfectly
+audited source tree is only evidence at the instant it was scanned: the code that mattered was
+still imported later from the mutable checkout.
+
+The correction has two layers. First, payload enumeration now uses explicit audited directory
+listing rather than silent `os.walk` omission. An unreadable or execute-only directory is a
+custody failure, and symlinked entries remain outside custody. Second, and more importantly,
+upstream execution no longer uses the upstream checkout as the import root. At model-load time
+the harness revalidates the pinned commit/index/worktree byte binding, copies only tracked
+regular files whose bytes recompute as their pinned Git blob objects, writes them into a fresh
+private temporary tree, verifies exact post-write readback, purges preloaded same-name Python
+modules, and imports from that copy. Untracked and ignored payloads — including every planted
+`__pycache__` file — are not copied regardless of ignore rules or directory permissions. The
+import boundary still suppresses bytecode-cache writes in the private copy. Regression fixtures
+cover execute-only audit failure, isolation of the hostile ignored bytecode payload even under
+a simulated scan miss, clean source execution from the copy, and replacement of preloaded
+same-name module state.
+
+This correction does not alter the D129 output algebra, comparator schema, scientific decision
+rules, asset pins, licence semantics, semantic reproduction tolerances, the freeze rule, or any
+historical result. No comparator output exists. Mutation of the private copy by the host after
+readback, direct object-database mutation, graft/shallow state, malicious host executables and
+hostile in-process harness mutation remain residuals; they are not scientific or licence
+assumptions.
+
+**Reverses if:** a later dated prefreeze decision written before the first registered held-out
+comparator inference replaces this execution-custody mechanism with a stronger exact mechanism;
+or the owner/maintainer rejects this machinery before merge or freeze, in which case no
+measurement may cite it. A weakening after any output governed by these gates exists may not be
+applied retroactively.
+
+## D147 — Prefreeze execution copy preserves mode class and uses one validated index snapshot
+
+2026-12-12. **Prefreeze engineering/evidence-custody correction before any comparator
+measurement, freeze tag, checkpoint download, model inference, licence acceptance, endpoint
+spend, corpus access or outcome row.** No frozen pre-registration text, historical result,
+D129 output-admission/scoring algebra, tolerance, seed, asset byte, paper source or owner
+decision is edited or created. `results/flow_gain_prior_methods.json` remains forbidden and
+absent in this lane. This entry governs machinery only; it is not comparator performance
+evidence and not a legal determination.
+
+D146's isolated-copy repair still had two avoidable custody mismatches. First, every copied
+file was written non-executable even when the pinned upstream index recorded mode `100755`;
+the copy was byte-exact but not mode-class-exact, even though execute permission can affect
+whether upstream payloads are directly executable. Second, validation read the Git index once
+and the copy routine read it again, so a hostile host could substitute a different index in
+the small window between the two reads while keeping the same pinned commit name. These are
+machinery defects, not comparator outcomes.
+
+The correction validates one consistent index/worktree snapshot and uses that same in-memory
+snapshot for the extra-payload scan and custody copy. Every file copied into the private
+execution tree is still recomputed as its pinned Git blob object before write and byte-compared
+after readback; it is now also written executable (`0555`) only when the pinned index mode is
+`100755`, otherwise non-executable (`0444`). The copy evidence records the tracked Git mode
+per file. A regression fixture covers executable-mode preservation. These changes do not weaken
+D146: untracked/ignored payloads are still never copied, execute-only directories still fail
+enumeration, and preloaded same-name modules are still purged. Mutation of the private copy by
+the host after readback, direct object-database mutation, graft/shallow state, malicious host
+executables and hostile in-process harness mutation remain residuals; they are not scientific
+or licence assumptions.
+
+**Reverses if:** a later dated prefreeze decision written before the first registered held-out
+comparator inference replaces this execution-custody mechanism with a stronger exact mechanism;
+or the owner/maintainer rejects this machinery before merge or freeze, in which case no
+measurement may cite it. A weakening after any output governed by these gates exists may not be
+applied retroactively.
+
+## D148 — Pinned upstream execution bytes are bound to the commit tree, never the mutable index
+
+2026-12-12. **Prefreeze engineering/evidence-custody correction before any comparator
+measurement, freeze tag, checkpoint download, model inference, licence acceptance, endpoint
+spend, corpus access or outcome row.** No frozen pre-registration text, historical result,
+D129 output-admission/scoring algebra, tolerance, seed, asset byte, paper source or owner
+decision is edited or created. `results/flow_gain_prior_methods.json` remains forbidden and
+absent in this lane. This entry governs machinery only; it is not comparator performance
+evidence and not a legal determination.
+
+Independent exact-head verification of D147 demonstrated a merge-blocking interposition:
+the custody verifier compared worktree bytes with object IDs read from the mutable Git index,
+but never bound those paths, modes or object IDs to the pinned commit tree. After a clean
+validation, an attacker could copy bytes from an already-existing pinned-tree blob onto
+`unimatch/unimatch.py` and stage that existing object under the module path. No object write,
+ref change, object-count change or harness patch was needed. Worktree bytes then matched the
+mutable staged index, so the private copy succeeded while falsely reporting the pinned commit;
+an arbitrary staged payload variant executed under the upstream module name. This is machinery
+evidence only and no comparator measurement occurred.
+
+The correction removes the index as measurement authority. Custody enumerates regular-file
+paths, modes and blob object IDs from the exact pinned commit tree in Git's disabled-replacement
+object view. Every such path must exist as a regular worktree file, carry the same executable
+or non-executable mode class, and recompute as that path's pinned blob object before copy.
+A staged index entry can no longer make donor or arbitrary bytes admissible, and skip-worktree
+or assume-unchanged flags cannot hide a substituted payload because the pinned-tree object
+comparison still fails. Regression fixtures cover the hidden-payload case and the verifier's
+existing-pinned-object impersonation; the independently supplied exploit script was rerun
+against the repair and both scan and copy fail closed with no copied payload. The private-copy
+write/readback, exact extra-payload scan, preloaded-module purge and bytecode-cache suppression
+from D146/D147 remain in force.
+
+Residuals remain hostile-host and platform boundaries: mutation of the private copy after
+readback, direct object-database mutation, graft/shallow state, malicious Git executables,
+hostile in-process harness mutation, cryptographic object collisions and platforms unable to
+represent the pinned executable mode class. They are not scientific or licence assumptions.
+
+**Reverses if:** a later dated prefreeze decision written before the first registered held-out
+comparator inference replaces this pinned-tree custody mechanism with a stronger exact
+mechanism; or the owner/maintainer rejects this machinery before merge or freeze, in which case
+no measurement may cite it. A weakening after any output governed by these gates exists may not
+be applied retroactively.
+
+## D150 — Comparator Git custody uses scrubbed child environments and one binding-mode constant
+
+2026-12-12. **Prefreeze engineering/evidence-custody correction before any comparator
+measurement, freeze tag, checkpoint download, model inference, licence acceptance, endpoint
+spend, corpus access or outcome row.** No frozen pre-registration text, historical result,
+D129 output-admission/scoring algebra, tolerance, seed, asset byte, paper source or owner
+decision is edited or created. `results/flow_gain_prior_methods.json` remains forbidden and
+absent in this lane. This entry governs machinery only; it is not comparator performance
+evidence and not a legal determination.
+
+Independent exact-head verification of D148 demonstrated two remaining merge-blocking
+machinery defects. First, the asset-manifest producer emitted the new pinned-commit-tree
+binding wording while the post-run artifact checker still required the retired mutable-index
+wording; the stale positive fixture masked the mismatch, so a valid postfreeze run would spend
+inference and then fail admission before write. Second, comparator Git subprocesses inherited
+ambient `GIT_*` configuration. Using only `GIT_CONFIG_COUNT`, `GIT_CONFIG_KEY_0=core.fsmonitor`
+and `GIT_CONFIG_VALUE_0=<hook>`, genuine Git executed an external hook in the exact status path;
+the same injection executed at the real measurement entrypoint in a disposable tagged clone
+before the run failed later for missing release evidence. No inference ran and no outcome row
+was written.
+
+The correction makes the worktree-object binding wording a single exported constant used by
+the producer, checker and positive schema fixture, so the D148 mechanism cannot drift back into
+a producer/checker mismatch without an explicit edit to that one contract. Every comparator
+Git read in `scripts/comparator_assets.py` and `scripts/measure_flow_gain_prior_methods.py`
+now receives a child environment with every ambient `GIT_*` variable removed; only
+`GIT_OPTIONAL_LOCKS=0` and `GIT_NO_REPLACE_OBJECTS=1` are deliberately set, matching the
+reproduction lane's custody boundary. The host-side comparator fetch and container-runner
+scripts use the same scrubbed Git boundary for their own Git invocations. A regression fixture
+installs an ambient fsmonitor hook through `GIT_CONFIG_*` and requires both source-status and
+freeze-tag reads to leave it unexecuted. The canonical Docker invocation already did not
+forward arbitrary host `GIT_*` variables into the measurement container; this correction closes
+the direct-module and host-script paths rather than relying on that invocation detail.
+
+This does not make Git execution safe on a hostile host. Malicious executables, direct
+object-database mutation, graft/shallow boundary state, post-check mutation and hostile
+in-process harness mutation remain explicit residuals. Scrubbing ambient configuration is a
+custody boundary for ordinary inherited process state, not proof of independence, licence
+permission, comparator performance, corpus validity or scientific effect.
+
+**Reverses if:** a later dated prefreeze decision written before the first registered held-out
+comparator inference replaces this child-environment and contract-constant mechanism with a
+stronger exact mechanism; or the owner/maintainer rejects this machinery before merge or
+freeze, in which case no measurement may cite it. A weakening after any output governed by
+these gates exists may not be applied retroactively.
+
+## D152 — Comparator Git custody excludes ambient config files and fsmonitor execution
+
+2026-12-12. **Prefreeze engineering/evidence-custody correction before any comparator
+measurement, freeze tag, checkpoint download, model inference, licence acceptance, endpoint
+spend, corpus access or outcome row.** No frozen pre-registration text, historical result,
+D129 output-admission/scoring algebra, tolerance, seed, asset byte, paper source or owner
+decision is edited or created. `results/flow_gain_prior_methods.json` remains forbidden and
+absent in this lane. This entry governs machinery only; it is not comparator performance
+evidence and not a legal determination.
+
+D150 removed ambient `GIT_*` process variables, but environment variables are not the only
+ambient Git configuration channel. A user or system Git config can also set `core.fsmonitor`
+to an executable hook. Because measurement custody uses genuine Git for read-only object and
+status facts, inheriting `$HOME` or system configuration could execute that hook even when no
+`GIT_CONFIG_*` variable is present. This is ordinary inherited process state, not a malicious
+Git binary or direct object-database attack.
+
+The correction makes comparator Git children explicitly neutralize that channel: system
+config is disabled, the global config path is `/dev/null`, and every measurement Git command
+carries command-line `core.fsmonitor=false` in addition to disabled replace objects. The
+host-side fetch and container-runner Git invocations use the same boundary. Regression fixtures
+cover both `GIT_CONFIG_*` injection and a `$HOME/.gitconfig` fsmonitor hook; neither may leave
+an execution marker. Local repository configuration remains part of the host/object-database
+trust boundary, but the demonstrated executable fsmonitor key is dominated by the explicit
+command-line value. Malicious executables, direct object-database mutation, graft/shallow
+state, post-check mutation and hostile in-process harness mutation remain residuals.
+
+**Reverses if:** a later dated prefreeze decision written before the first registered held-out
+comparator inference replaces this Git configuration boundary with a stronger exact mechanism;
+or the owner/maintainer rejects this machinery before merge or freeze, in which case no
+measurement may cite it. A weakening after any output governed by these gates exists may not
+be applied retroactively.
+
+## D153 — Comparator container runner preserves spaced Git-common-dir mount arguments
+
+2026-12-12. **Prefreeze engineering/evidence-custody correction before any comparator
+measurement, freeze tag, checkpoint download, model inference, licence acceptance, endpoint
+spend, corpus access or outcome row.** No frozen pre-registration text, historical result,
+D129 output-admission/scoring algebra, tolerance, seed, asset byte, paper source or owner
+decision is edited or created. `results/flow_gain_prior_methods.json` remains forbidden and
+absent in this lane. This entry governs machinery only; it is not comparator performance
+evidence and not a legal determination.
+
+D152 closed ambient Git configuration execution, but independent exact-head verification
+then demonstrated a separate container-runner defect. The runner intentionally supports a
+linked worktree whose Git common directory is outside the mounted source root. It packed
+that optional bind mount into a whitespace-expanded shell variable. When the ordinary common
+path contained spaces, Docker received truncated or unrelated argv words rather than the
+intended read-only mount specification. The defect was demonstrated with an argv recorder
+only; no image build, container execution, asset download or measurement occurred.
+
+The correction removes the packed shell variable entirely. The runner now calls one
+`run_container` shell function either with no extra argument or with the two arguments
+`-v` and the exact `$GIT_COMMON:$GIT_COMMON:ro` string. Shell positional-parameter expansion
+preserves spaces inside that single volume specification. A regression fixture creates a
+real linked worktree whose common directory path contains spaces, substitutes an argv-only
+fake Docker executable, and requires the exact volume string to arrive as one argv word after
+a separate `-v` word. The comparator remains prefreeze and unexecuted; this is launch-custody
+portability machinery only. Paths containing Docker volume-syntax delimiters, hostile hosts,
+malicious Docker executables and post-launch mutation remain outside this correction.
+
+**Reverses if:** a later dated prefreeze decision written before the first registered held-out
+comparator inference replaces this argv construction with a stronger exact mechanism; or the
+owner/maintainer rejects this machinery before merge or freeze, in which case no measurement
+may cite it. A weakening after any output governed by these gates exists may not be applied
+retroactively.
+
+## D135 — Synthetic label-source admissibility is separation-policy machinery, never independence proof or an H1a outcome
+
+2026-12-12. **Pre-measurement machinery decision. No frozen pre-registration text,
+measurement contract, result artifact, corpus input, pilot value, human label, comparator
+outcome, licence representation, external hosted write, owner decision, or scientific outcome
+is edited or created.** This entry governs only synthetic evidence-custody machinery.
+
+H1a remains exactly the registered label-source agreement gate and arm selector. Nothing here
+recomputes, narrows, satisfies, fails, or replaces it. D038's training lineage remains terminal
+for the existing probe/judge pair under the independent-source reading: the manipulation head
+was fitted on stored judge responses, so agreement on that line cannot be independent-source
+agreement merely because inference, file custody, row order, or output directories are later
+separated. No implementation in this lane repairs that pair.
+
+The implemented `lsa/v0-synthetic` object family in `src/cyclegraph/lsa.py`, documented in
+`docs/LABEL-SOURCE-ADMISSIBILITY.md`, is a separate schema family from the D129 comparator
+output-object algebra and does not reuse comparator outcome rows, comparator-arm trust,
+adapter trust, or masked-output semantics. It evaluates declared `AdmissibilityPolicy`,
+`FrozenSamplePlan`, `SourceRoleDeclaration`, `FrozenInputManifest`, `DependencyLedger`,
+`CustodyAttestation`, `ProductionRunManifest`, `LabelBatchManifest`, and canonical label-row
+evidence. The strongest positive verdict is `SEPARATION_POLICY_SATISFIED` with proof class
+`policy_conformance_not_independence`, `scientific_effect: none`,
+`arm_selection_effect: none`, and `owner_decision_required: true`.
+
+The machinery is fail-closed over exact bytes and declared lineage: recursive duplicate-key
+rejection, strict UTF-8/canonical serialization, exact object-member and row order, strict
+types, exact sample-plan coverage, object identity collision rejection, hash continuity,
+dependency cycles, mutable frozen inputs, shared-input substitution, cross-lane reads, shared
+custody, agreement feedback, and transitive teacher-response contamination are adversarially
+tested in `tests/test_lsa_admissibility.py` using the deterministic synthetic fixture bundle
+in `tests/fixtures/lsa/valid_separation/` generated by
+`scripts/build_lsa_synthetic_fixtures.py`. Teacher-student rejection includes direct,
+transformed/transitive, threshold-selected, reverse, and weights-only lineage. The verdict is
+not a label file and cannot be consumed by `scripts/compare_label_sources.py` as one;
+admissibility remains upstream of and separate from any future authorized comparison.
+
+A positive verdict is not proof of statistical, semantic, causal, physical, or epistemic
+independence. Undeclared copying, paraphrased teacher judgments, memory, shared pretraining,
+construct non-equivalence, correlated errors, and self-attestation limits remain. The owner
+decision between independent-source agreement and narrowed teacher-student substitution
+semantics is unchanged and still required. Direct rubric gain is zero until that ruling and a
+real authorized measurement path exist.
+
+**Reverses if:** the owner or maintainer rejects this machinery before merge; a defect in its
+parser, schema, dependency, custody, or fixture logic is demonstrated and corrected under a
+new dated entry; or a future owner/scientific ruling redefines the admissibility question, in
+which case this machinery is evaluated against that ruling rather than silently reinterpreted.
+No future correction may retroactively convert `SEPARATION_POLICY_SATISFIED` into independence
+proof, an H1a verdict, or arm selection.
+
+## D139 — Dependency and verdict scans are iterative so hostile depth cannot crash admissibility evaluation
+
+2026-12-12. **Machinery defect correction under D135. No frozen pre-registration text,
+measurement contract, result artifact, corpus input, pilot value, human label, comparator
+outcome, licence representation, external hosted write, owner decision, or scientific outcome
+is edited or created.** H1a remains `UNTESTED`, and the owner decision about independent-source
+versus teacher-student substitution semantics remains unchanged and required.
+
+Independent adversarial verification demonstrated that D135's dependency-cycle detector used
+recursive graph traversal. A schema-conformant synthetic dependency chain deeper than Python's
+recursion ceiling could therefore terminate evaluation with an uncaught recursion error instead
+of a verdict. That violated the lane's fail-closed evidence-custody contract even though no
+scientific evidence or real label production was involved.
+
+The correction replaces recursive dependency cycle detection with iterative white/grey/black
+depth-first traversal and makes the verdict-overclaim tree scan iterative. The deterministic
+synthetic fixture generator's complete files also now pass through the repository's atomic
+single-file write boundary rather than direct path writes; regeneration remains allowed for
+these synthetic fixtures and is byte-identical. Regression fixtures in
+`tests/test_lsa_admissibility.py` now cover a schema-conformant synthetic candidate
+dependency chain at 1,500 inserted artifacts through the real CLI, a same-depth cyclic chain
+that must return `INADMISSIBLE_DEPENDENCY`, and a same-depth nested hostile verdict object for
+the anti-overclaim scan. These fixtures remain synthetic machinery evidence only. They do not
+make separation statistically independent, repair D038's terminal probe/judge training lineage,
+compute agreement, select an arm, or alter any measured or terminal artifact.
+
+**Reverses if:** the owner or maintainer rejects this defect correction before merge; a defect
+in the iterative traversal or its regression fixtures is demonstrated and corrected under a new
+dated entry; or a future governed schema revision replaces the dependency evidence model. No
+reversal may retroactively convert `SEPARATION_POLICY_SATISFIED` into independence proof, an
+H1a verdict, or arm selection.
+
+## D155 — Reproduction drivers execute an audited exact-HEAD harness clone, not the mutable checkout
+
+2026-12-12. **Engineering/evidence-custody correction before any comparator measurement,
+corpus access, licence acceptance, endpoint spend or new scientific outcome.** No frozen
+pre-registration text, historical result, tolerance, seed, artifact byte, paper source or
+owner decision is edited or created. This entry governs reproduction and semantic-replication
+launch machinery only; it is not numerical evidence and does not alter any measured value.
+
+D154 repaired whitespace splitting in the optional linked-worktree mount arguments, but the
+deeper harness-custody boundary was still wrong: both container wrappers bind-mounted and
+executed the source checkout in place. Python import machinery can execute ignored bytecode or
+extension payload in that checkout before the driver's own clean-tree and immutable-extraction
+checks run. `PYTHONDONTWRITEBYTECODE=1` suppresses writes but does not make an already planted
+cache unreadable, so it is not an input-custody boundary. An untracked non-ignored payload is
+also visible before the later status check if it shadows an import. The attack class is
+ordinary filesystem state in an exact-byte tracked tree, not direct object-database mutation,
+a malicious Git executable or post-check mutation.
+
+The correction changes the launch boundary rather than only scanning harder. Each wrapper
+resolves exact `HEAD`, creates a fresh temporary clone with `--no-local`, checks out that
+commit detached, and runs a stdlib-only `scripts/audit_exact_worktree.py` main program before
+container execution. The audit independently enumerates the commit tree and requires the
+clone's file set, regular-file types, executable classes and recomputed Git blob object IDs to
+match exactly; nested metadata, symlinks, missing files and every extra file fail closed. Only
+that audited clone is mounted at `/work:ro`. The mutable checkout is never mounted as harness
+code. Ambient Git variables, system/global config and fsmonitor execution are explicitly
+neutralized in launcher Git children. Regression fixtures plant ignored bytecode in a real
+linked source worktree, run the wrappers with an argv/filesystem-recording fake Docker
+executable, and require the executed harness clone both to differ from the source checkout and
+to omit the payload. No image build, container execution or measurement occurs in those tests.
+
+This does not make a malicious launcher binary, dirty launcher shell text, direct object-database
+mutation, hostile Docker daemon, post-check mutation or host compromise part of the claimed
+boundary. It closes the narrower demonstrated class: ignored or untracked execution-visible
+payload in the source checkout becoming harness code before the gates that would otherwise
+detect it. The in-container reproduction driver still performs its own immutable committed-byte
+extraction and exact protected-output comparison; that layer is additive rather than redundant.
+
+**Reverses if:** a later dated pre-measurement decision replaces this harness isolation with a
+stronger exact mechanism; or the owner/maintainer rejects this machinery before merge, in which
+case no reproduction evidence may cite it. A weakening after evidence governed by these wrappers
+exists may not be applied retroactively.
+
+## D156 — Comparator launch executes an audited exact-HEAD harness clone, not the mutable checkout
+
+2026-12-12. **Engineering/evidence-custody correction before the comparator freeze gate, any
+comparator asset fetch, comparator inference, corpus access, licence acceptance, endpoint
+spend or new scientific outcome.** No frozen pre-registration text, registration, schema,
+seed, threshold, model semantics, historical result, artifact byte, paper source or owner
+decision is edited or created. This entry governs only the launcher custody boundary; it is
+not numerical evidence and does not permit a comparator outcome row.
+
+D152 neutralized ambient Git configuration in measurement reads and D153 repaired whitespace
+splitting in linked-worktree mount arguments, but the deeper harness-isolation boundary was
+still wrong: `scripts/run_comparator_container.sh` bind-mounted the source checkout at
+`/work` and executed harness imports from it. Ignored `__pycache__` bytecode or an extension
+payload in that checkout can execute before the freeze, object-provenance, status and output-
+protection gates run. `PYTHONDONTWRITEBYTECODE=1` suppresses writes but does not make an
+already planted cache unreadable. A payload can therefore alter comparator registration or
+custody behavior while the source tree remains exactly equal to committed bytes. The attack
+class is ordinary filesystem state in an exact-byte tracked checkout, not direct object-
+database mutation, a malicious Git executable or post-check mutation.
+
+The correction changes the launch boundary rather than only scanning harder. The launcher
+resolves exact `HEAD`, creates a fresh temporary clone with `--no-local`, checks out that
+commit detached, and runs the stdlib-only exact-worktree audit before any harness Python is
+executed in a container. The audit independently enumerates the commit tree and requires the
+clone's file set, regular-file types, executable classes and recomputed Git blob object IDs
+to match exactly; nested metadata, symlinks, missing files and every extra file fail closed.
+Only that audited clone is mounted at `/work:ro`. The mutable source checkout is never mounted
+as harness code. Comparator protected results remain overlaid at `/work/results` so the inner
+status gate can still bind them, while the ignored harness payload cannot enter the clone. A
+regression fixture plants ignored bytecode in a real linked source worktree, runs the launcher
+with an argv/filesystem-recording fake Docker executable, and requires the executed harness
+clone both to differ from the source checkout and to omit the payload. No image build,
+container execution or comparator measurement occurs in that test.
+
+This does not make a malicious launcher binary, dirty launcher shell text, direct object-
+database mutation, hostile Docker daemon, post-check mutation or host compromise part of the
+claimed boundary. It closes the narrower demonstrated class: ignored or untracked execution-
+visible payload in the source checkout becoming harness code before the gates that would
+otherwise detect it. It does not satisfy the comparator freeze gate, authorize any artifact
+download or inference, or create an outcome-like row. Execution remains preparation-only and
+must refuse before measurement until the exact registered freeze conditions independently
+verified by the harness are satisfied.
+
+**Reverses if:** a later dated pre-measurement decision replaces this harness isolation with a
+stronger exact mechanism; or the owner/maintainer rejects this machinery before merge, in
+which case no comparator preparation evidence may cite it. A weakening after evidence governed
+by this wrapper exists may not be applied retroactively.
+
+## D157 — Numerical images build only from the audited exact-HEAD harness clone
+
+2026-12-12. **Engineering/evidence-custody correction before any comparator measurement,
+corpus access, licence acceptance, endpoint spend or new scientific outcome.** No frozen
+pre-registration text, historical result, tolerance, seed, artifact byte, paper source or
+owner decision is edited or created. This entry governs reproduction and semantic-replication
+container construction only; it is not numerical evidence and does not alter any measured
+value.
+
+D155 moved harness execution into an audited exact-HEAD clone, but the launcher still built
+the numerical image with the mutable source checkout as both Dockerfile path and build context.
+That left a distinct substitution path before container execution: ignored or untracked payload
+in the launcher checkout could enter image construction even though it could not enter the
+later `/work` harness mount. The reproduction driver's immutable extraction did not repair that
+boundary because it executes inside the already constructed image. The attack class is ordinary
+filesystem state in an exact-byte tracked tree, not a malicious Docker daemon or host compromise.
+
+The correction orders the boundary explicitly: resolve exact `HEAD`; clone and audit the
+harness; then run `docker build` with `$HARNESS/Dockerfile.reproduce` as the Dockerfile and
+`$HARNESS` as the complete build context. The mutable launcher checkout is no longer either
+build input or executed harness tree. Structural tests require this clone/audit-before-build
+ordering and reject a Dockerfile or build context rooted at the launcher checkout; the existing
+argv/filesystem-recording fake-Docker regression continues to prove the executed clone omits
+ignored payload without building an image or measuring anything.
+
+This does not make the base-image registry response immutable beyond the already pinned digest,
+a malicious Docker daemon, a dirty launcher shell or host compromise part of the claimed
+boundary. It closes the narrower demonstrated class: mutable launcher-checkout payload becoming
+numerical-image content before exact harness execution. The in-container reproduction driver
+still performs immutable committed-byte extraction and exact protected-output comparison.
+
+**Reverses if:** a later dated pre-measurement decision replaces this exact image-build custody
+with a stronger exact mechanism; or the owner/maintainer rejects this machinery before merge,
+in which case no reproduction evidence may cite it. A weakening after evidence governed by these
+wrappers exists may not be applied retroactively.
+## D158 — Comparator numerical images build only from the audited exact-HEAD harness clone
+
+2026-12-12. **Engineering/evidence-custody correction before the comparator freeze gate, any
+comparator asset fetch, comparator inference, corpus access, licence acceptance, endpoint
+spend or new scientific outcome.** No frozen pre-registration text, registration, schema,
+seed, threshold, model semantics, historical result, artifact byte, paper source or owner
+decision is edited or created. This entry governs comparator container construction only; it
+is not numerical evidence and does not permit a comparator outcome row.
+
+D156 moved comparator harness execution into an audited exact-HEAD clone, but the launcher
+still built the numerical image with the mutable source checkout as both Dockerfile path and
+build context. That left a distinct substitution path before container execution: ignored or
+untracked payload in the launcher checkout could enter image construction even though it could
+not enter the later `/work` harness mount. The measurement's internal gates did not repair that
+boundary because they execute inside the already constructed image. The attack class is
+ordinary filesystem state in an exact-byte tracked checkout, not a malicious Docker daemon or
+host compromise.
+
+The correction orders the boundary explicitly: resolve exact `HEAD`; clone and audit the
+harness; then run `docker build` with `$HARNESS/Dockerfile.reproduce` as the Dockerfile and
+`$HARNESS` as the complete build context. The mutable launcher checkout is no longer either
+build input or executed harness tree. Structural tests require this clone/audit-before-build
+ordering and reject a Dockerfile or build context rooted at the launcher checkout; the existing
+argv/filesystem-recording fake-Docker regression continues to prove the executed clone omits
+ignored payload without building an image or measuring anything.
+
+This does not make the base-image registry response immutable beyond the already pinned digest,
+a malicious Docker daemon, a dirty launcher shell or host compromise part of the claimed
+boundary. It closes the narrower demonstrated class: mutable launcher-checkout payload becoming
+numerical-image content before exact harness execution. It does not satisfy the comparator
+freeze gate, authorize any artifact download or inference, or create an outcome-like row.
+
+**Reverses if:** a later dated pre-measurement decision replaces this exact image-build custody
+with a stronger exact mechanism; or the owner/maintainer rejects this machinery before merge,
+in which case no comparator preparation evidence may cite it. A weakening after evidence
+governed by this wrapper exists may not be applied retroactively.
+## D159 — Exact audit helpers execute as pinned blob bytes outside every mutable import path
+
+2026-12-12. **Engineering/evidence-custody correction before any comparator measurement,
+corpus access, licence acceptance, endpoint spend or new scientific outcome.** No frozen
+pre-registration text, historical result, tolerance, seed, artifact byte, paper source or
+owner decision is edited or created. This entry governs reproduction and semantic-replication
+launch machinery only; it is not numerical evidence and does not alter any measured value.
+
+D155/D157 correctly moved the harness and numerical-image build inputs into audited exact-HEAD
+clones, but the audit bootstrap itself was still executable-custody wrong. The wrappers invoked
+`python3 "$ROOT/scripts/audit_exact_worktree.py"` directly from the mutable launcher checkout.
+Python therefore put the mutable `scripts/` directory at the front of `sys.path` before any
+audit logic ran. A sourceless legacy bytecode file shadowing a stdlib module beside the audit
+helper could execute, execute pre-audit, alter audit behavior or otherwise contaminate the harness
+while Git status stayed clean because `*.pyc` is ignored. Executing a script by path does not
+use that script's own `__pycache__`; the defect is import-path custody for its imports, not
+bytecode caching of the audit file itself. A dirty tracked audit helper is the same mutable-
+launcher-code class and is not separately trusted.
+
+The correction authenticates the bootstrap before executing it. Each wrapper reads the exact
+`scripts/audit_exact_worktree.py` blob for the already resolved `HEAD` with sanitized
+`git cat-file blob`, writes it into the fresh private harness parent directory, and executes it
+with `python3 -I`. The executed helper's `sys.path[0]` is therefore the private harness parent,
+not the mutable checkout's `scripts/` directory; isolated mode also ignores ambient Python
+path/user-site inputs. Missing pinned audit bytes fail closed. The audit still independently
+validates the cloned harness file set, regular-file types, executable classes and recomputed
+Git blob object IDs before image construction or harness execution. Regression fixtures prove
+the planted sourceless stdlib-shadowing bytecode is executable in an ordinary mutable-import
+probe, then prove it neither executes nor enters the harness when the wrappers run; fake Docker
+records argv/filesystem state and no image, container or measurement is created.
+
+This does not make a malicious Python/Git binary, dirty launcher shell text, direct object-
+database mutation, hostile Docker daemon, post-check mutation or host compromise part of the
+claimed boundary. It closes the narrower demonstrated class: execution-visible payload in the
+mutable launcher checkout becoming audit code or audit import code before exact-harness
+verification. The in-container reproduction driver still performs immutable committed-byte
+extraction and exact protected-output comparison.
+
+**Reverses if:** a later dated pre-measurement decision replaces this bootstrap with a stronger
+exact mechanism; or the owner/maintainer rejects this machinery before merge, in which case no
+reproduction evidence may cite it. A weakening after evidence governed by these wrappers exists
+may not be applied retroactively.
+## D160 — Comparator audit bootstrap executes pinned blob bytes outside every mutable import path
+
+2026-12-12. **Engineering/evidence-custody correction before the comparator freeze gate, any
+comparator asset fetch, comparator inference, corpus access, licence acceptance, endpoint
+spend or new scientific outcome.** No frozen pre-registration text, registration, schema,
+seed, threshold, model semantics, historical result, artifact byte, paper source or owner
+decision is edited or created. This entry governs comparator launch machinery only; it is not
+numerical evidence and does not permit a comparator outcome row.
+
+D156/D158 correctly moved the comparator harness and numerical-image build inputs into audited
+exact-HEAD clones, but the audit bootstrap itself was still executable-custody wrong. The
+launcher invoked the audit helper directly from the mutable launcher checkout. Python therefore
+put the mutable `scripts/` directory at the front of `sys.path` before any audit logic ran. A
+sourceless legacy bytecode file shadowing a stdlib module beside the audit helper could execute
+pre-audit, alter audit behavior, inject execution-visible files into the harness or otherwise
+contaminate it while Git status stayed clean because bytecode files are ignored. A dirty tracked
+audit helper is the same mutable-launcher-code class and is not separately trusted.
+
+The correction authenticates the bootstrap before executing it. The launcher reads the exact
+`scripts/audit_exact_worktree.py` blob for the already resolved `HEAD` with sanitized
+`git cat-file blob`, writes it into the fresh private harness parent directory, and executes it
+with `python3 -I`. The executed helper's `sys.path[0]` is therefore the private harness parent,
+not the mutable checkout's `scripts/` directory; isolated mode also ignores ambient Python
+path/user-site inputs. Missing pinned audit bytes fail closed. The audit still independently
+validates the cloned harness file set, regular-file types, executable classes and recomputed
+Git blob object IDs before image construction or harness execution. A regression fixture proves
+the planted sourceless stdlib-shadowing bytecode is executable in an ordinary mutable-import
+probe, then proves it neither executes nor enters the harness when the launcher runs; fake
+Docker records argv/filesystem state and no image, container or comparator measurement is
+created.
+
+This does not make a malicious Python/Git binary, dirty launcher shell text, direct object-
+database mutation, hostile Docker daemon, post-check mutation or host compromise part of the
+claimed boundary. It closes the narrower demonstrated class: execution-visible payload in the
+mutable launcher checkout becoming comparator audit code or audit import code before exact-
+harness verification. It does not satisfy the comparator freeze gate, authorize any artifact
+download or inference, or create an outcome-like row.
+
+**Reverses if:** a later dated pre-measurement decision replaces this bootstrap with a stronger
+exact mechanism; or the owner/maintainer rejects this machinery before merge, in which case no
+comparator preparation evidence may cite it. A weakening after evidence governed by this wrapper
+exists may not be applied retroactively.
+## D161 — Launcher-checkout dirt is non-input, never inspected by executable Git filter paths
+
+2026-12-12. **Engineering/evidence-custody correction before any comparator measurement,
+corpus access, licence acceptance, endpoint spend or new scientific outcome.** No frozen
+pre-registration text, historical result, tolerance, seed, artifact byte, paper source or
+owner decision is edited or created. This entry governs reproduction and semantic-replication
+launch machinery only; it is not numerical evidence and does not alter any measured value.
+
+Earlier reproduction wrappers used host-side `git diff` and `git status` as a cheap clean-tree
+preflight. That control was both redundant and unsafe as a custody boundary. Ordinary mutable
+Git metadata can pair a local filter command with local info attributes; when a same-size dirty
+file forces content comparison, even status/diff inspection executes that filter with launcher
+privileges before the exact harness exists. Thus the preflight itself reopened the pre-gate
+execution class it was meant to police. The exact input is the resolved `HEAD` commit, not the
+mutable checkout. Dirty tracked bytes, staged bytes, ignored bytecode and untracked launcher
+payload are non-input by construction once the harness is cloned and audited; inspecting them
+with executable Git conversion paths adds risk and no evidence.
+
+The correction removes those host-side worktree status/diff preflights entirely. The wrappers
+still resolve exact `HEAD` with sanitized plumbing, clone it, extract the pinned audit helper
+blob, execute that helper in isolated mode outside mutable import paths, audit the fresh harness,
+build only from it, and mount only it. A same-size dirty tracked file with a live executable
+filter/attribute control is included in the regression fixture: an ordinary status probe proves
+the filter is armed, while the wrapper neither executes the filter nor admits the dirty bytes
+into the harness. This changes operator-facing behavior deliberately: a dirty launcher checkout
+no longer causes a preflight refusal because that checkout is not measurement input. The exact
+input commit and image identity remain explicit in evidence, and the in-container driver's
+immutable extraction/custody checks still run inside the audited harness.
+
+The same repair hardens the audit helper itself. Directory enumeration errors now fail closed
+rather than letting `os.walk` silently skip an unreadable directory, and child Git environments
+are reduced to explicit process basics plus the Git safety overrides instead of inheriting
+unrelated ambient loader or execution variables. These are fail-closed audit corrections only;
+they do not broaden the claimed boundary to malicious binaries, dirty launcher shell text,
+direct object-database mutation, a hostile Docker daemon, post-check mutation or host compromise.
+
+**Reverses if:** a later dated pre-measurement decision implements a stronger safe operator
+cleanliness check without executable mutable conversion paths; or the owner/maintainer rejects
+this machinery before merge, in which case no reproduction evidence may cite it. A weakening
+after evidence governed by these wrappers exists may not be applied retroactively.
+
+
+## D164 — Numerical launches run the build's immutable image identity, not a mutable tag
+
+2026-12-12. **Engineering/evidence-custody correction before any comparator measurement,
+corpus access, licence acceptance, endpoint spend or new scientific outcome.** No frozen
+pre-registration text, historical result, tolerance, seed, artifact byte, paper source or
+owner decision is edited or created. This entry governs reproduction and semantic-replication
+launch machinery only; it is not numerical evidence and does not alter any measured value.
+
+The exact-harness repair made committed source bytes explicit, but the container launch still
+resolved the mutable image tag a second time. After `docker build`, the wrapper inspected the
+tag and later passed the same tag to `docker run`. A concurrent launcher could retag that name
+between build, identity capture and run, so the evidence could describe the image produced by
+one build while the container executed another image under the same mutable name. That is an
+operational race in custody, not a claim that Docker or the host is adversary-proof.
+
+The correction keeps the stable tag only as a build/cache convenience while binding execution
+to the build result itself. Each wrapper asks Docker to write the build's image ID to a private
+harness-side `--iidfile`, reads that immutable image reference, inspects repository digests by
+that ID, and passes the ID—not the tag—to `docker run`. The fake-Docker custody regression now
+records the launched image reference and requires the immutable ID rather than the mutable tag.
+
+This does not extend the boundary to a hostile Docker daemon, post-audit harness mutation,
+host compromise or a malicious installed `docker` binary. It removes same-user accidental or
+opportunistic tag substitution between the audited build and measured launch. Image identity
+and repository digest fields remain operational evidence for the machine-class-scoped run.
+
+**Reverses if:** a later dated pre-measurement decision replaces `--iidfile` plus immutable-ID
+launch with a stronger build/launch identity mechanism; or the owner/maintainer rejects this
+machinery before merge, in which case no reproduction evidence may cite it. A weakening after
+evidence governed by these wrappers exists may not be applied retroactively.
+
+
+## D165 — Comparator results custody refuses symbolic host overlays
+
+2026-12-12. **Engineering/evidence-custody correction before any comparator measurement,
+corpus access, licence acceptance, endpoint spend or new scientific outcome.** No frozen
+pre-registration text, historical result, tolerance, seed, artifact byte, paper source or
+owner decision is edited or created. This entry governs the canonical comparator launch
+wrapper only; it is not numerical evidence and does not alter any measured value.
+
+The comparator wrapper mounts `results/` into `/work/results` so protected reference bytes
+remain available and the write-once outcome path has a stable custody destination. A symbolic
+`results/` link would make Docker resolve the bind source outside the checked repository before
+the in-container status, protected-hash and outcome-admission checks run, turning an ordinary
+launcher-checkout edge into an arbitrary host-directory overlay. The prior guard only created
+the path when absent; it did not reject an existing symbolic alias.
+
+The wrapper now refuses a symbolic `results/` before creating or mounting it, and re-checks
+that the path remains a regular directory immediately before launch. The regression fixture
+proves a directory symlink exits with refusal status before Docker is invoked. This does not
+claim protection against a post-check same-user race, a hostile Docker daemon, host compromise
+or direct mount namespace manipulation; it closes the ordinary symbolic-overlay path.
+
+**Reverses if:** a later dated pre-measurement decision replaces this with a stronger exact
+results-overlay construction, such as copying pinned result bytes into a private custody
+directory and write-once admission back; or the owner/maintainer rejects this machinery before
+merge, in which case no comparator preparation evidence may cite it. A weakening after
+evidence governed by this wrapper exists may not be applied retroactively.
+
+## D167 — Reproduction operator documentation follows harness-clone custody, not direct-checkout mounting
+
+2026-12-12. **Documentation/evidence-custody correction before any comparator measurement,
+corpus access, licence acceptance, endpoint spend or new scientific outcome.** No frozen
+pre-registration text, historical result, tolerance, seed, artifact byte, paper source or
+owner decision is edited or created. This entry reconciles operator-facing reproduction
+documentation with already implemented D161/D164 machinery; it is not numerical evidence and
+does not alter any measured value.
+
+Independent verification found that `docs/REPRODUCTION.md` still described the pre-D161
+operator boundary: direct repository read-only mounts, linked-worktree common-git mounts, and
+launcher clean-tree preflight refusal before image build. Those statements contradicted the
+harness actually launched after D161/D164. The wrapper now clones exact `HEAD` into a private
+harness, authenticates the audit helper as pinned blob bytes, executes it in isolated Python,
+audits the fresh clone before build, builds only from that harness, mounts only that harness,
+and launches the immutable image ID emitted by `docker build --iidfile`. Launcher-checkout
+dirt is non-input rather than something inspected through executable Git status/diff filter
+paths.
+
+The reproduction documentation now states that boundary directly. It continues to document
+the separate in-container closed-world check over the fresh audited harness and the immutable
+`git archive HEAD` extraction used by both measurement drivers. This correction creates no new
+end-to-end pass claim. It removes a governance mismatch that could have led an operator or
+reviewer to audit the wrong custody boundary.
+
+**Reverses if:** a later dated pre-measurement decision replaces the harness-clone boundary
+with a stronger authenticated construction and updates the operator documentation in the same
+change; or the owner/maintainer rejects this machinery before merge, in which case no
+reproduction evidence may cite it. A weakening after evidence governed by this boundary exists
+may not be applied retroactively.
+
+## D166 — Comparator source-asset custody never inspects mutable executable Git filter paths
+
+2026-12-12. **Engineering/evidence-custody correction before any comparator measurement,
+corpus access, licence acceptance, endpoint spend or new scientific outcome.** No frozen
+pre-registration text, historical result, tolerance, seed, artifact byte, paper source or
+owner decision is edited or created. This entry governs upstream comparator source-asset
+custody and fetch preparation only; it is not numerical evidence and does not alter any
+measured value.
+
+The pre-D166 `_verify_source_asset()` path ran `git status` on an existing upstream clone
+before exact pinned-tree byte validation. Even with ambient/global/system Git configuration
+isolated, ordinary repository-local `.git/config` and `.git/info/attributes` can arm a
+clean/smudge filter command. Because status content-converts same-size dirty tracked bytes,
+that inspection executed unauthenticated mutable metadata before the failure that would later
+refuse the dirty asset. `fetch_comparators.sh` compounded the same class by reusing ignored
+existing clones and fetching/checking out inside them before validation. This was the same
+execution class D161 removed from launcher checkouts, but it remained in comparator asset
+custody.
+
+Source-asset custody now performs no porcelain/status inspection at all. Revision resolution
+and tree enumeration remain read-only exact-object plumbing, while every tracked regular-file
+byte and mode is recomputed from the pinned commit tree and every extra execution-visible
+payload is refused. Dirty or substituted bytes therefore fail closed through exact-object
+comparison rather than invoking conversion machinery. A regression fixture arms a real local
+filter, proves ordinary status executes it, then proves custody validation rejects the
+substituted bytes without executing it. Fetch preparation now destroys and replaces ignored
+upstream checkouts before any Git operation on them, so no stale mutable local metadata is
+reused as an execution input. The Git subprocess environment reduction remains necessary for
+ambient configuration but is not treated as authority over repository-local metadata.
+
+This does not claim protection against post-validation same-user mutation, object-database
+rewrites outside disabled replacement lookup, hostile Git/container/kernel binaries, host
+compromise, or network supply-chain substitution beyond pinned object and checkpoint hashes.
+It closes the demonstrated pre-authentication execution seam through ordinary mutable
+repository metadata.
+
+**Reverses if:** a later dated pre-measurement decision replaces the mutable-clone lifecycle
+with a stronger authenticated archive/object extraction design whose preimage and path custody
+are independently verified; or the owner/maintainer rejects this machinery before merge, in
+which case no comparator preparation evidence may cite it. A weakening after evidence governed
+by this custody path exists may not be applied retroactively.
+
+## D142 — Shared-input identity and production chronology are machine-checkable admissibility requirements
+
+2026-12-12. **Machinery defect correction under D135. No frozen pre-registration text,
+measurement contract, result artifact, corpus input, pilot value, human label, comparator
+outcome, licence representation, external hosted write, owner decision, or scientific outcome
+is edited or created.** H1a remains `UNTESTED`, and the owner decision about independent-source
+versus teacher-student substitution semantics remains unchanged and required.
+
+Independent adversarial verification demonstrated two fail-closed custody defects in the D135
+oracle. First, both roles could name the same shared input artifact while binding it to
+different byte hashes, and a shared dependency could be omitted from `shared_input_artifact_ids`
+while remaining in the dependency closure. Second, production could start before its frozen
+inputs were sealed, or a label batch could be sealed before production ended. Those are
+machine-checkable contradictions in declared custody evidence; admitting them under
+`SEPARATION_POLICY_SATISFIED` overstated only policy conformance, never independence, but even
+that limited conformance was false.
+
+The correction requires the shared dependency closure disclosed in each role ledger to match
+that role's frozen shared-input set exactly, requires the reference and candidate shared-input
+artifact identity/hash maps to agree, reconciles same-named shared/external dependency artifact
+hashes across roles, treats common or byte-identical frozen inputs as machine-detectable shared
+inputs even if hostile evidence mislabels their producer role, and rejects the two impossible
+production chronologies above. Positive
+verdict role summaries now also hash-bind the role declaration, frozen-input manifest, and
+production-run manifest objects they rely on; failure verdicts use explicit zero digests as
+before. Regression fixtures in `tests/test_lsa_admissibility.py` cover exact cross-role shared
+hash substitution, omitted shared-input disclosure, both chronology contradictions, and the
+expanded positive hash binding. These are synthetic machinery corrections only. They do not
+repair D038's terminal probe/judge lineage, prove source independence, compute agreement,
+select an arm, alter measured or terminal artifacts, or create any scientific outcome.
+
+**Reverses if:** the owner or maintainer rejects this defect correction before merge; a defect
+in the shared-input reconciliation, chronology checks, or regression fixtures is demonstrated
+and corrected under a new dated entry; or a future governed schema revision replaces this
+custody evidence model. No reversal may retroactively convert `SEPARATION_POLICY_SATISFIED`
+into independence proof, an H1a verdict, or arm selection.
+
+## D145 — Production source artifacts cannot bypass the frozen-input boundary through ledger-only raw inputs
+
+2026-12-12. **Machinery defect correction under D135. No frozen pre-registration text,
+measurement contract, result artifact, corpus input, pilot value, human label, comparator
+outcome, licence representation, external hosted write, owner decision, or scientific outcome
+is edited or created.** H1a remains `UNTESTED`, and the owner decision about independent-source
+versus teacher-student substitution semantics remains unchanged and required.
+
+Independent adversarial verification of the D142 repair demonstrated a scoped-reconciliation
+bypass: a schema-conformant ledger could connect an unfrozen `synthetic_frames` artifact to the
+sealed rows through a `raw_input` edge while omitting that artifact from the frozen input
+manifest and custody read set. Because the artifact could be labelled role-produced, neither
+the shared/external frozen-input consistency rule nor the cross-role frozen-input
+reconciliation ruled it out. Both roles could therefore declare the same artifact identifier
+with different hashes, or byte-identical inputs under divergent identifiers, and still obtain
+`SEPARATION_POLICY_SATISFIED`; even a one-role unfrozen raw input was admitted. That was false
+policy conformance over machine-readable evidence, not merely the unavoidable residual that a
+ledger cannot prove undeclared copying.
+
+The correction defines every terminal-ancestry artifact with no declared parent as a
+production source. Such a source must be present in the same role's frozen input manifest with
+the same artifact identity and hash. Once inside the frozen manifest, D142's common-identity
+and byte-identity reconciliation applies across roles, and the custody read-set rule covers its
+hash. A ledger-only raw input can no longer bypass freezing by self-labelling as role-produced.
+Regression fixtures cover a one-role unfrozen raw input and the cross-role ledger-only
+same-identity/different-hash attack; contamination fixtures now declare their teacher or copied
+source artifacts as frozen/custody-read inputs where necessary so the contamination tests
+continue to isolate the lineage defect rather than the freeze omission. These are synthetic
+machinery corrections only. They do not repair D038's terminal probe/judge lineage, prove
+source independence, detect an input misrepresented as derived from a frozen parent, compute
+agreement, select an arm, alter measured or terminal artifacts, or create any scientific
+outcome.
+
+**Reverses if:** the owner or maintainer rejects this defect correction before merge; a defect
+in the production-source closure or its regression fixtures is demonstrated and corrected under
+a new dated entry; or a future governed schema revision replaces this custody evidence model.
+No reversal may retroactively convert `SEPARATION_POLICY_SATISFIED` into independence proof, an
+H1a verdict, or arm selection.
+
+## D149 — LSA verdicts bind free-form provenance identifiers by digest, never as prose
+
+2026-12-12. **Synthetic evidence-custody machinery correction before any H1a measurement,
+corpus access, human labeling, comparator inference, licence acceptance, endpoint spend or
+owner decision.** No frozen pre-registration text, historical result, label row, scientific
+outcome, tolerance or paper source is edited or created. This entry governs only the synthetic
+admissibility evidence object boundary; it is not H1a evidence and does not select an arm.
+
+Independent exact-head verification demonstrated that attacker-controlled free-form provenance
+metadata was copied verbatim into a positive `PairwiseAdmissibilityVerdict`. Changing the
+synthetic candidate `source_instance_id` to the exact prose `H1a holds` still produced exit
+status zero and `SEPARATION_POLICY_SATISFIED`; the emitted machine-readable object literally
+carried those H1a verdict words even though `proof_class` remained
+`policy_conformance_not_independence` and `scientific_effect` remained `none`. The overclaim
+scanner matched underscore-shaped machine tokens and missed case/whitespace/punctuation
+variants. That contradicted the lane's positive-status boundary.
+
+The correction removes raw free-form evidence identifiers from verdicts. The public object now
+carries `policy_id_sha256` and per-role `source_instance_id_sha256`, each a digest of the
+canonical JSON string identifier, while retaining the evidence-file hashes already present.
+The input evidence schema still requires the original identifiers so lineage and collision
+checks can compare exact declared identities inside the evidence bundle; they simply do not
+become verdict prose. The anti-overclaim scanner additionally normalizes case, whitespace,
+underscores and punctuation before matching forbidden verdict tokens, defense in depth rather
+than the primary boundary. Regression fixtures cover the verifier's exact `H1a holds` byte
+mutation, absence of raw fixture policy/source identifiers in positive verdicts, distinct
+per-role identifier digests, and normalized punctuation/whitespace matching.
+
+This does not claim to prove semantic independence or detect false-but-internally-consistent
+provenance. Undeclared copying, paraphrase, memory, shared pretraining and correlated errors
+remain outside the machine oracle, as already documented. Failure-review details may still
+summarize machine-generated defect classes; any future verdict field that copies evidence
+text must be digest-bound, suppressed, or governed by a dated pre-measurement correction before
+use.
+
+**Reverses if:** a later dated pre-measurement decision replaces this digest-only public
+identity boundary with a stronger schema before any H1a measurement; or the owner/maintainer
+rejects this synthetic machinery before merge, in which case it may not be cited as separation
+evidence. No weakening may be applied after any H1a-relevant output exists.
+
+## D151 — LSA failure-detail suppression uses the same normalized claim boundary as verdict scanning
+
+2026-12-12. **Synthetic machinery/evidence-custody correction. No human labels, corpus access,
+label production, H1a measurement, arm selection, scientific result or owner decision exists
+or is created.** No historical result, frozen pre-registration text, comparator protocol,
+tolerance or measured value is edited. This entry governs only the synthetic label-source
+admissibility verdict boundary.
+
+D149 added normalized overclaim scanning to the public verdict object, but failure-detail
+suppression still matched the unnormalized uppercase reason text. A punctuation- or
+whitespace-separated hostile string such as `H1a-holds` could therefore pass the suppression
+stage and then be caught only by the final verdict validator as an internal assertion. That
+shape did not emit a positive or laundering verdict, but it turned hostile evidence text into
+a constructor crash instead of the intended typed fail-closed inadmissibility object.
+
+The correction uses one normalization rule for both stages: non-alphanumeric characters fold
+to underscores before the closed overclaim-token screen is applied. Failure details hitting
+that screen, or the factory/worker identifier screen, are replaced by a fixed suppression
+notice before they enter the verdict. A regression fixture requires the punctuation variant
+not to reach the serialized verdict and requires the typed constructor to return rather than
+raise. This is defense in depth for the D149 digest boundary; it is not proof of independence
+and does not make policy conformance scientific evidence.
+
+**Reverses if:** a later dated pre-outcome decision replaces the public failure-detail
+boundary with a stronger structured/digest-only mechanism before any real label-source
+admissibility use; or the owner/maintainer rejects this machinery before merge, in which case
+no measurement may cite it. No weakening may apply retroactively after output governed by this
+boundary exists.
+
+## D162 — LSA failure details digest-bind artifact identifiers instead of matching hostile prose
+
+2026-12-12. **Engineering/admissibility-custody correction before any corpus labels, human
+labels, comparator measurement, corpus access, licence acceptance, endpoint spend or scientific
+outcome.** No frozen pre-registration text, historical result, tolerance, seed, artifact byte,
+paper source or owner decision is edited or created. This entry governs synthetic label-source
+admissibility machinery only; it is not H1a evidence, does not select an arm and does not alter
+the positive proof-class boundary.
+
+D149/D151 correctly prevented attacker-controlled provenance strings and documented punctuation
+or whitespace variants from laundering positive verdicts into science. Their failure-detail
+boundary still relied on recognizing normalized overclaim token sequences inside free-form
+artifact identifiers. That is the wrong enforcement shape: punctuation inserted inside one word,
+such as an obfuscated hold or approval phrase, can evade any finite exact-token matcher while
+the raw evidence-controlled identifier is interpolated into a serialized negative verdict. The
+negative machine status remains typed and no positive laundering occurs, but hostile prose still
+enters the public evidence object.
+
+The correction removes that class structurally rather than expanding the blocklist. Dependency
+failure reasons no longer interpolate raw artifact identifiers. They interpolate only the
+canonical-JSON SHA-256 digest of the identifier for production-source, frozen-input, shared and
+shared/external artifact identity failures. The digest preserves pairwise review usefulness
+without giving evidence-controlled text a public prose channel. The normalized overclaim scanner
+remains a fail-closed backstop across the complete verdict object, and `_safe_reason_details`
+remains a second backstop for any future reason path. Regression coverage injects an identifier
+with intra-token obfuscated overclaim prose, proves the raw spelling is absent from the complete
+serialized verdict, requires the digest-bound detail, and requires final verdict validation to
+pass as machinery. Existing ledger-only, shared-input and laundering fixtures are updated to the
+same digest contract.
+
+This does not make policy conformance independent evidence, does not weaken contamination,
+chronology, shared-input, laundering or custody checks, and does not claim H1a. Hostile evidence
+may still control whether a typed failure occurs; it may not control prose inside the failure.
+Malicious implementation binaries or host compromise remain outside the boundary.
+
+**Reverses if:** a later dated pre-measurement decision replaces digest binding with a stronger
+structural encoding of failure identifiers; or the owner/maintainer rejects this machinery before
+merge, in which case no LSA machinery evidence may cite it. Reintroducing raw free-form artifact
+identifiers into public verdicts after evidence governed by this boundary exists may not be
+applied retroactively.
+
+## D163 — LSA failure-detail custody binds every evidence-controlled prose channel
+
+2026-12-12. **Engineering/admissibility-custody correction before any corpus labels, human
+labels, comparator measurement, corpus access, licence acceptance, endpoint spend or scientific
+outcome.** No frozen pre-registration text, historical result, tolerance, seed, artifact byte,
+paper source or owner decision is edited or created. This entry governs synthetic label-source
+admissibility machinery only; it is not H1a evidence, does not select an arm and does not alter
+the positive proof-class boundary.
+
+D162 closed raw artifact identifiers in dependency failures, but completing the same custody
+boundary requires treating every evidence-controlled spelling as hostile: unexpected object
+member names, duplicate JSON member names, duplicate primary object identities, missing
+evidence-path strings and evidence filenames can all carry prose even when the machine-readable
+status remains a typed failure. Keeping any such channel and relying on a finite claim-word
+scanner would recreate the D162 bypass family in a neighboring surface.
+
+The correction therefore separates review labels from evidence-controlled bytes everywhere the
+loader can emit a failure detail. Unexpected object members are reported by canonical-JSON
+SHA-256 digest; duplicate JSON members by digest; duplicate primary object identities by digest;
+missing evidence references by fixed role/slot labels rather than bundle-controlled path text;
+and loaded evidence files carry fixed logical labels (`policy`, `sample_plan`,
+`role:field`, `role:custody_attestations[index]`) for canonicalization and identifier-screen
+failures rather than attacker-chosen filenames. Existing schema constants such as expected field
+names and closed enum names remain plain text because they are protocol vocabulary, not evidence
+input. The normalized overclaim scanner and `_safe_reason_details` remain fail-closed backstops,
+but no longer carry the boundary alone. Regression coverage injects hostile spellings into each
+of those surfaces and requires the raw spelling to be absent from the complete serialized verdict
+while the typed failure and final verdict-object validation still pass.
+
+This does not make policy conformance independent evidence, does not weaken contamination,
+chronology, shared-input, laundering or custody checks, and does not claim H1a. Hostile evidence
+may still control whether a typed failure occurs; it may not control prose inside the failure.
+Malicious implementation binaries or host compromise remain outside the boundary.
+
+**Reverses if:** a later dated pre-measurement decision replaces digest/fixed-slot binding with
+a stronger structural encoding for every failure-detail identifier; or the owner/maintainer
+rejects this machinery before merge, in which case no LSA machinery evidence may cite it.
+Reintroducing raw evidence-controlled spellings into public verdicts after evidence governed by
+this boundary exists may not be applied retroactively.
+
+## D136 — Prefreeze synthetic lens-aware parametric ego-motion machinery for issue 38
+
+2026-12-12. **Prefreeze machinery decision made before the issue-38 experiment artifact exists.** No frozen pre-registration text, rubric text, production speed rule, corpus artifact, historical measured value, licence posture, or exposure claim is edited or created. This is post hoc synthetic machinery evidence only; nothing registered is changed.
+
+The experiment governed by `scripts/egomotion_parametric_contract.json` measures what a lens-aware parametric ego-motion model can and cannot remove under exact synthetic geometry. Its primary evidence layer is finite-motion analytic flow at the declared pipeline resolution. A small deterministic rendered-Farneback layer is estimator-interaction evidence only. The experiment is not corpus evidence, exposure evidence, NC-f, NC-dc, H1a, or the licensed Ego4D control; it does not retire A11 or A14; it does not validate a production replacement for `src/cyclegraph/signal/speed.py`; and it cannot recover absolute metric translation or scene depth from monocular flow.
+
+The contract freezes the resolution, pair interval, camera scaling rule, scene families, motion cases, hand-motion cases, mask degradations, model variants, fitting controls, deterministic seeds, rounding rule, deletion expectations, row schema, and exact comparison mode before outcome rows exist. The candidate model family is a Kannala-Brandt rotational basis plus fixed-order planar translation coefficients. Pinhole, rotation-only, translation-only, fronto-parallel translation, unweighted, hand-inclusion, and invalid-pixel variants are deletions or negative controls. Oracle-depth cancellation is diagnostic only and is never deployable evidence.
+
+The artifact is `results/egomotion_parametric.json`. It must carry `synthetic_machinery_evidence: true`, `corpus_evidence: false`, `exposure_evidence: false`, and `registered_claim_impact: "none"`; it must bind the contract hash; and it must report scalar baseline, candidate, irreducible depth-unaware, and oracle diagnostic residuals as separate quantities. Within the frozen depth-unaware parametric model class, translation parallax cannot be driven exactly to zero when depth varies, so reaching the computed depth-unaware floor is model-class machinery evidence rather than a universal impossibility proof or real-world validation. Aggregates are descriptive over the fixed synthetic design and carry no confidence intervals or population language.
+
+Production integration, rubric change, corpus inference, external access, licence acceptance, paid compute, pretrained-model inference, or any scientific claim beyond the labelled synthetic machinery evidence is outside this decision. Existing artifacts are read-only inputs. The writer uses the repository's atomic artifact boundary and comparison mode refuses to overwrite the reference artifact.
+
+**Reverses if:** a defect is found in this prefreeze design before outcome rows exist, in which case a new dated entry quotes and supersedes the defective design; or the owner/maintainer rejects the machinery before merge, in which case it is superseded without any scientific consequence. A change to grids, thresholds, seeds, schema, model ordering, or deletion expectations after outcome rows exist is post-outcome governance and may not be applied retroactively.
+
+## D137 — Post-outcome issue-38 metric correction: exact rotation-depth cancellation is structural, not a tiny nonzero floor
+
+2026-12-12. **Post-outcome machinery correction before the issue-38 artifact is committed or cited.** The first local regeneration of `results/egomotion_parametric.json` exposed a metric-semantic defect: on pure-rotation rows, floating-point evaluation of two independently constructed finite-motion fields left a tiny nonzero numerical residue in the field named `irreducible_depth_unaware_rms_px`, and ratios against that residue became enormous even though rotation is exactly depth-independent in the geometry. The defect is in the metric serialization semantics, not in the pre-registration, the frozen scene/motion grid, model ordering, thresholds, seeds, or any scientific outcome claim.
+
+The correction is narrow and structural: when a row's translation vector is exactly zero, the depth-unaware irreducible translation-parallax residual is exactly zero by rotation-depth independence, not a small positive value to be inferred from floating-point subtraction noise. Ratio fields against that exact zero remain explicit absence (`null`), never infinity or a large finite number. No grid row, model variant, coefficient ordering, threshold, deletion expectation, fitting control, or rounding rule is changed. The prior local output is not committed evidence; the corrected artifact is regenerated wholesale through the governed writer, and this entry is the transparency record for the correction.
+
+This correction does not alter the reading of any outcome. It does not make the synthetic experiment corpus evidence, exposure evidence, NC-f, NC-dc, H1a, the licensed Ego4D control, production validation, or evidence retiring A11/A14.
+
+**Reverses if:** the rotation-depth independence premise or the finite-motion truth implementation is shown defective, in which case the affected exact-field rows are revisited under a new dated entry; or the owner/maintainer rejects this correction before merge, in which case the artifact may not be cited.
+
+## D140 — Post-outcome issue-38 geometry and axis-semantics correction before independent re-verification
+
+2026-12-12. **Post-outcome machinery correction before the issue-38 artifact is merged or cited.** Independent verification of the first committed branch state found two implementation defects, neither of which is repaired silently. First, sloped and piecewise plane construction solved `distance / (unit_ray · normal)` even though the finite-motion renderer interprets the stored `depth_m` field as z-depth; the exact plane z-depth requires the additional `unit_ray_z` factor. Second, the frozen labels `rot_yaw` and `rot_pitch` had their first two rotation-vector components transposed relative to the repository's established axis semantics: pitch is rotation about x, yaw about y, and roll about z. The committed artifact produced under those defects is branch-local review evidence only and is superseded wholesale, not edited in place as a historical record.
+
+The correction is narrow. Plane construction now writes exact z-depth for the declared plane; the frozen yaw and pitch motion vectors now match their labels and the repository's existing synthetic-control semantics; vector/coefficient serialization uses the contract rounding rule rather than a separate hard-coded precision; the writer refuses to replace an existing artifact unless `--overwrite-reference` is explicitly supplied, while exact comparison regeneration remains the normal reproduction path. Focused regression tests now prove plane membership in camera coordinates, axis-label agreement against the pre-existing analytic flow implementation, strict contract rotation components, and refusal to overwrite an existing artifact silently.
+
+No scene family, row grid, seed, model ordering, fitting control, deletion family, threshold, or scientific interpretation is changed. The corrected artifact remains exact synthetic machinery evidence only. It is not corpus evidence, exposure evidence, NC-f, NC-dc, H1a, the licensed Ego4D control, production validation, or evidence retiring A11/A14. The correction also does not establish heterogeneous-host or containerized machine-class reproduction.
+
+**Reverses if:** the plane/z-depth geometry, Rodrigues-vector convention, or agreement with the pre-existing analytic control is shown defective, in which case the regenerated rows are revisited under a new dated entry; or the owner/maintainer rejects this correction before merge, in which case the artifact may not be cited.
+
+## D144 — Post-outcome issue-38 exact-head verification repairs: portable artifact identity, combined yaw, piecewise plane orientation, pinhole yaw sign, and comparison overwrite custody
+
+2026-12-12. **Post-outcome machinery correction before the issue-38 artifact is merged or cited.** Independent adversarial verification of exact head `7242cb71e66f004848505e8953347db3bb9395f9` demonstrated five merge-blocking machinery defects after D140. The artifact produced under those defects is branch-local review evidence only and is superseded wholesale through the governed writer, not edited in place as a historical record. No frozen pre-registration text, rubric text, production speed rule, corpus artifact, historical measured value, licence posture, comparator outcome, or exposure claim is edited or created.
+
+The demonstrated defects and corrections are these. First, the artifact embedded the implementer lane's absolute contract path, so exact comparison depended on checkout location. The writer now serializes a stable repository-relative contract identity and refuses a governed contract path that resolves outside the checkout. Second, `comb_yaw_trans` still carried its nonzero rotation in the pitch/x slot. Its prior vector `[10.0, 0.0, 0.0]` in `scripts/egomotion_parametric_contract.json` is corrected to `[0.0, 10.0, 0.0]`, matching yaw about y under the repository's established `[pitch/x, yaw/y, roll/z]` semantics. Third, the prior `left_wall` normal `[1.0, 0.0, 0.2]` in the same contract gave no finite positive-depth intersection on any valid ray in its declared image region. The x component is corrected, giving normal `[-1.0, 0.0, 0.2]`; scene construction now fails loudly when any declared piecewise plane does not intersect every valid declared ray in front of the camera, rather than silently leaving a NaN hole or substituting fallback depth. Fourth, the pinhole deletion's yaw rotational basis had the wrong vertical-component sign for the row-vector camera-motion convention and is corrected as a model-basis repair, not a tolerance or solver adjustment. Fifth, comparison mode could replace a pre-existing non-reference output after a successful comparison. It now refuses any existing output before measurement unless `--overwrite-reference` is explicitly supplied, uses the repository's no-replace admission boundary for fresh writes so a check/write race cannot silently replace one, and leaves the separate reference-alias refusal unchanged.
+
+No experiment row, seed, model ordering, fitting control, deletion family, threshold, rounding rule, or scientific interpretation is changed. The necessarily corrected frozen inputs are limited to the combined-motion axis placement and the physically impossible left-wall orientation; the other repairs are implementation or custody repairs. The regenerated artifact remains exact synthetic machinery evidence only. It is not corpus evidence, exposure evidence, NC-f, NC-dc, H1a, the licensed Ego4D control, production validation, or evidence retiring A11/A14, and it establishes no heterogeneous-host or containerized machine-class reproduction claim.
+
+**Reverses if:** the portable-identity boundary, yaw/pitch axis semantics, piecewise-plane orientation or positive-depth invariant, pinhole row-vector rotational basis, or overwrite-custody rule is shown defective, in which case the regenerated rows are revisited under a new dated entry; or the owner/maintainer rejects this correction before merge, in which case the artifact may not be cited.
+
+## D168 — Exact audit bootstrap disables Python site processing as well as isolated path mode
+
+2026-12-12. **Engineering/evidence-custody correction before any comparator measurement,
+corpus access, licence acceptance, endpoint spend or new scientific outcome.** No frozen
+pre-registration text, historical result, tolerance, seed, artifact byte, paper source or
+owner decision is edited or created. This entry governs reproduction, semantic-replication,
+and comparator launch machinery only; it is not numerical evidence and does not alter any
+measured value.
+
+Independent verification demonstrated that `python3 -I` is not a complete audit-bootstrap
+boundary when `python3` is an ordinary virtualenv interpreter. Isolated mode ignores ambient
+`PYTHONPATH` and user-site inputs, but Python still runs site initialization. A conventional
+ignored in-checkout `.venv` can therefore execute mutable `sitecustomize.py` or `.pth` payload
+bytes before the first line of the pinned audit helper, even though the interpreter binary is
+unmodified. This is inside the mutable-checkout-payload class D159/D160 intended to exclude.
+D159 also described the helper's script directory imprecisely: under isolated script execution
+the script directory is absent from `sys.path`, not merely replaced by the private harness
+parent.
+
+The correction executes the pinned audit helper through a reduced environment as
+`python3 -I -S`, combining isolated mode with disabled site initialization and excluding
+ambient Python/loader execution variables from that bootstrap process. Regression fixtures
+create a venv-shaped ignored `.venv` in
+the mutable launcher checkout, prove `sitecustomize.py` executes under `python3 -I` and does
+not execute under `python3 -I -S`, then run each container wrapper with that venv first on
+`PATH`; the payload must not execute, while the exact harness audit and fake-Docker custody
+assertions still pass. This does not make a malicious Python/Git binary, dirty launcher shell
+text, direct object-database mutation, hostile Docker daemon, post-check mutation or host
+compromise part of the claimed boundary. It closes the demonstrated ordinary-interpreter site
+initialization channel before audit.
+
+**Reverses if:** a later dated pre-measurement decision replaces this bootstrap with a stronger
+authenticated interpreter or non-Python audit mechanism; or the owner/maintainer rejects this
+machinery before merge, in which case no reproduction evidence may cite it. A weakening after
+evidence governed by these wrappers exists may not be applied retroactively.
+
+## D169 — Comparator measurement containers run without network capability
+
+2026-12-12. **Engineering/evidence-custody correction before any comparator measurement,
+corpus access, licence acceptance, endpoint spend or new scientific outcome.** No frozen
+pre-registration text, registration, schema, seed, threshold, model semantics, historical
+result, artifact byte, paper source or owner decision is edited or created. This entry governs
+the canonical comparator launch wrapper only; it is not numerical evidence and does not permit
+a comparator outcome row.
+
+Comparator asset acquisition is a preflight act with pinned source commits, licence evidence
+and checkpoint hashes. Once the audited measurement container starts, network access is an
+uncontrolled input channel rather than a requirement: upstream code, package machinery or a
+missing cache entry must not be able to substitute bytes, mutate custody state, or conceal an
+external dependency after the freeze/asset gates. The comparator harness already verifies the
+RAFT checkpoint before model construction precisely because torchvision's implicit download
+path is not measurement custody.
+
+The wrapper now launches the comparator container with Docker `--network none`. The image
+build and explicit preflight asset-fetch stages remain outside the measurement container;
+they are the only network-capable acquisition stages. Regression assertions require the
+network-disable arguments in the recorded launch argv. This does not claim protection against
+a hostile Docker daemon, host compromise, post-check mutation, direct object-database mutation,
+or network supply-chain substitution during the separately governed build/fetch stages. It
+closes network access during measurement execution itself. No comparator inference is
+authorized or created by this repair.
+
+**Reverses if:** a later dated pre-measurement decision implements a stronger network
+namespace or explicit proxy boundary; or the owner/maintainer rejects this machinery before
+merge, in which case no comparator preparation evidence may cite it. A weakening after
+evidence governed by this wrapper exists may not be applied retroactively.
+
+## D170 — Comparator reference inputs and outcome admission use separate mounts
+
+2026-12-12. **Engineering/evidence-custody correction before any comparator measurement,
+corpus access, licence acceptance, endpoint spend or new scientific outcome.** No frozen
+pre-registration text, registration, schema, seed, threshold, model semantics, historical
+result, artifact byte, paper source or owner decision is edited or created. This entry governs
+the canonical comparator launch wrapper only; it is not numerical evidence and does not permit
+a comparator outcome row.
+
+D165 correctly refused symbolic host `results/` overlays, but the remaining design still
+mounted the mutable launcher checkout's `results/` directory over `/work/results`. That made
+the mutable directory both the supposed source of protected reference bytes and the outcome
+destination. Hash pinning reduced accidental substitution but did not make the overlay exact
+harness input, and it left a time-of-check/time-of-use mutation seam that the exact-clone
+boundary otherwise excludes.
+
+The wrapper now leaves the audited harness's own committed `results/` bytes untouched at
+`/work/results` and mounts the launcher checkout's `results/` directory only at the distinct
+`/comparator-outcome` destination. The measurement writes `/comparator-outcome/
+flow_gain_prior_methods.json`, which lands at the stable host outcome path without making
+mutable host result bytes readable as measurement reference input. Regression assertions
+require the separate output mount, forbid the old `/work/results` overlay, and require the
+explicit output argument in recorded launch argv. This does not claim protection against a
+post-check same-user race, hostile Docker daemon, host compromise, direct mount-namespace
+manipulation, or malicious harness code; it closes the ordinary mutable-results input overlay.
+No comparator inference is authorized or created by this repair.
+
+**Reverses if:** a later dated pre-measurement decision implements a stronger write-once
+output-capability or copyback boundary; or the owner/maintainer rejects this machinery before
+merge, in which case no comparator preparation evidence may cite it. A weakening after
+evidence governed by this wrapper exists may not be applied retroactively.
+
+## D171 — LSA numeric-overflow and missing-reference failures remain typed evidence failures
+
+2026-12-12. **Engineering/evidence-custody correction to synthetic label-source
+admissibility machinery only.** No H1a measurement, corpus labels, scientific ruling,
+comparator row, frozen pre-registration text, historical result, artifact byte, owner
+decision or exposure claim is created or edited.
+
+Independent exact-head verification demonstrated that Python's JSON parser converts finite
+tokens such as `1e999` to non-finite floating-point `inf`. A hostile row could therefore pass
+parsing, then make canonical serialization raise before the evaluator returned its typed
+schema failure. That violated the documented profile that hostile input exceeding strict
+parser or serializer limits is a schema failure, never an evaluator crash.
+
+The strict parser now rejects overflowed floating-point literals at parse time rather than
+admitting non-finite values. Regression fixtures cover an overflowing extra row member and an
+overflowing `row_index`; both must produce a valid typed `INADMISSIBLE_SCHEMA` verdict rather
+than an exception or missing verdict. Missing top-level policy/sample-plan references are
+also reported through their fixed logical evidence slots instead of only an exception-class
+label. This is failure-shape custody repair, not a relaxation: finite wrong-type values,
+unknown fields, ordering defects, noncanonical bytes, duplicate members and schema violations
+remain fail-closed.
+
+**Reverses if:** a future dated pre-measurement decision replaces the parser with a stricter
+exact-decimal or schema-complete numeric profile; or the owner/maintainer rejects this
+machinery before merge, in which case no evidence may cite it. A weakening after verdicts
+governed by this machinery exist may not be applied retroactively.
+
+## D172 — LSA closed-enum validation is type-safe before set membership
+
+2026-12-12. **Engineering/evidence-custody correction to synthetic label-source
+admissibility machinery only.** No H1a measurement, corpus labels, scientific ruling,
+comparator row, frozen pre-registration text, historical result, artifact byte, owner
+decision or exposure claim is created or edited.
+
+Independent exact-head reverification demonstrated that hostile unhashable wrong types such
+as `[]` or `{}` in closed-enum evidence fields could raise `TypeError` during Python set
+membership validation. A malformed dependency artifact, frozen-input artifact, dependency
+edge or custody attestation could therefore deny the typed failure object, contrary to the
+canonical profile's requirement that wrong types are schema failures rather than evaluator
+crashes.
+
+Closed-enum admission now requires an exact string before set membership. The same type-safe
+rule applies to verdict-object validation for status, reason codes and attestation classes.
+Regression fixtures cover unhashable wrong types in frozen-input kind, dependency producer
+role, dependency artifact kind, dependency edge type and custody attestation class through
+the evaluator, plus malformed verdict enum fields through the public verdict validator. This
+does not relax any schema boundary: those inputs remain `INADMISSIBLE_SCHEMA` or verdict
+validation defects; valid string enum membership is unchanged.
+
+**Reverses if:** a future dated pre-measurement decision replaces the schema layer with a
+complete generated validator having equal or stronger typed-failure guarantees; or the
+owner/maintainer rejects this machinery before merge, in which case no evidence may cite it.
+A weakening after verdicts governed by this machinery exist may not be applied retroactively.
+
+## D173 — LSA failure-detail ordering is deterministic across processes
+
+2026-12-12. **Engineering/evidence-custody correction to synthetic label-source
+admissibility machinery only.** No H1a measurement, corpus labels, scientific ruling,
+comparator row, frozen pre-registration text, historical result, artifact byte, owner
+decision or exposure claim is created or edited.
+
+Independent exact-head reverification demonstrated that the evaluator's fixed-input
+determinism guarantee was false for multi-defect dependency failures. Ancestor closure and
+shared/external identifier intersections were iterated as hash-randomized Python sets. The
+typed status remained correct, but ordered failure details—and therefore canonical verdict
+bytes and digest-derived verdict identifiers—could differ across otherwise identical CLI
+processes. Negative verdicts are evidence objects, so that process-dependent byte identity is
+a custody defect even when no scientific claim exists.
+
+Dependency failure detail emission now sorts closure members before appending digest-bound
+details, and shared/external cross-role artifact mismatches are emitted in sorted identifier
+order. Multi-token overclaim scanner diagnostics also use sorted token order. Regression
+coverage mutates fixed synthetic bundles and compares complete CLI verdict bytes across
+multiple explicit `PYTHONHASHSEED` values for both ledger-only multi-source failures and
+shared-hash mismatch failures; the orchestrator's independent reproduction of the verifier's
+five-seed ledger-only probe now yields one verdict byte hash and one verdict identifier. This
+does not canonicalize or accept malformed evidence, does not suppress any defect, and does
+not change valid positive evidence semantics; it only fixes deterministic emission order for
+details already produced.
+
+**Reverses if:** a future dated pre-measurement decision replaces the failure schema with a
+canonical multiset/digest representation having equal or stronger deterministic custody; or
+the owner/maintainer rejects this machinery before merge, in which case no evidence may cite
+it. Any weakening after verdicts governed by this machinery exist may not be applied
+retroactively.

@@ -118,24 +118,31 @@ probe pass is never proof of full RAFT bitwise portability. Final protected-arti
 remains the ultimate gate of the machine-class byte lane only; it is not the CI gate and not a
 portability claim (D119).
 
-Both drivers build the dependency image, mount the repository read-only, disable git
-optional locks, give torch an explicit cache mount, and handle a linked worktree by mounting
-its common git directory read-only at the same absolute path. The driver imports `src` from the
-isolated immutable extraction and the image removes its build-time project snapshot, so untracked source
-cannot silently satisfy an import. The container wrappers refuse before even an image build
-is spent, and both drivers repeat the complete check before measurement: the whole
-non-ignored source tree must be exactly `HEAD`: any dirty tracked file, staged change, status
-anomaly, or non-ignored untracked path is treated as reproduction input and refused, not only
-protected-output dirt. The isolated measurement tree is then extracted member-by-member from
-immutable `git archive HEAD` bytes rather than copied from the editable working tree, so even a
-bypassed or defective status check cannot carry dirty implementation bytes into measurement.
-The byte driver records the extraction revision, archive hash, per-file input manifest hash and
-per-file hashes in its execution record. It hashes every
-protected artifact, verifies the extracted protected copies byte-for-byte against the clean
-baseline and then deletes the isolated protected copies so they must be regenerated. After
-the sweep the byte driver re-checks clean-tree status and requires `HEAD` still to be the
-recorded extraction revision, so a concurrent source or revision change cannot be admitted as
-clean checkout reproduction merely because the isolated copy itself was immutable.
+Both drivers first resolve the exact `HEAD` commit in the launcher checkout, create a fresh
+private `--no-local` clone of that commit, check it out detached, and audit every committed
+regular-file byte, mode and path before any harness execution or image build. The audit helper
+is itself read as pinned blob bytes from the exact commit and executed with isolated Python, site processing disabled and a reduced
+bootstrap environment outside every mutable import path. The launcher checkout's dirty, staged, ignored or untracked
+content is therefore non-input by construction. There is deliberately no host-side `git
+status`/`git diff` clean-tree preflight: repository-local filter configuration can execute
+during ordinary content inspection, so executable status machinery is not part of launcher
+input custody. The image build context is the audited harness clone; the mutable launcher
+checkout is not mounted as `/work`, and no linked-worktree common-git overlay exists. Docker
+is launched by the immutable image ID written by `docker build --iidfile`, not by a mutable
+tag that can be re-resolved between build and run.
+
+Inside the container, each driver repeats its closed-world source check over the fresh audited
+harness before measurement: any dirty tracked file, staged change, status anomaly, or
+non-ignored untracked path in that harness is refused. The isolated measurement tree is then
+extracted member-by-member from immutable `git archive HEAD` bytes rather than copied from the
+editable working tree, so even a bypassed or defective status check cannot carry dirty
+implementation bytes into measurement. The byte driver records the extraction revision,
+archive hash, per-file input manifest hash and per-file hashes in its execution record. It
+hashes every protected artifact, verifies the extracted protected copies byte-for-byte against
+the clean baseline and then deletes the isolated protected copies so they must be regenerated.
+After the sweep the byte driver re-checks the harness source state and requires `HEAD` still
+to be the recorded extraction revision, so a concurrent source or revision change cannot be
+admitted as clean checkout reproduction merely because the isolated copy itself was immutable.
 The full Farneback and RAFT-small seed sweeps run there with no carry-over arm, followed by the
 seed intervals, README figures, generated paper tables and Zenodo metadata. The real
 protected artifacts are read before and after but are never rewrite targets. The byte lane
@@ -157,6 +164,7 @@ downstream-consistency check re-runs the figure, table, interval and metadata ge
 the immutable reference input bytes and requires the pure downstream outputs to regenerate
 byte-identically, so a figure difference on a numerically distinct host is exactly explained by
 an enumerated tolerated scalar movement rather than hidden or demanded away.
+
 Validation remains deliberately torch-free and container-free; the replication targets are what
 exercise the flow runtime.
 
@@ -180,6 +188,21 @@ preserved. No corrected-driver full regeneration pass is claimed by this documen
 correction, and any future pass remains machine-class-scoped repeatability evidence only: not
 arbitrary-host byte equality, not macOS evidence, and not a scientific, exposure or corpus
 measurement claim.
+
+**Custody hardening, 2026-12-12 (D134):** the D131 extraction is additionally bound to exact
+replacement-ref-disabled commit/tree/blob identity: every regular archive file must verify as
+the committed git blob object, and export-ignore/export-subst transformations fail closed.
+Both lane reports carry exact source commit/tree/object-format, declared/local container-image
+and canonical-environment identity in addition to the sanitized host fingerprint; local image identity is machine-local provenance,
+not independent image-construction proof. The semantic comparison contract is read from the
+committed-input extraction rather than mutable checkout bytes. Direct protected seeds, interval
+and figure writers refuse protected-output aliases outside the isolated capability boundary;
+byte evidence stays outside the repository input tree; semantic reports and byte execution
+records use no-replace write-once emission and refuse protected/tracked-input aliases; and the
+semantic wrapper writes in a fresh per-run report directory. These are machinery controls
+validated by focused synthetic negative controls only. No corrected-custody end-to-end byte or
+semantic lane execution is claimed here, no historical artifact or measured value is edited,
+and the trusted-entrypoint/host-git/Docker/object-database residual remains explicit.
 
 **Execution status, 2026-12-10 D117 correction:** the D116 execution record is
 historical evidence for the pre-glibc-probe boundary only; it does not adjudicate the corrected

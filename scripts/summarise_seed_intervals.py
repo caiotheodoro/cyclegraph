@@ -9,7 +9,9 @@ synthetic (`scripts/measure_flow_gain_seeds.py`). So each interval is a statemen
 mean over textures like these, on this renderer, and about nothing else. A seed where the
 quantity does not exist (no half-crossing, no floor) is left out and counted.
 
-Writes `results/flow_gain_seed_intervals.json`. Seconds on CPU.
+Writes `results/flow_gain_seed_intervals.json` inside the isolated reproduction capability
+boundary; direct use must choose a non-protected `--out` path because that default is immutable
+reference evidence in the real tree. Seconds on CPU.
 """
 
 from __future__ import annotations
@@ -26,6 +28,7 @@ ROOT = Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(ROOT / "src"))
 
 from artifact_io import atomic_write_text  # noqa: E402
+from protected_outputs import ProtectedOutputError, require_output_admission  # noqa: E402
 
 from cyclegraph.estimation.bootstrap import BOOTSTRAP_B, BOOTSTRAP_SEED, CI_LEVEL  # noqa: E402
 
@@ -88,8 +91,14 @@ def main(argv: list[str] | None = None) -> int:
     p.add_argument("--check", action="store_true",
                    help="write nothing; fail if --out is not what the source regenerates")
     args = p.parse_args(argv)
-    text = json.dumps(build(json.loads((ROOT / SOURCE).read_text())), indent=1) + "\n"
     out = ROOT / args.out
+    if not args.check:
+        try:
+            out = require_output_admission(ROOT, Path(args.out))
+        except ProtectedOutputError as exc:
+            print(f"REFUSING: {exc}", file=sys.stderr)
+            return 2
+    text = json.dumps(build(json.loads((ROOT / SOURCE).read_text())), indent=1) + "\n"
     if args.check:
         if not out.exists() or out.read_text() != text:
             print(f"seed-intervals: {args.out} is stale against {SOURCE}", file=sys.stderr)

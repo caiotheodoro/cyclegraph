@@ -247,6 +247,7 @@ MEASUREMENT_ARTIFACT_SCRIPTS = (
     "scripts/measure_a14_floor.py",
     "scripts/measure_bootstrap_coverage.py",
     "scripts/measure_epic_instrument.py",
+    "scripts/measure_egomotion_parametric.py",
     "scripts/measure_flow_gain.py",
     "scripts/measure_flow_gain_controls.py",
     "scripts/measure_flow_gain_seeds.py",

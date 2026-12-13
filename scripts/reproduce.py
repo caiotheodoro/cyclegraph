@@ -53,10 +53,18 @@ import sys
 import tarfile
 import tempfile
 import time
+from collections.abc import Iterable
 from datetime import datetime, timezone
 from pathlib import Path
 
-from artifact_io import atomic_write_bytes, atomic_write_text
+from artifact_io import atomic_write_bytes, atomic_write_text_once
+from protected_outputs import (
+    PROTECTED as PROTECTED,
+    install_isolated_capability,
+    protected_output_alias,
+    tracked_input_alias,
+)
+from reproduction_evidence import environment_identity, image_identity
 
 from diff_flow_gain_scalars import scalar_delta
 from host_fingerprint import host_fingerprint
@@ -73,12 +81,6 @@ from canonical_numeric_runtime import (
 )
 
 ROOT = Path(__file__).resolve().parent.parent
-PROTECTED = (
-    "results/flow_gain_seeds.json",
-    "results/flow_gain_seed_intervals.json",
-    "docs/assets/fig-flow-gain-light.svg",
-    "docs/assets/fig-flow-gain-dark.svg",
-)
 
 # The platform tuple exact reproduction is pinned to (D115). Outside it the byte comparison
 # is unclaimable: the artifact embeds torch's platform-split version string, and no evidence
@@ -216,8 +218,19 @@ def raft_checkpoint_preflight(root: Path) -> tuple[list[str], dict[str, object]]
     return refusals, record
 
 
+def _git_environment() -> dict[str, str]:
+    """Git environment with ambient repository-selection and config injection removed."""
+    env = {key: value for key, value in os.environ.items() if not key.startswith("GIT_")}
+    env["GIT_OPTIONAL_LOCKS"] = "0"
+    env["GIT_NO_REPLACE_OBJECTS"] = "1"
+    return env
+
+
 def _completed(argv: list[str]) -> subprocess.CompletedProcess[bytes]:
-    return subprocess.run(argv, cwd=ROOT, check=False, capture_output=True)
+    if argv and argv[0] == "git":
+        argv = ["git", "--no-replace-objects", *argv[1:]]
+    return subprocess.run(argv, cwd=ROOT, check=False, capture_output=True,
+                          env=_git_environment())
 
 
 def git_tree_problems() -> list[str]:
@@ -429,47 +442,114 @@ def fingerprint_protected(root: Path) -> dict[str, Fingerprint]:
     return {relative: sha256_file(root / relative) for relative in PROTECTED}
 
 
+def _git_identity_text(argv: list[str], description: str) -> str:
+    result = _completed(["git", *argv])
+    if result.returncode != 0:
+        detail = result.stderr.decode("utf-8", "replace").strip()
+        raise ProtectedArtifactError(f"{description} failed: {detail or 'git error'}")
+    return result.stdout.decode("ascii", "strict").strip()
+
+
+def _valid_object_id(value: str, object_format: str) -> bool:
+    expected_length = 40 if object_format == "sha1" else 64
+    return (len(value) == expected_length
+            and all(character in "0123456789abcdef" for character in value))
+
+
 def git_head_revision() -> str:
-    """The immutable revision whose bytes are the reproduction input."""
-    result = _completed(["git", "rev-parse", "--verify", "HEAD"])
-    revision = result.stdout.decode("ascii", "replace").strip()
-    if result.returncode != 0 or not revision:
-        raise ProtectedArtifactError("git rev-parse HEAD failed; immutable input bytes cannot be named")
+    """The immutable commit whose bytes are the reproduction input."""
+    revision = _git_identity_text(["rev-parse", "--verify", "HEAD^{commit}"],
+                                  "HEAD commit resolution")
+    object_format = git_object_format()
+    if not _valid_object_id(revision, object_format):
+        raise ProtectedArtifactError(f"malformed git HEAD commit object id: {revision!r}")
     return revision
+
+
+def git_object_format() -> str:
+    """The repository object format, restricted to the two formats git content-addresses."""
+    result = _completed(["git", "rev-parse", "--show-object-format"])
+    object_format = result.stdout.decode("ascii", "replace").strip()
+    if result.returncode != 0 or object_format not in ("sha1", "sha256"):
+        raise ProtectedArtifactError(f"unsupported or unreadable git object format: {object_format!r}")
+    return object_format
+
+
+def git_head_identity() -> tuple[str, str, str]:
+    """Exact `(commit, tree, object_format)` identity with replacement refs disabled."""
+    object_format = git_object_format()
+    commit = git_head_revision()
+    tree = _git_identity_text(["rev-parse", "--verify", f"{commit}^{{tree}}"],
+                              "HEAD tree resolution")
+    if not _valid_object_id(tree, object_format):
+        raise ProtectedArtifactError(f"malformed git HEAD tree object id: {tree!r}")
+    return commit, tree, object_format
+
+
+def committed_regular_entries(tree: str, object_format: str) -> dict[str, dict[str, str]]:
+    """Regular-file blob identity in the exact committed tree; malformed shapes fail closed."""
+    listing = _completed(["git", "ls-tree", "-r", "-z", "--full-tree", tree])
+    if listing.returncode != 0:
+        detail = listing.stderr.decode("utf-8", "replace").strip()
+        raise ProtectedArtifactError(f"committed tree enumeration failed: {detail or 'git error'}")
+    entries: dict[str, dict[str, str]] = {}
+    for record in listing.stdout.split(b"\0"):
+        if not record:
+            continue
+        try:
+            meta, raw_name = record.split(b"\t", 1)
+            mode_raw, type_raw, object_raw = meta.split(b" ", 2)
+            mode = mode_raw.decode("ascii")
+            entry_type = type_raw.decode("ascii")
+            object_id = object_raw.decode("ascii")
+        except (ValueError, UnicodeDecodeError) as exc:
+            raise ProtectedArtifactError("malformed git ls-tree record") from exc
+        name = os.fsdecode(raw_name)
+        path = Path(name)
+        if (not name or name.startswith(("/", "\\")) or path.is_absolute()
+                or ".." in path.parts or "\\" in name):
+            raise ProtectedArtifactError(f"unsafe committed path: {name!r}")
+        if entry_type != "blob" or mode not in ("100644", "100755"):
+            raise ProtectedArtifactError(
+                f"committed path is not a regular blob file: {name!r} mode={mode} type={entry_type}")
+        if not _valid_object_id(object_id, object_format):
+            raise ProtectedArtifactError(f"malformed blob object id for {name!r}")
+        if name in entries:
+            raise ProtectedArtifactError(f"duplicate committed tree path: {name!r}")
+        entries[name] = {"mode": mode, "object_id": object_id}
+    return entries
+
+
+def _git_blob_object_id(payload: bytes, object_format: str) -> str:
+    digest = hashlib.new(object_format)
+    digest.update(f"blob {len(payload)}\0".encode("ascii") + payload)
+    return digest.hexdigest()
 
 
 def copy_tracked_tree(destination: Path) -> dict[str, object]:
     """Extract immutable `HEAD` bytes into `destination` and return their custody manifest.
 
-    This deliberately does not copy working-tree files. `git archive HEAD` is the input boundary:
-    dirty editable source, staged corruption and untracked files cannot cross into the isolated
-    measurement workspace even if a caller bypasses the strict preflight refusal. Extraction is
-    audited member by member: regular files only, no archive path traversal, links, devices or
-    duplicate paths. The repository currently tracks no symlinks; if one is introduced, exact
-    reproduction must fail closed until its custody semantics are explicitly designed.
+    This deliberately does not copy working-tree files. `git archive HEAD` remains the extraction
+    mechanism, but custody is not tar bytes or file count alone: replacement-object resolution is
+    disabled, the exact commit/tree/object format is resolved, every regular archive file is
+    compared by path, mode, size and re-computed git blob object id with the committed tree, and
+    path duplication/traversal/links/nonregular entries fail closed. Archive transformations such
+    as export-ignore/export-subst therefore cannot silently alter evidence input bytes. The git
+    executable and object database remain trusted machinery; that residual is documented rather
+    than claimed away.
     """
     if not destination.is_dir() or any(destination.iterdir()):
         raise ProtectedArtifactError(
             "isolated measurement destination must already exist and be empty; refusing to "
             "overlay immutable HEAD input onto preexisting bytes")
-    revision = git_head_revision()
-    index_entries = _completed(["git", "ls-files", "-s", "-z"])
-    if index_entries.returncode != 0:
-        raise ProtectedArtifactError("git ls-files -s failed; immutable input modes cannot be audited")
-    regular_input_count = 0
-    for raw_entry in index_entries.stdout.split(b"\0"):
-        if not raw_entry:
-            continue
-        index_mode = raw_entry.split(b" ", 1)[0].decode("ascii", "replace")
-        if index_mode not in {"100644", "100755"}:
-            raise ProtectedArtifactError(
-                f"tracked input mode {index_mode} is not an ordinary regular file; exact custody refuses")
-        regular_input_count += 1
+    revision, tree, object_format = git_head_identity()
+    committed = committed_regular_entries(tree, object_format)
     archive_result = subprocess.run(
-        ["git", "archive", "--format=tar", revision],
+        ["git", "--no-replace-objects", "archive", "--format=tar", revision],
         cwd=ROOT,
         check=False,
         capture_output=True,
+        env=_git_environment(),
     )
     if archive_result.returncode != 0:
         detail = archive_result.stderr.decode("utf-8", "replace").strip()
@@ -495,41 +575,65 @@ def copy_tracked_tree(destination: Path) -> dict[str, object]:
                         f"git archive member is not a regular file and is refused: {name!r}")
                 if name in seen:
                     raise ProtectedArtifactError(f"duplicate git archive member: {name!r}")
+                if name not in committed:
+                    raise ProtectedArtifactError(f"git archive member is absent from the committed tree: {name!r}")
                 seen.add(name)
                 target = destination / name
                 target.parent.mkdir(parents=True, exist_ok=True)
                 source = archive.extractfile(member)
                 if source is None:
                     raise ProtectedArtifactError(f"git archive member cannot be read: {name!r}")
-                digest = hashlib.sha256()
-                size = 0
-                with source, target.open("wb") as output:
-                    while True:
-                        chunk = source.read(1024 * 1024)
-                        if not chunk:
-                            break
-                        output.write(chunk)
-                        digest.update(chunk)
-                        size += len(chunk)
-                mode = member.mode & 0o777
+                with source:
+                    payload = source.read()
+                size = len(payload)
+                object_id = _git_blob_object_id(payload, object_format)
+                expected = committed[name]
+                if object_id != expected["object_id"]:
+                    raise ProtectedArtifactError(
+                        f"git archive bytes do not verify as committed blob {expected['object_id']} "
+                        f"for {name!r}; archive transformation or object substitution is refused")
+                archive_mode = member.mode & 0o777
+                # Git stores only the executable bit. Its tar writer commonly emits 0664 for
+                # non-executable files and 0775 for executable files, so exact permission bits
+                # are archive encoding, not committed input identity. The executable class must
+                # match exactly; extraction normalizes the ordinary write bit away.
+                expected_executable = expected["mode"] == "100755"
+                archive_executable = bool(archive_mode & 0o111)
+                if archive_executable != expected_executable:
+                    raise ProtectedArtifactError(
+                        f"git archive executable mode {archive_mode:o} does not match committed mode "
+                        f"{expected['mode']} for {name!r}")
+                mode = 0o755 if expected_executable else 0o644
+                atomic_write_bytes(target, payload)
                 target.chmod(mode)
                 entries.append({
                     "path": name,
-                    "sha256": digest.hexdigest(),
+                    "sha256": hashlib.sha256(payload).hexdigest(),
                     "size": size,
                     "mode": format(mode, "04o"),
+                    "archive_mode": format(archive_mode, "04o"),
+                    "git_object_id": object_id,
+                    "git_mode": expected["mode"],
+                    "object_hash_verified": True,
                 })
     except (OSError, tarfile.TarError, ProtectedArtifactError) as exc:
         raise ProtectedArtifactError(f"git archive HEAD extraction failed closed: {exc}") from exc
-    if len(entries) != regular_input_count:
+    missing = sorted(set(committed) - seen)
+    extra = sorted(seen - set(committed))
+    if missing or extra:
         raise ProtectedArtifactError(
-            f"git archive extracted {len(entries)} regular files but the index carries "
-            f"{regular_input_count}; refusing incomplete input custody")
+            "git archive file set does not equal the committed regular-file tree; "
+            f"missing={missing[:4]} extra={extra[:4]}")
     entries.sort(key=lambda entry: str(entry["path"]))
     manifest_payload = json.dumps(entries, sort_keys=True, separators=(",", ":"))
     return {
-        "method": "git archive HEAD, audited regular-file extraction",
+        "method": "git archive HEAD, audited regular-file extraction with blob-object verification",
         "head_revision": revision,
+        "head_commit": revision,
+        "head_tree": tree,
+        "object_format": object_format,
+        "replacement_objects_disabled": True,
+        "blob_object_hashes_verified": True,
         "archive_sha256": hashlib.sha256(archive_bytes).hexdigest(),
         "archive_bytes": len(archive_bytes),
         "tracked_file_count": len(entries),
@@ -607,6 +711,39 @@ def main(argv: list[str] | None = None) -> int:
         help="preserved output directory for raw command logs and the execution record")
     args = parser.parse_args([] if argv is None else argv)
 
+    source_input_paths: Iterable[str]
+    source_commit = None
+    source_tree_id = None
+    source_object_format = None
+    try:
+        source_commit, source_tree_id, source_object_format = git_head_identity()
+        source_input_paths = committed_regular_entries(source_tree_id, source_object_format).keys()
+        source_input_error = None
+    except ProtectedArtifactError as exc:
+        source_input_paths = ()
+        source_input_error = str(exc)
+    evidence_base = Path(args.evidence_dir)
+    try:
+        evidence_base.expanduser().resolve(strict=False).relative_to(ROOT.resolve(strict=False))
+        inside_repository = True
+    except ValueError:
+        inside_repository = False
+    protected_alias = protected_output_alias(ROOT, evidence_base)
+    tracked_alias = tracked_input_alias(ROOT, evidence_base, source_input_paths)
+    if (source_input_error is not None or protected_alias is not None or tracked_alias is not None
+            or inside_repository):
+        if inside_repository:
+            detail = "evidence directory is inside the repository input tree"
+        elif source_input_error is not None:
+            detail = f"committed input identity cannot be resolved: {source_input_error}"
+        else:
+            alias = protected_alias if protected_alias is not None else tracked_alias
+            kind = "protected reference artifact" if protected_alias is not None else "tracked input"
+            detail = f"evidence directory aliases {kind} {alias}"
+        print(f"REFUSING: reproduction evidence output is not admitted: {detail}; derived "
+              "evidence is never a rewrite target for inputs or reference evidence", file=sys.stderr)
+        return 2
+
     started_monotonic = time.monotonic()
     started_at = datetime.now(timezone.utc).isoformat().replace("+00:00", "Z")
     try:
@@ -636,6 +773,15 @@ def main(argv: list[str] | None = None) -> int:
         "raw_logs_preserved": True,
         "environment_recorded": False,
         "host_fingerprint": host_fingerprint(),
+        "source_identity": {
+            "commit": source_commit or "unresolved",
+            "tree": source_tree_id or "unresolved",
+            "object_format": source_object_format or "unresolved",
+            "replacement_objects_disabled": True,
+            "resolution_error": source_input_error,
+        },
+        "image_identity": image_identity(),
+        "environment_identity": environment_identity(),
     }
     command_records: list[dict[str, object]] = []
     failures: list[str] = []
@@ -647,8 +793,16 @@ def main(argv: list[str] | None = None) -> int:
         record["ended_at_utc"] = datetime.now(timezone.utc).isoformat().replace("+00:00", "Z")
         record["duration_seconds"] = time.monotonic() - started_monotonic
         record_path = evidence_dir / "execution-record.json"
+        write_protected = protected_output_alias(ROOT, record_path)
+        write_tracked = tracked_input_alias(ROOT, record_path, source_input_paths)
+        if write_protected is not None or write_tracked is not None:
+            alias = write_protected if write_protected is not None else write_tracked
+            kind = "protected reference artifact" if write_protected is not None else "tracked input"
+            print(f"REFUSING: execution record aliases {kind} {alias} at write time; derived "
+                  "evidence was not written", file=sys.stderr)
+            return 1
         try:
-            atomic_write_text(record_path, json.dumps(record, indent=1, sort_keys=True) + "\n")
+            atomic_write_text_once(record_path, json.dumps(record, indent=1, sort_keys=True) + "\n")
         except OSError as exc:
             print(f"REFUSING: execution record could not be written: {exc}", file=sys.stderr)
             return 1 if code == 0 else code
@@ -729,6 +883,7 @@ def main(argv: list[str] | None = None) -> int:
                 (workspace / relative).unlink()
 
             canonical_env = canonical_subprocess_env()
+            install_isolated_capability(workspace, canonical_env)
             # `src` is a layout, not a self-importing package path. Import exactly the
             # isolated immutable HEAD extraction rather than whichever source snapshot the dependency
             # image happened to install.

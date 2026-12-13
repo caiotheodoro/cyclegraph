@@ -170,13 +170,35 @@ def test_reproduce_is_container_scoped_and_cache_is_explicit() -> None:
     assert "/work:ro" in wrapper
     assert "TORCH_HOME=/torch-home" in wrapper
     assert "GIT_OPTIONAL_LOCKS=0" in wrapper
-    assert "status --porcelain=v1 --untracked-files=all" in wrapper
-    assert "requires the tracked source tree to equal HEAD exactly" in wrapper
-    assert wrapper.index("status --porcelain=v1") < wrapper.index("docker build")
-    assert "rev-parse --git-common-dir" in wrapper
-    assert "$GIT_MOUNT_ARGS" in wrapper
+    assert "status --porcelain=v1 --untracked-files=all" not in wrapper
+    assert "mutable local filter configuration" in wrapper
+    assert wrapper.index("clone --no-local --no-checkout") < wrapper.index("docker build")
+    assert "rev-parse --git-common-dir" not in wrapper
+    assert "$GIT_MOUNT_ARGS" not in wrapper
+    assert 'clone --no-local --no-checkout' in wrapper
+    assert 'cat-file blob "$HEAD_COMMIT:scripts/audit_exact_worktree.py"' in wrapper
+    assert 'python3 -I -S "$AUDIT_SCRIPT"' in wrapper
+    assert 'python3 -I "$AUDIT_SCRIPT"' not in wrapper
+    assert 'python3 "$ROOT/scripts/audit_exact_worktree.py"' not in wrapper
+    assert 'docker build --iidfile "$IMAGE_ID_FILE"' in wrapper
+    assert '"$IMAGE_ID" python scripts/' in wrapper
+    assert '"$IMAGE" python scripts/' not in wrapper
+    assert 'audit_exact_worktree.py' in wrapper
+    assert '-v "$HARNESS:/work:ro"' in wrapper
+    assert '-v "$ROOT:/work:ro"' not in wrapper
+    assert '"$HARNESS/Dockerfile.reproduce"' in wrapper
+    assert '"$ROOT/Dockerfile.reproduce"' not in wrapper
+    assert wrapper.index('clone --no-local --no-checkout') < wrapper.index('docker build')
+    assert wrapper.index('audit_exact_worktree.py') < wrapper.index('docker build')
     assert CANONICAL_CONTAINER["image"] in dockerfile
     assert "python:3.11.18-slim-bookworm@sha256:" in dockerfile
+    reproduction_docs = (ROOT / "docs" / "REPRODUCTION.md").read_text()
+    assert "docker build --iidfile" in reproduction_docs
+    assert "fresh\nprivate `--no-local` clone" in reproduction_docs
+    assert "linked-worktree common-git overlay exists" in reproduction_docs
+    assert "handle a linked worktree by mounting" not in reproduction_docs
+    assert "mount the repository read-only" not in reproduction_docs
+
     assert "cyclegraph-canonical-container.json" in dockerfile
     assert "pip uninstall -y cyclegraph" in dockerfile
     assert "PYTHONPATH" in (ROOT / "scripts" / "reproduce.py").read_text()
@@ -192,7 +214,7 @@ def test_reproduce_uses_the_full_raft_arm_and_never_the_carry_over_path() -> Non
     assert "sha256_file" in source
     assert "TemporaryDirectory" in source
     assert "git_tree_problems()" in source
-    assert '"git", "archive", "--format=tar", revision' in source
+    assert '"git", "--no-replace-objects", "archive", "--format=tar", revision' in source
     assert 'working_tree_bytes_copied": False' in source
     assert 'untracked_files_copied": False' in source
     assert 'raft_checkpoint_preflight(ROOT)' in source
@@ -378,6 +400,17 @@ def test_reproduce_command_order_isolated_copy_and_real_bytes_unchanged(
     assert execution_record["input_custody"]["working_tree_bytes_copied"] is False
     assert execution_record["input_custody"]["untracked_files_copied"] is False
     assert execution_record["input_custody"]["entries"]
+    assert execution_record["input_custody"]["replacement_objects_disabled"] is True
+    assert execution_record["input_custody"]["blob_object_hashes_verified"] is True
+    assert len(execution_record["input_custody"]["head_commit"]) == 40
+    assert len(execution_record["input_custody"]["head_tree"]) == 40
+    assert len(execution_record["source_identity"]["commit"]) == 40
+    assert len(execution_record["source_identity"]["tree"]) == 40
+    assert execution_record["source_identity"]["replacement_objects_disabled"] is True
+    assert "declared_base_image" in execution_record["image_identity"]
+    assert "local_image_id" in execution_record["image_identity"]
+    assert execution_record["environment_identity"]["ambient_environment_recorded"] is False
+    assert "canonical_env_sha256" in execution_record["environment_identity"]
     assert rendered[1].endswith("scripts/summarise_seed_intervals.py")
     assert rendered[2].endswith("scripts/make_readme_figure.py")
     assert any(command.endswith("scripts/export_paper_tables.py --check")

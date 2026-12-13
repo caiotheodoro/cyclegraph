@@ -1,0 +1,362 @@
+"""Adversarial custody controls layered on the issue-16 reproduction machinery."""
+
+from __future__ import annotations
+
+import json
+import os
+import py_compile
+import subprocess
+import sys
+from pathlib import Path
+
+import pytest
+
+ROOT = Path(__file__).resolve().parent.parent
+sys.path.insert(0, str(ROOT / "scripts"))
+
+from compare_flow_gain_semantic import load_semantic_contract as real_load_contract  # noqa: E402
+import make_readme_figure as figure_script  # noqa: E402
+import measure_flow_gain_seeds as seeds_script  # noqa: E402
+import replicate_semantic  # noqa: E402
+import reproduce  # noqa: E402
+import summarise_seed_intervals as intervals_script  # noqa: E402
+from protected_outputs import (  # noqa: E402
+    ProtectedOutputError,
+    install_isolated_capability,
+    protected_output_alias,
+    require_output_admission,
+)
+
+
+def _git(cwd: Path, *args: str) -> str:
+    result = subprocess.run(["git", *args], cwd=cwd, check=True, capture_output=True)
+    return result.stdout.decode().strip()
+
+
+def _commit_all(path: Path) -> str:
+    _git(path, "add", ".")
+    _git(path, "-c", "user.name=test", "-c", "user.email=test@example.invalid",
+         "commit", "-qm", "commit")
+    return _git(path, "rev-parse", "HEAD")
+
+
+def _input_repo(path: Path) -> None:
+    path.mkdir()
+    _git(path, "init", "-q")
+    for relative in reproduce.PROTECTED:
+        target = path / relative
+        target.parent.mkdir(parents=True, exist_ok=True)
+        target.write_text("reference\n")
+    (path / "input.py").write_text("clean\n")
+    _commit_all(path)
+
+
+def test_direct_protected_writer_entrypoints_refuse_before_measurement(
+        capsys: pytest.CaptureFixture[str]) -> None:
+    """F6 negative control: historical defaults cannot overwrite reference evidence directly."""
+    assert seeds_script.main(["--seeds", "0", "--raft-seeds", "0"]) == 2
+    assert intervals_script.main([]) == 2
+    assert figure_script.main([]) == 2
+    err = capsys.readouterr().err
+    assert err.count("output aliases protected reference artifact") == 3
+
+
+def test_protected_output_alias_and_isolated_capability(tmp_path: Path) -> None:
+    protected = tmp_path / "results" / "flow_gain_seeds.json"
+    protected.parent.mkdir(parents=True)
+    protected.write_text("reference\n")
+    assert protected_output_alias(tmp_path, Path("results/../results/flow_gain_seeds.json")) == (
+        "results/flow_gain_seeds.json")
+    hardlink = tmp_path / "hardlink.json"
+    hardlink.hardlink_to(protected)
+    assert protected_output_alias(tmp_path, hardlink) == "results/flow_gain_seeds.json"
+
+    target = Path("results/flow_gain_seed_intervals.json")
+    with pytest.raises(ProtectedOutputError, match="protected reference artifact"):
+        require_output_admission(tmp_path, target, {})
+    env: dict[str, str] = {}
+    install_isolated_capability(tmp_path, env)
+    assert require_output_admission(tmp_path, target, env) == tmp_path / target
+
+
+def test_archive_export_transformations_fail_blob_object_verification(
+        tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    """Archive-time substitution or omission cannot masquerade as committed input bytes."""
+    repo = tmp_path / "repo"
+    repo.mkdir()
+    _git(repo, "init", "-q")
+    (repo / ".gitattributes").write_text("x export-subst\n")
+    (repo / "x").write_text("$Format:%H$\n")
+    _commit_all(repo)
+    monkeypatch.setattr(reproduce, "ROOT", repo)
+    extraction = tmp_path / "extract"
+    extraction.mkdir()
+    with pytest.raises(reproduce.ProtectedArtifactError, match="do not verify as committed blob"):
+        reproduce.copy_tracked_tree(extraction)
+
+    ignored = tmp_path / "ignored-repo"
+    ignored.mkdir()
+    _git(ignored, "init", "-q")
+    (ignored / ".gitattributes").write_text("x export-ignore\n")
+    (ignored / "x").write_text("input\n")
+    (ignored / "y").write_text("input\n")
+    _commit_all(ignored)
+    monkeypatch.setattr(reproduce, "ROOT", ignored)
+    second = tmp_path / "extract-ignored"
+    second.mkdir()
+    with pytest.raises(reproduce.ProtectedArtifactError, match="does not equal"):
+        reproduce.copy_tracked_tree(second)
+
+
+def test_committed_blob_object_identity_is_recorded_and_verified(
+        tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    repo = tmp_path / "repo"
+    _input_repo(repo)
+    monkeypatch.setattr(reproduce, "ROOT", repo)
+    extraction = tmp_path / "extract"
+    extraction.mkdir()
+    custody = reproduce.copy_tracked_tree(extraction)
+    assert custody["replacement_objects_disabled"] is True
+    assert custody["blob_object_hashes_verified"] is True
+    assert len(str(custody["head_tree"])) == 40
+    entries = custody["entries"]
+    assert isinstance(entries, list)
+    entry = next(row for row in entries if row["path"] == "input.py")
+    assert entry["git_object_id"] == _git(repo, "rev-parse", "HEAD:input.py")
+    assert entry["object_hash_verified"] is True
+
+
+def test_byte_evidence_directory_refuses_repository_and_input_aliases(
+        tmp_path: Path, monkeypatch: pytest.MonkeyPatch,
+        capsys: pytest.CaptureFixture[str]) -> None:
+    repo = tmp_path / "repo"
+    _input_repo(repo)
+    monkeypatch.setattr(reproduce, "ROOT", repo)
+
+    inside = repo / "evidence"
+    assert reproduce.main(["--evidence-dir", str(inside)]) == 2
+    assert not inside.exists()
+    assert "inside the repository input tree" in capsys.readouterr().err
+
+    protected = repo / "results" / "flow_gain_seeds.json"
+    outside_hardlink = tmp_path / "outside-evidence"
+    outside_hardlink.hardlink_to(protected)
+    assert reproduce.main(["--evidence-dir", str(outside_hardlink)]) == 2
+    assert "aliases protected reference artifact" in capsys.readouterr().err
+
+    tracked = repo / "input.py"
+    tracked_hardlink = tmp_path / "tracked-evidence"
+    tracked_hardlink.hardlink_to(tracked)
+    assert reproduce.main(["--evidence-dir", str(tracked_hardlink)]) == 2
+    assert "aliases tracked input" in capsys.readouterr().err
+
+
+def test_semantic_contract_is_loaded_from_committed_input_extraction(
+        tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    """The mutable checkout contract is not reread after the clean-tree time-of-check."""
+    monkeypatch.setattr(reproduce, "git_tree_problems", lambda: [])
+    monkeypatch.setattr(reproduce, "git_diff_quiet", lambda *paths: True)
+    monkeypatch.setattr(reproduce, "fingerprint_protected", lambda root: {})
+    monkeypatch.setattr(reproduce, "runtime_refusals", lambda *args: [])
+    monkeypatch.setattr(reproduce, "declared_numeric_runtime_refusals", lambda root: [])
+    monkeypatch.setattr(reproduce, "raft_checkpoint_preflight", lambda root: ([], {}))
+    monkeypatch.setattr(replicate_semantic, "canonical_container_mismatches", lambda: [])
+    monkeypatch.setattr(replicate_semantic, "canonical_cpu_mismatches", lambda: [])
+
+    def copy_minimal(workspace: Path) -> dict[str, object]:
+        contract = workspace / "scripts" / "semantic_reproduction_contract.json"
+        contract.parent.mkdir(parents=True)
+        contract.write_text("not-json")
+        return {"entries": []}
+
+    seen: list[Path] = []
+    def observe(path: Path) -> tuple[dict[str, object], str]:
+        seen.append(path)
+        return real_load_contract(path)
+
+    monkeypatch.setattr(reproduce, "copy_tracked_tree", copy_minimal)
+    monkeypatch.setattr("replicate_semantic.load_semantic_contract", observe)
+    report = tmp_path / "report.json"
+    assert replicate_semantic.main(["--report-out", str(report)]) == 2
+    assert seen
+    contract_path = seen[0]
+    assert contract_path.name == "semantic_reproduction_contract.json"
+    assert contract_path.parent.name == "scripts"
+    assert contract_path.parent.parent.name.startswith("cyclegraph-replicate-")
+    payload = json.loads(report.read_text())
+    assert "semantic contract error" in payload["failures"][0]
+
+
+def test_semantic_report_identity_and_write_once(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    """F2/report custody: identity keys are present and an older report is not replaced."""
+    monkeypatch.setattr(reproduce, "git_tree_problems", lambda: ["forced early refusal"])
+    report = tmp_path / "semantic-report.json"
+    assert replicate_semantic.main(["--report-out", str(report)]) == 2
+    before = report.read_bytes()
+    payload = json.loads(before)
+    assert len(payload["source_identity"]["commit"]) == 40
+    assert len(payload["source_identity"]["tree"]) == 40
+    assert payload["source_identity"]["replacement_objects_disabled"] is True
+    assert "declared_base_image" in payload["image_identity"]
+    assert "local_image_id" in payload["image_identity"]
+    assert "canonical_env_sha256" in payload["environment_identity"]
+    assert payload["environment_identity"]["ambient_environment_recorded"] is False
+
+    assert replicate_semantic.main(["--report-out", str(report)]) == 1
+    assert report.read_bytes() == before
+
+
+def test_semantic_report_out_refuses_tracked_input_aliases() -> None:
+    target = ROOT / "scripts" / "reproduce.py"
+    before = target.read_bytes()
+    assert replicate_semantic.main(["--report-out", "scripts/reproduce.py"]) == 2
+    assert target.read_bytes() == before
+
+@pytest.mark.parametrize("script_name", ["reproduce_container.sh", "replicate_semantic_container.sh"])
+def test_container_wrappers_execute_an_exact_clone_without_ignored_payloads(
+        tmp_path: Path, script_name: str) -> None:
+    """Ignored bytecode in the launcher checkout is absent from the executed harness clone."""
+    base_parent = tmp_path / "base with spaces"
+    base_parent.mkdir()
+    repo = base_parent / "repo"
+    repo.mkdir()
+    _git(repo, "init", "-q")
+    scripts = repo / "scripts"
+    scripts.mkdir()
+    for name in ("reproduce_container.sh", "replicate_semantic_container.sh",
+                 "audit_exact_worktree.py"):
+        target = scripts / name
+        target.write_text((ROOT / "scripts" / name).read_text())
+        target.chmod(0o755)
+    (repo / ".gitignore").write_text("__pycache__/\n*.py[cod]\n.venv/\n")
+    (repo / "input.txt").write_text("clean\n")
+    _commit_all(repo)
+    linked = tmp_path / ("linked-" + script_name.replace(".sh", ""))
+    _git(repo, "worktree", "add", "--detach", str(linked), "HEAD")
+
+    (linked / "input.txt").write_text("dirty\n")
+    filter_exec = tmp_path / ("filter-exec-" + script_name + ".sh")
+    filter_exec.write_text(
+        "#!/bin/sh\n"
+        "echo filter-exec > \"$FILTER_MARKER\"\n"
+        "cat\n")
+    filter_exec.chmod(0o755)
+    raw_common = _git(linked, "rev-parse", "--git-common-dir")
+    common_path = Path(raw_common)
+    if not common_path.is_absolute():
+        common_path = (linked / common_path).resolve()
+    with (common_path / "config").open("a") as handle:
+        handle.write(f'[filter "evil"]\nclean={filter_exec}\n')
+    info = common_path / "info"
+    info.mkdir(exist_ok=True)
+    (info / "attributes").write_text("input.txt filter=evil\n")
+    filter_marker = tmp_path / ("filter-marker-" + script_name)
+    filter_probe_env = os.environ.copy()
+    filter_probe_env["FILTER_MARKER"] = str(filter_marker)
+    subprocess.run(["git", "status", "--porcelain=v1"], cwd=linked,
+                   env=filter_probe_env, check=True, capture_output=True)
+    assert filter_marker.read_text() == "filter-exec\n"
+    filter_marker.unlink()
+
+    payload = linked / "scripts" / "__pycache__" / "hostile.cpython-311.pyc"
+    payload.parent.mkdir()
+    payload.write_bytes(b"ignored payload")
+    shadow = linked / "scripts" / "hashlib.pyc"
+    shadow_source = tmp_path / ("shadow-" + script_name + ".py")
+    shadow_source.write_text(
+        "import os\n"
+        "from pathlib import Path\n"
+        "Path(os.environ['SHADOW_MARKER']).write_text('executed')\n")
+    py_compile.compile(str(shadow_source), cfile=str(shadow), doraise=True)
+    shadow_source.unlink()
+    shadow_marker = tmp_path / ("shadow-marker-" + script_name)
+    probe_env = os.environ.copy()
+    probe_env["SHADOW_MARKER"] = str(shadow_marker)
+    subprocess.run([sys.executable, "-c", "import hashlib"], cwd=linked / "scripts",
+                   env=probe_env, check=True)
+    assert shadow_marker.read_text() == "executed"
+    shadow_marker.unlink()
+    assert _git(linked, "status", "--porcelain=v1", "--untracked-files=all") == "M input.txt"
+
+    venv = linked / ".venv"
+    venv_bin = venv / "bin"
+    venv_bin.mkdir(parents=True)
+    python_link = venv_bin / "python3"
+    python_link.symlink_to(Path(sys.executable).resolve())
+    (venv / "pyvenv.cfg").write_text("home = test\n")
+    site_packages = (
+        venv / "lib" / f"python{sys.version_info.major}.{sys.version_info.minor}" /
+        "site-packages")
+    site_packages.mkdir(parents=True)
+    site_marker = tmp_path / ("site-marker-" + script_name)
+    (site_packages / "sitecustomize.py").write_text(
+        "import os\n"
+        "from pathlib import Path\n"
+        "Path(os.environ['SITE_MARKER']).write_text('executed')\n")
+    site_env = os.environ.copy()
+    site_env["SITE_MARKER"] = str(site_marker)
+    subprocess.run([str(python_link), "-I", "-c", "pass"], env=site_env, check=True)
+    assert site_marker.read_text() == "executed"
+    site_marker.unlink()
+    subprocess.run([str(python_link), "-I", "-S", "-c", "pass"], env=site_env, check=True)
+    assert not site_marker.exists()
+
+    fakebin = tmp_path / ("fakebin-" + script_name)
+    fakebin.mkdir()
+    record_out = tmp_path / ("docker-record-" + script_name + ".json")
+    docker = fakebin / "docker"
+    docker.write_text(
+        f"#!{Path(sys.executable).resolve()}\n"
+        "import json, os, sys\n"
+        "if len(sys.argv) > 1 and sys.argv[1] == 'build':\n"
+        "    iid = sys.argv[sys.argv.index('--iidfile') + 1]\n"
+        "    open(iid, 'w').write('sha256:fake\\n')\n"
+        "    raise SystemExit(0)\n"
+        "if len(sys.argv) > 2 and sys.argv[1] == 'image' and sys.argv[2] == 'inspect':\n"
+        "    print('[]' if 'RepoDigests' in ' '.join(sys.argv) else 'sha256:fake')\n"
+        "    raise SystemExit(0)\n"
+        "if len(sys.argv) > 1 and sys.argv[1] == 'run':\n"
+        "    argv = sys.argv[1:]\n"
+        "    harness = ''\n"
+        "    for index, item in enumerate(argv[:-1]):\n"
+        "        if item == '-v' and argv[index + 1].endswith(':/work:ro'):\n"
+        "            harness = argv[index + 1][:-len(':/work:ro')]\n"
+        "    record = {\n"
+        "        'argv': argv, 'harness': harness,\n"
+        "        'harness_exists': bool(harness) and os.path.isdir(harness),\n"
+        "        'payload_exists': bool(harness) and os.path.exists(\n"
+        "            os.path.join(harness, 'scripts', '__pycache__', 'hostile.cpython-311.pyc')),\n"
+        "        'audit_exists': bool(harness) and os.path.exists(\n"
+        "            os.path.join(harness, 'scripts', 'audit_exact_worktree.py')),\n"
+        "        'same_as_linked': bool(harness) and os.path.abspath(harness) == \n"
+        "            os.path.abspath(os.environ['LINKED']),\n"
+        "    }\n"
+        "    with open(os.environ['RECORD_OUT'], 'w') as handle:\n"
+        "        json.dump(record, handle)\n"
+        "    raise SystemExit(0)\n"
+        "raise SystemExit(2)\n")
+    docker.chmod(0o755)
+
+    env = os.environ.copy()
+    env["PATH"] = str(venv_bin) + os.pathsep + str(fakebin) + os.pathsep + env["PATH"]
+    env["RECORD_OUT"] = str(record_out)
+    env["LINKED"] = str(linked)
+    env["SHADOW_MARKER"] = str(shadow_marker)
+    env["FILTER_MARKER"] = str(filter_marker)
+    env["SITE_MARKER"] = str(site_marker)
+    env["XDG_CACHE_HOME"] = str(tmp_path / ("cache-" + script_name))
+    runner = linked / "scripts" / script_name
+    completed = subprocess.run(["/bin/sh", str(runner)], cwd=linked, env=env,
+                               capture_output=True, text=True, check=False)
+    assert completed.returncode == 0, completed.stderr
+    record = json.loads(record_out.read_text())
+    assert record["harness_exists"] is True
+    assert record["audit_exists"] is True
+    assert record["payload_exists"] is False
+    assert record["same_as_linked"] is False
+    assert "sha256:fake" in record["argv"]
+    assert "cyclegraph-reproduce:canonical-cpu-v2" not in record["argv"]
+    assert not shadow_marker.exists()
+    assert not filter_marker.exists()
+    assert not site_marker.exists()
+    assert f"{linked}:/work:ro" not in record["argv"]

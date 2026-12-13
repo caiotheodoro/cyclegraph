@@ -306,6 +306,9 @@ def test_semantic_driver_reaches_measurement_when_only_exact_probe_output_bytes_
             path = workspace / relative
             path.parent.mkdir(parents=True, exist_ok=True)
             path.write_text("isolated negative-control placeholder\n")
+        contract = workspace / "scripts" / "semantic_reproduction_contract.json"
+        contract.parent.mkdir(parents=True, exist_ok=True)
+        contract.write_bytes((ROOT / "scripts" / "semantic_reproduction_contract.json").read_bytes())
 
     monkeypatch.setattr(reproduce, "copy_tracked_tree", fake_copy_tracked_tree)
     mismatch = {
@@ -372,6 +375,9 @@ def test_semantic_driver_rejects_malformed_preflight_output_before_measurement(
             path = workspace / relative
             path.parent.mkdir(parents=True, exist_ok=True)
             path.write_text("isolated negative-control placeholder\n")
+        contract = workspace / "scripts" / "semantic_reproduction_contract.json"
+        contract.parent.mkdir(parents=True, exist_ok=True)
+        contract.write_bytes((ROOT / "scripts" / "semantic_reproduction_contract.json").read_bytes())
 
     monkeypatch.setattr(reproduce, "copy_tracked_tree", fake_copy_tracked_tree)
     valid_components = {

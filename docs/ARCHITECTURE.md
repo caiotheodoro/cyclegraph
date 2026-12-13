@@ -143,6 +143,27 @@ number, and transcribed numbers are how a claim quietly stops being true. `make 
 nonzero unless the verdict is `VERIFIED`, and v1's verdict is `NOT_VERIFIED` by construction
 because `docs/COVERAGE.md`'s gaps are open.
 
+## `lsa` — synthetic label-source admissibility support
+
+**Owns.** Pre-measurement validation of synthetic label-source evidence bundles: canonical
+byte/schema/order validation, recursive duplicate-key rejection, hash continuity, dependency
+closure, forbidden teacher-student lineage paths, custody separation, and the write-once
+admissibility verdict shape. `src/cyclegraph/lsa.py` is outside the measurement pipeline above:
+it emits no `FrameSignal`, no `DutyCycleEstimate`, no agreement statistic, no H1a verdict, and
+no arm selection. Its only positive status is `SEPARATION_POLICY_SATISFIED`, explicitly policy
+conformance rather than independence proof (`docs/LABEL-SOURCE-ADMISSIBILITY.md`, D135).
+
+**Depends on.** The standard library only. It does not call corpus, signal, cycles, exposure,
+estimation, card, model inference, network access, or `scripts/compare_label_sources.py`.
+Because these are synthetic custody objects rather than measurement records, their schema is
+specified in `docs/LABEL-SOURCE-ADMISSIBILITY.md` and `src/cyclegraph/lsa.py`; they are not a
+`CONTRACTS.md` measurement-record revision and cannot be used in the measurement pipeline.
+
+**Seam:** *admissibility is upstream of comparison, never comparison.* A bundle that satisfies
+the separation policy is merely eligible for a future owner-governed scientific reading. The
+verdict is deliberately not shaped like a label file and cannot carry label rows, per-sample
+values, agreement statistics, or owner approval.
+
 ## Packaging boundary for measured script runtimes
 
 `src/cyclegraph/` still imports no model runtime. That is the part of D022 that remains a
