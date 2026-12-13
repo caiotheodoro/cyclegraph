@@ -25,7 +25,11 @@ import reproduction_evidence  # noqa: E402
 import replicate_semantic  # noqa: E402
 import stakes  # noqa: E402
 import canonical_numeric_runtime as canonical_runtime  # noqa: E402
-from tests.machine_fixtures import synthetic_machine_fingerprint  # noqa: E402
+from tests.machine_fixtures import (  # noqa: E402
+    canonical_runtime_corroboration_pass,
+    passing_package_wheel_identities,
+    synthetic_machine_fingerprint,
+)
 from canonical_numeric_runtime import CANONICAL_CONTAINER  # noqa: E402
 
 
@@ -53,6 +57,12 @@ def _pin_reproducing_runtime(monkeypatch: pytest.MonkeyPatch, tmp_path: Path) ->
     monkeypatch.setattr(canonical_runtime, "CANONICAL_CONTAINER_FILE", marker)
     monkeypatch.setattr(canonical_runtime, "canonical_container_runtime_corroboration",
                          lambda: {"mismatches": []})
+    monkeypatch.setattr(
+        reproduction_evidence, "canonical_container_runtime_corroboration",
+        lambda: canonical_runtime_corroboration_pass(CANONICAL_CONTAINER))
+    monkeypatch.setattr(
+        reproduction_evidence, "package_wheel_identities",
+        lambda: passing_package_wheel_identities(reproduction_evidence.PACKAGE_IDENTITY_KEYS))
     monkeypatch.setattr(reproduce, "canonical_cpu_mismatches", lambda: [])
     monkeypatch.setattr(reproduce, "raft_checkpoint_preflight", lambda root: ([], {}))
     image_id = "sha256:" + "a" * 64
@@ -176,6 +186,12 @@ def _fake_semantic_driver(monkeypatch: pytest.MonkeyPatch) -> list[list[str]]:
     monkeypatch.setattr(reproduce, "host_fingerprint", synthetic_machine_fingerprint)
     monkeypatch.setattr(replicate_semantic, "host_fingerprint", synthetic_machine_fingerprint)
     monkeypatch.setattr(reproduction_evidence, "host_fingerprint", synthetic_machine_fingerprint)
+    monkeypatch.setattr(
+        reproduction_evidence, "canonical_container_runtime_corroboration",
+        lambda: canonical_runtime_corroboration_pass(CANONICAL_CONTAINER))
+    monkeypatch.setattr(
+        reproduction_evidence, "package_wheel_identities",
+        lambda: passing_package_wheel_identities(reproduction_evidence.PACKAGE_IDENTITY_KEYS))
     # The drift gate flags any protected entry absent from the post-run fingerprint, so the
     # double must return a complete fingerprint shape rather than an empty dict. The real
     # artifacts never move during the test, so one frozen snapshot is honest here.
@@ -273,6 +289,10 @@ def test_semantic_driver_passes_when_the_reference_input_stakes_check_passes(
     unstable_host["host_fingerprint_stability"]["mismatches"] = ["cpu changed"]
     assert reproduction_evidence.machine_class_evidence_failures(
         unstable_host, reproduction_evidence.SEMANTIC_REPLICATION_LANE)
+    contradictory_host = json.loads(json.dumps(report))
+    contradictory_host["host_fingerprint_end"]["cpu"]["vendor_id"] = "changed-after-start"
+    assert reproduction_evidence.machine_class_evidence_failures(
+        contradictory_host, reproduction_evidence.SEMANTIC_REPLICATION_LANE)
     stakes_calls = [call for call in calls if Path(call[1]).name == "stakes.py"]
     assert len(stakes_calls) == 1
 

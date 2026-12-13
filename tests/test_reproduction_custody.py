@@ -23,7 +23,12 @@ import measure_flow_gain_seeds as seeds_script  # noqa: E402
 import replicate_semantic  # noqa: E402
 import reproduce  # noqa: E402
 import summarise_seed_intervals as intervals_script  # noqa: E402
-from tests.machine_fixtures import synthetic_machine_fingerprint  # noqa: E402
+import canonical_numeric_runtime as canonical_runtime  # noqa: E402
+from tests.machine_fixtures import (  # noqa: E402
+    canonical_runtime_corroboration_pass,
+    passing_package_wheel_identities,
+    synthetic_machine_fingerprint,
+)
 from protected_outputs import (  # noqa: E402
     ProtectedOutputError,
     install_isolated_capability,
@@ -497,6 +502,12 @@ def _pin_machine_image_identity(monkeypatch: pytest.MonkeyPatch) -> None:
     import reproduction_evidence
 
     monkeypatch.setattr(reproduction_evidence, "host_fingerprint", synthetic_machine_fingerprint)
+    monkeypatch.setattr(
+        reproduction_evidence, "canonical_container_runtime_corroboration",
+        lambda: canonical_runtime_corroboration_pass(canonical_runtime.CANONICAL_CONTAINER))
+    monkeypatch.setattr(
+        reproduction_evidence, "package_wheel_identities",
+        lambda: passing_package_wheel_identities(reproduction_evidence.PACKAGE_IDENTITY_KEYS))
     image_id = "sha256:" + "a" * 64
     monkeypatch.setenv("CYCLEGRAPH_REPRO_IMAGE_ID", image_id)
     monkeypatch.setenv("CYCLEGRAPH_REPRO_IMAGE_REPO_DIGESTS", "[]")
@@ -984,8 +995,22 @@ def test_machine_class_evidence_rejects_internal_identity_inconsistencies(
                                             "glibc": "2.36", "unexpected_canary": "raw"}}),
         lambda mutant: mutant["image_identity"]["local_image_rootfs"]["Layers"].append(
             float("inf")),
+        lambda mutant: mutant["environment_identity"][
+            "canonical_container_runtime_corroboration"]["mismatches"].append("glibc changed"),
+        lambda mutant: mutant["environment_identity"]["package_wheel_identities"].update(
+            {"torch": {"status": "absent"}}),
+        lambda mutant: mutant["image_identity"].update(
+            {"local_image_repo_digests": [
+                "example@sha256:" + "0" * 64, "example@sha256:" + "0" * 64]}),
     ]
     for mutate in mutations:
         mutant = copy.deepcopy(report)
         mutate(mutant)
         assert reproduction_evidence.machine_class_evidence_failures(mutant, lane)
+
+    deep_rootfs = copy.deepcopy(report)
+    nested: object = 0
+    for _ in range(2000):
+        nested = [nested]
+    deep_rootfs["image_identity"]["local_image_rootfs"]["Layers"].append(nested)
+    assert reproduction_evidence.machine_class_evidence_failures(deep_rootfs, lane)

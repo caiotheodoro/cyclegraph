@@ -15,6 +15,7 @@ import hashlib
 import html
 import io
 import json
+import os
 import re
 import shutil
 import stat
@@ -23,6 +24,7 @@ import sys
 import unicodedata
 from collections.abc import Sequence
 from pathlib import Path
+from typing import Any, cast
 
 ROOT = Path(__file__).resolve().parent.parent
 PREREG = "docs/PRE-REGISTRATION.md"
@@ -85,22 +87,35 @@ PRIOR_QUOTE = re.compile(r'Prior[^:"\n]*:\s+"(.+?)"\s+Now:', re.S)
 DECISION_HEADING = re.compile(r"^## (D\d{3}) — ", re.M)
 
 
+def _git_environment() -> dict[str, str]:
+    """Git environment with ambient repository-selection and config injection removed."""
+    env = {key: value for key, value in os.environ.items() if not key.startswith("GIT_")}
+    env["GIT_OPTIONAL_LOCKS"] = "0"
+    env["GIT_NO_REPLACE_OBJECTS"] = "1"
+    env["GIT_CONFIG_NOSYSTEM"] = "1"
+    env["GIT_CONFIG_GLOBAL"] = "/dev/null"
+    return env
+
+
+def _git_completed(args: Sequence[str], *, text: bool = False) -> subprocess.CompletedProcess[Any]:
+    return subprocess.run(
+        ["git", "--no-replace-objects", "-c", "core.fsmonitor=false", *args],
+        cwd=ROOT, capture_output=True, text=text, check=False, env=_git_environment())
+
+
 def _git(*args: str) -> str:
-    proc = subprocess.run(
-        ["git", *args], cwd=ROOT, capture_output=True, text=True, check=False
-    )
-    return proc.stdout
+    proc = _git_completed(args, text=True)
+    return cast(str, proc.stdout)
 
 
 def _git_ok(*args: str) -> bool:
-    proc = subprocess.run(["git", *args], cwd=ROOT, capture_output=True, check=False)
+    proc = _git_completed(args)
     return proc.returncode == 0
 
 
 def _tracked_files() -> tuple[list[str], list[str]]:
     """NUL-delimited tracked paths, with enumeration/decoding failures closed."""
-    proc = subprocess.run(
-        ["git", "ls-files", "-z"], cwd=ROOT, capture_output=True, check=False)
+    proc = _git_completed(["ls-files", "-z"])
     if proc.returncode != 0:
         detail = proc.stderr.decode("utf-8", errors="replace").strip()[:240]
         return [], [f"tracked-tree enumeration failed; refusing to treat unscanned files as clear ({detail})"]
@@ -487,6 +502,8 @@ _PILOT_YAML_EXPLICIT_MULTILINE_KEY = re.compile(
     r"""^[ \t]*\?[ \t]*(?:\#[^\r\n]*)?\r?\n[ \t]+(?:[&!]\S+[ \t]+)*["']?(%s)["']?[ \t]*"""
     r"""(?:\#[^\r\n]*)?\r?\n[ \t]*:""" % _PILOT_NAME,
     re.MULTILINE)
+_PILOT_YAML_FLOW_EXPLICIT_KEY = re.compile(
+    r"""[{,][ \t\r\n]*\?[ \t\r\n]*(?:[&!]\S+[ \t\r\n]+)*["']?(%s)["']?[ \t\r\n]*:""" % _PILOT_NAME)
 _PILOT_YAML_ANCHORED_KEY = re.compile(
     r"""(?:^[ \t]*(?:-[ \t]+)*|[{,][ \t]*)(?:[&!][^\s,{}\[\]]+[ \t]+)+"""
     r"""["']?(%s)["']?[ \t]*:""" % _PILOT_NAME,
@@ -544,6 +561,9 @@ def pilot_allowlist() -> tuple[dict[str, tuple[str, str]], list[str]]:
         if not m:
             failures.append(f"pilot-values: {PILOT_ALLOWLIST}:{i} is not `path  Dnnn  sha256  reason`")
             continue
+        if m.group(1) in allowed:
+            failures.append(f"pilot-values: {PILOT_ALLOWLIST}:{i} duplicates {m.group(1)}")
+            continue
         allowed[m.group(1)] = (m.group(2), m.group(3))
     return allowed, failures
 
@@ -600,7 +620,8 @@ def _yaml_pilot_fields(text: str) -> set[str]:
     are. No YAML parser is imported: this file runs before any dependency is installed, and a
     pattern is enough for a key and a colon."""
     patterns = (_PILOT_YAML_KEY, _PILOT_YAML_EXPLICIT_KEY,
-                _PILOT_YAML_EXPLICIT_MULTILINE_KEY, _PILOT_YAML_ANCHORED_KEY)
+                _PILOT_YAML_EXPLICIT_MULTILINE_KEY, _PILOT_YAML_FLOW_EXPLICIT_KEY,
+                _PILOT_YAML_ANCHORED_KEY)
     return {m.group(1) for variant in (text, _yaml_escape_expanded(text))
             for pattern in patterns for m in pattern.finditer(variant)}
 
@@ -663,12 +684,26 @@ def _json_escape_expanded(text: str) -> str:
     return re.sub(r"\\u([0-9a-fA-F]{4})", decode, text)
 
 
+def _scan_invisible_character(character: str, *, strip_controls: bool = True) -> bool:
+    """Unicode marks/control-use characters that do not add visible base text."""
+    if character.isspace():
+        return False
+    category = unicodedata.category(character)
+    if category.startswith("M"):
+        return True
+    if category == "Cc":
+        return strip_controls
+    return category in {"Cf", "Cs", "Co", "Cn"}
+
+
 def _unicode_scan_text(text: str) -> tuple[str, str]:
-    """Conservative Unicode scan variants: format characters stripped, whitespace unified."""
+    """Conservative Unicode scan variants: invisible/control characters stripped, whitespace unified."""
     unescaped = html.unescape(text)
     cfless = "".join(character for character in unescaped
-                     if unicodedata.category(character) != "Cf")
-    figure_text = "".join(" " if character.isspace() else character for character in cfless)
+                     if not _scan_invisible_character(character, strip_controls=False))
+    figure_source = "".join(character for character in unescaped
+                            if not _scan_invisible_character(character))
+    figure_text = "".join(" " if character.isspace() else character for character in figure_source)
     return cfless, figure_text
 
 
@@ -761,20 +796,16 @@ def as_published_files(text: str) -> set[str]:
             if line.strip().startswith("as-published")}
 
 
-def _shared_plural_parenthetical_label_list(
-        window: str, strong_at: int, target_at: int, number: str) -> bool:
-    """Whether a plural withdrawal sentence explicitly couples a parenthesized label list.
-
-    This admits `Two statements ... are withdrawn ... (R4, R5)` while refusing a singular
-    withdrawal of one label followed by a parenthetical that merely mentions another.
-    """
+def _plural_parenthetical_label_list_state(
+        window: str, strong_at: int, target_at: int, number: str) -> bool | None:
+    """Whether a plural withdrawal label list is valid, invalid, or absent."""
     opening = window.rfind("(", strong_at, target_at)
     closing = window.find(")", target_at, min(len(window), target_at + 120))
     if opening == -1 or closing == -1 or ")" in window[opening + 1:target_at]:
-        return False
+        return None
     labels = re.findall(r"\bR\d+\b", window[opening + 1:closing])
     if number not in labels or len(labels) < 2:
-        return False
+        return None
     sentence_start = 0
     for boundary in re.finditer(r"[.!?](?:\s|$)", window[:strong_at]):
         sentence_start = boundary.end()
@@ -782,19 +813,34 @@ def _shared_plural_parenthetical_label_list(
     sentence_end = (closing + 1 + sentence_end_match.start()
                     if sentence_end_match is not None else len(window))
     sentence = window[sentence_start:sentence_end]
+    trailing_after_list = window[closing + 1:sentence_end]
+    if re.search(r"\bR\d+\b", trailing_after_list):
+        return False
+    continued_validity = re.compile(
+        r"\b(?:is|are|was|were|remains?|continues?|still)\s+"
+        r"(?:to\s+)?(?:still\s+)?(?:valid|correct|true|supported|holds?|stands?)\b", re.I)
+    if continued_validity.search(trailing_after_list):
+        return False
     selective = re.compile(
         r"\b(?:not|only|except|but|first|second|third|one|either|neither|listed|"
-        r"review(?:ed)?|under|former|latter)\b", re.I)
+        r"review(?:ed)?|under|former|latter|while|although|though|yet|however)\b", re.I)
     if selective.search(sentence):
         return False
     plural = re.search(
         r"\b(two|three|four|several|both)\b[\s\S]{0,100}?"
         r"\b(?:are|were)\s+(?:withdrawn|retracted)\b", sentence, re.I)
     if plural is None:
-        return False
+        return None
     expected_counts = {"two": 2, "both": 2, "three": 3, "four": 4}
     expected_count = expected_counts.get(plural.group(1).lower())
-    return expected_count is None or len(labels) == expected_count
+    return (expected_count is not None
+            and len(labels) == expected_count and len(set(labels)) == len(labels))
+
+
+def _shared_plural_parenthetical_label_list(
+        window: str, strong_at: int, target_at: int, number: str) -> bool:
+    """Whether a plural withdrawal sentence explicitly couples a parenthesized label list."""
+    return _plural_parenthetical_label_list_state(window, strong_at, target_at, number) is True
 
 
 def _structurally_coordinated_label_gap(gap: str) -> bool:
@@ -865,12 +911,14 @@ def _withdrawal_excuses(label: str, window: str) -> bool:
             other_gap_labels = [gap_label for gap_label in gap_labels if gap_label != number]
             strong_at = coupled.start() + strong_match.start()
             target_at = coupled.start() + number_match.start()
-            shared_plural = _shared_plural_parenthetical_label_list(
+            plural_state = _plural_parenthetical_label_list_state(
                 window, strong_at, target_at, number)
+            shared_plural = plural_state is True
             if number_match.start() < strong_match.start():
                 if not _subject_coupling_gap(coupling_gap):
                     continue
-            elif not shared_plural and not _object_coupling_gap(coupling_gap):
+            elif not shared_plural and (
+                    plural_state is False or not _object_coupling_gap(coupling_gap)):
                 continue
             if (other_gap_labels
                     and not _structurally_coordinated_label_gap(coupling_gap)
@@ -924,7 +972,8 @@ def _retraction_scan_text(text: str) -> str:
     matching treats them as a different wording. They are stripped before scanning rather
     than allowed to split a retracted phrase.
     """
-    visible = "".join(ch for ch in html.unescape(text) if unicodedata.category(ch) != "Cf")
+    visible = "".join(
+        ch for ch in html.unescape(text) if not _scan_invisible_character(ch))
     return re.sub(r"\s+", " ", visible)
 
 
@@ -976,7 +1025,19 @@ def retracted_hits(text: str, patterns: list[tuple[str, re.Pattern[str]]]) -> li
 
 def _dehyphenated_pdf_text(text: str) -> str:
     """PDF scan variant joining words split at line, page or indentation boundaries."""
-    return re.sub(r"[-\u00ad\u2010\u2011\u2012\u2013\u2014\u2015\u2043\u2053\u2212\u2e3a\u2e3b\ufe58\ufe63\uff0d]\s+", "", text)
+    joined: list[str] = []
+    index = 0
+    while index < len(text):
+        character = text[index]
+        if ((unicodedata.category(character) == "Pd" or character == "\u00ad")
+                and index + 1 < len(text) and text[index + 1].isspace()):
+            index += 1
+            while index < len(text) and text[index].isspace():
+                index += 1
+            continue
+        joined.append(character)
+        index += 1
+    return "".join(joined)
 
 
 def _pdf_retraction_failures(

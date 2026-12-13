@@ -325,7 +325,10 @@ def test_plural_parenthetical_coupling_rejects_denial_and_count_mismatch() -> No
     for text in (
         "Two statements are withdrawn (R4, R5), but not R5. The knee is governed by the velocity discontinuity.",
         "Two statements are withdrawn (R4, R5), but R5 is not withdrawn. The knee is governed by the velocity discontinuity.",
+        "Two statements are withdrawn (R4, R5), while R5 remains valid. The knee is governed by the velocity discontinuity.",
+        "Two statements are withdrawn (R4, R5), although R5 continues to hold. The knee is governed by the velocity discontinuity.",
         "Two statements are withdrawn (R4, R5, R6). The knee is governed by the velocity discontinuity.",
+        "Two statements are withdrawn (R5, R5). The knee is governed by the velocity discontinuity.",
     ):
         assert validate.retracted_hits(text, PATTERNS), text
 
@@ -340,9 +343,11 @@ def test_html_character_references_do_not_hide_retracted_wording() -> None:
 
 def test_zero_width_format_characters_do_not_split_a_withdrawn_wording() -> None:
     claim = "The knee is governed by the velocity discontinuity."
-    for invisible in ("\u200b", "\u200c", "\u200d", "\ufeff"):
+    for invisible in ("\u200b", "\u200c", "\u200d", "\ufeff", "\ufe00", "\u034f", "\x00"):
         hostile = claim.replace("discontinuity", f"discontinu{invisible}ity")
         assert validate.retracted_hits(hostile, PATTERNS), repr(invisible)
+    encoded = claim.replace("discontinuity", "discontinu&#xfe00;ity")
+    assert validate.retracted_hits(encoded, PATTERNS)
 
 
 def test_selective_plural_parenthetical_lists_do_not_excuse_each_label() -> None:
@@ -420,3 +425,10 @@ def test_contradictory_trailing_clause_is_not_an_excuse() -> None:
     contradictory = ("R5 is withdrawn, but R5 remains valid. "
                      "The knee is governed by the velocity discontinuity.")
     assert validate.retracted_hits(contradictory, patterns)
+
+
+def test_unicode_dash_punctuation_line_splits_are_joined() -> None:
+    for hyphen in ("\u058a", "\u2e17", "\u2e40", "\u2010", "\uff0d", "\u00ad"):
+        text = ("the knee is governed by the velocity discontinu" + hyphen +
+                "\n  ity at the box edge")
+        assert validate.retracted_hits(validate._dehyphenated_pdf_text(text), PATTERNS), repr(hyphen)

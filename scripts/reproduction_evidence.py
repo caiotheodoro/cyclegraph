@@ -32,7 +32,7 @@ from canonical_numeric_runtime import (
     canonical_container_runtime_corroboration,
     canonical_environment_admission,
 )
-from host_fingerprint import host_fingerprint
+from host_fingerprint import fingerprint_stability_mismatches, host_fingerprint
 
 LOCAL_IMAGE_ID_ENV = "CYCLEGRAPH_REPRO_IMAGE_ID"
 LOCAL_IMAGE_REPO_DIGESTS_ENV = "CYCLEGRAPH_REPRO_IMAGE_REPO_DIGESTS"
@@ -763,6 +763,7 @@ def _package_identity_failures(packages: Any) -> list[str]:
             failures.append(f"machine-class evidence package {name} keys are malformed")
             continue
         if row["status"] == "absent":
+            failures.append(f"machine-class evidence package {name} is absent")
             continue
         if (not isinstance(row.get("version"), str) or not row["version"]
                 or not _sha256_hex(row.get("metadata_sha256"))
@@ -844,6 +845,12 @@ def _lane_record_evidence_failures(report: Mapping[str, Any], expected_lane: str
             or stability.get("stable") is not True
             or stability.get("mismatches") != []):
         failures.append("machine-class evidence host stability is absent or unstable")
+    start_fingerprint = report.get("host_fingerprint")
+    end_fingerprint = report.get("host_fingerprint_end")
+    if isinstance(start_fingerprint, dict) and isinstance(end_fingerprint, dict):
+        actual_mismatches = fingerprint_stability_mismatches(start_fingerprint, end_fingerprint)
+        if actual_mismatches:
+            failures.append("machine-class evidence start/end host fingerprints are inconsistent")
     if expected_lane == BYTE_REPRODUCTION_LANE:
         if report.get("machine_class_scope_only") is not True:
             failures.append("machine-class evidence does not enforce machine-class scope")
@@ -925,7 +932,8 @@ def machine_class_evidence_failures(
         if not _image_sha256(image.get("local_image_id")):
             failures.append("machine-class evidence immutable local image ID is absent")
         digests = image.get("local_image_repo_digests")
-        if not isinstance(digests, list) or not all(_repo_digest(item) for item in digests):
+        if (not isinstance(digests, list) or not all(_repo_digest(item) for item in digests)
+                or len(digests) != len(set(digests))):
             failures.append("machine-class evidence repository digest readback is malformed")
         config = image.get("local_image_config")
         if (not isinstance(config, dict)
@@ -942,7 +950,7 @@ def machine_class_evidence_failures(
             failures.extend(_rootfs_shape_failures(image["local_image_rootfs"]))
             try:
                 rootfs_sha256 = stable_json_sha256(image["local_image_rootfs"])
-            except (TypeError, ValueError):
+            except (TypeError, ValueError, RecursionError):
                 failures.append("machine-class evidence rootfs object is not strict JSON")
             else:
                 if image.get("local_image_rootfs_sha256") != rootfs_sha256:
@@ -986,8 +994,11 @@ def machine_class_evidence_failures(
         if not isinstance(corroboration, dict) or set(corroboration) != CORROBORATION_KEYS:
             failures.append("machine-class evidence runtime corroboration is incomplete")
         else:
-            if not isinstance(corroboration.get("mismatches"), list):
+            if (not isinstance(corroboration.get("mismatches"), list)
+                    or not all(isinstance(item, str) for item in corroboration["mismatches"])):
                 failures.append("machine-class evidence runtime mismatch list is malformed")
+            elif corroboration["mismatches"] != []:
+                failures.append("machine-class evidence canonical runtime does not corroborate the contract")
             if corroboration.get("base_image_digest_independently_proven_inside_container") is not False:
                 failures.append("machine-class evidence overclaims inside-container base-image proof")
         for key in ("python_version", "python_implementation"):

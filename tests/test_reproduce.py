@@ -20,7 +20,11 @@ import reproduce  # noqa: E402
 import reproduction_evidence  # noqa: E402
 import canonical_numeric_probes as numeric_probes  # noqa: E402
 import canonical_numeric_runtime as canonical_runtime  # noqa: E402
-from tests.machine_fixtures import synthetic_machine_fingerprint  # noqa: E402
+from tests.machine_fixtures import (  # noqa: E402
+    canonical_runtime_corroboration_pass,
+    passing_package_wheel_identities,
+    synthetic_machine_fingerprint,
+)
 from canonical_numeric_runtime import (  # noqa: E402
     CANONICAL_CONTAINER,
     CANONICAL_ENV,
@@ -83,6 +87,12 @@ def _pin_reproducing_runtime(monkeypatch: pytest.MonkeyPatch, tmp_path: Path) ->
     monkeypatch.setattr(canonical_runtime, "CANONICAL_CONTAINER_FILE", marker)
     monkeypatch.setattr(canonical_runtime, "canonical_container_runtime_corroboration",
                          lambda: {"mismatches": []})
+    monkeypatch.setattr(
+        reproduction_evidence, "canonical_container_runtime_corroboration",
+        lambda: canonical_runtime_corroboration_pass(CANONICAL_CONTAINER))
+    monkeypatch.setattr(
+        reproduction_evidence, "package_wheel_identities",
+        lambda: passing_package_wheel_identities(reproduction_evidence.PACKAGE_IDENTITY_KEYS))
     monkeypatch.setattr(reproduce, "canonical_cpu_mismatches", lambda: [])
     monkeypatch.setattr(reproduce, "raft_checkpoint_preflight", lambda root: ([], {}))
     image_id = "sha256:" + "a" * 64

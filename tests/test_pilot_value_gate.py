@@ -7,6 +7,8 @@ repository itself: nothing new, and nothing on the allowlist without a decision 
 from __future__ import annotations
 
 import hashlib
+import os
+import subprocess
 import sys
 from pathlib import Path
 
@@ -265,6 +267,10 @@ def test_yaml_explicit_anchored_and_unicode_keys_trip_the_gate() -> None:
         b"?\n  pairs_per_s # comment\n: 999.0\n",
         b"&anchor pairs_per_s: 999.0\n",
         b"!tag pairs_per_s: 999.0\n",
+        b"{ ? pairs_per_s : 999 }\n",
+        b"{? pairs_per_s: 999}\n",
+        b'{ ? "pairs_per_s" : 999 }\n',
+        b'{\n  ? pairs_per_s\n  : 999\n}\n',
     ):
         assert validate.pilot_hits("results/leak.yaml", leak), leak
 
@@ -329,6 +335,10 @@ def test_pilot_scan_normalizes_invisible_format_and_unicode_whitespace() -> None
     assert validate.pilot_hits("docs/leak.md", "676\u200bpx".encode())
     assert validate.pilot_hits("docs/leak.md", "676\u00a0px".encode())
     assert validate.pilot_hits("docs/leak.md", "120\u00a0pilot".encode())
+    assert validate.pilot_hits("docs/leak.md", "676\ufe00px".encode())
+    assert validate.pilot_hits("docs/leak.md", "676\u034fpx".encode())
+    assert validate.pilot_hits("docs/leak.md", b"676\x00px")
+    assert validate.pilot_hits("docs/leak.md", b"676&#xfe00;px")
     assert validate.pilot_hits(
         "results/leak.json", '{"\\u0070airs_per_s": 1,'.encode())
     assert validate.pilot_hits(
@@ -352,3 +362,48 @@ def test_utf8_structured_keys_are_not_cleared_by_a_binary_looking_suffix() -> No
     assert any("clips_probed" in hit for hit in hits)
     yaml_hits = validate.pilot_hits("docs/example.pdf", b'pairs_per_s: 99\n')
     assert any("pairs_per_s" in hit for hit in yaml_hits)
+
+
+def test_ambient_git_index_cannot_hide_a_tracked_pilot_leak(
+        monkeypatch: pytest.MonkeyPatch, tmp_path: Path) -> None:
+    subprocess.run(["git", "init", "-q"], cwd=tmp_path, check=True)
+    (tmp_path / "docs").mkdir()
+    (tmp_path / "results").mkdir()
+    (tmp_path / "docs" / "DECISIONS.md").write_text("## D084 — the allowlist\n")
+    (tmp_path / validate.PILOT_ALLOWLIST).write_text("")
+    (tmp_path / "results" / "leak.json").write_text('{"clips_probed": 12}')
+    subprocess.run([
+        "git", "add", "docs/DECISIONS.md", validate.PILOT_ALLOWLIST, "results/leak.json"],
+        cwd=tmp_path, check=True)
+    fake_index = tmp_path / "fake-index"
+    fake_index.write_bytes((tmp_path / ".git" / "index").read_bytes())
+    env = os.environ.copy()
+    env["GIT_INDEX_FILE"] = str(fake_index)
+    subprocess.run(["git", "update-index", "--force-remove", "results/leak.json"],
+                   cwd=tmp_path, env=env, check=True)
+    monkeypatch.setattr(validate, "ROOT", tmp_path)
+    monkeypatch.setenv("GIT_INDEX_FILE", str(fake_index))
+    tracked, enumeration_failures = validate._tracked_files()
+    assert enumeration_failures == []
+    assert "results/leak.json" in tracked
+    assert any("results/leak.json" in failure
+               for failure in validate.gate_no_pilot_value_in_tracked_tree())
+
+
+def test_duplicate_allowlist_paths_are_malformed_control_input(
+        monkeypatch: pytest.MonkeyPatch, tmp_path: Path) -> None:
+    (tmp_path / "docs").mkdir()
+    (tmp_path / "results").mkdir()
+    (tmp_path / "docs" / "DECISIONS.md").write_text("## D084 — the allowlist\n")
+    original = b'{"clips_probed": 97}'
+    (tmp_path / "results" / "old.json").write_bytes(original)
+    sha = hashlib.sha256(original).hexdigest()
+    (tmp_path / validate.PILOT_ALLOWLIST).write_text(
+        f"results/old.json  D084  {'0' * 64}  stale duplicate\n"
+        f"results/old.json  D084  {sha}  exact bytes\n")
+    monkeypatch.setattr(validate, "ROOT", tmp_path)
+    monkeypatch.setattr(
+        validate, "_tracked_files",
+        lambda: (["docs/DECISIONS.md", validate.PILOT_ALLOWLIST, "results/old.json"], []))
+    failures = validate.gate_no_pilot_value_in_tracked_tree()
+    assert any("duplicates results/old.json" in failure for failure in failures)

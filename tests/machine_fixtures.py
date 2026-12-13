@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+from collections.abc import Iterable
 from typing import Any
 
 
@@ -32,4 +33,32 @@ def synthetic_machine_fingerprint() -> dict[str, Any]:
         "kernel": {"system": "Linux", "release": "fixture", "machine": "x86_64"},
         "python": "3.11.fixture",
         "canonical_container_marker": "absent",
+    }
+
+
+def canonical_runtime_corroboration_pass(canonical: dict[str, str]) -> dict[str, Any]:
+    """A complete canonical-runtime corroboration object for hermetic positive fixtures."""
+    return {
+        "python": canonical["python"],
+        "glibc": canonical["glibc"],
+        "system": "Linux",
+        "machine": "x86_64",
+        "mismatches": [],
+        "corroborated_fields": ["python", "glibc", "system", "machine"],
+        "self_attested_residual_fields": ["image", "platform"],
+        "base_image_digest_independently_proven_inside_container": False,
+    }
+
+
+def passing_package_wheel_identities(keys: Iterable[str]) -> dict[str, Any]:
+    """Complete pass-shaped package rows for hermetic positive fixtures."""
+    return {
+        name: {
+            "status": "pass",
+            "version": "fixture",
+            "metadata_sha256": "e" * 64,
+            "record_sha256": "f" * 64,
+            "file_count": 1,
+        }
+        for name in keys
     }

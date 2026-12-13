@@ -261,12 +261,17 @@ post-target predicates and ambiguous/selective retraction coordination do
 not excuse a hit, the retraction control file is itself tracked-regular input, PDF text extraction
 is bounded, redacted image-config
 and host/machine/environment evidence are closed-shape admission objects with internal key/digest/count
-and rootfs recomputation consistency; complete lane records also enforce exact pass verdicts,
-empty failures, stable complete host fingerprints and machine-class/nonclaim boundaries; platform-unavailable host probes are explicit absence evidence rather than validation-host type failures; comparator rows enforce
+and rootfs recomputation consistency without recursion escape; absent numerical package rows, duplicate repository
+digests and nonempty canonical-runtime mismatches are not pass-admissible; complete lane records also enforce exact pass verdicts,
+empty failures, stable complete host fingerprints whose start/end bytes recompute as consistent, and machine-class/nonclaim boundaries; platform-unavailable host probes are explicit absence evidence rather than validation-host type failures; comparator rows enforce
 exact numeric types, nonnegative vector-norm recoveries and CoTracker endpoint-median consistency;
 probe contracts enforce exact governed metadata values; withdrawal excuses require positive grammatical coupling
-with consistent plural lists and no trailing denial; validation control files are admitted as tracked
-regular UTF-8 inputs; unhashable hostile comparator values are typed schema failures; non-JSON serialization
+with consistent distinct-label plural lists and no further exact-label reference or explicit continued-validity/contrastive
+clause after the list; validation control files are admitted as tracked
+regular UTF-8 inputs with duplicate allowlist paths rejected; validation Git enumeration is isolated from
+ambient repository-selection/config/fsmonitor state; HTML-decoded Unicode marks/control-use characters do
+not split exact visible text, PDF dehyphenation covers Unicode dash punctuation, flow-mapping explicit YAML
+keys are scanned, unhashable hostile comparator values are typed schema failures; non-JSON serialization
 failures are typed refusals, and comparator/probe numeric constants use exact-type equality rather
 than Python boolean/float equality. The gates remain
 lexical tripwires, not natural-language proof or a complete YAML parser. D178 further requires a passing byte or semantic lane to carry a
