@@ -246,6 +246,7 @@ def test_semantically_valid_but_uninspectable_json_fails_closed() -> None:
 
 
 def test_yaml_double_quoted_unicode_key_spelling_trips_the_gate() -> None:
+    assert validate.pilot_hits("results/leak.yaml", b'"\\x70airs_per_s": 1.0\n')
     assert validate.pilot_hits("results/leak.yaml", b'"\\u0070airs_per_s": 1.0\n')
     assert validate.pilot_hits("results/leak.yaml", b'"\\U00000070airs_per_s": 1.0\n')
 
@@ -296,3 +297,32 @@ def test_allowlisted_file_digest_binding_rejects_accretion(
     target.write_text('{"clips_probed": 97, "pairs_per_s": 999.0}')
     failures = validate.gate_no_pilot_value_in_tracked_tree()
     assert any("differs from its allowlisted sha256" in failure for failure in failures)
+
+
+def test_pilot_scan_normalizes_invisible_format_and_unicode_whitespace() -> None:
+    assert validate.pilot_hits("docs/leak.md", "676\u200bpx".encode())
+    assert validate.pilot_hits("docs/leak.md", "676\u00a0px".encode())
+    assert validate.pilot_hits("docs/leak.md", "120\u00a0pilot".encode())
+    assert validate.pilot_hits(
+        "results/leak.json", '{"\\u0070airs_per_s": 1,'.encode())
+    assert validate.pilot_hits(
+        "results/leak.yaml", "pairs_per\u200b_s: 1\n".encode())
+
+
+def test_fullwidth_hyphen_pdf_line_split_is_joined() -> None:
+    text = validate._dehyphenated_pdf_text(
+        "the knee is governed by the velocity discontinu\uff0d\n  ity")
+    assert "discontinuity" in text
+
+
+def test_html_numeric_character_references_do_not_hide_exact_pilot_figures() -> None:
+    encoded = "".join(f"&#{ord(character)};" for character in "676 px")
+    hits = validate.pilot_hits("docs/example.md", f"upper band {encoded}".encode())
+    assert any("676 px" in hit for hit in hits)
+
+
+def test_utf8_structured_keys_are_not_cleared_by_a_binary_looking_suffix() -> None:
+    hits = validate.pilot_hits("docs/example.png", b'{"clips_probed": 12}')
+    assert any("clips_probed" in hit for hit in hits)
+    yaml_hits = validate.pilot_hits("docs/example.pdf", b'pairs_per_s: 99\n')
+    assert any("pairs_per_s" in hit for hit in yaml_hits)

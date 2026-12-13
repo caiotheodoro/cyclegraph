@@ -21,9 +21,11 @@ ROOT = Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(ROOT / "scripts"))
 
 import reproduce  # noqa: E402
+import reproduction_evidence  # noqa: E402
 import replicate_semantic  # noqa: E402
 import stakes  # noqa: E402
 import canonical_numeric_runtime as canonical_runtime  # noqa: E402
+from tests.machine_fixtures import synthetic_machine_fingerprint  # noqa: E402
 from canonical_numeric_runtime import CANONICAL_CONTAINER  # noqa: E402
 
 
@@ -44,6 +46,8 @@ def _pin_reproducing_runtime(monkeypatch: pytest.MonkeyPatch, tmp_path: Path) ->
     fake_torch = types.SimpleNamespace(__version__=_declared_raft_torch_version())
     monkeypatch.setitem(sys.modules, "torch", fake_torch)
     monkeypatch.setattr(reproduce, "runtime_platform", lambda: ("Linux", "x86_64"))
+    monkeypatch.setattr(reproduce, "host_fingerprint", synthetic_machine_fingerprint)
+    monkeypatch.setattr(reproduction_evidence, "host_fingerprint", synthetic_machine_fingerprint)
     marker = tmp_path / "canonical-container.json"
     marker.write_text(json.dumps(CANONICAL_CONTAINER))
     monkeypatch.setattr(canonical_runtime, "CANONICAL_CONTAINER_FILE", marker)
@@ -54,7 +58,7 @@ def _pin_reproducing_runtime(monkeypatch: pytest.MonkeyPatch, tmp_path: Path) ->
     image_id = "sha256:" + "a" * 64
     monkeypatch.setenv("CYCLEGRAPH_REPRO_IMAGE_ID", image_id)
     monkeypatch.setenv("CYCLEGRAPH_REPRO_IMAGE_REPO_DIGESTS", "[]")
-    monkeypatch.setenv("CYCLEGRAPH_REPRO_IMAGE_CONFIG", json.dumps({"Env": [], "Labels": {}}))
+    monkeypatch.setenv("CYCLEGRAPH_REPRO_IMAGE_CONFIG", json.dumps({"Env": ["PATH=/usr/local/bin"], "Labels": {}}))
     monkeypatch.setenv(
         "CYCLEGRAPH_REPRO_IMAGE_ROOTFS",
         json.dumps({"Type": "layers", "Layers": [image_id]}))
@@ -162,13 +166,16 @@ def _fake_semantic_driver(monkeypatch: pytest.MonkeyPatch) -> list[list[str]]:
     image_id = "sha256:" + "a" * 64
     monkeypatch.setenv("CYCLEGRAPH_REPRO_IMAGE_ID", image_id)
     monkeypatch.setenv("CYCLEGRAPH_REPRO_IMAGE_REPO_DIGESTS", "[]")
-    monkeypatch.setenv("CYCLEGRAPH_REPRO_IMAGE_CONFIG", json.dumps({"Env": [], "Labels": {}}))
+    monkeypatch.setenv("CYCLEGRAPH_REPRO_IMAGE_CONFIG", json.dumps({"Env": ["PATH=/usr/local/bin"], "Labels": {}}))
     monkeypatch.setenv(
         "CYCLEGRAPH_REPRO_IMAGE_ROOTFS",
         json.dumps({"Type": "layers", "Layers": [image_id]}))
     monkeypatch.setenv("CYCLEGRAPH_REPRO_IMAGE_METADATA", json.dumps({"LastTagTime": "test"}))
     monkeypatch.setenv("CYCLEGRAPH_REPRO_DOCKER_ENGINE_VERSION", json.dumps("test-engine"))
     monkeypatch.setattr(reproduce, "git_diff_quiet", lambda *args: True)
+    monkeypatch.setattr(reproduce, "host_fingerprint", synthetic_machine_fingerprint)
+    monkeypatch.setattr(replicate_semantic, "host_fingerprint", synthetic_machine_fingerprint)
+    monkeypatch.setattr(reproduction_evidence, "host_fingerprint", synthetic_machine_fingerprint)
     # The drift gate flags any protected entry absent from the post-run fingerprint, so the
     # double must return a complete fingerprint shape rather than an empty dict. The real
     # artifacts never move during the test, so one frozen snapshot is honest here.
@@ -186,7 +193,7 @@ def _fake_semantic_driver(monkeypatch: pytest.MonkeyPatch) -> list[list[str]]:
         lambda reference, regenerated, spec: {"failures": [], "byte_equal": False,
                                               "diagnostics": []})
 
-    def fake_copy_tracked_tree(workspace: Path) -> None:
+    def fake_copy_tracked_tree(workspace: Path) -> dict[str, object]:
         for relative in reproduce.PROTECTED:
             path = workspace / relative
             path.parent.mkdir(parents=True, exist_ok=True)
@@ -194,6 +201,7 @@ def _fake_semantic_driver(monkeypatch: pytest.MonkeyPatch) -> list[list[str]]:
         contract = workspace / "scripts" / "semantic_reproduction_contract.json"
         contract.parent.mkdir(parents=True, exist_ok=True)
         contract.write_bytes((ROOT / "scripts" / "semantic_reproduction_contract.json").read_bytes())
+        return {"method": "fixture copy"}
 
     monkeypatch.setattr(reproduce, "copy_tracked_tree", fake_copy_tracked_tree)
     valid_record = {

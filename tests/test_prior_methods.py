@@ -2956,6 +2956,35 @@ def test_boolean_counts_are_not_integer_schema_values() -> None:
     assert any("asset manifest" in failure for failure in prior.check_artifact(payload))
 
 
+def test_numeric_schema_constants_require_exact_types_not_python_equality() -> None:
+    mutations: list[tuple[str, Any, str]] = [
+        ("torch threads bool", lambda p: p["numerical_runtime"].update(
+            {"torch_num_threads": True}), "torch intraop thread count"),
+        ("torch threads float", lambda p: p["numerical_runtime"].update(
+            {"torch_num_threads": 1.0}), "torch intraop thread count"),
+        ("raft threads bool", lambda p: p["numerical_runtime"]["model_provenance"][
+            "raft_small"].update({"torch_num_threads": True}), "raft runtime readback"),
+        ("zero motion bool", lambda p: p["negative_controls"].update(
+            {"zero_motion_exact_gain": False}), "negative controls"),
+        ("registered zero bool", lambda p: p["registered_configuration"]["farneback"].update(
+            {"flags": False}), "registered configuration"),
+        ("registered one bool", lambda p: p["registered_configuration"]["gmflow"].update(
+            {"num_head": True}), "registered configuration"),
+        ("geometry zero bool", lambda p: p["geometry"]["v2"].update(
+            {"truth_scoring_edge_category_mismatch_pixels": False}), "geometry provenance"),
+        ("probe schema bool", lambda p: p["numerical_runtime"][
+            "numeric_probe_pre_measurement"].update({"schema_version": True}),
+         "pre-measurement probe schema/hashes"),
+        ("checkpoint bytes bool", lambda p: p["numerical_runtime"]["model_provenance"][
+            "raft_small"]["preconstruction_checkpoint"].update({"bytes": True}),
+         "raft preconstruction checkpoint evidence"),
+    ]
+    for label, mutate, expected in mutations:
+        failures = prior.check_artifact(_mutated_artifact(mutate))
+        assert failures, label
+        assert any(expected in failure for failure in failures), (label, failures)
+
+
 def test_finite_recomputation_overflow_is_a_typed_schema_failure() -> None:
     def inflate(value: Any) -> None:
         if isinstance(value, dict):

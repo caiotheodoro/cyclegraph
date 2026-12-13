@@ -12,6 +12,7 @@ from __future__ import annotations
 
 import csv
 import hashlib
+import html
 import io
 import json
 import re
@@ -511,7 +512,10 @@ _MODEL_SUFFIXES = frozenset({".joblib", ".pkl", ".pickle", ".pt", ".pth", ".ckpt
                              ".safetensors", ".onnx", ".npz", ".npy"})
 # Binary artifacts outside the pilot-gate text/data domain are not silently decoded; every
 # other unreadable/non-UTF8 tracked file is a fail-closed inspection failure.
-_PILOT_KNOWN_BINARY_SUFFIXES = frozenset({".pdf", ".woff", ".woff2"})
+_PILOT_KNOWN_BINARY_SUFFIXES = frozenset({
+    ".pdf", ".woff", ".woff2", ".png", ".jpg", ".jpeg", ".gif", ".webp",
+    ".bmp", ".tif", ".tiff", ".mp4", ".mov", ".avi",
+})
 PILOT_ALLOWLIST = "PILOT-VALUE-ALLOWLIST.txt"
 _ALLOW_LINE = re.compile(r"^(\S+)\s+(D\d{3})\s+([0-9a-f]{64})\s+\S.*$")
 
@@ -581,6 +585,7 @@ def _yaml_escape_expanded(text: str) -> str:
         except (ValueError, OverflowError):
             return match.group(0)
 
+    text = re.sub(r"\\x([0-9a-fA-F]{2})", short, text)
     text = re.sub(r"\\u([0-9a-fA-F]{4})", short, text)
     return re.sub(r"\\U([0-9a-fA-F]{8})", long, text)
 
@@ -619,7 +624,8 @@ def _json_pilot_fields(text: str) -> set[str]:
     decoding catches keys such as `\u0070airs_per_s` that are byte-different but semantically
     exact.
     """
-    fields = {m.group(1) for m in _PILOT_JSON_KEY.finditer(text)}
+    fields = {m.group(1) for variant in (text, _json_escape_expanded(text))
+              for m in _PILOT_JSON_KEY.finditer(variant)}
     decoded: list[object] = []
     try:
         decoded.append(json.loads(text))
@@ -638,6 +644,30 @@ def _json_pilot_fields(text: str) -> set[str]:
     return fields
 
 
+def _json_escape_expanded(text: str) -> str:
+    r"""A conservative scan variant with JSON `\uXXXX` spellings decoded.
+
+    Like the YAML expansion, this deliberately over-approximates decoding in malformed JSON:
+    a false tripwire is safe, while an escape spelling must not hide a semantically exact key.
+    """
+    def decode(match: re.Match[str]) -> str:
+        try:
+            return chr(int(match.group(1), 16))
+        except (ValueError, OverflowError):
+            return match.group(0)
+
+    return re.sub(r"\\u([0-9a-fA-F]{4})", decode, text)
+
+
+def _unicode_scan_text(text: str) -> tuple[str, str]:
+    """Conservative Unicode scan variants: format characters stripped, whitespace unified."""
+    unescaped = html.unescape(text)
+    cfless = "".join(character for character in unescaped
+                     if unicodedata.category(character) != "Cf")
+    figure_text = "".join(" " if character.isspace() else character for character in cfless)
+    return cfless, figure_text
+
+
 def pilot_hits(rel: str, data: bytes) -> list[str]:
     """What in one tracked file looks like a pilot value. Empty for a clean file."""
     suffix = Path(rel).suffix.lower()
@@ -650,28 +680,47 @@ def pilot_hits(rel: str, data: bytes) -> list[str]:
             return []
         return ["non-UTF8 bytes in a file the pilot-value gate otherwise scans"]
     text = text.removeprefix("\ufeff")
-    hits = [f"figure {fig!r}" for fig in PILOT_FIGURES if fig in text]
+    key_text, figure_text = _unicode_scan_text(text)
+    hits = [f"figure {fig!r}" for fig in PILOT_FIGURES if fig in figure_text]
     hits += [f"figure {name!r}" for name, pattern in _PILOT_FIGURE_VARIANTS
-             if pattern.search(text)]
+             if pattern.search(figure_text)]
     fields: set[str] = set()
     if suffix in _JSON_SUFFIXES:
         try:
-            fields = _json_pilot_fields(text)
+            fields = _json_pilot_fields(key_text)
         except (ValueError, RecursionError):
             hits.append("JSON input exceeds the scanner's parser boundary; refusing to treat "
                         "an uninspectable JSON file as clear")
             fields = set()
     elif suffix in _DELIMITED_SUFFIXES:
         try:
-            if "\x00" in text:
+            if "\x00" in key_text:
                 raise csv.Error("NUL byte in delimited input")
-            fields = _delimited_pilot_fields(text, _DELIMITED_SUFFIXES[suffix])
+            fields = _delimited_pilot_fields(key_text, _DELIMITED_SUFFIXES[suffix])
         except (csv.Error, ValueError, RecursionError):
             hits.append("delimited input exceeds the scanner's parser boundary; refusing to "
                         "treat an uninspectable CSV/TSV file as clear")
             fields = set()
     elif suffix in _YAML_SUFFIXES:
-        fields = _yaml_pilot_fields(text)
+        fields = _yaml_pilot_fields(key_text)
+    elif suffix in _PILOT_KNOWN_BINARY_SUFFIXES:
+        # A binary-looking suffix does not clear decodable UTF-8 text. There is no reliable
+        # format admission signal in such a file, so scan it conservatively as every supported
+        # data spelling; parser boundaries fail closed rather than clearing the input.
+        try:
+            fields = _json_pilot_fields(key_text)
+        except (ValueError, RecursionError):
+            hits.append("binary-looking UTF-8 input exceeds the scanner's JSON parser boundary")
+            fields = set()
+        fields.update(_yaml_pilot_fields(key_text))
+        for delimiter in (",", "\t"):
+            try:
+                if "\x00" in key_text:
+                    raise csv.Error("NUL byte in delimited input")
+                fields.update(_delimited_pilot_fields(key_text, delimiter))
+            except (csv.Error, ValueError, RecursionError):
+                hits.append("binary-looking UTF-8 input exceeds the scanner's delimited parser boundary")
+                break
     return hits + [f"field {name!r} with a value" for name in sorted(fields)]
 
 
@@ -745,7 +794,7 @@ def _structurally_coordinated_label_gap(gap: str) -> bool:
     if "(" in gap or ")" in gap:
         return False
     return re.fullmatch(
-        r"(?:[\s,:\[\]]|\bR\d+\b|\band\b)+", gap, re.I) is not None
+        r"(?:[\s,:\[\]]|\bR\d+\b|\band\b|\bare\b|\bwere\b)+", gap, re.I) is not None
 
 
 def _withdrawal_excuses(label: str, window: str) -> bool:
@@ -791,16 +840,45 @@ def _withdrawal_excuses(label: str, window: str) -> bool:
             other_gap_labels = [gap_label for gap_label in gap_labels if gap_label != number]
             strong_at = coupled.start() + strong_match.start()
             target_at = coupled.start() + number_match.start()
+            shared_plural = _shared_plural_parenthetical_label_list(
+                window, strong_at, target_at, number)
             if (other_gap_labels
                     and not _structurally_coordinated_label_gap(coupling_gap)
-                    and not _shared_plural_parenthetical_label_list(
-                        window, strong_at, target_at, number)):
+                    and not shared_plural):
                 continue
+            if number_match.start() > strong_match.start() and not shared_plural:
+                target_end = target_at + len(number)
+                tail = window[target_end:]
+                sentence_end = re.search(r"[.!?](?:\s|$)", tail)
+                trailing_clause = tail[:sentence_end.start()] if sentence_end else tail
+                coordinated = re.match(
+                    r"(?:\s*,\s*R\d+\b|\s+and\s+R\d+\b)+", trailing_clause, re.I)
+                if coordinated is not None:
+                    trailing_clause = trailing_clause[coordinated.end():]
+                if re.search(r"[A-Za-z0-9]", trailing_clause):
+                    continue
+            if number_match.start() < strong_match.start():
+                strong_end = strong_at + len(strong_match.group(0))
+                trailing_after_strong = window[strong_end:]
+                trailing_end = re.search(r"[.!?](?:\s|$)", trailing_after_strong)
+                if trailing_end is not None:
+                    trailing_after_strong = trailing_after_strong[:trailing_end.start()]
+                trailing_words = trailing_after_strong.strip(" \t\r\n,;:")
+                if trailing_words.lower() not in ("", "here", "in this correction", "in this document"):
+                    continue
             prefix = window[:strong_at]
             sentence_breaks = list(re.finditer(r"[.!?](?:\s|$)", prefix))
             if sentence_breaks:
                 prefix = prefix[sentence_breaks[-1].end():]
             if re.search(r"\bnot\b|\bnever\b|\bno\s+longer\b|n't|n’t", prefix, re.I):
+                continue
+            after_strong = window[strong_at:]
+            strong_sentence_end = re.search(r"[.!?](?:\s|$)", after_strong)
+            if strong_sentence_end is not None:
+                after_strong = after_strong[:strong_sentence_end.start()]
+            sentence_span = prefix + after_strong
+            if re.search(r"\bor\b|\brather\s+than\b|\bonly\b|\bexcept\b|\beither\b|\bneither\b",
+                         sentence_span, re.I):
                 continue
             labels_before = re.findall(r"\bR\d+\b", prefix)
             if any(label != number for label in labels_before) and number not in labels_before:
@@ -868,7 +946,7 @@ def retracted_hits(text: str, patterns: list[tuple[str, re.Pattern[str]]]) -> li
 
 def _dehyphenated_pdf_text(text: str) -> str:
     """PDF scan variant joining words split at line, page or indentation boundaries."""
-    return re.sub(r"[-\u00ad\u2010\u2011\u2012\u2013\u2014\u2212]\s+", "", text)
+    return re.sub(r"[-\u00ad\u2010\u2011\u2012\u2013\u2014\u2015\u2043\u2053\u2212\u2e3a\u2e3b\ufe58\ufe63\uff0d]\s+", "", text)
 
 
 def _pdf_retraction_failures(
@@ -881,7 +959,11 @@ def _pdf_retraction_failures(
                 "without scanning its text"]
     out: subprocess.CompletedProcess[str] | None
     try:
-        out = subprocess.run([pdftotext, str(pdf), "-"], capture_output=True, text=True)
+        out = subprocess.run([pdftotext, str(pdf), "-"], capture_output=True, text=True,
+                             timeout=30)
+    except subprocess.TimeoutExpired:
+        return [f"{rel}: pdftotext exceeded its 30-second scan bound; refusing to treat the "
+                "PDF as clear"]
     except (OSError, UnicodeDecodeError) as exc:
         return [f"{rel}: pdftotext output cannot be inspected; refusing to treat the PDF as "
                 f"clear ({exc})"]
@@ -899,12 +981,21 @@ def _pdf_retraction_failures(
 
 def gate_retracted_claims() -> list[str]:
     """No tracked file states a withdrawn claim as if it stood."""
-    if not RETRACTED_PHRASES.exists():
-        return ["RETRACTED-PHRASES.txt is missing; the gate has nothing to check against"]
-    patterns = retracted_patterns(RETRACTED_PHRASES.read_text())
+    phrase_bytes, phrase_error = _tracked_regular_bytes("RETRACTED-PHRASES.txt")
+    if phrase_error is not None or phrase_bytes is None:
+        return [f"RETRACTED-PHRASES.txt: {phrase_error}"]
+    try:
+        phrases_text = phrase_bytes.decode("utf-8")
+    except UnicodeDecodeError as exc:
+        return [f"RETRACTED-PHRASES.txt: tracked input is not UTF-8 ({exc}); refusing to "
+                "treat the retraction gate as inspectable"]
+    try:
+        patterns = retracted_patterns(phrases_text)
+    except (ValueError, re.error) as exc:
+        return [f"RETRACTED-PHRASES.txt: tracked input cannot be parsed ({exc})"]
     if not patterns:
         return ["RETRACTED-PHRASES.txt lists no phrase; a gate over nothing cannot fail"]
-    as_published = as_published_files(RETRACTED_PHRASES.read_text())
+    as_published = as_published_files(phrases_text)
     failures: list[str] = []
     for name in sorted(as_published):
         if not (ROOT / name).exists():
@@ -913,6 +1004,8 @@ def gate_retracted_claims() -> list[str]:
     failures.extend(f"retracted-claims: {failure}" for failure in enumeration_failures)
     if enumeration_failures:
         return failures
+    if "RETRACTED-PHRASES.txt" not in tracked:
+        failures.append("RETRACTED-PHRASES.txt: retraction control input is not tracked")
     contents: dict[str, bytes] = {}
     for name in sorted(tracked):
         data, error = _tracked_regular_bytes(name)

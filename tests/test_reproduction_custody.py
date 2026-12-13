@@ -8,7 +8,9 @@ import os
 import py_compile
 import subprocess
 import sys
+from collections.abc import Callable
 from pathlib import Path
+from typing import Any
 
 import pytest
 
@@ -21,6 +23,7 @@ import measure_flow_gain_seeds as seeds_script  # noqa: E402
 import replicate_semantic  # noqa: E402
 import reproduce  # noqa: E402
 import summarise_seed_intervals as intervals_script  # noqa: E402
+from tests.machine_fixtures import synthetic_machine_fingerprint  # noqa: E402
 from protected_outputs import (  # noqa: E402
     ProtectedOutputError,
     install_isolated_capability,
@@ -491,10 +494,13 @@ class _MachineEvidenceSource:
 
 
 def _pin_machine_image_identity(monkeypatch: pytest.MonkeyPatch) -> None:
+    import reproduction_evidence
+
+    monkeypatch.setattr(reproduction_evidence, "host_fingerprint", synthetic_machine_fingerprint)
     image_id = "sha256:" + "a" * 64
     monkeypatch.setenv("CYCLEGRAPH_REPRO_IMAGE_ID", image_id)
     monkeypatch.setenv("CYCLEGRAPH_REPRO_IMAGE_REPO_DIGESTS", "[]")
-    monkeypatch.setenv("CYCLEGRAPH_REPRO_IMAGE_CONFIG", json.dumps({"Env": [], "Labels": {}}))
+    monkeypatch.setenv("CYCLEGRAPH_REPRO_IMAGE_CONFIG", json.dumps({"Env": ["PATH=/usr/local/bin"], "Labels": {}}))
     monkeypatch.setenv("CYCLEGRAPH_REPRO_IMAGE_ROOTFS",
                        json.dumps({"Type": "layers", "Layers": [image_id]}))
     monkeypatch.setenv("CYCLEGRAPH_REPRO_IMAGE_METADATA", json.dumps({"LastTagTime": "test"}))
@@ -752,13 +758,17 @@ def test_malformed_env_and_label_shapes_are_not_pass_admissible(
         monkeypatch: pytest.MonkeyPatch) -> None:
     import reproduction_evidence
 
-    for config in (
-            {"Env": ["MALFORMED_NO_EQUALS"], "Labels": {}},
-            {"Env": ["=empty-key"], "Labels": {}},
-            {"Env": [], "Labels": {"valid": 3}},
-            {"Env": [], "Labels": {"valid": None}},
-            {"Env": [], "Labels": {"": "empty-key"}},
-    ):
+    cases: tuple[dict[str, Any], ...] = (
+        {"Labels": {}},
+        {"Env": None, "Labels": {}},
+        {"Env": [], "Labels": {}},
+        {"Env": ["MALFORMED_NO_EQUALS"], "Labels": {}},
+        {"Env": ["=empty-key"], "Labels": {}},
+        {"Env": [], "Labels": {"valid": 3}},
+        {"Env": [], "Labels": {"valid": None}},
+        {"Env": [], "Labels": {"": "empty-key"}},
+    )
+    for config in cases:
         _pin_machine_image_identity(monkeypatch)
         monkeypatch.setenv("CYCLEGRAPH_REPRO_IMAGE_CONFIG", json.dumps(config))
         report = reproduction_evidence.machine_class_evidence(
@@ -766,6 +776,63 @@ def test_malformed_env_and_label_shapes_are_not_pass_admissible(
             reproduction_evidence.source_identity(_MachineEvidenceSource()))
         assert reproduction_evidence.machine_class_evidence_failures(
             report, reproduction_evidence.BYTE_REPRODUCTION_LANE), config
+
+
+def test_closed_redacted_image_config_shape_rejects_raw_or_malformed_members(
+        monkeypatch: pytest.MonkeyPatch) -> None:
+    import reproduction_evidence
+
+    _pin_machine_image_identity(monkeypatch)
+    monkeypatch.setenv(
+        "CYCLEGRAPH_REPRO_IMAGE_CONFIG",
+        json.dumps({"Env": ["PATH=/usr/local/bin"], "Labels": {"operator": "redacted"}}))
+    report = reproduction_evidence.machine_class_evidence(
+        reproduction_evidence.BYTE_REPRODUCTION_LANE,
+        reproduction_evidence.source_identity(_MachineEvidenceSource()))
+    lane = reproduction_evidence.BYTE_REPRODUCTION_LANE
+
+    def invalid(mutate: Callable[[dict[str, Any]], None]) -> None:
+        mutant = copy.deepcopy(report)
+        config = mutant["image_identity"]["local_image_config"]
+        assert isinstance(config, dict)
+        mutate(config)
+        assert reproduction_evidence.machine_class_evidence_failures(mutant, lane)
+
+    invalid(lambda config: config["Env"][0]["key"].__setitem__("raw", "SECRET"))
+    invalid(lambda config: config["Env"][0].__setitem__("raw", "SECRET"))
+    invalid(lambda config: config["Labels"]["entries"][0].__setitem__("raw", "SECRET"))
+    invalid(lambda config: config["Labels"].__setitem__("raw", "SECRET"))
+    invalid(lambda config: config.__setitem__("raw", "SECRET"))
+    invalid(lambda config: config["Env"][0]["key"].__setitem__("bytes", -1))
+
+
+def test_machine_identity_and_environment_admission_cannot_be_reduced_or_inconsistent(
+        monkeypatch: pytest.MonkeyPatch) -> None:
+    import reproduction_evidence
+
+    _pin_machine_image_identity(monkeypatch)
+    report = reproduction_evidence.machine_class_evidence(
+        reproduction_evidence.BYTE_REPRODUCTION_LANE,
+        reproduction_evidence.source_identity(_MachineEvidenceSource()))
+    lane = reproduction_evidence.BYTE_REPRODUCTION_LANE
+
+    reduced = copy.deepcopy(report)
+    reduced["environment_identity"]["host_fingerprint"] = {"schema_version": 2}
+    assert reproduction_evidence.machine_class_evidence_failures(reduced, lane)
+
+    hostile = copy.deepcopy(report)
+    admission = hostile["environment_identity"]["canonical_environment_admission"]
+    admission["admitted_passthrough_keys"].append("LD_PRELOAD")
+    admission["admitted_passthrough_values"]["LD_PRELOAD"] = {
+        "value_sha256": "a" * 64,
+        "value_bytes": 3,
+    }
+    assert reproduction_evidence.machine_class_evidence_failures(hostile, lane)
+
+    mismatched = copy.deepcopy(report)
+    admission = mismatched["environment_identity"]["canonical_environment_admission"]
+    admission["admitted_passthrough_keys"] = []
+    assert reproduction_evidence.machine_class_evidence_failures(mismatched, lane)
 
 
 def test_unexpected_rootfs_and_metadata_members_are_not_copied_or_admitted(
@@ -810,6 +877,21 @@ def test_byte_and_semantic_refusal_records_do_not_emit_nonfinite_json(
     assert not list(evidence.glob("*/execution-record.json"))
 
     monkeypatch.setattr(reproduce, "git_tree_problems", lambda: ["forced refusal"])
+    monkeypatch.setattr(replicate_semantic, "host_fingerprint", lambda: dict(hostile_fingerprint))
+    report = tmp_path / "semantic.json"
+    assert replicate_semantic.main(["--report-out", str(report)]) == 1
+    assert not report.exists()
+
+
+def test_byte_and_semantic_refusal_records_type_non_json_write_failures(
+        tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    hostile_fingerprint = {"canonical_container_marker": {"image": b"raw"}}
+    monkeypatch.setattr(reproduce, "git_tree_problems", lambda: ["forced refusal"])
+    monkeypatch.setattr(reproduce, "host_fingerprint", lambda: dict(hostile_fingerprint))
+    evidence = tmp_path / "byte-evidence"
+    assert reproduce.main(["--evidence-dir", str(evidence)]) == 2
+    assert not list(evidence.glob("*/execution-record.json"))
+
     monkeypatch.setattr(replicate_semantic, "host_fingerprint", lambda: dict(hostile_fingerprint))
     report = tmp_path / "semantic.json"
     assert replicate_semantic.main(["--report-out", str(report)]) == 1

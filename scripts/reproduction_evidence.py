@@ -28,6 +28,7 @@ from canonical_numeric_runtime import (
     CANONICAL_CONTRACT,
     CANONICAL_ENV,
     CANONICAL_CUSTODY_ENV,
+    CANONICAL_PASSTHROUGH_ENV_KEYS,
     canonical_container_runtime_corroboration,
     canonical_environment_admission,
 )
@@ -155,6 +156,8 @@ def _sanitized_image_config(config: Any) -> Any:
         sanitized["Env"] = rows
     elif env is not None:
         sanitized["Env"] = {"malformed_type": type(env).__name__, "value_redacted": True}
+    else:
+        sanitized["Env"] = "absent"
     labels = config.get("Labels")
     if isinstance(labels, dict):
         entries: list[dict[str, Any]] = []
@@ -166,6 +169,8 @@ def _sanitized_image_config(config: Any) -> Any:
         sanitized["Labels"] = {"entries": entries}
     elif labels is not None:
         sanitized["Labels"] = {"malformed_type": type(labels).__name__, "value_redacted": True}
+    else:
+        sanitized["Labels"] = "absent"
     sanitized["sensitive_values_redacted"] = True
     return sanitized
 
@@ -408,21 +413,207 @@ CORROBORATION_KEYS = frozenset({
     "self_attested_residual_fields",
     "base_image_digest_independently_proven_inside_container",
 })
+MACHINE_EVIDENCE_BASE_KEYS = frozenset({
+    "schema_version",
+    "lane",
+    "what_this_is",
+    "source_identity",
+    "image_identity",
+    "environment_identity",
+})
+BYTE_REPRODUCTION_RECORD_KEYS = MACHINE_EVIDENCE_BASE_KEYS | frozenset({
+    "independence",
+    "machine_class_scope_only",
+    "arbitrary_host_byte_equality_claimed",
+    "scientific_or_exposure_claimed",
+    "started_at_utc",
+    "evidence_directory",
+    "raw_logs_preserved",
+    "environment_recorded",
+    "host_fingerprint",
+    "host_fingerprint_end",
+    "host_fingerprint_stability",
+    "input_tree_status",
+    "postrun_input_tree_status",
+    "raft_checkpoint_preflight",
+    "input_custody",
+    "baseline_protected_fingerprints",
+    "extracted_protected_fingerprints",
+    "reproduced_protected_fingerprints",
+    "postrun_real_protected_fingerprints",
+    "byte_comparison",
+    "runtime_refusals",
+    "commands",
+    "verdict",
+    "failures",
+    "ended_at_utc",
+    "duration_seconds",
+})
+SEMANTIC_REPLICATION_RECORD_KEYS = MACHINE_EVIDENCE_BASE_KEYS | frozenset({
+    "decision",
+    "host_fingerprint",
+    "host_fingerprint_end",
+    "host_fingerprint_stability",
+    "input_tree_status",
+    "raft_checkpoint_preflight",
+    "input_custody",
+    "contract_sha256",
+    "contract_source",
+    "torch_preflight",
+    "probe_exact_contract_provenance",
+    "semantic_comparisons",
+    "downstream_byte_provenance",
+    "downstream_consistency",
+    "verdict",
+    "failures",
+})
 PACKAGE_IDENTITY_KEYS = frozenset({
     "numpy",
     "opencv-python-headless",
     "torch",
     "torchvision",
 })
+HOST_FINGERPRINT_KEYS = frozenset({
+    "schema_version",
+    "what_this_is",
+    "cpu",
+    "cache",
+    "affinity",
+    "cgroup",
+    "numa",
+    "kernel",
+    "python",
+    "canonical_container_marker",
+})
+CPU_IDENTITY_KEYS = frozenset({
+    "vendor_id",
+    "cpu_family",
+    "model",
+    "stepping",
+    "microcode",
+    "cache_size",
+    "model_name",
+    "processor_count",
+    "distinct_flag_sets",
+    "flags_sha256",
+    "siblings_values",
+    "cpu_cores_values",
+    "homogeneous_flags",
+    "homogeneous_identity",
+    "heterogeneous_identity_fields",
+})
+
+
+def _host_fingerprint_failures(fingerprint: Mapping[str, Any]) -> list[str]:
+    """Closed shape admission for the machine identity carried in passing evidence."""
+    if set(fingerprint) != HOST_FINGERPRINT_KEYS:
+        return ["machine-class evidence host fingerprint keys are incomplete"]
+    failures: list[str] = []
+    if not isinstance(fingerprint.get("what_this_is"), str) or not fingerprint.get("what_this_is"):
+        failures.append("machine-class evidence host fingerprint boundary statement is absent")
+    cpu = fingerprint.get("cpu")
+    if not isinstance(cpu, dict) or set(cpu) != CPU_IDENTITY_KEYS:
+        failures.append("machine-class evidence CPU identity is incomplete")
+    else:
+        for key in ("vendor_id", "cpu_family", "model", "stepping", "microcode", "cache_size"):
+            if not isinstance(cpu.get(key), str) or not cpu.get(key):
+                failures.append(f"machine-class evidence CPU {key} is absent")
+        model_name = cpu.get("model_name")
+        if ((not isinstance(model_name, str) or not model_name)
+                and not (isinstance(model_name, list) and model_name
+                         and all(isinstance(item, str) and item for item in model_name))):
+            failures.append("machine-class evidence CPU model name is absent")
+        for key in ("processor_count", "distinct_flag_sets"):
+            if type(cpu.get(key)) is not int or cpu.get(key, 0) <= 0:
+                failures.append(f"machine-class evidence CPU {key} is malformed")
+        if not _sha256_hex(cpu.get("flags_sha256")):
+            failures.append("machine-class evidence CPU flag digest is absent")
+        for key in ("siblings_values", "cpu_cores_values"):
+            if (not isinstance(cpu.get(key), list)
+                    or not all(isinstance(item, str) for item in cpu[key])):
+                failures.append(f"machine-class evidence CPU {key} is malformed")
+        for key in ("homogeneous_flags", "homogeneous_identity"):
+            if type(cpu.get(key)) is not bool:
+                failures.append(f"machine-class evidence CPU {key} is malformed")
+        if not isinstance(cpu.get("heterogeneous_identity_fields"), dict):
+            failures.append("machine-class evidence heterogeneous CPU identity is malformed")
+    cache = fingerprint.get("cache")
+    if not isinstance(cache, dict) or set(cache) != {"cpu0_cache"}:
+        failures.append("machine-class evidence cache topology is incomplete")
+    else:
+        rows = cache.get("cpu0_cache")
+        if not isinstance(rows, list) or not rows:
+            failures.append("machine-class evidence cache topology rows are absent")
+        else:
+            for row in rows:
+                if (not isinstance(row, dict) or set(row) != {"level", "type", "size", "shared_cpu_list"}
+                        or not all(isinstance(row.get(key), str) and row.get(key)
+                                   for key in ("level", "type", "size", "shared_cpu_list"))):
+                    failures.append("machine-class evidence cache topology row is malformed")
+                    break
+    affinity = fingerprint.get("affinity")
+    if (not isinstance(affinity, dict)
+            or set(affinity) != {"count", "cpus_sha256", "exact_cpus_recorded"}
+            or type(affinity.get("count")) is not int or affinity.get("count", 0) <= 0
+            or not _sha256_hex(affinity.get("cpus_sha256"))
+            or affinity.get("exact_cpus_recorded") is not False):
+        failures.append("machine-class evidence CPU affinity identity is incomplete")
+    cgroup = fingerprint.get("cgroup")
+    if not isinstance(cgroup, dict) or set(cgroup) != {"entries"}:
+        failures.append("machine-class evidence cgroup identity is incomplete")
+    else:
+        entries = cgroup.get("entries")
+        if not isinstance(entries, list) or not entries:
+            failures.append("machine-class evidence cgroup entries are absent")
+        else:
+            for row in entries:
+                if (not isinstance(row, dict)
+                        or set(row) != {"hierarchy", "controllers", "path_sha256", "path_recorded"}
+                        or not isinstance(row.get("hierarchy"), str)
+                        or not isinstance(row.get("controllers"), list)
+                        or not all(isinstance(item, str) for item in row["controllers"])
+                        or not _sha256_hex(row.get("path_sha256"))
+                        or row.get("path_recorded") is not False):
+                    failures.append("machine-class evidence cgroup entry is malformed")
+                    break
+    numa = fingerprint.get("numa")
+    if (not isinstance(numa, dict) or set(numa) != {"nodes", "node_count"}
+            or not isinstance(numa.get("nodes"), list)
+            or type(numa.get("node_count")) is not int
+            or numa.get("node_count") != len(numa.get("nodes", []))
+            or numa.get("node_count", 0) <= 0):
+        failures.append("machine-class evidence NUMA identity is incomplete")
+    elif numa["nodes"]:
+        for row in numa["nodes"]:
+            if (not isinstance(row, dict)
+                    or set(row) != {"node", "cpulist_sha256", "cpulist_recorded"}
+                    or not isinstance(row.get("node"), str) or not row.get("node")
+                    or not _sha256_hex(row.get("cpulist_sha256"))
+                    or row.get("cpulist_recorded") is not False):
+                failures.append("machine-class evidence NUMA entry is malformed")
+                break
+    kernel = fingerprint.get("kernel")
+    if (not isinstance(kernel, dict) or set(kernel) != {"system", "release", "machine"}
+            or not all(isinstance(kernel.get(key), str) and kernel.get(key)
+                       for key in ("system", "release", "machine"))):
+        failures.append("machine-class evidence kernel identity is incomplete")
+    if not isinstance(fingerprint.get("python"), str) or not fingerprint.get("python"):
+        failures.append("machine-class evidence Python version is absent")
+    return failures
 
 
 def _redacted_digest_shape(value: Any) -> bool:
-    return (isinstance(value, dict) and _sha256_hex(value.get("sha256"))
-            and type(value.get("bytes")) is int)
+    return (isinstance(value, dict) and set(value) == {"sha256", "bytes"}
+            and _sha256_hex(value.get("sha256"))
+            and type(value.get("bytes")) is int and value.get("bytes", -1) >= 0)
 
 
 def _image_config_shape_failures(config: Mapping[str, Any]) -> list[str]:
     failures: list[str] = []
+    allowed_keys = {"key_count", "keys_sha256", "Env", "Labels",
+                    "sensitive_values_redacted", "malformed_type", "value_redacted"}
+    if set(config) - allowed_keys:
+        failures.append("machine-class evidence image config contains unexpected members")
     if "malformed_type" in config:
         failures.append("machine-class evidence image config is malformed")
     if type(config.get("key_count")) is not int or config.get("key_count", -1) < 0:
@@ -430,25 +621,27 @@ def _image_config_shape_failures(config: Mapping[str, Any]) -> list[str]:
     if not _sha256_hex(config.get("keys_sha256")):
         failures.append("machine-class evidence image config key digest is malformed")
     env = config.get("Env")
-    if env is not None:
-        if not isinstance(env, list):
-            failures.append("machine-class evidence image config Env is malformed")
-        else:
-            for row in env:
-                if not isinstance(row, dict) or "malformed_type" in row:
-                    failures.append("machine-class evidence image config Env entry is malformed")
-                    break
-                digest = row.get("value")
-                if not _redacted_digest_shape(row.get("key")) or not _redacted_digest_shape(digest):
-                    failures.append("machine-class evidence image config Env entry is not redacted")
-                    break
+    if env == "absent":
+        failures.append("machine-class evidence image config Env identity is absent")
+    elif not isinstance(env, list) or not env:
+        failures.append("machine-class evidence image config Env is malformed")
+    else:
+        for row in env:
+            if not isinstance(row, dict) or "malformed_type" in row or set(row) != {"key", "value"}:
+                failures.append("machine-class evidence image config Env entry is malformed")
+                break
+            digest = row.get("value")
+            if not _redacted_digest_shape(row.get("key")) or not _redacted_digest_shape(digest):
+                failures.append("machine-class evidence image config Env entry is not redacted")
+                break
     labels = config.get("Labels")
-    if labels is not None:
-        if not isinstance(labels, dict) or not isinstance(labels.get("entries"), list):
+    if labels != "absent":
+        if (not isinstance(labels, dict) or set(labels) != {"entries"}
+                or not isinstance(labels.get("entries"), list)):
             failures.append("machine-class evidence image config Labels is malformed")
         else:
             for row in labels["entries"]:
-                if not isinstance(row, dict) or "malformed_type" in row:
+                if not isinstance(row, dict) or "malformed_type" in row or set(row) != {"key", "value"}:
                     failures.append("machine-class evidence image config label is malformed")
                     break
                 if not _redacted_digest_shape(row.get("key")) or not _redacted_digest_shape(row.get("value")):
@@ -503,13 +696,21 @@ def _environment_admission_failures(admission: Mapping[str, Any]) -> list[str]:
     if set(admission.get("fixed_custody_control_keys", [])) != set(CANONICAL_CUSTODY_ENV):
         failures.append("machine-class evidence custody control key list is incorrect")
     values = admission.get("admitted_passthrough_values")
+    passthrough_keys = admission.get("admitted_passthrough_keys")
+    if (isinstance(passthrough_keys, list)
+            and all(isinstance(item, str) for item in passthrough_keys)):
+        if any(key not in CANONICAL_PASSTHROUGH_ENV_KEYS for key in passthrough_keys):
+            failures.append("machine-class evidence admits a non-allowlisted passthrough variable")
+        if isinstance(values, dict) and set(values) != set(passthrough_keys):
+            failures.append("machine-class evidence admitted environment keys and digests disagree")
     if not isinstance(values, dict):
         failures.append("machine-class evidence admitted environment digests are malformed")
     else:
         for key, row in values.items():
-            if (not isinstance(key, str) or not isinstance(row, dict)
+            if (not isinstance(key, str) or key not in CANONICAL_PASSTHROUGH_ENV_KEYS
+                    or not isinstance(row, dict) or set(row) != {"value_sha256", "value_bytes"}
                     or not _sha256_hex(row.get("value_sha256"))
-                    or type(row.get("value_bytes")) is not int):
+                    or type(row.get("value_bytes")) is not int or row.get("value_bytes", -1) < 0):
                 failures.append("machine-class evidence admitted environment digest row is malformed")
                 break
     if type(admission.get("dropped_parent_key_count")) is not int:
@@ -595,6 +796,13 @@ def machine_class_evidence_failures(
     """
     failures: list[str] = []
     failures.extend(_machine_json_value_failures(report))
+    admitted_keysets = {
+        MACHINE_EVIDENCE_BASE_KEYS,
+        BYTE_REPRODUCTION_RECORD_KEYS if expected_lane == BYTE_REPRODUCTION_LANE
+        else SEMANTIC_REPLICATION_RECORD_KEYS,
+    }
+    if set(report) not in admitted_keysets:
+        failures.append("machine-class evidence top-level schema keys are incomplete")
     if type(report.get("schema_version")) is not int or report.get("schema_version") != 2:
         failures.append("machine-class evidence schema version is not integer 2")
     if report.get("lane") != expected_lane:
@@ -710,6 +918,8 @@ def machine_class_evidence_failures(
                 or type(fingerprint.get("schema_version")) is not int
                 or fingerprint.get("schema_version") != 2):
             failures.append("machine-class evidence host fingerprint schema is absent")
+        else:
+            failures.extend(_host_fingerprint_failures(fingerprint))
         if environment.get("ambient_environment_recorded") is not False:
             failures.append("machine-class evidence does not deny ambient environment capture")
         residuals = environment.get("environment_residuals")

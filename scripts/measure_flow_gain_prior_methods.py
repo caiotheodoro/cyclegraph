@@ -1856,6 +1856,33 @@ def release_evidence(environ: Mapping[str, str] = os.environ) -> dict[str, str]:
     return release
 
 
+def _exact_scalar(value: Any, expected: Any) -> bool:
+    """Scalar equality with exact JSON/Python type identity; `True` is not `1`."""
+    return type(value) is type(expected) and value == expected
+
+
+def _exact_json_equal(value: Any, expected: Any) -> bool:
+    """Recursive equality requiring exact scalar types at every nested JSON leaf."""
+    pending = [(value, expected)]
+    while pending:
+        actual, wanted = pending.pop()
+        if type(actual) is not type(wanted):
+            return False
+        if isinstance(wanted, dict):
+            if set(actual) != set(wanted):
+                return False
+            pending.extend((actual[key], wanted[key]) for key in wanted)
+            continue
+        if isinstance(wanted, list):
+            if len(actual) != len(wanted):
+                return False
+            pending.extend(zip(actual, wanted, strict=True))
+            continue
+        if actual != wanted:
+            return False
+    return True
+
+
 def artifact_seed_scan(scan: Mapping[str, Any]) -> dict[str, Any]:
     """The seed-scan manifest without the in-memory seed-value set."""
     return {key: value for key, value in scan.items() if key != "_seed_values"}
@@ -2495,7 +2522,7 @@ def check_artifact(payload: Any) -> list[str]:
         failures.append("device")
     if payload.get("floor_ratio_expected") != FLOOR_RATIO:
         failures.append("floor ratio")
-    if payload.get("geometry") != registered_geometry():
+    if not _exact_json_equal(payload.get("geometry"), registered_geometry()):
         failures.append("geometry provenance")
     if payload.get("bootstrap") != {"B": BOOTSTRAP_B, "seed": BOOTSTRAP_SEED,
                                     "ci_level": CI_LEVEL}:
@@ -2562,9 +2589,9 @@ def check_artifact(payload: Any) -> list[str]:
         budgets = execution.get("budgets")
         if (not isinstance(budgets, dict)
                 or set(budgets) != {"wall_clock_s", "rss_bytes", "new_disk_bytes"}
-                or budgets.get("wall_clock_s") != RUN_WALL_CLOCK_BUDGET_S
-                or budgets.get("rss_bytes") != RUN_RSS_BUDGET_BYTES
-                or budgets.get("new_disk_bytes") != RUN_NEW_DISK_BUDGET_BYTES):
+                or not _exact_scalar(budgets.get("wall_clock_s"), RUN_WALL_CLOCK_BUDGET_S)
+                or not _exact_scalar(budgets.get("rss_bytes"), RUN_RSS_BUDGET_BYTES)
+                or not _exact_scalar(budgets.get("new_disk_bytes"), RUN_NEW_DISK_BUDGET_BYTES)):
             failures.append("run budgets")
         else:
             failures.extend(_valid_execution_numeric_readbacks(execution))
@@ -2574,10 +2601,10 @@ def check_artifact(payload: Any) -> list[str]:
             or set(controls) != {"oracle_tolerance", "zero_motion_exact_gain",
                                  "background_lock_ratio", "background_lock_tolerance",
                                  "passed_before_write"}
-            or controls.get("oracle_tolerance") != ORACLE_TOLERANCE
-            or controls.get("zero_motion_exact_gain") != 0.0
-            or controls.get("background_lock_ratio") != FLOOR_RATIO
-            or controls.get("background_lock_tolerance") != BACKGROUND_LOCK_TOLERANCE
+            or not _exact_scalar(controls.get("oracle_tolerance"), ORACLE_TOLERANCE)
+            or not _exact_scalar(controls.get("zero_motion_exact_gain"), 0.0)
+            or not _exact_scalar(controls.get("background_lock_ratio"), FLOOR_RATIO)
+            or not _exact_scalar(controls.get("background_lock_tolerance"), BACKGROUND_LOCK_TOLERANCE)
             or controls.get("passed_before_write") is not True):
         failures.append("negative controls")
     completeness = payload.get("publication_completeness")
@@ -2600,20 +2627,20 @@ def check_artifact(payload: Any) -> list[str]:
             reference = load_farneback_reference(ROOT)
             expected_comparisons, expected_decisions = expected_comparisons_and_decisions(
                 arms, reference)
-            if payload.get("paired_comparisons") != expected_comparisons:
+            if not _exact_json_equal(payload.get("paired_comparisons"), expected_comparisons):
                 failures.append("renderer comparisons do not recompute from rows")
-            if payload.get("decisions") != expected_decisions:
+            if not _exact_json_equal(payload.get("decisions"), expected_decisions):
                 failures.append("renderer decisions do not recompute from rows")
         except (KeyError, TypeError, ValueError, RuntimeError, OSError, json.JSONDecodeError,
                 ArithmeticError) as error:
             failures.append(f"renderer comparison audit error: {type(error).__name__}")
 
     config = payload.get("registered_configuration")
-    if not isinstance(config, dict) or config != REGISTERED_CONFIGURATION:
+    if not isinstance(config, dict) or not _exact_json_equal(config, REGISTERED_CONFIGURATION):
         failures.append("registered configuration")
-    if payload.get("decision_rules") != DECISION_RULES:
+    if not _exact_json_equal(payload.get("decision_rules"), DECISION_RULES):
         failures.append("decision rules")
-    if payload.get("failure_taxonomy") != FAILURE_TAXONOMY:
+    if not _exact_json_equal(payload.get("failure_taxonomy"), FAILURE_TAXONOMY):
         failures.append("failure taxonomy")
 
     runtime = payload.get("numerical_runtime")
@@ -2628,11 +2655,11 @@ def check_artifact(payload: Any) -> list[str]:
         }
         if set(runtime) != expected_runtime_keys:
             failures.append("numerical runtime keys")
-        if runtime.get("contract") != expected_canonical_numeric_contract():
+        if not _exact_json_equal(runtime.get("contract"), expected_canonical_numeric_contract()):
             failures.append("canonical runtime contract")
-        if runtime.get("torch_num_threads") != CANONICAL_TORCH_THREADS:
+        if not _exact_scalar(runtime.get("torch_num_threads"), CANONICAL_TORCH_THREADS):
             failures.append("torch intraop thread count")
-        if runtime.get("torch_num_interop_threads") != CANONICAL_TORCH_THREADS:
+        if not _exact_scalar(runtime.get("torch_num_interop_threads"), CANONICAL_TORCH_THREADS):
             failures.append("torch interop thread count")
         if runtime.get("torch_deterministic_algorithms") is not True:
             failures.append("torch deterministic algorithms")
@@ -2645,12 +2672,12 @@ def check_artifact(payload: Any) -> list[str]:
                 or cpu.get("x86_64_v2_baseline_checked") is not True):
             failures.append("cpu provenance")
         try:
-            if runtime.get("numeric_probe_pre_measurement") != expected_probe_manifest(ROOT):
+            if not _exact_json_equal(runtime.get("numeric_probe_pre_measurement"), expected_probe_manifest(ROOT)):
                 failures.append("pre-measurement probe schema/hashes")
-            if runtime.get("numeric_probe_pre_artifact_write") != expected_probe_manifest(ROOT):
+            if not _exact_json_equal(runtime.get("numeric_probe_pre_artifact_write"), expected_probe_manifest(ROOT)):
                 failures.append("pre-write probe schema/hashes")
-            if runtime.get("numeric_probe_torch_pre_artifact_write") != expected_probe_manifest(
-                    ROOT, torch_only=True):
+            if not _exact_json_equal(runtime.get("numeric_probe_torch_pre_artifact_write"),
+                                     expected_probe_manifest(ROOT, torch_only=True)):
                 failures.append("torch probe schema/hashes")
         except (OSError, RuntimeError, ValueError, TypeError) as error:
             failures.append(f"probe contract audit error: {type(error).__name__}")
@@ -2673,8 +2700,8 @@ def check_artifact(payload: Any) -> list[str]:
                 failures.append("raft checkpoint hash")
             elif raft.get("torch_version") != CANONICAL_PACKAGE_VERSIONS["torch"]:
                 failures.append("raft torch version")
-            elif (raft.get("torch_num_threads") != CANONICAL_TORCH_THREADS
-                    or raft.get("torch_num_interop_threads") != CANONICAL_TORCH_THREADS
+            elif (not _exact_scalar(raft.get("torch_num_threads"), CANONICAL_TORCH_THREADS)
+                    or not _exact_scalar(raft.get("torch_num_interop_threads"), CANONICAL_TORCH_THREADS)
                     or raft.get("torch_deterministic_algorithms") is not True):
                 failures.append("raft runtime readback")
             else:
@@ -2685,14 +2712,14 @@ def check_artifact(payload: Any) -> list[str]:
                         or not isinstance(preconstruction["path"], str)
                         or Path(str(preconstruction["path"])).name != RAFT_CHECKPOINT_NAME
                         or preconstruction["sha256"] != RAFT_CHECKPOINT_SHA256
-                        or preconstruction["bytes"] != RAFT_CHECKPOINT_BYTES
+                        or not _exact_scalar(preconstruction["bytes"], RAFT_CHECKPOINT_BYTES)
                         or preconstruction["verified_before_model_construction"] is not True):
                     failures.append("raft preconstruction checkpoint evidence")
                 else:
                     failures.extend(_raft_preconstruction_verification_failures(preconstruction))
                 try:
-                    if raft.get("numeric_probe_torch") != expected_probe_manifest(
-                            ROOT, torch_only=True):
+                    if not _exact_json_equal(raft.get("numeric_probe_torch"),
+                                             expected_probe_manifest(ROOT, torch_only=True)):
                         failures.append("raft pre-inference torch probe")
                 except (OSError, RuntimeError, ValueError, TypeError):
                     failures.append("raft pre-inference torch probe")

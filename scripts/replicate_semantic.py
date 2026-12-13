@@ -196,14 +196,16 @@ def main(argv: list[str] | None = None) -> int:
                 + "; ".join(stability_mismatches)]
             verdict = "fail-machine-class-changed-during-run"
             code = 1
+        report["verdict"] = verdict
+        report["failures"] = failures
         if verdict == "pass":
             evidence_failures = machine_class_evidence_failures(report, SEMANTIC_REPLICATION_LANE)
             if evidence_failures:
                 failures = list(failures) + evidence_failures
                 verdict = "fail-machine-class-evidence-incomplete"
                 code = 1
-        report["verdict"] = verdict
-        report["failures"] = failures
+                report["verdict"] = verdict
+                report["failures"] = failures
         write_protected = protected_report_path(report_path)
         write_tracked = tracked_input_alias(ROOT, report_path, source_input_paths)
         if write_protected is not None or write_tracked is not None:
@@ -216,7 +218,7 @@ def main(argv: list[str] | None = None) -> int:
         try:
             atomic_write_text_once(
                 report_path, json.dumps(report, allow_nan=False, indent=1, sort_keys=True) + "\n")
-        except (OSError, FileExistsError, ValueError) as exc:
+        except (OSError, FileExistsError, ValueError, TypeError, RecursionError) as exc:
             print(f"REFUSING: semantic replication report cannot be written once: {exc}",
                   file=sys.stderr)
             return 1

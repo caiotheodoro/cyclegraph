@@ -218,6 +218,59 @@ def test_missing_and_symlinked_tracked_inputs_fail_closed_in_both_gates(
     assert any("linked.txt" in failure and "symlink" in failure for failure in pilot_failures)
 
 
+def test_ambiguous_or_selective_subject_coordination_does_not_excuse_a_hit() -> None:
+    for text in (
+        "R4 or R5 is withdrawn. The knee is governed by the velocity discontinuity.",
+        "R4 rather than R5 is withdrawn. The knee is governed by the velocity discontinuity.",
+        "R5 or R4 is withdrawn. The paper recommends sparse tracking.",
+        "This withdraws R4 or R5. The paper recommends sparse tracking.",
+    ):
+        assert validate.retracted_hits(text, PATTERNS), text
+
+
+def test_preseeded_label_with_a_following_predicate_does_not_excuse_a_hit() -> None:
+    text = ("R5 is mentioned before R4 is withdrawn and R5 is merely noted. "
+            "The knee is governed by the velocity discontinuity.")
+    assert validate.retracted_hits(text, PATTERNS)
+    legitimate = ("This withdraws R4 and R5. The knee is governed by the velocity "
+                  "discontinuity.")
+    assert validate.retracted_hits(legitimate, PATTERNS) == []
+
+
+def test_retraction_control_input_type_is_validated_before_content(
+        monkeypatch: pytest.MonkeyPatch, tmp_path: Path) -> None:
+    monkeypatch.setattr(validate, "ROOT", tmp_path)
+    outside = tmp_path / "outside-phrases.txt"
+    outside.write_text("R5 mechanism | governed by the velocity discontinuity\n")
+    (tmp_path / "RETRACTED-PHRASES.txt").symlink_to(outside)
+    monkeypatch.setattr(
+        validate, "_tracked_files",
+        lambda: (["RETRACTED-PHRASES.txt", "README.md"], []))
+    (tmp_path / "README.md").write_text(
+        "The knee is governed by the velocity discontinuity.")
+    failures = validate.gate_retracted_claims()
+    assert failures == [
+        "RETRACTED-PHRASES.txt: tracked input is a symlink; validation will not depend on "
+        "mutable target state"]
+
+
+def test_retraction_control_directory_and_untracked_input_fail_closed(
+        monkeypatch: pytest.MonkeyPatch, tmp_path: Path) -> None:
+    monkeypatch.setattr(validate, "ROOT", tmp_path)
+    (tmp_path / "RETRACTED-PHRASES.txt").mkdir()
+    monkeypatch.setattr(
+        validate, "_tracked_files", lambda: (["RETRACTED-PHRASES.txt"], []))
+    assert validate.gate_retracted_claims() == [
+        "RETRACTED-PHRASES.txt: tracked input is not a regular file"]
+
+    (tmp_path / "RETRACTED-PHRASES.txt").rmdir()
+    (tmp_path / "RETRACTED-PHRASES.txt").write_text(
+        "R5 mechanism | governed by the velocity discontinuity\n")
+    monkeypatch.setattr(validate, "_tracked_files", lambda: ([], []))
+    failures = validate.gate_retracted_claims()
+    assert "RETRACTED-PHRASES.txt: retraction control input is not tracked" in failures
+
+
 def test_a_withdrawal_coupled_to_another_label_in_the_same_clause_does_not_excuse_a_hit() -> None:
     text = ("R4 is withdrawn; editorial note: R5. The knee is governed by the velocity "
             "discontinuity.")
@@ -296,3 +349,42 @@ def test_negation_before_the_withdrawal_verb_does_not_excuse_a_hit() -> None:
     ):
         text = prefix + " The knee is governed by the velocity discontinuity."
         assert validate.retracted_hits(text, PATTERNS), prefix
+
+
+def test_retracted_gate_fails_closed_for_pdftotext_timeout(monkeypatch: pytest.MonkeyPatch, tmp_path: Path) -> None:
+    _isolated_retraction_root(monkeypatch, tmp_path)
+    monkeypatch.setattr("validate.shutil.which", lambda name: "/fake/pdftotext")
+
+    def timeout_pdf_text(argv: list[str], **kwargs: object) -> subprocess.CompletedProcess[str]:
+        raise subprocess.TimeoutExpired(argv, 30)
+
+    monkeypatch.setattr("validate.subprocess.run", timeout_pdf_text)
+    failures = validate.gate_retracted_claims()
+    assert any("scan bound" in failure for failure in failures)
+
+
+def test_rigid_subject_first_conjunction_is_an_exact_shared_withdrawal() -> None:
+    patterns = validate.retracted_patterns(
+        "R5 mechanism | governed by the velocity discontinuity\n")
+    legitimate = ("R5, R4 and R3 are withdrawn. "
+                  "The knee is governed by the velocity discontinuity.")
+    assert validate.retracted_hits(legitimate, patterns) == []
+    selective = ("R4 or R5 are withdrawn. "
+                 "The knee is governed by the velocity discontinuity.")
+    assert validate.retracted_hits(selective, patterns)
+
+
+def test_selective_suffix_after_subject_first_withdrawal_is_not_an_excuse() -> None:
+    patterns = validate.retracted_patterns(
+        "R5 mechanism | governed by the velocity discontinuity\n")
+    selective = ("R5, R4 and R3 are withdrawn only for R4. "
+                 "The knee is governed by the velocity discontinuity.")
+    assert validate.retracted_hits(selective, patterns)
+
+
+def test_contradictory_trailing_clause_is_not_an_excuse() -> None:
+    patterns = validate.retracted_patterns(
+        "R5 mechanism | governed by the velocity discontinuity\n")
+    contradictory = ("R5 is withdrawn, but R5 remains valid. "
+                     "The knee is governed by the velocity discontinuity.")
+    assert validate.retracted_hits(contradictory, patterns)

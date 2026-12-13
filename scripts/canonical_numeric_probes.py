@@ -663,17 +663,31 @@ def load_contract(root: Path | None = None) -> tuple[dict[str, Any], str]:
 
 
 def _check_contract_static(contract: dict[str, Any]) -> None:
-    required = {
-        "schema_version": CONTRACT_SCHEMA_VERSION,
-        "input_generation_schema_version": INPUT_GENERATION_SCHEMA_VERSION,
-        "canonical_container": CANONICAL_CONTAINER,
-        "glibc_tunables": CANONICAL_ENV["GLIBC_TUNABLES"],
+    expected_keys = {
+        "bit_rules", "canonical_container", "contract_name", "glibc_tunables",
+        "input_generation_schema_version", "limits", "probes", "schema_version",
     }
-    mismatches = [
-        f"probe contract {name} expected {value!r}, got {contract.get(name)!r}"
-        for name, value in required.items()
-        if contract.get(name) != value
-    ]
+    mismatches: list[str] = []
+    if set(contract) != expected_keys:
+        mismatches.append("probe contract top-level keys are not the exact closed schema set")
+    if type(contract.get("schema_version")) is not int or contract.get("schema_version") != CONTRACT_SCHEMA_VERSION:
+        mismatches.append(
+            f"probe contract schema_version expected {CONTRACT_SCHEMA_VERSION!r}, "
+            f"got {contract.get('schema_version')!r}")
+    if (type(contract.get("input_generation_schema_version")) is not int
+            or contract.get("input_generation_schema_version") != INPUT_GENERATION_SCHEMA_VERSION):
+        mismatches.append(
+            f"probe contract input_generation_schema_version expected "
+            f"{INPUT_GENERATION_SCHEMA_VERSION!r}, got "
+            f"{contract.get('input_generation_schema_version')!r}")
+    if contract.get("canonical_container") != CANONICAL_CONTAINER:
+        mismatches.append(
+            f"probe contract canonical_container expected {CANONICAL_CONTAINER!r}, "
+            f"got {contract.get('canonical_container')!r}")
+    if contract.get("glibc_tunables") != CANONICAL_ENV["GLIBC_TUNABLES"]:
+        mismatches.append(
+            f"probe contract glibc_tunables expected {CANONICAL_ENV['GLIBC_TUNABLES']!r}, "
+            f"got {contract.get('glibc_tunables')!r}")
     if not isinstance(contract.get("probes"), dict):
         mismatches.append("probe contract has no probes object")
     else:

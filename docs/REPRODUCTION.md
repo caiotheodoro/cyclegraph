@@ -254,7 +254,15 @@ image `Env`/`Labels` shapes and unexpected rootfs/metadata members are invalid r
 pass-admissible, output-path validation and writing use one canonical target with typed canonicalization failures, negation before a
 withdrawal verb is not an excuse, multiline/commented YAML explicit keys are scanned, mixed-type
 seed-scan entries are typed failures before sorting, and finite-overflowing recomputation is typed
-schema/audit failure evidence rather than a traceback. The gates remain
+schema/audit failure evidence rather than a traceback. D181 closes the following round: YAML `\xNN`
+key spellings are scanned, Unicode format/whitespace and HTML character-reference spellings do not hide exact pilot figures; UTF-8 structured keys are not cleared by opaque image/media suffixes,
+malformed JSON `\uXXXX` keys are scanned lexically, fullwidth hyphen line splits are joined,
+post-target predicates and ambiguous/selective retraction coordination do
+not excuse a hit, the retraction control file is itself tracked-regular input, PDF text extraction
+is bounded, redacted image-config
+and host/machine/environment evidence are closed-shape admission objects, non-JSON serialization
+failures are typed refusals, and comparator/probe numeric constants use exact-type equality rather
+than Python boolean/float equality. The gates remain
 lexical tripwires, not natural-language proof or a complete YAML parser. D178 further requires a passing byte or semantic lane to carry a
 complete schema-v2 evidence object for its exact lane; malformed or incomplete evidence turns
 an otherwise positive numerical comparison into `fail-machine-class-evidence-incomplete`, and

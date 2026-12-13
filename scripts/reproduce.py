@@ -788,23 +788,25 @@ def main(argv: list[str] | None = None) -> int:
             "mismatches": stability_mismatches,
             "stable": not stability_mismatches,
         }
-        if stability_mismatches and verdict.startswith("pass"):
+        if stability_mismatches and verdict == "pass-machine-class-scoped-byte-equality":
             failures.append(
                 "machine-class fingerprint changed during reproduction: "
                 + "; ".join(stability_mismatches))
             verdict = "fail-machine-class-changed-during-run"
             code = 1
-        if verdict.startswith("pass"):
-            evidence_failures = machine_class_evidence_failures(record, BYTE_REPRODUCTION_LANE)
-            if evidence_failures:
-                failures.extend(evidence_failures)
-                verdict = "fail-machine-class-evidence-incomplete"
-                code = 1
         record["verdict"] = verdict
         record["failures"] = failures
         record["commands"] = command_records
         record["ended_at_utc"] = datetime.now(timezone.utc).isoformat().replace("+00:00", "Z")
         record["duration_seconds"] = time.monotonic() - started_monotonic
+        if verdict == "pass-machine-class-scoped-byte-equality":
+            evidence_failures = machine_class_evidence_failures(record, BYTE_REPRODUCTION_LANE)
+            if evidence_failures:
+                failures.extend(evidence_failures)
+                verdict = "fail-machine-class-evidence-incomplete"
+                code = 1
+                record["verdict"] = verdict
+                record["failures"] = failures
         record_path = evidence_dir / "execution-record.json"
         write_protected = protected_output_alias(ROOT, record_path)
         write_tracked = tracked_input_alias(ROOT, record_path, source_input_paths)
@@ -817,7 +819,7 @@ def main(argv: list[str] | None = None) -> int:
         try:
             atomic_write_text_once(
                 record_path, json.dumps(record, allow_nan=False, indent=1, sort_keys=True) + "\n")
-        except (OSError, ValueError) as exc:
+        except (OSError, ValueError, TypeError, RecursionError) as exc:
             print(f"REFUSING: execution record could not be written: {exc}", file=sys.stderr)
             return 1 if code == 0 else code
         print(f"reproduce execution evidence written to {evidence_dir}", file=sys.stderr)

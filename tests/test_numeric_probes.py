@@ -9,7 +9,9 @@ import shutil
 import struct
 import subprocess
 import sys
+from collections.abc import Callable
 from pathlib import Path
+from typing import Any
 
 import pytest
 
@@ -312,3 +314,26 @@ def test_probe_contract_wrong_output_descriptor_shape_fails_typed(tmp_path: Path
     contract_path.write_text(json.dumps(source))
     with pytest.raises(probes.ProbeContractError, match="exact declared key set"):
         probes.expected_probe_manifest(tmp_path)
+
+
+def test_probe_contract_schema_versions_and_top_level_keys_are_closed_and_exactly_typed(
+        tmp_path: Path) -> None:
+    source = json.loads((ROOT / "scripts" / "canonical_numeric_probe_contract.json").read_text())
+    target = tmp_path / "scripts"
+    target.mkdir()
+    contract_path = target / "canonical_numeric_probe_contract.json"
+
+    def rejected(mutate: Callable[[dict[str, Any]], None]) -> None:
+        payload = json.loads(json.dumps(source))
+        mutate(payload)
+        contract_path.write_text(json.dumps(payload))
+        with pytest.raises(probes.ProbeContractError):
+            probes.expected_probe_manifest(tmp_path)
+
+    rejected(lambda payload: payload.update({"schema_version": True}))
+    rejected(lambda payload: payload.update({"schema_version": 1.0}))
+    rejected(lambda payload: payload.update({"input_generation_schema_version": True}))
+    rejected(lambda payload: payload.update({"unexpected_shadow_evidence": True}))
+    rejected(lambda payload: payload.pop("contract_name"))
+    rejected(lambda payload: payload.pop("bit_rules"))
+    rejected(lambda payload: payload.pop("limits"))

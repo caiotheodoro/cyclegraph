@@ -17,8 +17,10 @@ ROOT = Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(ROOT / "scripts"))
 
 import reproduce  # noqa: E402
+import reproduction_evidence  # noqa: E402
 import canonical_numeric_probes as numeric_probes  # noqa: E402
 import canonical_numeric_runtime as canonical_runtime  # noqa: E402
+from tests.machine_fixtures import synthetic_machine_fingerprint  # noqa: E402
 from canonical_numeric_runtime import (  # noqa: E402
     CANONICAL_CONTAINER,
     CANONICAL_ENV,
@@ -74,6 +76,8 @@ def _pin_reproducing_runtime(monkeypatch: pytest.MonkeyPatch, tmp_path: Path) ->
     fake_torch = types.SimpleNamespace(__version__=_declared_raft_torch_version())
     monkeypatch.setitem(sys.modules, "torch", fake_torch)
     monkeypatch.setattr(reproduce, "runtime_platform", lambda: ("Linux", "x86_64"))
+    monkeypatch.setattr(reproduce, "host_fingerprint", synthetic_machine_fingerprint)
+    monkeypatch.setattr(reproduction_evidence, "host_fingerprint", synthetic_machine_fingerprint)
     marker = tmp_path / "canonical-container.json"
     marker.write_text(json.dumps(CANONICAL_CONTAINER))
     monkeypatch.setattr(canonical_runtime, "CANONICAL_CONTAINER_FILE", marker)
@@ -84,7 +88,7 @@ def _pin_reproducing_runtime(monkeypatch: pytest.MonkeyPatch, tmp_path: Path) ->
     image_id = "sha256:" + "a" * 64
     monkeypatch.setenv("CYCLEGRAPH_REPRO_IMAGE_ID", image_id)
     monkeypatch.setenv("CYCLEGRAPH_REPRO_IMAGE_REPO_DIGESTS", "[]")
-    monkeypatch.setenv("CYCLEGRAPH_REPRO_IMAGE_CONFIG", json.dumps({"Env": [], "Labels": {}}))
+    monkeypatch.setenv("CYCLEGRAPH_REPRO_IMAGE_CONFIG", json.dumps({"Env": ["PATH=/usr/local/bin"], "Labels": {}}))
     monkeypatch.setenv(
         "CYCLEGRAPH_REPRO_IMAGE_ROOTFS",
         json.dumps({"Type": "layers", "Layers": [image_id]}))
