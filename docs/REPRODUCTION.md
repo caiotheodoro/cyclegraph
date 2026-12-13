@@ -262,7 +262,7 @@ not excuse a hit, the retraction control file is itself tracked-regular input, P
 is bounded, redacted image-config
 and host/machine/environment evidence are closed-shape admission objects with internal key/digest/count
 and rootfs recomputation consistency; complete lane records also enforce exact pass verdicts,
-empty failures, stable complete host fingerprints and machine-class/nonclaim boundaries; comparator rows enforce
+empty failures, stable complete host fingerprints and machine-class/nonclaim boundaries; platform-unavailable host probes are explicit absence evidence rather than validation-host type failures; comparator rows enforce
 exact numeric types, nonnegative vector-norm recoveries and CoTracker endpoint-median consistency;
 probe contracts enforce exact governed metadata values; withdrawal excuses require positive grammatical coupling
 with consistent plural lists and no trailing denial; validation control files are admitted as tracked

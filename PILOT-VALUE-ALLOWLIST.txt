@@ -16,7 +16,7 @@ docs/RUBRIC.md  D084  b0b29f1e3ad09423d89c4cdb0d1efa305d8f667982822fa05264c0456d
 docs/METHOD.md  D087  c84131ae794c61cf688a2738780c07f3b2e425cd2c0aabd08c0214dd73c90763  E3  quotes  the  two  pilot  throughputs,  rounded,  since  D059;  D084's  scan  looked  for  the  unrounded  figures  and  missed  it
 
 # Quotations of the same figure, in files that explain or test the fix for it.
-docs/DECISIONS.md  D072  9f878ee70b7ab5e24aa6bbdcb7f40cf49af7089f760cb443876aac81c9f437d5  the  log  quotes  the  leaked  sentence  in  order  to  record  the  leak
+docs/DECISIONS.md  D072  4b1bcde8cbe09c3f0d6e24aa4ecb1774aac77b89dc4b31fba7538d2182216335  the  log  quotes  the  leaked  sentence  in  order  to  record  the  leak
 scripts/detectors/egohos.py  D084  be359365fefdbb60d55be3d4b89d71abc799714ba21209e26337a699bf5dc8f0  a  docstring  repeats  the  D048  figure  as  the  reason  for  the  largest-component  rule
 tests/test_egohos_detector.py  D084  82604032f1de9ebd149dc3fa101b48ccd601d459e9510a45df473d600135042d  a  docstring  repeats  the  D048  figure  as  the  reason  for  the  test
 tests/test_release_leakage.py  D072  9870a3d5fb47800a1943f3261063aaa98733875e0d51e13f660fc970cc63535a  the  release  gate's  own  list  of  forbidden  figures,  and  its  "the  gate  can  fail"  cases

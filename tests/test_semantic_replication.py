@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import builtins
 import json
+import os
 import sys
 from pathlib import Path
 from types import SimpleNamespace
@@ -70,6 +71,13 @@ def test_cpuinfo_absent_fields_and_empty_input_fail_closed() -> None:
     assert partial["stepping"] == "absent"
     assert partial["microcode"] == "absent"
     assert partial["vendor_id"] == "AuthenticAMD"
+
+
+def test_platforms_without_sched_getaffinity_record_absence(
+        monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.delattr(os, "sched_getaffinity", raising=False)
+    summary = host_fingerprint.affinity_summary()
+    assert summary["parse_error"] == "sched_getaffinity unavailable on this platform"
 
 
 def test_fingerprint_mismatch_negative_controls() -> None:

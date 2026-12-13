@@ -100,9 +100,12 @@ def cache_topology_summary(sysfs: Path = Path("/sys/devices/system/cpu/cpu0/cach
 
 def affinity_summary() -> dict[str, Any]:
     """Process CPU affinity facts, with absence represented rather than hidden."""
+    sched_getaffinity = getattr(os, "sched_getaffinity", None)
+    if sched_getaffinity is None:
+        return {"parse_error": "sched_getaffinity unavailable on this platform"}
     try:
-        cpus = sorted(os.sched_getaffinity(0))
-    except (AttributeError, OSError) as exc:
+        cpus = sorted(sched_getaffinity(0))
+    except OSError as exc:
         return {"parse_error": f"sched_getaffinity unavailable: {exc}"}
     return {
         "count": len(cpus),
