@@ -2183,7 +2183,7 @@ def _valid_outcome_row(row: Any, translation: float, arm: str) -> bool:
 
 def _valid_seed_payload(seed_payload: Any, seed: int, arm: str) -> bool:
     """A per-seed object's exact seed, row order, gain shape and censoring fields."""
-    if not isinstance(seed_payload, dict) or seed_payload.get("seed") != seed:
+    if not isinstance(seed_payload, dict) or not _exact_scalar(seed_payload.get("seed"), seed):
         return False
     rows = seed_payload.get("rows")
     if not isinstance(rows, list) or len(rows) != len(TRANSLATIONS_M):
@@ -2207,7 +2207,7 @@ def _valid_seed_payload(seed_payload: Any, seed: int, arm: str) -> bool:
         return False
     # Derived per-seed fields are not independent prose: they must regenerate exactly from
     # the row list under the registered censoring and curve functions.
-    return seed_payload == _seed_summary(seed, rows)
+    return _exact_json_equal(seed_payload, _seed_summary(seed, rows))
 
 
 def _arms_rows_valid(arms: Mapping[str, Any]) -> bool:
@@ -2232,7 +2232,7 @@ def _arms_rows_valid(arms: Mapping[str, Any]) -> bool:
                 recomputed = _summarise_arm(per_seed)
             except ArithmeticError:
                 return False
-            if payload != recomputed:
+            if not _exact_json_equal(payload, recomputed):
                 return False
     return True
 

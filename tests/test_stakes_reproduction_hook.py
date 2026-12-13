@@ -8,6 +8,7 @@ never write the artifact.
 
 from __future__ import annotations
 
+import hashlib
 import json
 import shutil
 import subprocess
@@ -215,9 +216,15 @@ def _fake_semantic_driver(monkeypatch: pytest.MonkeyPatch) -> list[list[str]]:
     monkeypatch.setattr(reproduce, "raft_checkpoint_preflight", lambda root: ([], passing_raft_checkpoint_preflight()))
     monkeypatch.setattr(replicate_semantic, "canonical_container_mismatches", lambda: [])
     monkeypatch.setattr(replicate_semantic, "canonical_cpu_mismatches", lambda: [])
-    monkeypatch.setattr(
-        replicate_semantic, "compare_artifact_files",
-        lambda reference, regenerated, spec: passing_semantic_comparison(byte_equal=False))
+    def fake_compare(reference: Path, regenerated: Path, spec: dict[str, object]) -> dict[str, object]:
+        comparison = passing_semantic_comparison(byte_equal=False)
+        comparison["reference"] = str(reference)
+        comparison["regenerated"] = str(regenerated)
+        if spec.get("derived_spread_consistency") is True:
+            comparison["derived_spread_consistency"] = "checked"
+        return comparison
+
+    monkeypatch.setattr(replicate_semantic, "compare_artifact_files", fake_compare)
 
     def fake_copy_tracked_tree(workspace: Path) -> dict[str, object]:
         for relative in reproduce.PROTECTED:
@@ -229,7 +236,30 @@ def _fake_semantic_driver(monkeypatch: pytest.MonkeyPatch) -> list[list[str]]:
         contract.write_bytes((ROOT / "scripts" / "semantic_reproduction_contract.json").read_bytes())
         commit = subprocess.check_output(["git", "rev-parse", "HEAD"], cwd=ROOT, text=True).strip()
         tree = subprocess.check_output(["git", "rev-parse", "HEAD^{tree}"], cwd=ROOT, text=True).strip()
-        return passing_input_custody(commit, tree)
+        custody = passing_input_custody(commit, tree)
+        committed = reproduce.committed_regular_entries(tree, "sha1")
+        entries = []
+        for custody_path in sorted(committed):
+            expected = committed[custody_path]
+            executable = expected["mode"] == "100755"
+            entries.append({
+                "archive_mode": "0755" if executable else "0644",
+                "git_mode": expected["mode"],
+                "git_object_id": expected["object_id"],
+                "mode": "0755" if executable else "0644",
+                "object_hash_verified": True,
+                "path": custody_path,
+                "sha256": "8" * 64,
+                "size": 1,
+            })
+        manifest = hashlib.sha256(
+            json.dumps(entries, sort_keys=True, separators=(",", ":")).encode()).hexdigest()
+        custody.update({
+            "entries": entries,
+            "input_manifest_sha256": manifest,
+            "tracked_file_count": len(entries),
+        })
+        return custody
 
     monkeypatch.setattr(reproduce, "copy_tracked_tree", fake_copy_tracked_tree)
     valid_record = passing_torch_preflight_record(synthetic_machine_fingerprint())

@@ -345,6 +345,9 @@ def test_pilot_scan_normalizes_invisible_format_and_unicode_whitespace() -> None
     assert validate.pilot_hits("docs/leak.md", "676\u034fpx".encode())
     assert validate.pilot_hits("docs/leak.md", b"676\x00px")
     assert validate.pilot_hits("docs/leak.md", b"676&#xfe00;px")
+    assert validate.pilot_hits("docs/leak.md", b"676\r\npx")
+    assert validate.pilot_hits("docs/leak.md", b"676  px")
+    assert validate.pilot_hits("docs/leak.md", b"120  pilot")
     assert validate.pilot_hits(
         "results/leak.json", '{"\\u0070airs_per_s": 1,'.encode())
     assert validate.pilot_hits(
@@ -413,3 +416,8 @@ def test_duplicate_allowlist_paths_are_malformed_control_input(
         lambda: (["docs/DECISIONS.md", validate.PILOT_ALLOWLIST, "results/old.json"], []))
     failures = validate.gate_no_pilot_value_in_tracked_tree()
     assert any("duplicates results/old.json" in failure for failure in failures)
+
+
+def test_yaml_explicit_keys_with_intervening_comment_lines_are_scanned() -> None:
+    assert validate.pilot_hits("docs/leak.yaml", b"?\n # comment\n pairs_per_s\n")
+    assert validate.pilot_hits("docs/leak.yaml", b"{?\n # comment\n pairs_per_s}")

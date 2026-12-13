@@ -915,3 +915,43 @@ def test_missing_image_identity_turns_a_byte_pass_into_typed_evidence_failure(
     assert any("immutable local image ID is absent" in failure
                for failure in execution_record["failures"])
     assert "protected headline artifacts reproduced exactly" not in capsys.readouterr().out
+
+
+def test_raft_dangling_symlink_is_refused_before_acquisition(
+        tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    import raft_checkpoint
+
+    cache = tmp_path / "cache"
+    target = raft_checkpoint.checkpoint_path(cache)
+    target.parent.mkdir(parents=True)
+    target.symlink_to(tmp_path / "missing-target")
+
+    def forbidden_urlopen(*_args: object, **_kwargs: object) -> object:
+        raise AssertionError("dangling cache symlink must not enter acquisition")
+
+    monkeypatch.setattr("urllib.request.urlopen", forbidden_urlopen)
+    refusals, record = raft_checkpoint.ensure_checkpoint(cache)
+
+    assert refusals
+    assert record["status"] == "not-regular-file"
+    assert record["acquisition"] == "refused-existing-invalid-cache-entry"
+
+
+def test_raft_oversized_checkpoint_read_is_bounded_before_rejection(
+        tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    import raft_checkpoint
+
+    payload = b"short checkpoint fixture"
+    monkeypatch.setattr(raft_checkpoint, "RAFT_CHECKPOINT_BYTES", len(payload))
+    monkeypatch.setattr(raft_checkpoint, "RAFT_CHECKPOINT_SHA256", hashlib.sha256(payload).hexdigest())
+    target = raft_checkpoint.checkpoint_path(tmp_path)
+    target.parent.mkdir(parents=True)
+    target.write_bytes(payload + b"extra")
+
+    refusals, record = raft_checkpoint.inspect_checkpoint(target)
+
+    assert refusals and "length exceeds" in refusals[0]
+    assert record["status"] == "mismatch"
+    assert record["sha256_computed"] is False
+    assert record["actual_bytes"] == len(payload) + len(b"extra")
+    assert "actual_sha256" not in record

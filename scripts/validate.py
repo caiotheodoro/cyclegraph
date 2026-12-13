@@ -499,18 +499,21 @@ _PILOT_YAML_EXPLICIT_KEY = re.compile(
     r"""^[ \t]*\?[ \t]+(?:[&!]\S+[ \t]+)*["']?(%s)["']?[ \t]*(?:\#[^\r\n]*)?\r?\n[ \t]*:""" % _PILOT_NAME,
     re.MULTILINE)
 _PILOT_YAML_EXPLICIT_MULTILINE_KEY = re.compile(
-    r"""^[ \t]*(?:-[ \t]+)*\?[ \t]*(?:\#[^\r\n]*)?\r?\n[ \t]+"""
+    r"""^[ \t]*(?:-[ \t]+)*\?[ \t]*(?:\#[^\r\n]*)?\r?\n"""
+    r"""(?:[ \t]*\#[^\r\n]*\r?\n)*[ \t]+"""
     r"""(?:[&!]\S+[ \t]+)*["']?(%s)["']?[ \t]*(?:\#[^\r\n]*)?(?:\r?\n[ \t]*:)?""" % _PILOT_NAME,
     re.MULTILINE)
 _PILOT_YAML_FLOW_EXPLICIT_KEY = re.compile(
-    r"""[{,][ \t\r\n]*\?[ \t\r\n]*(?:[&!]\S+[ \t\r\n]+)*["']?(%s)["']?[ \t\r\n]*:""" % _PILOT_NAME)
+    r"""[{,](?:[ \t]|\r?\n|\#[^\r\n]*(?:\r?\n|$))*\?(?:[ \t]|\r?\n|\#[^\r\n]*(?:\r?\n|$))*"""
+    r"""(?:[&!]\S+[ \t\r\n]+)*["']?(%s)["']?(?:[ \t]|\r?\n|\#[^\r\n]*(?:\r?\n|$))*:""" % _PILOT_NAME)
 # A bare explicit YAML key is still a key; its value is null. Treat null as a cell rather
 # than permitting a schema-shaped spelling to bypass a gate whose own contract counts nulls.
 _PILOT_YAML_EXPLICIT_NULL_KEY = re.compile(
     r"""^[ \t]*(?:-[ \t]+)*\?[ \t]+(?:[&!]\S+[ \t]+)*["']?(%s)["']?[ \t]*(?:\#[^\r\n]*)?$""" % _PILOT_NAME,
     re.MULTILINE)
 _PILOT_YAML_FLOW_EXPLICIT_NULL_KEY = re.compile(
-    r"""[{,][ \t\r\n]*\?[ \t\r\n]*(?:[&!]\S+[ \t\r\n]+)*["']?(%s)["']?[ \t\r\n]*(?=[,}])""" % _PILOT_NAME)
+    r"""[{,](?:[ \t]|\r?\n|\#[^\r\n]*(?:\r?\n|$))*\?(?:[ \t]|\r?\n|\#[^\r\n]*(?:\r?\n|$))*"""
+    r"""(?:[&!]\S+[ \t\r\n]+)*["']?(%s)["']?(?:[ \t]|\r?\n|\#[^\r\n]*(?:\r?\n|$))*(?=[,}])""" % _PILOT_NAME)
 _PILOT_YAML_ANCHORED_KEY = re.compile(
     r"""(?:^[ \t]*(?:-[ \t]+)*|[{,][ \t]*)(?:[&!][^\s,{}\[\]]+[ \t]+)+"""
     r"""["']?(%s)["']?[ \t]*:""" % _PILOT_NAME,
@@ -719,7 +722,7 @@ def _unicode_scan_text(text: str) -> tuple[str, str]:
                      if not _scan_invisible_character(character, strip_controls=False))
     figure_source = "".join(character for character in unescaped
                             if not _scan_invisible_character(character))
-    figure_text = "".join(" " if character.isspace() else character for character in figure_source)
+    figure_text = re.sub(r"\s+", " ", figure_source)
     return cfless, figure_text
 
 
@@ -837,7 +840,7 @@ def _plural_parenthetical_label_list_state(
         return False
     continued_validity = re.compile(
         r"\b(?:is|are|was|were|remains?|continues?|still)\s+"
-        r"(?:to\s+)?(?:still\s+)?(?:valid|correct|true|supported|holds?|stands?)\b", re.I)
+        r"(?:to\s+)?(?:still\s+)?(?:valid|correct|accurate|true|supported|holds?|stands?)\b", re.I)
     if continued_validity.search(trailing_after_list):
         return False
     selective = re.compile(
@@ -868,22 +871,32 @@ def _post_coupling_invalidates(window: str, start: int, number: str) -> bool:
     escaped = re.escape(number)
     negated_withdrawal = re.compile(
         rf"\b{escaped}\b[^.!?]{{0,100}}?\b(?:is|are|was|were)\s+"
-        r"(?:not|never|no\s+longer)(?:\s+\w+){0,2}?\s+(?:withdrawn|retracted)\b", re.I)
+        r"(?:\w+\s+){0,3}?(?:not|never|no\s+longer)(?:\s+\w+){0,2}?\s+(?:withdrawn|retracted)\b", re.I)
     if negated_withdrawal.search(trailing):
         return True
     reverse_order_denial = re.compile(
         rf"\b(?:not|never)\s+(?:withdrawn|retracted)\s*:\s*{escaped}\b", re.I)
     if reverse_order_denial.search(trailing):
         return True
+    rescission = re.compile(
+        rf"\b(?:withdrawal|retraction)\s+of\s+{escaped}\b[^.!?]{{0,60}}?"
+        r"\b(?:is|are|was|were)?\s*(?:rescinded|reversed|cancelled|canceled|withdrawn|retracted)\b", re.I)
+    if rescission.search(trailing):
+        return True
+    direct_verb_negation = re.compile(
+        rf"\b(?:does|do|did|has|have|had)\s+(?:\w+\s+){{0,2}}?not(?:\s+\w+){{0,2}}?"
+        rf"\s+(?:withdraw|retract)s?\s+{escaped}\b", re.I)
+    if direct_verb_negation.search(trailing):
+        return True
     labelled_validity = re.compile(
         rf"\b{escaped}\b[^.!?]{{0,100}}?\b(?:is|are|was|were|remains?|continues?|still)\s+"
-        r"(?:to\s+)?(?:still\s+)?(?:valid|correct|true|supported|holds?|stands?)\b", re.I)
+        r"(?:\w+\s+){0,3}?(?:to\s+)?(?:still\s+)?(?:valid|correct|accurate|true|supported|holds?|stands?)\b", re.I)
     if labelled_validity.search(trailing):
         return True
     unlabelled_validity = re.compile(
         r"\b(?:it|this|that|the\s+(?:claim|statement|row|mechanism))\b[^.!?]{0,100}?"
         r"\b(?:is|are|was|were|remains?|continues?|still)\s+"
-        r"(?:to\s+)?(?:still\s+)?(?:valid|correct|true|supported|holds?|stands?)\b", re.I)
+        r"(?:\w+\s+){0,3}?(?:to\s+)?(?:still\s+)?(?:valid|correct|accurate|true|supported|holds?|stands?)\b", re.I)
     return unlabelled_validity.search(trailing) is not None
 
 
@@ -1023,7 +1036,9 @@ def _withdrawal_excuses(label: str, window: str) -> bool:
             if re.search(
                     r"\b(?:hypothetically|conditionally|partially|perhaps|possibly|"
                     r"potentially|would|could|might|may|will|shall|should|can)\b|"
-                    r"\b(?:plans?|intends?|expects?|proposes?)\s+to\b", sentence_span, re.I):
+                    r"\b(?:plans?|intends?|expects?|proposes?|means?|aims?|hopes?)\s+to\b|"
+                    r"\b(?:going|about)\s+to\b|"
+                    r"\bis\s+to\b|\b(?:scheduled|due|set)\s+to\b", sentence_span, re.I):
                 continue
             sentence_labels = re.findall(r"\bR\d+\b", sentence_span)
             if len(sentence_labels) != len(set(sentence_labels)):

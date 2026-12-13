@@ -139,18 +139,32 @@ def _inspect_checkpoint_once(
             record["status"] = "not-regular-file"
             return ["RAFT checkpoint did not open as a regular file"], record, None
         with os.fdopen(fd, "rb", closefd=False) as handle:
-            data = handle.read()
+            # The admission decision needs at most one byte beyond the registered length.
+            # Do not buffer an arbitrarily large hostile cache object before rejecting it.
+            data = handle.read(RAFT_CHECKPOINT_BYTES + 1)
     except OSError as exc:
         record["status"] = "unreadable"
         return [f"RAFT checkpoint cannot be read before model construction: {exc}"], record, None
     finally:
         os.close(fd)
+    if len(data) > RAFT_CHECKPOINT_BYTES:
+        record.update({
+            "status": "mismatch",
+            "actual_bytes": max(opened.st_size, len(data)),
+            "sha256_computed": False,
+            "sha256_not_computed_reason": "length already exceeds the registered checkpoint length",
+            "verified_before_model_construction": False,
+        })
+        return [
+            f"RAFT checkpoint length exceeds registered {RAFT_CHECKPOINT_BYTES} bytes"
+        ], record, None
     sha256 = hashlib.sha256(data).hexdigest()
     verified = sha256 == RAFT_CHECKPOINT_SHA256 and len(data) == RAFT_CHECKPOINT_BYTES
     record.update({
         "status": "pass" if verified else "mismatch",
         "actual_sha256": sha256,
         "actual_bytes": len(data),
+        "sha256_computed": True,
         "verified_before_model_construction": verified,
     })
     if len(data) != RAFT_CHECKPOINT_BYTES:
@@ -159,7 +173,7 @@ def _inspect_checkpoint_once(
     if sha256 != RAFT_CHECKPOINT_SHA256:
         refusals.append(
             f"RAFT checkpoint sha256 is {sha256}, not registered {RAFT_CHECKPOINT_SHA256}")
-    return refusals, record, data
+    return refusals, record, data if verified else None
 
 
 def inspect_checkpoint(
@@ -270,8 +284,8 @@ def ensure_checkpoint(cache_root: Path) -> tuple[list[str], dict[str, object]]:
     if not refusals:
         record["acquisition"] = "already-present-verified"
         return [], record
-    if path.exists():
-        record["acquisition"] = "refused-existing-mismatch"
+    if record.get("status") != "absent":
+        record["acquisition"] = "refused-existing-invalid-cache-entry"
         return refusals, record
 
     try:

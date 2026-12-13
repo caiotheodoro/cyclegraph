@@ -10,7 +10,7 @@ import subprocess
 import sys
 from collections.abc import Callable
 from pathlib import Path
-from typing import Any
+from typing import Any, cast
 
 import pytest
 
@@ -27,6 +27,7 @@ import canonical_numeric_runtime as canonical_runtime  # noqa: E402
 from tests.machine_fixtures import (  # noqa: E402
     canonical_runtime_corroboration_pass,
     passing_package_wheel_identities,
+    passing_torch_preflight_record,
     synthetic_machine_fingerprint,
 )
 from protected_outputs import (  # noqa: E402
@@ -480,6 +481,7 @@ class _MachineEvidenceSource:
         "scripts/measure_flow_gain_seeds.py": {"object_id": "e" * 40},
         "scripts/raft_checkpoint.py": {"object_id": "f" * 40},
         "scripts/canonical_numeric_runtime.py": {"object_id": "0" * 40},
+        "scripts/canonical_numeric_probe_contract.json": {"object_id": "7" * 40},
         "scripts/reproduction_evidence.py": {"object_id": "1" * 40},
         "scripts/host_fingerprint.py": {"object_id": "2" * 40},
         "scripts/semantic_reproduction_contract.json": {"object_id": "3" * 40},
@@ -577,17 +579,22 @@ def _complete_lane_record(monkeypatch: pytest.MonkeyPatch, lane: str) -> dict[st
     report = reproduction_evidence.machine_class_evidence(
         lane, reproduction_evidence.source_identity(_MachineEvidenceSource()))
     fingerprint = synthetic_machine_fingerprint()
-    entry = {
-        "archive_mode": "0644",
-        "git_mode": "100644",
-        "git_object_id": "7" * 40,
-        "mode": "0644",
-        "object_hash_verified": True,
-        "path": "input.py",
-        "sha256": "8" * 64,
-        "size": 1,
-    }
-    entries = [entry]
+    custody_entries = []
+    custody_paths = sorted(set(_MachineEvidenceSource.entries) | {"input.py"})
+    for custody_path in custody_paths:
+        object_id = (_MachineEvidenceSource.entries.get(custody_path, {}).get("object_id")
+                     or "7" * 40)
+        custody_entries.append({
+            "archive_mode": "0644",
+            "git_mode": "100644",
+            "git_object_id": object_id,
+            "mode": "0644",
+            "object_hash_verified": True,
+            "path": custody_path,
+            "sha256": "8" * 64,
+            "size": 1,
+        })
+    entries = custody_entries
     manifest = hashlib.sha256(json.dumps(entries, sort_keys=True, separators=(",", ":")).encode()).hexdigest()
     custody = {
         "archive_bytes": 100,
@@ -601,7 +608,7 @@ def _complete_lane_record(monkeypatch: pytest.MonkeyPatch, lane: str) -> dict[st
         "method": "git archive HEAD",
         "object_format": "sha1",
         "replacement_objects_disabled": True,
-        "tracked_file_count": 1,
+        "tracked_file_count": len(entries),
         "untracked_files_copied": False,
         "working_tree_bytes_copied": False,
     }
@@ -614,6 +621,7 @@ def _complete_lane_record(monkeypatch: pytest.MonkeyPatch, lane: str) -> dict[st
         "expected_artifact_sha256": "01064c6dba73b0fc9fc8edf772248560a00a3acfd62ac6677e9eeebad9680e27",
         "registered_bytes": 4006189,
         "registered_sha256": "01064c6dba73b0fc9fc8edf772248560a00a3acfd62ac6677e9eeebad9680e27",
+        "sha256_computed": True,
         "status": "pass",
         "verified_before_model_construction": True,
     }
@@ -684,9 +692,9 @@ def _complete_lane_record(monkeypatch: pytest.MonkeyPatch, lane: str) -> dict[st
         "diagnostics": [],
         "failures": [],
         "movements": [],
-        "reference": "/work/results/x.json",
+        "reference": "/work/results/flow_gain_seeds.json",
         "reference_sha256": "1" * 64,
-        "regenerated": "/tmp/results/x.json",
+        "regenerated": "/tmp/results/flow_gain_seeds.json",
         "regenerated_sha256": "1" * 64,
         "verdict": "pass",
     }
@@ -699,54 +707,9 @@ def _complete_lane_record(monkeypatch: pytest.MonkeyPatch, lane: str) -> dict[st
             "strict_clean_tree_required": True,
             "untracked_nonignored_files_refused": True,
         },
-        "contract_sha256": "2" * 64,
+        "contract_sha256": "a19c07b93d365a918fbd0bea30684628b0950896166dc958d6eea05f96f42d4c",
         "contract_source": "committed-input extraction",
-        "torch_preflight": {
-            "contract_sha256": "3" * 64,
-            "exact_contract": {
-                "match": True,
-                "mode": "semantic-diagnostic",
-                "numerical_output_hash_mismatches": [],
-                "what_this_is": "probe provenance",
-            },
-            "host_fingerprint": copy.deepcopy(fingerprint),
-            "schema_version": 1,
-            "torch_component_diagnostics": {
-                "components": {
-                    name: {"output_bytes": 1, "output_sha256": "5" * 64}
-                    for name in ("arithmetic", "convolution", "gemm_reduction", "interpolation")
-                },
-                "purpose": "diagnostic",
-            },
-            "torch_probe_manifest": {
-                "contract_path": "scripts/canonical_numeric_probe_contract.json",
-                "contract_sha256": "6" * 64,
-                "probes": {
-                    "torch_kernels": {
-                        "input_bytes": 1,
-                        "input_schema": {
-                            "cases": ["fixed probe"],
-                            "construction": "fixed tensors",
-                            "not_a_full_raft_inference_probe": True,
-                        },
-                        "input_sha256": "7" * 64,
-                        "output_bytes": 1,
-                        "output_descriptors": [{
-                            "dtype": "float32",
-                            "endianness": "little",
-                            "memory_order": "C",
-                            "nan_rule": "exact output bytes; NaN payload bits are preserved and never float-compared",
-                            "shape": [1],
-                        }],
-                        "output_sha256": "8" * 64,
-                    },
-                },
-                "schema_version": 1,
-            },
-            "torch_version": "fixture",
-            "verdict": "pass",
-            "what_this_is": "preflight",
-        },
+        "torch_preflight": passing_torch_preflight_record(copy.deepcopy(fingerprint)),
         "probe_exact_contract_provenance": {
             "artifact_probe_hash_diagnostics": [],
             "torch_preflight_exact_contract_match": True,
@@ -755,15 +718,40 @@ def _complete_lane_record(monkeypatch: pytest.MonkeyPatch, lane: str) -> dict[st
             "what_this_is": "probe provenance",
         },
         "semantic_comparisons": {
-            "results/flow_gain_seeds.json": copy.deepcopy(comparison_row),
-            "results/flow_gain_seed_intervals.json": copy.deepcopy(comparison_row),
+            "results/flow_gain_seeds.json": {
+                **copy.deepcopy(comparison_row),
+                "derived_spread_consistency": "checked",
+            },
+            "results/flow_gain_seed_intervals.json": {
+                **copy.deepcopy(comparison_row),
+                "reference": "/work/results/flow_gain_seed_intervals.json",
+                "regenerated": "/tmp/results/flow_gain_seed_intervals.json",
+            },
         },
         "downstream_byte_provenance": {
-            "paper/generated/numbers.tex": {
+            path: {
                 "byte_equal": True,
                 "reference_sha256": "4" * 64,
                 "regenerated_sha256": "4" * 64,
-            },
+            }
+            for path in (
+                ".zenodo.json",
+                "docs/assets/fig-flow-gain-dark.svg",
+                "docs/assets/fig-flow-gain-light.svg",
+                "paper/generated/fig_fine_width.tex",
+                "paper/generated/fig_flowfield.tex",
+                "paper/generated/fig_gain_v2.tex",
+                "paper/generated/fig_geometry.tex",
+                "paper/generated/fig_sweeps.tex",
+                "paper/generated/numbers.tex",
+                "paper/generated/tab_card.tex",
+                "paper/generated/tab_estimators.tex",
+                "paper/generated/tab_field.tex",
+                "paper/generated/tab_floor.tex",
+                "paper/generated/tab_hal.tex",
+                "paper/generated/tab_sweeps.tex",
+                "paper/generated/tab_width.tex",
+            )
         },
         "downstream_consistency": {
             "failures": [],
@@ -797,6 +785,23 @@ def test_full_lane_record_schema_rejects_garbled_operational_custody(
         assert reproduction_evidence.machine_class_evidence_failures(
             mutant, reproduction_evidence.BYTE_REPRODUCTION_LANE)
 
+    inconsistent_duration = copy.deepcopy(byte_positive)
+    inconsistent_commands = cast(list[dict[str, Any]], inconsistent_duration["commands"])
+    inconsistent_commands[0]["duration_seconds"] = 5.0
+    assert any("extends beyond" in failure for failure in
+               reproduction_evidence.machine_class_evidence_failures(
+                   inconsistent_duration, reproduction_evidence.BYTE_REPRODUCTION_LANE))
+
+    out_of_order = copy.deepcopy(byte_positive)
+    ordered_commands = cast(list[dict[str, Any]], out_of_order["commands"])
+    second = copy.deepcopy(ordered_commands[0])
+    second["started_at_utc"] = "2026-12-13T00:00:00Z"
+    ordered_commands[0]["started_at_utc"] = "2026-12-13T00:00:01Z"
+    ordered_commands.append(second)
+    assert any("execution order" in failure for failure in
+               reproduction_evidence.machine_class_evidence_failures(
+                   out_of_order, reproduction_evidence.BYTE_REPRODUCTION_LANE))
+
     semantic_positive = _complete_lane_record(
         monkeypatch, reproduction_evidence.SEMANTIC_REPLICATION_LANE)
     for key in ("torch_preflight", "probe_exact_contract_provenance", "semantic_comparisons",
@@ -805,6 +810,188 @@ def test_full_lane_record_schema_rejects_garbled_operational_custody(
         mutant[key] = "garbage"
         assert reproduction_evidence.machine_class_evidence_failures(
             mutant, reproduction_evidence.SEMANTIC_REPLICATION_LANE)
+
+
+def test_semantic_exact_probe_diagnostic_provenance_is_closed_and_consistent(
+        monkeypatch: pytest.MonkeyPatch) -> None:
+    """Semantic exact-kernel mismatch is diagnostic only with closed consistent provenance."""
+    import reproduction_evidence
+
+    lane = reproduction_evidence.SEMANTIC_REPLICATION_LANE
+    positive = _complete_lane_record(monkeypatch, lane)
+    reference_probe = cast(dict[str, Any], positive["torch_preflight"])["torch_probe_manifest"]
+    reference_hash = cast(dict[str, Any], cast(dict[str, Any], reference_probe)["probes"])[
+        "torch_kernels"]["output_sha256"]
+    mutated_hash = "a" * 64 if reference_hash != "a" * 64 else "b" * 64
+    mismatch = {
+        "probe": "torch_kernels",
+        "key": "output_sha256",
+        "expected": reference_hash,
+        "actual": mutated_hash,
+    }
+    diagnostic = copy.deepcopy(positive)
+    torch_preflight = diagnostic["torch_preflight"]
+    provenance = diagnostic["probe_exact_contract_provenance"]
+    assert isinstance(torch_preflight, dict) and isinstance(provenance, dict)
+    torch_preflight["verdict"] = "proceed-with-exact-mismatch"
+    probe_manifest = cast(dict[str, Any], torch_preflight["torch_probe_manifest"])
+    probes = cast(dict[str, Any], probe_manifest["probes"])
+    cast(dict[str, Any], probes["torch_kernels"])["output_sha256"] = mutated_hash
+    exact = torch_preflight["exact_contract"]
+    assert isinstance(exact, dict)
+    exact["match"] = False
+    exact["numerical_output_hash_mismatches"] = [copy.deepcopy(mismatch)]
+    provenance["torch_preflight_verdict"] = "proceed-with-exact-mismatch"
+    provenance["torch_preflight_exact_contract_match"] = False
+    provenance["torch_preflight_numerical_output_hash_mismatches"] = [copy.deepcopy(mismatch)]
+    assert reproduction_evidence.machine_class_evidence_failures(diagnostic, lane) == []
+
+    malformed = copy.deepcopy(diagnostic)
+    malformed_preflight = cast(dict[str, Any], malformed["torch_preflight"])
+    malformed_exact = cast(dict[str, Any], malformed_preflight["exact_contract"])
+    malformed_exact["numerical_output_hash_mismatches"] = [{"key": "output_sha256"}]
+    assert reproduction_evidence.machine_class_evidence_failures(malformed, lane)
+
+    inconsistent = copy.deepcopy(diagnostic)
+    inconsistent_provenance = cast(
+        dict[str, Any], inconsistent["probe_exact_contract_provenance"])
+    inconsistent_provenance["torch_preflight_numerical_output_hash_mismatches"] = []
+    assert reproduction_evidence.machine_class_evidence_failures(inconsistent, lane)
+
+    contradictory_pass = copy.deepcopy(positive)
+    contradictory_preflight = cast(dict[str, Any], contradictory_pass["torch_preflight"])
+    contradictory_exact = cast(dict[str, Any], contradictory_preflight["exact_contract"])
+    contradictory_exact["numerical_output_hash_mismatches"] = [copy.deepcopy(mismatch)]
+    assert reproduction_evidence.machine_class_evidence_failures(contradictory_pass, lane)
+
+    empty_component = copy.deepcopy(positive)
+    empty_preflight = cast(dict[str, Any], empty_component["torch_preflight"])
+    empty_diagnostics = cast(dict[str, Any], empty_preflight["torch_component_diagnostics"])
+    empty_components = cast(dict[str, Any], empty_diagnostics["components"])
+    empty_arithmetic = cast(dict[str, Any], empty_components["arithmetic"])
+    empty_arithmetic["output_bytes"] = 0
+    assert reproduction_evidence.machine_class_evidence_failures(empty_component, lane)
+
+
+def test_full_semantic_lane_payloads_are_closed_to_producer_shapes(
+        monkeypatch: pytest.MonkeyPatch) -> None:
+    """List-valued semantic custody rows are typed producer rows, not arbitrary JSON arrays."""
+    import reproduction_evidence
+
+    lane = reproduction_evidence.SEMANTIC_REPLICATION_LANE
+    positive = _complete_lane_record(monkeypatch, lane)
+    assert reproduction_evidence.machine_class_evidence_failures(positive, lane) == []
+
+    wrong_torch_schema = copy.deepcopy(positive)
+    wrong_preflight = cast(dict[str, Any], wrong_torch_schema["torch_preflight"])
+    wrong_preflight["schema_version"] = 0
+    assert reproduction_evidence.machine_class_evidence_failures(wrong_torch_schema, lane)
+
+    bad_artifact_diagnostics = copy.deepcopy(positive)
+    bad_provenance = cast(dict[str, Any], bad_artifact_diagnostics["probe_exact_contract_provenance"])
+    bad_provenance["artifact_probe_hash_diagnostics"] = ["garbage"]
+    assert reproduction_evidence.machine_class_evidence_failures(bad_artifact_diagnostics, lane)
+
+    for key in ("diagnostics", "movements"):
+        bad_comparison = copy.deepcopy(positive)
+        comparisons = cast(dict[str, Any], bad_comparison["semantic_comparisons"])
+        seeds_row = cast(dict[str, Any], comparisons["results/flow_gain_seeds.json"])
+        seeds_row[key] = ["garbage"]
+        assert reproduction_evidence.machine_class_evidence_failures(bad_comparison, lane)
+
+    unrelated_downstream = copy.deepcopy(positive)
+    unrelated_downstream["downstream_byte_provenance"] = {
+        "unrelated": {
+            "byte_equal": True,
+            "reference_sha256": "4" * 64,
+            "regenerated_sha256": "4" * 64,
+        },
+    }
+    assert reproduction_evidence.machine_class_evidence_failures(unrelated_downstream, lane)
+
+    missing_spread = copy.deepcopy(positive)
+    missing_comparisons = cast(dict[str, Any], missing_spread["semantic_comparisons"])
+    missing_seeds = cast(dict[str, Any], missing_comparisons["results/flow_gain_seeds.json"])
+    del missing_seeds["derived_spread_consistency"]
+    assert reproduction_evidence.machine_class_evidence_failures(missing_spread, lane)
+
+    unexpected_spread = copy.deepcopy(positive)
+    unexpected_comparisons = cast(dict[str, Any], unexpected_spread["semantic_comparisons"])
+    intervals_row = cast(dict[str, Any], unexpected_comparisons["results/flow_gain_seed_intervals.json"])
+    intervals_row["derived_spread_consistency"] = "checked"
+    assert reproduction_evidence.machine_class_evidence_failures(unexpected_spread, lane)
+
+
+def test_semantic_movement_rows_must_recompute_their_reported_difference(
+        monkeypatch: pytest.MonkeyPatch) -> None:
+    """A tolerated movement row may not carry inconsistent arithmetic."""
+    import reproduction_evidence
+
+    lane = reproduction_evidence.SEMANTIC_REPLICATION_LANE
+    positive = _complete_lane_record(monkeypatch, lane)
+    contract = json.loads((ROOT / "scripts/semantic_reproduction_contract.json").read_text())
+    movement_rule = next(
+        rule for rule in contract["artifacts"]["results/flow_gain_seeds.json"]["rules"]
+        if rule["rule"] == "quantized")
+    movement = {
+        "json_path": movement_rule["pattern"].replace("*", "x"),
+        "reference": 1.0,
+        "regenerated": 1.0005,
+        "abs_difference": 0.0005,
+        "tolerance": movement_rule["tolerance"],
+    }
+    comparisons = cast(dict[str, Any], positive["semantic_comparisons"])
+    seeds_row = cast(dict[str, Any], comparisons["results/flow_gain_seeds.json"])
+    seeds_row["movements"] = [copy.deepcopy(movement)]
+    assert reproduction_evidence.machine_class_evidence_failures(positive, lane) == []
+
+    inconsistent = copy.deepcopy(positive)
+    inconsistent_comparisons = cast(dict[str, Any], inconsistent["semantic_comparisons"])
+    inconsistent_row = cast(dict[str, Any], inconsistent_comparisons["results/flow_gain_seeds.json"])
+    movement["abs_difference"] = 0.2
+    inconsistent_row["movements"] = [movement]
+    assert any("movements are malformed" in failure for failure in
+               reproduction_evidence.machine_class_evidence_failures(inconsistent, lane))
+
+
+def test_input_custody_executable_mode_class_is_internally_consistent(
+        monkeypatch: pytest.MonkeyPatch) -> None:
+    """Committed executable class, archive mode and extracted mode may not diverge."""
+    import hashlib
+
+    import reproduction_evidence
+
+    lane = reproduction_evidence.BYTE_REPRODUCTION_LANE
+    positive = _complete_lane_record(monkeypatch, lane)
+    assert reproduction_evidence.machine_class_evidence_failures(positive, lane) == []
+    mutant = copy.deepcopy(positive)
+    custody = cast(dict[str, Any], mutant["input_custody"])
+    entries = cast(list[dict[str, Any]], custody["entries"])
+    entries[0]["git_mode"] = "100755"
+    assert any("modes are internally inconsistent" in failure for failure in
+               reproduction_evidence.machine_class_evidence_failures(mutant, lane))
+
+    mismatched = copy.deepcopy(positive)
+    mismatched_custody = cast(dict[str, Any], mismatched["input_custody"])
+    mismatched_entries = cast(list[dict[str, Any]], mismatched_custody["entries"])
+    for entry in mismatched_entries:
+        if entry["path"] == "scripts/reproduce.py":
+            entry["git_object_id"] = "0" * 40
+            break
+    mismatched_custody["input_manifest_sha256"] = hashlib.sha256(
+        json.dumps(mismatched_entries, sort_keys=True, separators=(",", ":")).encode()).hexdigest()
+    assert any("object identity disagrees" in failure for failure in
+               reproduction_evidence.machine_class_evidence_failures(mismatched, lane))
+
+    omitted = copy.deepcopy(positive)
+    omitted_custody = cast(dict[str, Any], omitted["input_custody"])
+    omitted_entries = cast(list[dict[str, Any]], omitted_custody["entries"])
+    omitted_entries[:] = [entry for entry in omitted_entries if entry["path"] != "scripts/reproduce.py"]
+    omitted_custody["tracked_file_count"] = len(omitted_entries)
+    omitted_custody["input_manifest_sha256"] = hashlib.sha256(
+        json.dumps(omitted_entries, sort_keys=True, separators=(",", ":")).encode()).hexdigest()
+    assert any("omits a custody-input blob path" in failure for failure in
+               reproduction_evidence.machine_class_evidence_failures(omitted, lane))
 
 
 def test_malformed_image_config_types_are_redacted_not_emitted(
@@ -1243,6 +1430,8 @@ def test_machine_class_evidence_rejects_internal_identity_inconsistencies(
         lambda mutant: mutant["environment_identity"]["host_fingerprint"]["kernel"].update(
             {"system": "Darwin"}),
         lambda mutant: mutant["environment_identity"]["host_fingerprint"].update(
+            {"canonical_container_marker": "absent"}),
+        lambda mutant: mutant["environment_identity"]["host_fingerprint"].update(
             {"canonical_container_marker": {"image": "wrong-image", "platform": "linux/amd64",
                                             "python": "3.11.18", "glibc": "2.36"}}),
         lambda mutant: mutant["environment_identity"]["host_fingerprint"].update(
@@ -1277,3 +1466,100 @@ def test_machine_class_evidence_rejects_internal_identity_inconsistencies(
         nested = [nested]
     deep_rootfs["image_identity"]["local_image_rootfs"]["Layers"].append(nested)
     assert reproduction_evidence.machine_class_evidence_failures(deep_rootfs, lane)
+
+
+def test_machine_class_evidence_rejects_impossible_cpu_topology(
+        monkeypatch: pytest.MonkeyPatch) -> None:
+    import reproduction_evidence
+
+    _pin_machine_image_identity(monkeypatch)
+    report = reproduction_evidence.machine_class_evidence(
+        reproduction_evidence.BYTE_REPRODUCTION_LANE,
+        reproduction_evidence.source_identity(_MachineEvidenceSource()))
+    lane = reproduction_evidence.BYTE_REPRODUCTION_LANE
+    assert reproduction_evidence.machine_class_evidence_failures(report, lane) == []
+
+    affinity_overflow = copy.deepcopy(report)
+    affinity_overflow["environment_identity"]["host_fingerprint"]["affinity"]["count"] = 2
+    assert any("affinity" in failure and "processor" in failure
+               for failure in reproduction_evidence.machine_class_evidence_failures(
+                   affinity_overflow, lane))
+
+    omitted_first = copy.deepcopy(report)
+    cpu = omitted_first["environment_identity"]["host_fingerprint"]["cpu"]
+    cpu["homogeneous_identity"] = False
+    cpu["heterogeneous_identity_fields"] = {"vendor_id": ["Other", "Zzz"]}
+    assert any("first processor" in failure
+               for failure in reproduction_evidence.machine_class_evidence_failures(
+                   omitted_first, lane))
+
+
+def test_semantic_lane_internal_digests_and_byte_equality_must_be_consistent(
+        monkeypatch: pytest.MonkeyPatch) -> None:
+    import reproduction_evidence
+
+    lane = reproduction_evidence.SEMANTIC_REPLICATION_LANE
+    record = _complete_lane_record(monkeypatch, lane)
+    assert reproduction_evidence.machine_class_evidence_failures(record, lane) == []
+
+    mutations: list[Callable[[dict[str, Any]], None]] = [
+        lambda mutant: mutant["torch_preflight"]["torch_probe_manifest"].update(
+            {"contract_sha256": "7" * 64}),
+        lambda mutant: mutant["semantic_comparisons"]["results/flow_gain_seeds.json"].update(
+            {"byte_equal": False}),
+        lambda mutant: mutant["semantic_comparisons"]["results/flow_gain_seeds.json"].update(
+            {"byte_equal": True, "regenerated_sha256": "2" * 64}),
+        lambda mutant: mutant["downstream_byte_provenance"][".zenodo.json"].update(
+            {"byte_equal": False}),
+        lambda mutant: mutant["downstream_byte_provenance"][".zenodo.json"].update(
+            {"byte_equal": True, "regenerated_sha256": "5" * 64}),
+    ]
+    for mutate in mutations:
+        mutant = copy.deepcopy(record)
+        mutate(mutant)
+        assert reproduction_evidence.machine_class_evidence_failures(mutant, lane)
+
+
+def test_semantic_probe_artifact_diagnostics_must_match_comparison_rows(
+        monkeypatch: pytest.MonkeyPatch) -> None:
+    import reproduction_evidence
+
+    lane = reproduction_evidence.SEMANTIC_REPLICATION_LANE
+    record = _complete_lane_record(monkeypatch, lane)
+    contract = json.loads((ROOT / "scripts/semantic_reproduction_contract.json").read_text())
+    diagnostic_rule = next(
+        rule for rule in contract["artifacts"]["results/flow_gain_seeds.json"]["rules"]
+        if rule["rule"] == "diagnostic")
+    diagnostic = {
+        "classification": "exact numerical probe output-byte provenance; not a measurement value",
+        "json_path": diagnostic_rule["pattern"].replace("*", "torch_kernels"),
+        "justification": diagnostic_rule["justification"],
+        "reference": "1" * 64,
+        "regenerated": "2" * 64,
+    }
+    comparisons = cast(dict[str, Any], record["semantic_comparisons"])
+    seeds_row = cast(dict[str, Any], comparisons["results/flow_gain_seeds.json"])
+    seeds_row["diagnostics"] = [copy.deepcopy(diagnostic)]
+    provenance = cast(dict[str, Any], record["probe_exact_contract_provenance"])
+    provenance["artifact_probe_hash_diagnostics"] = [
+        {"artifact": "results/flow_gain_seeds.json", **copy.deepcopy(diagnostic)}]
+    assert reproduction_evidence.machine_class_evidence_failures(record, lane) == []
+
+    omitted = copy.deepcopy(record)
+    omitted_provenance = cast(dict[str, Any], omitted["probe_exact_contract_provenance"])
+    omitted_provenance["artifact_probe_hash_diagnostics"] = []
+    assert any("artifact diagnostics are inconsistent" in failure
+               for failure in reproduction_evidence.machine_class_evidence_failures(omitted, lane))
+
+    altered = copy.deepcopy(record)
+    altered_provenance = cast(dict[str, Any], altered["probe_exact_contract_provenance"])
+    altered_rows = cast(list[dict[str, Any]], altered_provenance["artifact_probe_hash_diagnostics"])
+    altered_rows[0]["regenerated"] = "3" * 64
+    assert reproduction_evidence.machine_class_evidence_failures(altered, lane)
+
+    missing_source = copy.deepcopy(record)
+    missing_comparisons = cast(dict[str, Any], missing_source["semantic_comparisons"])
+    missing_row = cast(dict[str, Any], missing_comparisons["results/flow_gain_seeds.json"])
+    missing_row["diagnostics"] = []
+    assert any("artifact diagnostics are inconsistent" in failure
+               for failure in reproduction_evidence.machine_class_evidence_failures(missing_source, lane))

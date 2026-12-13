@@ -1526,6 +1526,14 @@ def _first_row(payload: dict[str, Any], arm: str = "gmflow") -> dict[str, Any]:
     ("renderer arm missing", lambda p: p["arms"]["gmflow"].pop("v2"), "row-level"),
     ("arm summary drift", lambda p: p["arms"]["gmflow"]["v1"]["by_displacement"][0].update({
         "mean": 0.0}), "row-level"),
+    ("float seed identity laundering", lambda p: p["arms"]["gmflow"]["v1"]["per_seed"][0].update(
+        {"seed": float(p["arms"]["gmflow"]["v1"]["per_seed"][0]["seed"])}), "row-level"),
+    ("float displacement count laundering", lambda p: p["arms"]["gmflow"]["v1"][
+        "by_displacement"][0].update({"n_valid": 20.0}), "row-level"),
+    ("float summary count laundering", lambda p: p["arms"]["gmflow"]["v1"]["knee_px"].update(
+        {"n": 20.0}), "row-level"),
+    ("float runtime count laundering", lambda p: p["arms"]["gmflow"]["v1"][
+        "estimator_runtime_s"].update({"n_cases": 180.0}), "row-level"),
     ("registration mismatch", lambda p: p["registration"].update({"runner_head_commit": "2" * 40}),
      "registration commit binding"),
     ("freeze-registration mismatch", lambda p: p["freeze"].update({"target_commit": "2" * 40}),
@@ -3074,3 +3082,26 @@ def test_finite_recomputation_overflow_is_a_typed_schema_failure() -> None:
     failures = prior.check_artifact(payload)
     assert failures
     assert any("row-level" in failure or "audit error" in failure for failure in failures), failures
+
+
+def test_seed_payload_rejects_boolean_and_float_count_type_laundering() -> None:
+    seed_payload = _schema_seed_payload(prior.HELDOUT_SEEDS[0], "gmflow")
+    rows = cast(list[dict[str, Any]], seed_payload["rows"])
+    rows[0].update({
+        "flow_returned_none": True,
+        "recovered_px": None,
+        "gain": None,
+        "endpoint_error_px": None,
+        "abstention_reason": "schema fixture abstention",
+    })
+    valid = prior._seed_summary(prior.HELDOUT_SEEDS[0], rows)
+    assert valid["n_abstained"] == 1
+    assert prior._valid_seed_payload(valid, prior.HELDOUT_SEEDS[0], "gmflow")
+
+    boolean_count = copy.deepcopy(valid)
+    boolean_count["n_abstained"] = True
+    assert not prior._valid_seed_payload(boolean_count, prior.HELDOUT_SEEDS[0], "gmflow")
+
+    float_count = copy.deepcopy(valid)
+    float_count["n_abstained"] = 1.0
+    assert not prior._valid_seed_payload(float_count, prior.HELDOUT_SEEDS[0], "gmflow")

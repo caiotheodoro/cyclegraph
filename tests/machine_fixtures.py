@@ -2,12 +2,16 @@
 
 from __future__ import annotations
 
+import copy
 from collections.abc import Iterable
+from pathlib import Path
 from typing import Any
 
 
 def synthetic_machine_fingerprint() -> dict[str, Any]:
     """A closed-shape sanitized Linux-like fingerprint, with no host-specific dependency."""
+    from canonical_numeric_runtime import CANONICAL_CONTAINER
+
     return {
         "schema_version": 2,
         "what_this_is": "synthetic machine identity fixture",
@@ -32,7 +36,7 @@ def synthetic_machine_fingerprint() -> dict[str, Any]:
         }]},
         "kernel": {"system": "Linux", "release": "fixture", "machine": "x86_64"},
         "python": "3.11.18",
-        "canonical_container_marker": "absent",
+        "canonical_container_marker": dict(CANONICAL_CONTAINER),
     }
 
 
@@ -76,6 +80,7 @@ def passing_raft_checkpoint_preflight() -> dict[str, Any]:
         "expected_artifact_sha256": digest,
         "registered_bytes": 4006189,
         "registered_sha256": digest,
+        "sha256_computed": True,
         "status": "pass",
         "verified_before_model_construction": True,
     }
@@ -146,26 +151,12 @@ def fake_successful_command_record(
 
 def passing_torch_preflight_record(fingerprint: dict[str, Any]) -> dict[str, Any]:
     """A compact passing torch-probe preflight fixture with exact closed shapes."""
-    probe = {
-        "input_bytes": 1,
-        "input_schema": {
-            "cases": ["fixed probe"],
-            "construction": "fixed tensors",
-            "not_a_full_raft_inference_probe": True,
-        },
-        "input_sha256": "7" * 64,
-        "output_bytes": 1,
-        "output_descriptors": [{
-            "dtype": "float32",
-            "endianness": "little",
-            "memory_order": "C",
-            "nan_rule": "exact output bytes; NaN payload bits are preserved and never float-compared",
-            "shape": [1],
-        }],
-        "output_sha256": "8" * 64,
-    }
+    from canonical_numeric_probes import load_contract
+
+    contract, _digest = load_contract(Path(__file__).resolve().parent.parent)
+    probe = copy.deepcopy(contract["probes"]["torch_kernels"])
     return {
-        "contract_sha256": "3" * 64,
+        "contract_sha256": "95171900fca2f31c15b8bd41585a58a3003ad3c32e47caec7f62c8c305ef1044",
         "exact_contract": {
             "match": True,
             "mode": "semantic-diagnostic",
@@ -183,7 +174,7 @@ def passing_torch_preflight_record(fingerprint: dict[str, Any]) -> dict[str, Any
         },
         "torch_probe_manifest": {
             "contract_path": "scripts/canonical_numeric_probe_contract.json",
-            "contract_sha256": "6" * 64,
+            "contract_sha256": "95171900fca2f31c15b8bd41585a58a3003ad3c32e47caec7f62c8c305ef1044",
             "probes": {"torch_kernels": probe},
             "schema_version": 1,
         },

@@ -9,6 +9,7 @@ environment variables, hostnames, paths, accounts, cloud instance identity, or s
 
 from __future__ import annotations
 
+import functools
 import hashlib
 import importlib.metadata
 import json
@@ -20,6 +21,7 @@ import shutil
 import secrets
 import sys
 from datetime import datetime, timedelta, timezone
+from decimal import Decimal, InvalidOperation
 from pathlib import Path
 from typing import Any, Mapping, cast
 
@@ -27,8 +29,10 @@ from artifact_io import StrictJsonError, atomic_write_text_once, strict_json_loa
 from canonical_numeric_probes import (
     CONTRACT_RELATIVE_PATH,
     CONTRACT_SCHEMA_VERSION,
+    exact_probe_json_equal,
     probe_entry_shape_failures,
 )
+from compare_flow_gain_semantic import SEMANTIC_CONTRACT_SHA256, load_semantic_contract
 from canonical_numeric_runtime import (
     CANONICAL_CONTAINER,
     CANONICAL_CONTRACT,
@@ -72,6 +76,7 @@ CUSTODY_INPUT_BLOB_PATHS = (
     "scripts/measure_flow_gain_seeds.py",
     "scripts/raft_checkpoint.py",
     "scripts/canonical_numeric_runtime.py",
+    "scripts/canonical_numeric_probe_contract.json",
     "scripts/reproduction_evidence.py",
     "scripts/host_fingerprint.py",
     "scripts/semantic_reproduction_contract.json",
@@ -478,6 +483,33 @@ SEMANTIC_REPLICATION_RECORD_KEYS = MACHINE_EVIDENCE_BASE_KEYS | frozenset({
     "verdict",
     "failures",
 })
+SEMANTIC_COMPARISON_ARTIFACTS = frozenset({
+    "results/flow_gain_seeds.json",
+    "results/flow_gain_seed_intervals.json",
+})
+SEMANTIC_DERIVED_SPREAD_ARTIFACT = "results/flow_gain_seeds.json"
+SEMANTIC_DOWNSTREAM_BYTE_PROVENANCE_KEYS = frozenset({
+    ".zenodo.json",
+    "docs/assets/fig-flow-gain-dark.svg",
+    "docs/assets/fig-flow-gain-light.svg",
+    "paper/generated/fig_fine_width.tex",
+    "paper/generated/fig_flowfield.tex",
+    "paper/generated/fig_gain_v2.tex",
+    "paper/generated/fig_geometry.tex",
+    "paper/generated/fig_sweeps.tex",
+    "paper/generated/numbers.tex",
+    "paper/generated/tab_card.tex",
+    "paper/generated/tab_estimators.tex",
+    "paper/generated/tab_field.tex",
+    "paper/generated/tab_floor.tex",
+    "paper/generated/tab_hal.tex",
+    "paper/generated/tab_sweeps.tex",
+    "paper/generated/tab_width.tex",
+})
+SEMANTIC_DIAGNOSTIC_CLASSIFICATION = (
+    "exact numerical probe output-byte provenance; not a measurement value")
+CANONICAL_NUMERIC_PROBE_CONTRACT_SHA256 = (
+    "95171900fca2f31c15b8bd41585a58a3003ad3c32e47caec7f62c8c305ef1044")
 PACKAGE_IDENTITY_KEYS = frozenset({
     "numpy",
     "opencv-python-headless",
@@ -569,11 +601,14 @@ def _host_fingerprint_failures(fingerprint: Mapping[str, Any]) -> list[str]:
         else:
             if any(key not in allowed_heterogeneous for key in heterogeneous):
                 failures.append("machine-class evidence heterogeneous CPU identity has unexpected fields")
-            for values in heterogeneous.values():
+            for key, values in heterogeneous.items():
                 if (not isinstance(values, list) or len(values) < 2
                         or values != sorted(set(values))
                         or not all(isinstance(item, str) and item for item in values)):
                     failures.append("machine-class evidence heterogeneous CPU identity values are malformed")
+                    break
+                if key in allowed_heterogeneous and cpu.get(key) not in values:
+                    failures.append("machine-class evidence heterogeneous CPU identity omits the first processor value")
                     break
             if cpu.get("homogeneous_identity") is True and heterogeneous:
                 failures.append("machine-class evidence homogeneous CPU identity is inconsistent")
@@ -600,6 +635,9 @@ def _host_fingerprint_failures(fingerprint: Mapping[str, Any]) -> list[str]:
             or not _sha256_hex(affinity.get("cpus_sha256"))
             or affinity.get("exact_cpus_recorded") is not False):
         failures.append("machine-class evidence CPU affinity identity is incomplete")
+    elif (isinstance(cpu, dict) and type(cpu.get("processor_count")) is int
+            and affinity["count"] > cpu["processor_count"]):
+        failures.append("machine-class evidence CPU affinity exceeds the visible processor count")
     cgroup = fingerprint.get("cgroup")
     if not isinstance(cgroup, dict) or set(cgroup) != {"entries"}:
         failures.append("machine-class evidence cgroup identity is incomplete")
@@ -646,15 +684,14 @@ def _host_fingerprint_failures(fingerprint: Mapping[str, Any]) -> list[str]:
     elif fingerprint.get("python") != CANONICAL_CONTAINER["python"]:
         failures.append("machine-class evidence fingerprint Python version contradicts the canonical contract")
     marker = fingerprint.get("canonical_container_marker")
-    if marker != "absent":
-        if (not isinstance(marker, dict)
-                or set(marker) != {"glibc", "image", "platform", "python"}
-                or not all(isinstance(marker.get(key), str) and marker.get(key)
-                           for key in ("glibc", "image", "platform", "python"))):
-            failures.append("machine-class evidence canonical container marker is malformed")
-        elif any(marker.get(key) != CANONICAL_CONTAINER[key]
-                 for key in ("glibc", "image", "platform", "python")):
-            failures.append("machine-class evidence canonical container marker contradicts the canonical contract")
+    if (not isinstance(marker, dict)
+            or set(marker) != {"glibc", "image", "platform", "python"}
+            or not all(isinstance(marker.get(key), str) and marker.get(key)
+                       for key in ("glibc", "image", "platform", "python"))):
+        failures.append("machine-class evidence canonical container marker is absent or malformed")
+    elif any(marker.get(key) != CANONICAL_CONTAINER[key]
+             for key in ("glibc", "image", "platform", "python")):
+        failures.append("machine-class evidence canonical container marker contradicts the canonical contract")
     return failures
 
 
@@ -882,7 +919,7 @@ def _validate_raft_preflight(value: Any) -> list[str]:
     keys = {
         "acquisition_boundary", "actual_bytes", "actual_sha256", "checkpoint_location",
         "checkpoint_name", "expected_artifact_sha256", "registered_bytes", "registered_sha256",
-        "status", "verified_before_model_construction",
+        "sha256_computed", "status", "verified_before_model_construction",
     }
     if not isinstance(value, dict) or set(value) != keys:
         return ["machine-class evidence RAFT checkpoint preflight keys are incomplete"]
@@ -891,6 +928,8 @@ def _validate_raft_preflight(value: Any) -> list[str]:
         failures.append("machine-class evidence RAFT checkpoint preflight is not a pass")
     if value.get("verified_before_model_construction") is not True:
         failures.append("machine-class evidence RAFT checkpoint was not verified before model construction")
+    if value.get("sha256_computed") is not True:
+        failures.append("machine-class evidence RAFT checkpoint digest was not computed")
     if value.get("checkpoint_name") != RAFT_CHECKPOINT_NAME:
         failures.append("machine-class evidence RAFT checkpoint name is incorrect")
     for key in ("registered_bytes", "actual_bytes"):
@@ -948,6 +987,7 @@ def _validate_input_custody(value: Any, source: Mapping[str, Any]) -> list[str]:
         "path", "sha256", "size",
     }
     paths: list[str] = []
+    entry_object_ids: dict[str, Any] = {}
     for entry in entries if isinstance(entries, list) else []:
         if not isinstance(entry, dict) or set(entry) != entry_keys:
             failures.append("machine-class evidence input custody entry keys are incomplete")
@@ -957,6 +997,7 @@ def _validate_input_custody(value: Any, source: Mapping[str, Any]) -> list[str]:
             failures.append("machine-class evidence input custody entry path is unsafe")
             break
         paths.append(path)
+        entry_object_ids[path] = entry.get("git_object_id")
         if not _sha256_hex(entry.get("sha256")):
             failures.append("machine-class evidence input custody entry sha256 is malformed")
             break
@@ -969,10 +1010,21 @@ def _validate_input_custody(value: Any, source: Mapping[str, Any]) -> list[str]:
         if entry.get("git_mode") not in ("100644", "100755"):
             failures.append("machine-class evidence input custody entry Git mode is malformed")
             break
+        modes_valid = True
         for key in ("mode", "archive_mode"):
             if not isinstance(entry.get(key), str) or re.fullmatch(r"[0-7]{4}", entry[key]) is None:
                 failures.append("machine-class evidence input custody entry mode is malformed")
+                modes_valid = False
                 break
+        if not modes_valid:
+            break
+        expected_executable = entry.get("git_mode") == "100755"
+        expected_mode = "0755" if expected_executable else "0644"
+        archive_mode = int(str(entry["archive_mode"]), 8)
+        if (entry.get("mode") != expected_mode
+                or bool(archive_mode & 0o111) != expected_executable):
+            failures.append("machine-class evidence input custody entry modes are internally inconsistent")
+            break
         if entry.get("object_hash_verified") is not True:
             failures.append("machine-class evidence input custody entry blob object is unverified")
             break
@@ -986,6 +1038,15 @@ def _validate_input_custody(value: Any, source: Mapping[str, Any]) -> list[str]:
         else:
             if value.get("input_manifest_sha256") != hashlib.sha256(manifest_payload.encode()).hexdigest():
                 failures.append("machine-class evidence input custody manifest digest does not recompute")
+    custody_blobs = source.get("custody_input_blobs")
+    if isinstance(custody_blobs, dict):
+        for custody_path, expected_object_id in custody_blobs.items():
+            if custody_path not in entry_object_ids:
+                failures.append("machine-class evidence input custody omits a custody-input blob path")
+                break
+            if entry_object_ids[custody_path] != expected_object_id:
+                failures.append("machine-class evidence input custody object identity disagrees with source identity")
+                break
     return failures
 
 
@@ -1110,6 +1171,7 @@ def _validate_byte_lane_details(report: Mapping[str, Any], source: Mapping[str, 
     failures.extend(_validate_command_rows(report.get("commands")))
     commands = report.get("commands")
     if isinstance(commands, list) and started is not None and ended is not None:
+        previous_started: datetime | None = None
         for row in commands:
             if not isinstance(row, dict):
                 break
@@ -1117,13 +1179,137 @@ def _validate_byte_lane_details(report: Mapping[str, Any], source: Mapping[str, 
             if command_started is not None and not (started <= command_started <= ended):
                 failures.append("machine-class evidence command timestamp lies outside the lane execution span")
                 break
+            if command_started is not None and previous_started is not None and command_started < previous_started:
+                failures.append("machine-class evidence command timestamps are not in execution order")
+                break
+            if command_started is not None:
+                previous_started = command_started
+            command_duration = row.get("duration_seconds")
+            if (command_started is not None and _finite_nonnegative_number(command_duration)
+                    and command_started + timedelta(seconds=float(cast(int | float, command_duration)))
+                    > ended + timedelta(seconds=1.0)):
+                failures.append("machine-class evidence command duration extends beyond the lane execution span")
+                break
     return failures
+
+
+def _finite_number(value: Any) -> bool:
+    return type(value) in (int, float) and math.isfinite(value)
+
+
+def _valid_semantic_movement_row(value: Any) -> bool:
+    if not isinstance(value, dict) or set(value) != {
+            "abs_difference", "json_path", "reference", "regenerated", "tolerance"}:
+        return False
+    if not (isinstance(value.get("json_path"), str) and bool(value.get("json_path"))
+            and _finite_number(value.get("reference"))
+            and _finite_number(value.get("regenerated"))
+            and _finite_nonnegative_number(value.get("abs_difference"))
+            and _finite_nonnegative_number(value.get("tolerance"))):
+        return False
+    try:
+        expected_difference = float(abs(
+            Decimal(str(value["reference"])) - Decimal(str(value["regenerated"]))))
+    except (InvalidOperation, ValueError, OverflowError):
+        return False
+    return value.get("abs_difference") == expected_difference
+
+
+def _valid_semantic_diagnostic_row(value: Any, *, artifact_required: bool) -> bool:
+    keys = {"classification", "json_path", "justification", "reference", "regenerated"}
+    if artifact_required:
+        keys |= {"artifact"}
+    if not isinstance(value, dict) or set(value) != keys:
+        return False
+    if artifact_required and value.get("artifact") not in SEMANTIC_COMPARISON_ARTIFACTS:
+        return False
+    return (isinstance(value.get("json_path"), str) and bool(value.get("json_path"))
+            and _sha256_hex(value.get("reference"))
+            and _sha256_hex(value.get("regenerated"))
+            and value.get("reference") != value.get("regenerated")
+            and value.get("classification") == SEMANTIC_DIAGNOSTIC_CLASSIFICATION
+            and isinstance(value.get("justification"), str) and bool(value.get("justification")))
+
+
+def _valid_probe_output_mismatch_rows(value: Any) -> bool:
+    """Exact well-formed numerical-output-only probe mismatch row shape."""
+    if not isinstance(value, list):
+        return False
+    for row in value:
+        if (not isinstance(row, dict)
+                or set(row) != {"actual", "expected", "key", "probe"}
+                or row.get("key") != "output_sha256"
+                or row.get("probe") != "torch_kernels"
+                or not _sha256_hex(row.get("expected"))
+                or not _sha256_hex(row.get("actual"))
+                or row.get("expected") == row.get("actual")):
+            return False
+    return True
+
+
+@functools.lru_cache(maxsize=1)
+def _canonical_torch_probe_reference() -> dict[str, Any] | None:
+    """The pinned contract's torch reference entry, or None when custody input is unavailable."""
+    path = Path(__file__).resolve().parent / "canonical_numeric_probe_contract.json"
+    try:
+        raw = path.read_bytes()
+        if hashlib.sha256(raw).hexdigest() != CANONICAL_NUMERIC_PROBE_CONTRACT_SHA256:
+            return None
+        contract = strict_json_loads_bytes(raw)
+    except (OSError, StrictJsonError):
+        return None
+    if not isinstance(contract, dict):
+        return None
+    probes = contract.get("probes")
+    entry = probes.get("torch_kernels") if isinstance(probes, dict) else None
+    reference = {"torch_kernels": entry}
+    if probe_entry_shape_failures(reference, "canonical torch probe contract"):
+        return None
+    return cast(dict[str, Any], entry)
+
+
+@functools.lru_cache(maxsize=1)
+def _semantic_contract_reference() -> dict[str, Any] | None:
+    """The pinned semantic contract object used to validate producer row provenance."""
+    path = Path(__file__).resolve().parent / "semantic_reproduction_contract.json"
+    try:
+        contract, digest = load_semantic_contract(path)
+    except Exception:
+        return None
+    if digest != SEMANTIC_CONTRACT_SHA256:
+        return None
+    return contract
+
+
+def _contract_pattern_matches(pattern: str, path: str) -> bool:
+    pattern_parts = pattern.split("/")
+    path_parts = path.split("/")
+    return (len(pattern_parts) == len(path_parts)
+            and all(star == "*" or star == part
+                    for star, part in zip(pattern_parts, path_parts, strict=True)))
+
+
+def _semantic_contract_rule(contract: Mapping[str, Any], artifact_path: str, json_path: str) -> Mapping[str, Any] | None:
+    artifacts = contract.get("artifacts")
+    spec = artifacts.get(artifact_path) if isinstance(artifacts, Mapping) else None
+    if not isinstance(spec, Mapping):
+        return None
+    rules = spec.get("rules")
+    if isinstance(rules, list):
+        for rule in rules:
+            if (isinstance(rule, Mapping) and isinstance(rule.get("pattern"), str)
+                    and _contract_pattern_matches(rule["pattern"], json_path)):
+                return rule
+    default = spec.get("default_rule")
+    return default if isinstance(default, Mapping) else None
 
 
 def _validate_semantic_lane_details(report: Mapping[str, Any], source: Mapping[str, Any]) -> list[str]:
     failures: list[str] = []
     if not _sha256_hex(report.get("contract_sha256")):
         failures.append("machine-class evidence semantic contract digest is malformed")
+    elif report.get("contract_sha256") != SEMANTIC_CONTRACT_SHA256:
+        failures.append("machine-class evidence semantic contract digest is not the governed pin")
     if report.get("contract_source") != "committed-input extraction":
         failures.append("machine-class evidence semantic contract source is not committed input")
     if not isinstance(report.get("decision"), str) or not report.get("decision"):
@@ -1138,15 +1324,25 @@ def _validate_semantic_lane_details(report: Mapping[str, Any], source: Mapping[s
         "torch_component_diagnostics", "torch_probe_manifest", "torch_version", "verdict",
         "what_this_is",
     }
+    torch_preflight_verdict: Any = None
+    exact_match_value: Any = None
+    exact_mismatch_rows: Any = None
+    exact_rows_well_formed = False
+    actual_torch_probe_entry: Any = None
+    artifact_diagnostics_copy: Any = None
+    artifact_diagnostics_copy_well_formed = False
     if not isinstance(torch_preflight, dict) or set(torch_preflight) != torch_keys:
         failures.append("machine-class evidence semantic torch preflight keys are incomplete")
     else:
-        if torch_preflight.get("verdict") != "pass":
-            failures.append("machine-class evidence semantic torch preflight is not a pass")
+        torch_preflight_verdict = torch_preflight.get("verdict")
+        if torch_preflight_verdict not in ("pass", "proceed-with-exact-mismatch"):
+            failures.append("machine-class evidence semantic torch preflight verdict is malformed")
         if not _sha256_hex(torch_preflight.get("contract_sha256")):
             failures.append("machine-class evidence semantic torch contract digest is malformed")
-        if type(torch_preflight.get("schema_version")) is not int:
-            failures.append("machine-class evidence semantic torch schema version is malformed")
+        elif torch_preflight.get("contract_sha256") != CANONICAL_NUMERIC_PROBE_CONTRACT_SHA256:
+            failures.append("machine-class evidence semantic torch contract digest is not the governed pin")
+        if type(torch_preflight.get("schema_version")) is not int or torch_preflight.get("schema_version") != 1:
+            failures.append("machine-class evidence semantic torch schema version is incorrect")
         if not isinstance(torch_preflight.get("what_this_is"), str) or not torch_preflight.get("what_this_is"):
             failures.append("machine-class evidence semantic torch boundary statement is absent")
         if not isinstance(torch_preflight.get("torch_version"), str) or not torch_preflight.get("torch_version"):
@@ -1160,6 +1356,9 @@ def _validate_semantic_lane_details(report: Mapping[str, Any], source: Mapping[s
                 failures.append("machine-class evidence semantic torch probe contract path is incorrect")
             if not _sha256_hex(manifest.get("contract_sha256")):
                 failures.append("machine-class evidence semantic torch probe contract digest is malformed")
+            elif (_sha256_hex(torch_preflight.get("contract_sha256"))
+                    and manifest.get("contract_sha256") != torch_preflight.get("contract_sha256")):
+                failures.append("machine-class evidence semantic torch contract digests are inconsistent")
             if type(manifest.get("schema_version")) is not int or manifest.get("schema_version") != CONTRACT_SCHEMA_VERSION:
                 failures.append("machine-class evidence semantic torch probe schema version is incorrect")
             probes = manifest.get("probes")
@@ -1168,6 +1367,7 @@ def _validate_semantic_lane_details(report: Mapping[str, Any], source: Mapping[s
             elif probe_entry_shape_failures(probes, "semantic torch manifest"):
                 failures.append("machine-class evidence semantic torch probe entries are malformed")
             else:
+                actual_torch_probe_entry = probes["torch_kernels"]
                 input_schema = probes["torch_kernels"].get("input_schema")
                 if (not isinstance(input_schema, dict)
                         or set(input_schema) != {"cases", "construction", "not_a_full_raft_inference_probe"}
@@ -1194,7 +1394,7 @@ def _validate_semantic_lane_details(report: Mapping[str, Any], source: Mapping[s
                     if (not isinstance(component, dict)
                             or set(component) != {"output_bytes", "output_sha256"}
                             or type(component.get("output_bytes")) is not int
-                            or component.get("output_bytes", -1) < 0
+                            or component.get("output_bytes", 0) <= 0
                             or not _sha256_hex(component.get("output_sha256"))):
                         failures.append("machine-class evidence semantic torch component row is malformed")
                         break
@@ -1212,16 +1412,47 @@ def _validate_semantic_lane_details(report: Mapping[str, Any], source: Mapping[s
                 or set(exact) != {"match", "mode", "numerical_output_hash_mismatches", "what_this_is"}):
             failures.append("machine-class evidence semantic exact-probe contract keys are incomplete")
         else:
-            if type(exact.get("match")) is not bool:
+            exact_match_value = exact.get("match")
+            exact_mismatch_rows = exact.get("numerical_output_hash_mismatches")
+            exact_rows_well_formed = _valid_probe_output_mismatch_rows(exact_mismatch_rows)
+            if type(exact_match_value) is not bool:
                 failures.append("machine-class evidence semantic exact-probe match is malformed")
             if exact.get("mode") != "semantic-diagnostic":
                 failures.append("machine-class evidence semantic exact-probe mode is incorrect")
-            if not isinstance(exact.get("numerical_output_hash_mismatches"), list):
-                failures.append("machine-class evidence semantic exact-probe mismatch list is malformed")
-            if exact.get("match") is True and exact.get("numerical_output_hash_mismatches") != []:
+            if not exact_rows_well_formed:
+                failures.append("machine-class evidence semantic exact-probe mismatch rows are malformed")
+            if exact_match_value is True and exact_mismatch_rows != []:
                 failures.append("machine-class evidence semantic exact-probe match carries mismatches")
+            if exact_match_value is False and exact_mismatch_rows == []:
+                failures.append("machine-class evidence semantic exact-probe mismatch carries no mismatch evidence")
+            if torch_preflight_verdict == "pass" and (
+                    exact_match_value is not True or exact_mismatch_rows != []):
+                failures.append("machine-class evidence semantic torch pass contradicts exact-probe provenance")
+            if torch_preflight_verdict == "proceed-with-exact-mismatch" and (
+                    exact_match_value is not False or exact_mismatch_rows == []):
+                failures.append("machine-class evidence semantic torch mismatch verdict contradicts exact-probe provenance")
             if not isinstance(exact.get("what_this_is"), str) or not exact.get("what_this_is"):
                 failures.append("machine-class evidence semantic exact-probe boundary statement is absent")
+            reference_entry = _canonical_torch_probe_reference()
+            if reference_entry is None:
+                failures.append("machine-class evidence canonical torch probe reference is unavailable")
+            elif isinstance(actual_torch_probe_entry, dict) and exact_rows_well_formed:
+                actual_without_output = dict(actual_torch_probe_entry)
+                reference_without_output = dict(reference_entry)
+                actual_output = actual_without_output.pop("output_sha256", None)
+                reference_output = reference_without_output.pop("output_sha256", None)
+                if not exact_probe_json_equal(reference_without_output, actual_without_output):
+                    failures.append("machine-class evidence semantic torch probe control fields differ from the pinned contract")
+                expected_rows: list[dict[str, Any]] = []
+                if actual_output != reference_output:
+                    expected_rows = [{
+                        "probe": "torch_kernels",
+                        "key": "output_sha256",
+                        "expected": reference_output,
+                        "actual": actual_output,
+                    }]
+                if exact_mismatch_rows != expected_rows:
+                    failures.append("machine-class evidence semantic exact-probe mismatches do not correspond to the torch readback")
 
     provenance = report.get("probe_exact_contract_provenance")
     provenance_keys = {
@@ -1231,18 +1462,35 @@ def _validate_semantic_lane_details(report: Mapping[str, Any], source: Mapping[s
     if not isinstance(provenance, dict) or set(provenance) != provenance_keys:
         failures.append("machine-class evidence semantic probe provenance keys are incomplete")
     else:
-        if provenance.get("torch_preflight_verdict") != "pass":
-            failures.append("machine-class evidence semantic probe preflight verdict is not a pass")
-        if type(provenance.get("torch_preflight_exact_contract_match")) is not bool:
+        provenance_verdict = provenance.get("torch_preflight_verdict")
+        if provenance_verdict not in ("pass", "proceed-with-exact-mismatch"):
+            failures.append("machine-class evidence semantic probe preflight verdict is malformed")
+        if torch_preflight_verdict in ("pass", "proceed-with-exact-mismatch") and (
+                provenance_verdict != torch_preflight_verdict):
+            failures.append("machine-class evidence semantic probe preflight verdict is inconsistent")
+        provenance_match = provenance.get("torch_preflight_exact_contract_match")
+        if type(provenance_match) is not bool:
             failures.append("machine-class evidence semantic probe exact match is malformed")
-        for key in ("artifact_probe_hash_diagnostics", "torch_preflight_numerical_output_hash_mismatches"):
-            if not isinstance(provenance.get(key), list):
-                failures.append(f"machine-class evidence semantic probe {key} is malformed")
+        elif type(exact_match_value) is bool and provenance_match != exact_match_value:
+            failures.append("machine-class evidence semantic probe exact match is inconsistent")
+        provenance_mismatches = provenance.get("torch_preflight_numerical_output_hash_mismatches")
+        if not _valid_probe_output_mismatch_rows(provenance_mismatches):
+            failures.append("machine-class evidence semantic probe mismatch rows are malformed")
+        elif exact_rows_well_formed and provenance_mismatches != exact_mismatch_rows:
+            failures.append("machine-class evidence semantic probe mismatch rows are inconsistent")
+        artifact_diagnostics_copy = provenance.get("artifact_probe_hash_diagnostics")
+        artifact_diagnostics_copy_well_formed = (
+            isinstance(artifact_diagnostics_copy, list)
+            and all(_valid_semantic_diagnostic_row(row, artifact_required=True)
+                    for row in artifact_diagnostics_copy))
+        if not artifact_diagnostics_copy_well_formed:
+            failures.append("machine-class evidence semantic probe artifact diagnostics are malformed")
         if not isinstance(provenance.get("what_this_is"), str) or not provenance.get("what_this_is"):
             failures.append("machine-class evidence semantic probe boundary statement is absent")
-        if (provenance.get("torch_preflight_exact_contract_match") is True
-                and provenance.get("torch_preflight_numerical_output_hash_mismatches") != []):
+        if provenance_match is True and provenance_mismatches != []:
             failures.append("machine-class evidence semantic probe exact match carries mismatches")
+        if provenance_match is False and provenance_mismatches == []:
+            failures.append("machine-class evidence semantic probe mismatch carries no mismatch evidence")
 
     comparisons = report.get("semantic_comparisons")
     expected_comparison_paths = {"results/flow_gain_seeds.json", "results/flow_gain_seed_intervals.json"}
@@ -1253,14 +1501,16 @@ def _validate_semantic_lane_details(report: Mapping[str, Any], source: Mapping[s
     if not isinstance(comparisons, dict) or set(comparisons) != expected_comparison_paths:
         failures.append("machine-class evidence semantic comparison artifact keys are incomplete")
     else:
-        for row in comparisons.values():
+        for artifact_path, row in comparisons.items():
             if (not isinstance(row, dict) or not required_comparison_keys.issubset(row)
                     or not set(row).issubset(required_comparison_keys | {"derived_spread_consistency"})):
                 failures.append("machine-class evidence semantic comparison row keys are incomplete")
                 continue
-            if ("derived_spread_consistency" in row
-                    and row.get("derived_spread_consistency") != "checked"):
-                failures.append("machine-class evidence semantic derived-spread consistency is malformed")
+            if artifact_path == SEMANTIC_DERIVED_SPREAD_ARTIFACT:
+                if row.get("derived_spread_consistency") != "checked":
+                    failures.append("machine-class evidence semantic derived-spread consistency was not checked")
+            elif "derived_spread_consistency" in row:
+                failures.append("machine-class evidence semantic derived-spread marker is unexpected")
             if row.get("verdict") != "pass" or row.get("failures") != []:
                 failures.append("machine-class evidence semantic comparison row is not a clean pass")
             if type(row.get("byte_equal")) is not bool:
@@ -1268,12 +1518,74 @@ def _validate_semantic_lane_details(report: Mapping[str, Any], source: Mapping[s
             for key in ("reference_sha256", "regenerated_sha256"):
                 if not _sha256_hex(row.get(key)):
                     failures.append("machine-class evidence semantic comparison digest is malformed")
+            reference_path = row.get("reference")
+            regenerated_path = row.get("regenerated")
+            comparison_paths_well_formed = True
             for key in ("reference", "regenerated"):
                 if not isinstance(row.get(key), str) or not row.get(key):
                     failures.append("machine-class evidence semantic comparison path is absent")
-            for key in ("diagnostics", "movements"):
-                if not isinstance(row.get(key), list):
-                    failures.append("machine-class evidence semantic comparison list is malformed")
+                    comparison_paths_well_formed = False
+            if comparison_paths_well_formed:
+                if (not cast(str, reference_path).endswith("/" + artifact_path)
+                        or not cast(str, regenerated_path).endswith("/" + artifact_path)):
+                    failures.append("machine-class evidence semantic comparison path does not name its artifact")
+                if reference_path == regenerated_path:
+                    failures.append("machine-class evidence semantic comparison sides are not distinct paths")
+            if (type(row.get("byte_equal")) is bool
+                    and _sha256_hex(row.get("reference_sha256"))
+                    and _sha256_hex(row.get("regenerated_sha256"))
+                    and row["byte_equal"] != (row["reference_sha256"] == row["regenerated_sha256"])):
+                failures.append("machine-class evidence semantic byte equality contradicts artifact digests")
+            diagnostics = row.get("diagnostics")
+            diagnostics_well_formed = (isinstance(diagnostics, list)
+                                       and all(_valid_semantic_diagnostic_row(item, artifact_required=False)
+                                               for item in diagnostics))
+            if not diagnostics_well_formed:
+                failures.append("machine-class evidence semantic comparison diagnostics are malformed")
+            movements = row.get("movements")
+            movements_well_formed = (isinstance(movements, list)
+                                     and all(_valid_semantic_movement_row(item) for item in movements))
+            if not movements_well_formed:
+                failures.append("machine-class evidence semantic comparison movements are malformed")
+            contract = _semantic_contract_reference()
+            if contract is None:
+                failures.append("machine-class evidence semantic comparison contract reference is unavailable")
+            elif movements_well_formed and diagnostics_well_formed:
+                for movement in cast(list[dict[str, Any]], movements):
+                    rule = _semantic_contract_rule(contract, artifact_path, movement["json_path"])
+                    if (rule is None or rule.get("rule") != "quantized"
+                            or type(movement["tolerance"]) is not type(rule.get("tolerance"))
+                            or movement["tolerance"] != rule.get("tolerance")
+                            or movement["abs_difference"] == 0
+                            or movement["abs_difference"] > movement["tolerance"]):
+                        failures.append("machine-class evidence semantic movement row contradicts the pinned contract")
+                        break
+                for diagnostic in cast(list[dict[str, Any]], diagnostics):
+                    rule = _semantic_contract_rule(contract, artifact_path, diagnostic["json_path"])
+                    if (rule is None or rule.get("rule") != "diagnostic"
+                            or diagnostic["justification"] != rule.get("justification")):
+                        failures.append("machine-class evidence semantic diagnostic row contradicts the pinned contract")
+                        break
+
+    if artifact_diagnostics_copy_well_formed and isinstance(comparisons, dict):
+        expected_artifact_diagnostics: list[dict[str, Any]] = []
+        comparison_rows_well_formed = True
+        for artifact_path in (
+                "results/flow_gain_seeds.json", "results/flow_gain_seed_intervals.json"):
+            row = comparisons.get(artifact_path)
+            if not isinstance(row, dict) or not isinstance(row.get("diagnostics"), list):
+                comparison_rows_well_formed = False
+                break
+            for diagnostic in row["diagnostics"]:
+                if not _valid_semantic_diagnostic_row(diagnostic, artifact_required=False):
+                    comparison_rows_well_formed = False
+                    break
+                expected_artifact_diagnostics.append({"artifact": artifact_path, **diagnostic})
+            if not comparison_rows_well_formed:
+                break
+        if (comparison_rows_well_formed
+                and artifact_diagnostics_copy != expected_artifact_diagnostics):
+            failures.append("machine-class evidence semantic probe artifact diagnostics are inconsistent")
 
     downstream = report.get("downstream_consistency")
     if (not isinstance(downstream, dict)
@@ -1286,8 +1598,9 @@ def _validate_semantic_lane_details(report: Mapping[str, Any], source: Mapping[s
             failures.append("machine-class evidence semantic downstream boundary statement is absent")
 
     provenance_rows = report.get("downstream_byte_provenance")
-    if not isinstance(provenance_rows, dict) or not provenance_rows:
-        failures.append("machine-class evidence semantic downstream byte provenance is absent")
+    if (not isinstance(provenance_rows, dict)
+            or set(provenance_rows) != SEMANTIC_DOWNSTREAM_BYTE_PROVENANCE_KEYS):
+        failures.append("machine-class evidence semantic downstream byte-provenance keys are incomplete")
     else:
         for row in provenance_rows.values():
             if (not isinstance(row, dict)
@@ -1296,6 +1609,9 @@ def _validate_semantic_lane_details(report: Mapping[str, Any], source: Mapping[s
                     or not _sha256_hex(row.get("reference_sha256"))
                     or not _sha256_hex(row.get("regenerated_sha256"))):
                 failures.append("machine-class evidence semantic downstream byte-provenance row is malformed")
+                break
+            if row["byte_equal"] != (row["reference_sha256"] == row["regenerated_sha256"]):
+                failures.append("machine-class evidence semantic downstream byte equality contradicts artifact digests")
                 break
     return failures
 

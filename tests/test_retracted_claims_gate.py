@@ -56,6 +56,24 @@ def test_the_refuted_static_camera_wording_is_not_in_the_corrected_sources() -> 
     assert "half-crossing shifted earlier" in harness
 
 
+def test_future_or_scheduled_withdrawal_is_not_completed() -> None:
+    claim = "The knee is governed by the velocity discontinuity."
+    for prefix in (
+            "This correction is to withdraw R5. ",
+            "This correction is scheduled to withdraw R5. "):
+        assert validate.retracted_hits(prefix + claim, PATTERNS)
+
+
+def test_rescinded_or_continued_valid_withdrawal_does_not_excuse_a_hit() -> None:
+    claim = "The knee is governed by the velocity discontinuity."
+    for prefix in (
+            "R5 is withdrawn. The withdrawal of R5 is rescinded. ",
+            "R5 is withdrawn. R5 remains accurate. ",
+            "R5 is withdrawn. R5 continues to be correct. ",
+            "R5 is withdrawn. This correction does not withdraw R5. "):
+        assert validate.retracted_hits(prefix + claim, PATTERNS)
+
+
 def test_a_wording_wrapped_across_lines_is_caught() -> None:
     assert validate.retracted_hits("the knee is governed by the\nvelocity\n  jump", PATTERNS)
 
@@ -343,6 +361,9 @@ def test_modal_or_malformed_coordination_is_not_positive_withdrawal() -> None:
         "This correction partially withdraws R5. The knee is governed by the velocity discontinuity.",
         "This correction will withdraw R5. The knee is governed by the velocity discontinuity.",
         "This correction plans to withdraw R5. The knee is governed by the velocity discontinuity.",
+        "We are going to withdraw R5. The knee is governed by the velocity discontinuity.",
+        "We are about to withdraw R5. The knee is governed by the velocity discontinuity.",
+        "We mean to withdraw R5. The knee is governed by the velocity discontinuity.",
         "R5 should be withdrawn. The knee is governed by the velocity discontinuity.",
         "This withdraws R4 R5. The knee is governed by the velocity discontinuity.",
         "This withdraws R4 are R5. The knee is governed by the velocity discontinuity.",
@@ -360,6 +381,9 @@ def test_next_sentence_denial_or_continued_validity_does_not_complete_a_withdraw
         ("Two statements are withdrawn (R4, R5). R5 remains valid. CLAIM", pair_patterns),
         ("Two statements are withdrawn (R4, R5). However, R5 is not withdrawn. CLAIM", pair_patterns),
         ("R5 is withdrawn. R5 is not withdrawn. CLAIM", r5_only),
+        ("R5 is withdrawn. R5 is nevertheless not withdrawn. CLAIM", r5_only),
+        ("R5 is withdrawn. R5 is simply not withdrawn. CLAIM", r5_only),
+        ("R5 is withdrawn. R5 is nevertheless correct. CLAIM", r5_only),
         ("R5 is withdrawn. Not withdrawn: R5. CLAIM", r5_only),
         ("R5 is withdrawn. It remains valid. CLAIM", r5_only),
     ):
