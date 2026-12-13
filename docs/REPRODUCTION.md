@@ -262,7 +262,11 @@ not excuse a hit, the retraction control file is itself tracked-regular input, P
 is bounded, redacted image-config
 and host/machine/environment evidence are closed-shape admission objects with internal key/digest/count
 and rootfs recomputation consistency; complete lane records also enforce exact pass verdicts,
-empty failures, stable complete host fingerprints and machine-class/nonclaim boundaries; non-JSON serialization
+empty failures, stable complete host fingerprints and machine-class/nonclaim boundaries; comparator rows enforce
+exact numeric types, nonnegative vector-norm recoveries and CoTracker endpoint-median consistency;
+probe contracts enforce exact governed metadata values; withdrawal excuses require positive grammatical coupling
+with consistent plural lists and no trailing denial; validation control files are admitted as tracked
+regular UTF-8 inputs; unhashable hostile comparator values are typed schema failures; non-JSON serialization
 failures are typed refusals, and comparator/probe numeric constants use exact-type equality rather
 than Python boolean/float equality. The gates remain
 lexical tripwires, not natural-language proof or a complete YAML parser. D178 further requires a passing byte or semantic lane to carry a

@@ -207,12 +207,14 @@ def _git_environment() -> dict[str, str]:
     env = {key: value for key, value in os.environ.items() if not key.startswith("GIT_")}
     env["GIT_OPTIONAL_LOCKS"] = "0"
     env["GIT_NO_REPLACE_OBJECTS"] = "1"
+    env["GIT_CONFIG_NOSYSTEM"] = "1"
+    env["GIT_CONFIG_GLOBAL"] = "/dev/null"
     return env
 
 
 def _completed(argv: list[str]) -> subprocess.CompletedProcess[bytes]:
     if argv and argv[0] == "git":
-        argv = ["git", "--no-replace-objects", *argv[1:]]
+        argv = ["git", "--no-replace-objects", "-c", "core.fsmonitor=false", *argv[1:]]
     return subprocess.run(argv, cwd=ROOT, check=False, capture_output=True,
                           env=_git_environment())
 

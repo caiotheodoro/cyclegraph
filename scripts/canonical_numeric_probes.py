@@ -37,6 +37,19 @@ sys.path.insert(0, str(ROOT / "src"))
 CONTRACT_RELATIVE_PATH = "scripts/canonical_numeric_probe_contract.json"
 CONTRACT_SCHEMA_VERSION = 1
 INPUT_GENERATION_SCHEMA_VERSION = 1
+CONTRACT_NAME = "cyclegraph-canonical-numeric-probes-v1"
+CONTRACT_BIT_RULES = {
+    "scalar": "concatenated little-endian IEEE-754 binary64 struct.pack('<d') values",
+    "array": "exact C-order bytes of the contiguous output array; NaN payloads preserved",
+    "comparison": "SHA256 plus exact byte length and metadata equality; never float equality",
+    "endianness": "little-endian x86-64 linux/amd64 canonical boundary",
+}
+CONTRACT_LIMITS = [
+    "tripwires over exercised paths only, not proof that all dependency dispatch is controlled",
+    "raw CPUID in dependencies, unexercised dispatch paths, MXCSR transient mutation, "
+    "CPU errata or emulation, and dependency behavior outside probe coverage remain residual",
+    "the torch probe is not a full RAFT inference probe",
+]
 TORCH_PROBE_PREFIX = "torch_"
 
 # The verifier-sensitive projection range recorded in round84 verification. These bounds are
@@ -688,6 +701,12 @@ def _check_contract_static(contract: dict[str, Any]) -> None:
         mismatches.append(
             f"probe contract glibc_tunables expected {CANONICAL_ENV['GLIBC_TUNABLES']!r}, "
             f"got {contract.get('glibc_tunables')!r}")
+    if contract.get("contract_name") != CONTRACT_NAME:
+        mismatches.append("probe contract contract_name is not the exact governed value")
+    if contract.get("bit_rules") != CONTRACT_BIT_RULES:
+        mismatches.append("probe contract bit_rules are not the exact governed object")
+    if contract.get("limits") != CONTRACT_LIMITS:
+        mismatches.append("probe contract limits are not the exact governed list")
     if not isinstance(contract.get("probes"), dict):
         mismatches.append("probe contract has no probes object")
     else:
@@ -822,22 +841,12 @@ def generate_contract() -> dict[str, object]:
     entries.update(torch_probe_entries(torch))
     return {
         "schema_version": CONTRACT_SCHEMA_VERSION,
-        "contract_name": "cyclegraph-canonical-numeric-probes-v1",
+        "contract_name": CONTRACT_NAME,
         "canonical_container": CANONICAL_CONTAINER,
         "glibc_tunables": CANONICAL_ENV["GLIBC_TUNABLES"],
         "input_generation_schema_version": INPUT_GENERATION_SCHEMA_VERSION,
-        "bit_rules": {
-            "scalar": "concatenated little-endian IEEE-754 binary64 struct.pack('<d') values",
-            "array": "exact C-order bytes of the contiguous output array; NaN payloads preserved",
-            "comparison": "SHA256 plus exact byte length and metadata equality; never float equality",
-            "endianness": "little-endian x86-64 linux/amd64 canonical boundary",
-        },
-        "limits": [
-            "tripwires over exercised paths only, not proof that all dependency dispatch is controlled",
-            "raw CPUID in dependencies, unexercised dispatch paths, MXCSR transient mutation, "
-            "CPU errata or emulation, and dependency behavior outside probe coverage remain residual",
-            "the torch probe is not a full RAFT inference probe",
-        ],
+        "bit_rules": dict(CONTRACT_BIT_RULES),
+        "limits": list(CONTRACT_LIMITS),
         "probes": entries,
     }
 

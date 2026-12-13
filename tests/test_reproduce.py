@@ -447,6 +447,10 @@ def test_reproduce_command_order_isolated_copy_and_real_bytes_unchanged(
     reduced_host["host_fingerprint"]["cpu"].pop("cache_size")
     assert reproduction_evidence.machine_class_evidence_failures(
         reduced_host, reproduction_evidence.BYTE_REPRODUCTION_LANE)
+    wrong_host_schema = json.loads(json.dumps(execution_record))
+    wrong_host_schema["host_fingerprint"]["schema_version"] = True
+    assert reproduction_evidence.machine_class_evidence_failures(
+        wrong_host_schema, reproduction_evidence.BYTE_REPRODUCTION_LANE)
     unstable_host = json.loads(json.dumps(execution_record))
     unstable_host["host_fingerprint_stability"]["stable"] = False
     assert reproduction_evidence.machine_class_evidence_failures(

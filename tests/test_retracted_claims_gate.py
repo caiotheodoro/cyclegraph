@@ -311,6 +311,33 @@ def test_nul_delimited_tracked_enumeration_preserves_newline_paths(
     assert newline_name in tracked
 
 
+def test_withdrawal_coupling_rejects_nonpredicating_clause_boundaries() -> None:
+    for text in (
+        "R5 is a label; the correction is withdrawn. The knee is governed by the velocity discontinuity.",
+        "R5 is a label, and the correction is withdrawn. The knee is governed by the velocity discontinuity.",
+        "R5 appears near the word withdrawn. The knee is governed by the velocity discontinuity.",
+        "R5 is noted and R4 is withdrawn, see R5. The knee is governed by the velocity discontinuity.",
+    ):
+        assert validate.retracted_hits(text, PATTERNS), text
+
+
+def test_plural_parenthetical_coupling_rejects_denial_and_count_mismatch() -> None:
+    for text in (
+        "Two statements are withdrawn (R4, R5), but not R5. The knee is governed by the velocity discontinuity.",
+        "Two statements are withdrawn (R4, R5), but R5 is not withdrawn. The knee is governed by the velocity discontinuity.",
+        "Two statements are withdrawn (R4, R5, R6). The knee is governed by the velocity discontinuity.",
+    ):
+        assert validate.retracted_hits(text, PATTERNS), text
+
+
+def test_html_character_references_do_not_hide_retracted_wording() -> None:
+    for text in (
+        "The knee is governed by the velocity dis&#99;ontinuity.",
+        "The knee is governed by the velocity dis&#x63;ontinuity.",
+    ):
+        assert validate.retracted_hits(text, PATTERNS), text
+
+
 def test_zero_width_format_characters_do_not_split_a_withdrawn_wording() -> None:
     claim = "The knee is governed by the velocity discontinuity."
     for invisible in ("\u200b", "\u200c", "\u200d", "\ufeff"):

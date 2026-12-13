@@ -337,3 +337,7 @@ def test_probe_contract_schema_versions_and_top_level_keys_are_closed_and_exactl
     rejected(lambda payload: payload.pop("contract_name"))
     rejected(lambda payload: payload.pop("bit_rules"))
     rejected(lambda payload: payload.pop("limits"))
+    rejected(lambda payload: payload.update({"contract_name": False}))
+    rejected(lambda payload: payload.update({"bit_rules": "x"}))
+    rejected(lambda payload: payload.update({"limits": {}}))
+    rejected(lambda payload: payload.update({"limits": [False]}))

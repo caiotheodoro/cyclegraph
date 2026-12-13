@@ -982,6 +982,8 @@ def test_machine_class_evidence_rejects_internal_identity_inconsistencies(
         lambda mutant: mutant["environment_identity"]["host_fingerprint"].update(
             {"canonical_container_marker": {"image": "x", "platform": "y", "python": "z",
                                             "glibc": "2.36", "unexpected_canary": "raw"}}),
+        lambda mutant: mutant["image_identity"]["local_image_rootfs"]["Layers"].append(
+            float("inf")),
     ]
     for mutate in mutations:
         mutant = copy.deepcopy(report)

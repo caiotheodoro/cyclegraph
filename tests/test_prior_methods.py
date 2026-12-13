@@ -2964,6 +2964,52 @@ def test_boolean_counts_are_not_integer_schema_values() -> None:
     assert any("asset manifest" in failure for failure in prior.check_artifact(payload))
 
 
+def test_unhashable_censoring_values_are_typed_schema_failures_not_crashes() -> None:
+    hostile_cases: tuple[Any, ...] = ([], {})
+    for hostile in hostile_cases:
+        payload = _mutated_artifact(
+            lambda p, hostile=hostile: [
+                seed_payload.update({"half_crossing_censoring": copy.deepcopy(hostile)})
+                for arm in p["arms"].values()
+                for version in arm.values()
+                for seed_payload in version["per_seed"]
+            ])
+        failures = prior.check_artifact(payload)
+        assert failures
+
+
+def test_cotracker_numeric_metrics_require_exact_types_and_row_invariants() -> None:
+    seed_payload = _schema_seed_payload(1, "cotracker3")
+    base = seed_payload["rows"][0]
+    translation = base["translation_m_per_pair"]
+    assert prior._valid_outcome_row(copy.deepcopy(base), translation, "cotracker3")
+
+    visible_bool = copy.deepcopy(base)
+    visible_bool["track_metrics"]["visible_fraction"] = True
+    assert not prior._valid_outcome_row(visible_bool, translation, "cotracker3")
+
+    visible_int = copy.deepcopy(base)
+    visible_int["track_metrics"]["visible_fraction"] = 1
+    assert not prior._valid_outcome_row(visible_int, translation, "cotracker3")
+
+    accuracy_bool = copy.deepcopy(base)
+    first_delta = str(int(prior.TRACK_DELTAS_PX[0]))
+    accuracy_bool["track_metrics"]["visible_finite"]["delta_accuracy"][first_delta] = True
+    assert not prior._valid_outcome_row(accuracy_bool, translation, "cotracker3")
+
+    negative_recovered = copy.deepcopy(base)
+    negative_recovered["recovered_px"] = -1.0
+    assert not prior._valid_outcome_row(negative_recovered, translation, "cotracker3")
+
+    negative_endpoint = copy.deepcopy(base)
+    negative_endpoint["track_endpoint_error_px"] = -1.0
+    assert not prior._valid_outcome_row(negative_endpoint, translation, "cotracker3")
+
+    inconsistent_endpoint = copy.deepcopy(base)
+    inconsistent_endpoint["track_endpoint_error_px"] = 999.0
+    assert not prior._valid_outcome_row(inconsistent_endpoint, translation, "cotracker3")
+
+
 def test_numeric_schema_constants_require_exact_types_not_python_equality() -> None:
     mutations: list[tuple[str, Any, str]] = [
         ("torch threads bool", lambda p: p["numerical_runtime"].update(

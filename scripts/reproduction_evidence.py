@@ -833,6 +833,9 @@ def _lane_record_evidence_failures(report: Mapping[str, Any], expected_lane: str
         if not isinstance(fingerprint, dict):
             failures.append(f"machine-class evidence {key} is absent")
         else:
+            if (type(fingerprint.get("schema_version")) is not int
+                    or fingerprint.get("schema_version") != 2):
+                failures.append(f"machine-class evidence {key} schema is absent")
             failures.extend(_host_fingerprint_failures(fingerprint))
     stability = report.get("host_fingerprint_stability")
     if (not isinstance(stability, dict)
@@ -937,8 +940,13 @@ def machine_class_evidence_failures(
             failures.append("machine-class evidence rootfs object is absent")
         else:
             failures.extend(_rootfs_shape_failures(image["local_image_rootfs"]))
-            if image.get("local_image_rootfs_sha256") != stable_json_sha256(image["local_image_rootfs"]):
-                failures.append("machine-class evidence rootfs digest does not recompute")
+            try:
+                rootfs_sha256 = stable_json_sha256(image["local_image_rootfs"])
+            except (TypeError, ValueError):
+                failures.append("machine-class evidence rootfs object is not strict JSON")
+            else:
+                if image.get("local_image_rootfs_sha256") != rootfs_sha256:
+                    failures.append("machine-class evidence rootfs digest does not recompute")
         if not _sha256_hex(image.get("local_image_rootfs_sha256")):
             failures.append("machine-class evidence rootfs digest is absent")
         rootfs_diff_ids = image.get("rootfs_diff_ids")

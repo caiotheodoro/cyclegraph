@@ -2063,7 +2063,7 @@ def _valid_outcome_row(row: Any, translation: float, arm: str) -> bool:
             return False
         if not all(_finite_number(row[key]) for key in ("recovered_px", "gain", "endpoint_error_px")):
             return False
-        if float(row["gain"]) < 0 or float(row["endpoint_error_px"]) < 0:
+        if float(row["recovered_px"]) < 0 or float(row["gain"]) < 0 or float(row["endpoint_error_px"]) < 0:
             return False
     if arm == "cotracker3":
         metrics = row.get("track_metrics")
@@ -2111,7 +2111,7 @@ def _valid_outcome_row(row: Any, translation: float, arm: str) -> bool:
                 "visible_finite_fraction": round(metrics["visible_finite_count"] / 400, 4),
             }
             for key, expected_fraction in expected_fractions.items():
-                if metrics.get(key) != expected_fraction:
+                if not _exact_scalar(metrics.get(key), expected_fraction):
                     return False
             for section in ("visible_finite", "all_finite"):
                 selected = metrics.get(section)
@@ -2142,7 +2142,7 @@ def _valid_outcome_row(row: Any, translation: float, arm: str) -> bool:
                     count = counts[key]
                     if type(count) is not int or count < previous or count > selected["count"]:
                         return False
-                    if accuracy[key] != round(count / selected["count"], 4):
+                    if not _exact_scalar(accuracy[key], round(count / selected["count"], 4)):
                         return False
                     previous = count
             raw_visible_finite_count = metrics["visible_finite_count"]
@@ -2161,6 +2161,12 @@ def _valid_outcome_row(row: Any, translation: float, arm: str) -> bool:
             endpoint = row.get("track_endpoint_error_px")
             if endpoint_count:
                 if not _finite_number(endpoint):
+                    return False
+                assert endpoint is not None
+                if float(endpoint) < 0:
+                    return False
+                median_endpoint = metrics["visible_finite"].get("median_endpoint_error_px")
+                if not _exact_scalar(endpoint, median_endpoint):
                     return False
             elif "track_endpoint_error_px" in row:
                 return False
@@ -2187,9 +2193,9 @@ def _valid_seed_payload(seed_payload: Any, seed: int, arm: str) -> bool:
         value = seed_payload[key]
         if value is not None and not _finite_number(value):
             return False
-    if seed_payload.get("half_crossing_censoring") not in {
+    if seed_payload.get("half_crossing_censoring") not in (
             "observed", "left_boundary", "right_censored", "missing_after_abstention",
-            "no_interpolated_crossing"}:
+            "no_interpolated_crossing"):
         return False
     # Derived per-seed fields are not independent prose: they must regenerate exactly from
     # the row list under the registered censoring and curve functions.

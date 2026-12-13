@@ -58,7 +58,7 @@ def test_a_new_tracked_file_with_a_pilot_value_fails_the_gate(
     old_sha = hashlib.sha256(old_bytes).hexdigest()
     (tmp_path / validate.PILOT_ALLOWLIST).write_text(
         f"results/old.json  D084  {old_sha}  already public\n")
-    tracked = ["docs/DECISIONS.md", "results/old.json", "results/clean.json"]
+    tracked = ["docs/DECISIONS.md", validate.PILOT_ALLOWLIST, "results/old.json", "results/clean.json"]
     monkeypatch.setattr(validate, "ROOT", tmp_path)
     monkeypatch.setattr(validate, "_tracked_files", lambda: (list(tracked), []))
     assert validate.gate_no_pilot_value_in_tracked_tree() == []
@@ -87,7 +87,7 @@ def test_the_allowlist_cannot_rot(monkeypatch: pytest.MonkeyPatch, tmp_path: Pat
     monkeypatch.setattr(validate, "ROOT", tmp_path)
     monkeypatch.setattr(
         validate, "_tracked_files",
-        lambda: (["docs/DECISIONS.md", "results/old.json", "results/cleaned.json"], []))
+        lambda: (["docs/DECISIONS.md", validate.PILOT_ALLOWLIST, "results/old.json", "results/cleaned.json"], []))
     failures = "\n".join(validate.gate_no_pilot_value_in_tracked_tree())
     assert "D999, which is not an entry" in failures
     assert "results/gone.json, which is not tracked" in failures
@@ -208,8 +208,8 @@ def test_a_new_tracked_csv_or_yaml_with_a_pilot_value_fails_the_gate(
     (tmp_path / "results" / "leak.csv").write_text("arm,clips_probed\nfarneback,12\n")
     (tmp_path / "results" / "leak.yaml").write_text("clips_probed: 12\n")
     (tmp_path / "results" / "schema.csv").write_text("arm,clips_probed\n")
-    tracked = ["docs/DECISIONS.md", "results/leak.csv", "results/leak.yaml",
-               "results/schema.csv"]
+    tracked = ["docs/DECISIONS.md", validate.PILOT_ALLOWLIST, "results/leak.csv",
+               "results/leak.yaml", "results/schema.csv"]
     monkeypatch.setattr(validate, "ROOT", tmp_path)
     monkeypatch.setattr(validate, "_tracked_files", lambda: (list(tracked), []))
     failures = validate.gate_no_pilot_value_in_tracked_tree()
@@ -289,7 +289,7 @@ def test_allowlisted_file_digest_binding_rejects_accretion(
     sha = hashlib.sha256(original).hexdigest()
     (tmp_path / validate.PILOT_ALLOWLIST).write_text(
         f"results/old.json  D084  {sha}  already public\n")
-    tracked = ["docs/DECISIONS.md", "results/old.json"]
+    tracked = ["docs/DECISIONS.md", validate.PILOT_ALLOWLIST, "results/old.json"]
     monkeypatch.setattr(validate, "ROOT", tmp_path)
     monkeypatch.setattr(validate, "_tracked_files", lambda: (list(tracked), []))
     assert validate.gate_no_pilot_value_in_tracked_tree() == []
@@ -297,6 +297,32 @@ def test_allowlisted_file_digest_binding_rejects_accretion(
     target.write_text('{"clips_probed": 97, "pairs_per_s": 999.0}')
     failures = validate.gate_no_pilot_value_in_tracked_tree()
     assert any("differs from its allowlisted sha256" in failure for failure in failures)
+
+
+def test_pilot_allowlist_control_input_must_be_tracked_regular_and_utf8(
+    monkeypatch: pytest.MonkeyPatch, tmp_path: Path,
+) -> None:
+    (tmp_path / "docs").mkdir()
+    (tmp_path / "results").mkdir()
+    (tmp_path / "docs" / "DECISIONS.md").write_text("## D084 — the allowlist\n")
+    original = b'{"clips_probed": 97}'
+    (tmp_path / "results" / "old.json").write_bytes(original)
+    sha = hashlib.sha256(original).hexdigest()
+    (tmp_path / validate.PILOT_ALLOWLIST).write_text(
+        f"results/old.json  D084  {sha}  already public\n")
+    monkeypatch.setattr(validate, "ROOT", tmp_path)
+    monkeypatch.setattr(
+        validate, "_tracked_files",
+        lambda: (["docs/DECISIONS.md", "results/old.json"], []))
+    failures = validate.gate_no_pilot_value_in_tracked_tree()
+    assert any("control input is not tracked" in failure for failure in failures)
+
+    (tmp_path / validate.PILOT_ALLOWLIST).write_bytes(b"\xff\xfe")
+    monkeypatch.setattr(
+        validate, "_tracked_files",
+        lambda: (["docs/DECISIONS.md", validate.PILOT_ALLOWLIST, "results/old.json"], []))
+    failures = validate.gate_no_pilot_value_in_tracked_tree()
+    assert any("control input is not UTF-8" in failure for failure in failures)
 
 
 def test_pilot_scan_normalizes_invisible_format_and_unicode_whitespace() -> None:

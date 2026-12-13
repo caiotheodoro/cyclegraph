@@ -16,12 +16,12 @@ docs/RUBRIC.md  D084  b0b29f1e3ad09423d89c4cdb0d1efa305d8f667982822fa05264c0456d
 docs/METHOD.md  D087  c84131ae794c61cf688a2738780c07f3b2e425cd2c0aabd08c0214dd73c90763  E3  quotes  the  two  pilot  throughputs,  rounded,  since  D059;  D084's  scan  looked  for  the  unrounded  figures  and  missed  it
 
 # Quotations of the same figure, in files that explain or test the fix for it.
-docs/DECISIONS.md  D072  e9c2dd444fe934053f79bb69378ae9877d407c121ced72bcab3fe10a91a36f6a  the  log  quotes  the  leaked  sentence  in  order  to  record  the  leak
+docs/DECISIONS.md  D072  9f878ee70b7ab5e24aa6bbdcb7f40cf49af7089f760cb443876aac81c9f437d5  the  log  quotes  the  leaked  sentence  in  order  to  record  the  leak
 scripts/detectors/egohos.py  D084  be359365fefdbb60d55be3d4b89d71abc799714ba21209e26337a699bf5dc8f0  a  docstring  repeats  the  D048  figure  as  the  reason  for  the  largest-component  rule
 tests/test_egohos_detector.py  D084  82604032f1de9ebd149dc3fa101b48ccd601d459e9510a45df473d600135042d  a  docstring  repeats  the  D048  figure  as  the  reason  for  the  test
 tests/test_release_leakage.py  D072  9870a3d5fb47800a1943f3261063aaa98733875e0d51e13f660fc970cc63535a  the  release  gate's  own  list  of  forbidden  figures,  and  its  "the  gate  can  fail"  cases
-tests/test_pilot_value_gate.py  D084  06663f11234031554e5d08bb2bf1364fd625f0cb8b4ee7a8748d6fdb90edfb96  this  gate's  "the  gate  can  fail"  cases
-scripts/validate.py  D084  c964159f86f202f8ee2d0587a8f986125d902c3551f3c396cdeecc8d51617303  this  gate's  own  list  of  forbidden  figures
+tests/test_pilot_value_gate.py  D084  5ca00ccda4d85f63dd9c29e47f8c92aa28933295339269d4d252ddf035a402f9  this  gate's  "the  gate  can  fail"  cases
+scripts/validate.py  D084  0d741969ef27825e0970f80bd09aba31564cb16c360015220124f2f13d7c75b3  this  gate's  own  list  of  forbidden  figures
 
 # A fitted model. docs/MODEL_CARD.md says none is released; this one is tracked and not shipped.
 results/probe_manipulation.joblib  D084  2aba24372b88ae56262a15f92e08a0455e740ec61a27cbec6a61abf3ea83bd29  linear  probe  fitted  on  a  sibling  repository's  judge  labels;  withheld  from  the  release  by  D071,  redistribution  status  open

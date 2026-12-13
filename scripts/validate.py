@@ -529,10 +529,14 @@ def pilot_allowlist() -> tuple[dict[str, tuple[str, str]], list[str]]:
     """
     allowed: dict[str, tuple[str, str]] = {}
     failures: list[str] = []
-    p = ROOT / PILOT_ALLOWLIST
-    if not p.exists():
-        return allowed, [f"pilot-values: {PILOT_ALLOWLIST} is missing"]
-    for i, line in enumerate(p.read_text().splitlines(), 1):
+    data, error = _tracked_regular_bytes(PILOT_ALLOWLIST)
+    if error is not None or data is None:
+        return allowed, [f"pilot-values: {PILOT_ALLOWLIST}: {error}"]
+    try:
+        text = data.decode("utf-8")
+    except UnicodeDecodeError as exc:
+        return allowed, [f"pilot-values: {PILOT_ALLOWLIST}: control input is not UTF-8 ({exc})"]
+    for i, line in enumerate(text.splitlines(), 1):
         line = line.strip()
         if not line or line.startswith("#"):
             continue
@@ -774,15 +778,23 @@ def _shared_plural_parenthetical_label_list(
     sentence_start = 0
     for boundary in re.finditer(r"[.!?](?:\s|$)", window[:strong_at]):
         sentence_start = boundary.end()
-    sentence = window[sentence_start:closing + 1]
+    sentence_end_match = re.search(r"[.!?](?:\s|$)", window[closing + 1:])
+    sentence_end = (closing + 1 + sentence_end_match.start()
+                    if sentence_end_match is not None else len(window))
+    sentence = window[sentence_start:sentence_end]
     selective = re.compile(
         r"\b(?:not|only|except|but|first|second|third|one|either|neither|listed|"
         r"review(?:ed)?|under|former|latter)\b", re.I)
     if selective.search(sentence):
         return False
-    return re.search(
-        r"\b(?:two|three|four|several|both)\b[\s\S]{0,100}?"
-        r"\b(?:are|were)\s+(?:withdrawn|retracted)\b", sentence, re.I) is not None
+    plural = re.search(
+        r"\b(two|three|four|several|both)\b[\s\S]{0,100}?"
+        r"\b(?:are|were)\s+(?:withdrawn|retracted)\b", sentence, re.I)
+    if plural is None:
+        return False
+    expected_counts = {"two": 2, "both": 2, "three": 3, "four": 4}
+    expected_count = expected_counts.get(plural.group(1).lower())
+    return expected_count is None or len(labels) == expected_count
 
 
 def _structurally_coordinated_label_gap(gap: str) -> bool:
@@ -795,6 +807,19 @@ def _structurally_coordinated_label_gap(gap: str) -> bool:
         return False
     return re.fullmatch(
         r"(?:[\s,:\[\]]|\bR\d+\b|\band\b|\bare\b|\bwere\b)+", gap, re.I) is not None
+
+
+def _subject_coupling_gap(gap: str) -> bool:
+    """A label-to-verb gap only when the label is actually the withdrawal subject."""
+    return re.fullmatch(
+        r"(?:(?:\s*,\s*|\s+and\s+)R\d+\b)*\s+(?:is|are|was|were)\s+",
+        gap, re.I) is not None
+
+
+def _object_coupling_gap(gap: str) -> bool:
+    """A verb-to-label gap only for a direct object/parenthetical or rigid label list."""
+    return (re.fullmatch(r"[\s(:]+", gap) is not None
+            or _structurally_coordinated_label_gap(gap))
 
 
 def _withdrawal_excuses(label: str, window: str) -> bool:
@@ -842,6 +867,11 @@ def _withdrawal_excuses(label: str, window: str) -> bool:
             target_at = coupled.start() + number_match.start()
             shared_plural = _shared_plural_parenthetical_label_list(
                 window, strong_at, target_at, number)
+            if number_match.start() < strong_match.start():
+                if not _subject_coupling_gap(coupling_gap):
+                    continue
+            elif not shared_plural and not _object_coupling_gap(coupling_gap):
+                continue
             if (other_gap_labels
                     and not _structurally_coordinated_label_gap(coupling_gap)
                     and not shared_plural):
@@ -894,7 +924,7 @@ def _retraction_scan_text(text: str) -> str:
     matching treats them as a different wording. They are stripped before scanning rather
     than allowed to split a retracted phrase.
     """
-    visible = "".join(ch for ch in text if unicodedata.category(ch) != "Cf")
+    visible = "".join(ch for ch in html.unescape(text) if unicodedata.category(ch) != "Cf")
     return re.sub(r"\s+", " ", visible)
 
 
@@ -1038,6 +1068,8 @@ def gate_no_pilot_value_in_tracked_tree() -> list[str]:
     failures.extend(f"pilot-values: {failure}" for failure in enumeration_failures)
     if enumeration_failures:
         return failures
+    if PILOT_ALLOWLIST not in tracked:
+        failures.append(f"pilot-values: {PILOT_ALLOWLIST}: control input is not tracked")
     for rel, (decision, expected_sha256) in sorted(allowed.items()):
         if decision not in decisions:
             failures.append(f"pilot-values: {rel} is allowed under {decision}, which is not "
