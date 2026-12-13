@@ -8,6 +8,7 @@ import hashlib
 import json
 import os
 import py_compile
+import shutil
 import subprocess
 import sys
 import tempfile
@@ -369,34 +370,41 @@ def test_source_asset_custody_never_inspects_mutable_git_filters(tmp_path: Path)
     third.mkdir()
     repo = _freeze_repo(third)
     head = _git(repo, "rev-parse", "HEAD")
-    marker = tmp_path / "filter-executed"
-    filter_exec = tmp_path / "filter.sh"
-    filter_exec.write_text(
-        "#!/bin/sh\n"
-        f"echo executed > {marker}\n"
-        "cat\n")
-    filter_exec.chmod(0o755)
-    with (repo / ".git" / "config").open("a") as handle:
-        handle.write(f'[filter "evil"]\n\tclean={filter_exec}\n')
-    info = repo / ".git" / "info"
-    info.mkdir(exist_ok=True)
-    (info / "attributes").write_text("file.txt filter=evil\n")
-    (repo / "file.txt").write_text("evil\n")
+    custody_repo = third / "custody-repo"
+    shutil.copytree(repo, custody_repo)
+
+    def poison(target: Path, marker: Path, name: str) -> None:
+        filter_exec = tmp_path / f"filter-{name}.sh"
+        filter_exec.write_text(
+            "#!/bin/sh\n"
+            f"echo executed > {marker}\n"
+            "cat\n")
+        filter_exec.chmod(0o755)
+        with (target / ".git" / "config").open("a") as handle:
+            handle.write(f'[filter "evil"]\n\tclean={filter_exec}\n')
+        info = target / ".git" / "info"
+        info.mkdir(exist_ok=True)
+        (info / "attributes").write_text("file.txt filter=evil\n")
+        (target / "file.txt").write_text("evil\n")
+
+    demonstration_marker = tmp_path / "demonstration-filter-executed"
+    custody_marker = tmp_path / "custody-filter-executed"
+    poison(repo, demonstration_marker, "demonstration")
+    poison(custody_repo, custody_marker, "custody")
 
     subprocess.run(["git", "status", "--porcelain=v1"], cwd=repo,
                    capture_output=True, check=True)
-    assert marker.read_text() == "executed\n"
-    marker.unlink()
+    assert demonstration_marker.read_text() == "executed\n"
 
     spec = {
-        "path": Path("third_party/repo"),
+        "path": Path("third_party/custody-repo"),
         "commit": head,
         "licence_evidence_key": "unimatch_source_license",
     }
     with pytest.raises(comparator_assets.AssetGovernanceError,
                        match="pinned-tree object identity"):
         comparator_assets._verify_source_asset(tmp_path, "unimatch", spec)
-    assert not marker.exists()
+    assert not custody_marker.exists()
 
 
 def test_freeze_gate_accepts_the_exact_annotated_tag_object(tmp_path: Path) -> None:

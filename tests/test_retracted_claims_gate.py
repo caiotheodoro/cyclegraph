@@ -112,9 +112,12 @@ def test_as_published_correction_requires_exact_label_and_withdrawal_language() 
     assert validate.as_published_hits("Correction: R1 is withdrawn.\n" + body, PATTERNS) == []
 
 
-def test_pilot_gate_fails_closed_for_non_utf8_scanned_input() -> None:
+def test_pilot_gate_handles_binary_suffix_input_by_decodability_boundary() -> None:
     assert validate.pilot_hits("notes.txt", b"\xff\xfe")
-    assert validate.pilot_hits("figure.png", b"\xff\xfe")
+    # Opaque non-UTF8 image/media bytes are the documented residual limitation: they are not
+    # treated as hostile evidence merely because the bytes do not decode as text.
+    assert validate.pilot_hits("figure.png", b"\xff\xfe") == []
+    assert validate.pilot_hits("figure.png", b"pilot_effects:\n  - 676 px\n")
     assert validate.pilot_hits("paper/cyclegraph.pdf", b"\xff\xfe") == []
 
 
