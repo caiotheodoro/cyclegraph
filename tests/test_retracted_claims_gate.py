@@ -869,3 +869,63 @@ def test_subjectless_third_person_withdrawal_is_not_a_positive_form() -> None:
     for malformed in ("Withdraws R5.", "Retracts R5.", "Does not stand R5."):
         assert validate.retracted_hits(malformed + " " + claim, PATTERNS), malformed
     assert not validate.retracted_hits("Withdrawn (R5). " + claim, PATTERNS)
+
+
+def test_render_invisible_markup_does_not_hide_retracted_wording() -> None:
+    for text in (
+            "The knee is governed by the velo**city** discontinuity.",
+            "The knee is governed by the velo<span></span>city discontinuity.",
+            "The knee is governed by the velo<!--x-->city discontinuity.",
+            "The knee is governed by the velo[]()city discontinuity.",
+            "The knee is governed by the velo![]()city discontinuity.",
+            "The knee is governed by the velo<script>x</script>city discontinuity.",
+            "The knee is governed by the velo<div hidden>x</div>city discontinuity.",
+            "The knee is governed by the velo<span style=\"display:none\">x</span>city discontinuity.",
+            "The knee is governed by the velo![x](image.png)city discontinuity.",
+    ):
+        assert validate.retracted_hits(text, PATTERNS), text
+
+
+def test_imperative_attributed_and_malformed_actor_forms_are_not_completed_withdrawal() -> None:
+    claim = "The knee is governed by the velocity discontinuity."
+    for wording in (
+            "Withdraw R5.",
+            "Retract R5.",
+            "Alice said. \"We withdraw R5\".",
+            "I is withdrawn (R5).",
+            "We are withdraw R5.",
+            "I was withdraw R5.",
+    ):
+        assert validate.retracted_hits(wording + " " + claim, PATTERNS), wording
+    for wording in (
+            "Withdrawn (R5).",
+            "This correction withdraws R5.",
+            "That is withdrawn (R5).",
+            "I am withdrawn (R5).",
+    ):
+        assert not validate.retracted_hits(wording + " " + claim, PATTERNS), wording
+
+
+def test_pending_incapacity_nominal_and_operative_reversals_invalidate_withdrawal() -> None:
+    claim = "The knee is governed by the velocity discontinuity."
+    for reversal in (
+            "This correction cannot withdraw R5.",
+            "This correction is incapable of withdrawing R5.",
+            "The correction leaves R5 in force.",
+            "The correction leaves R5 standing.",
+            "The R5 claim endures.",
+            "The R5 claim persists.",
+            "R5 has yet to be withdrawn.",
+            "R5 is yet to be withdrawn.",
+            "R5 is still to be withdrawn.",
+            "R5 remains to be withdrawn.",
+            "R5 is pending withdrawal.",
+            "The withdrawal of R5 is pending.",
+            "R5 remains operative.",
+            "The withdrawal of R5 is in-name-only.",
+            "At no point does this correction withdraw R5.",
+            "Nowhere does this correction withdraw R5.",
+            "The original mechanism remains accurate.",
+    ):
+        text = "R5 is withdrawn. " + reversal + " " + claim
+        assert validate.retracted_hits(text, PATTERNS), reversal

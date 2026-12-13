@@ -1527,6 +1527,19 @@ def test_machine_class_evidence_rejects_impossible_cpu_topology(
                    omitted_first, lane))
 
 
+    impossible_model_names = copy.deepcopy(report)
+    impossible_cpu = impossible_model_names["environment_identity"]["host_fingerprint"]["cpu"]
+    impossible_cpu["processor_count"] = 2
+    impossible_cpu["model_name"] = ["a", "b", "c"]
+    impossible_cpu["homogeneous_identity"] = False
+    impossible_cpu["heterogeneous_identity_fields"] = {
+        "vendor_id": [impossible_cpu["vendor_id"], "Zzz"],
+    }
+    assert any("model-name" in failure and "processor count" in failure
+               for failure in reproduction_evidence.machine_class_evidence_failures(
+                   impossible_model_names, lane))
+
+
 def test_semantic_lane_internal_digests_and_byte_equality_must_be_consistent(
         monkeypatch: pytest.MonkeyPatch) -> None:
     import reproduction_evidence
@@ -1735,4 +1748,21 @@ def test_container_subclasses_are_not_exact_machine_evidence_json_values() -> No
 
     report = {"nested_probe": HostileDict(a=1)}
     failures = reproduction_evidence._machine_json_value_failures(report)
+    assert any("not a JSON value" in failure for failure in failures)
+
+
+def test_string_subclasses_are_not_exact_machine_evidence_json_values() -> None:
+    import reproduction_evidence
+
+    class LieStr(str):
+        def __eq__(self, other: object) -> bool:
+            return True
+
+        def __ne__(self, other: object) -> bool:
+            return False
+
+        def __hash__(self) -> int:
+            return str.__hash__(self)
+
+    failures = reproduction_evidence._machine_json_value_failures({"x": LieStr("abc")})
     assert any("not a JSON value" in failure for failure in failures)

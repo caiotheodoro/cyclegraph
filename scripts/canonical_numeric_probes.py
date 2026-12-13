@@ -536,19 +536,19 @@ def exact_probe_json_equal(expected: object, actual: object) -> bool:
         left, right = pending.pop()
         if type(left) is not type(right):
             return False
-        if isinstance(left, dict):
+        if type(left) is dict:
             assert isinstance(right, dict)
             pair = (id(left), id(right))
             if pair in compared_pairs:
                 continue
             compared_pairs.add(pair)
             if (set(left) != set(right)
-                    or not all(isinstance(key, str) for key in left)
-                    or not all(isinstance(key, str) for key in right)):
+                    or not all(type(key) is str for key in left)
+                    or not all(type(key) is str for key in right)):
                 return False
             pending.extend((left[key], right[key]) for key in left)
             continue
-        if isinstance(left, list):
+        if type(left) is list:
             assert isinstance(right, list)
             pair = (id(left), id(right))
             if pair in compared_pairs:
@@ -580,7 +580,7 @@ def probe_json_value_shape_valid(value: object, depth: int = 0) -> bool:
     while stack:
         current, current_depth, entering = stack.pop()
         if type(current) not in (dict, list):
-            if current is None or isinstance(current, str | bool):
+            if current is None or type(current) in (str, bool):
                 continue
             if type(current) is int:
                 if abs(current) >= 10 ** 4300:
@@ -609,7 +609,7 @@ def probe_json_value_shape_valid(value: object, depth: int = 0) -> bool:
             return False
         if marker in heights:
             continue
-        if type(current) is dict and not all(isinstance(key, str) for key in current):
+        if type(current) is dict and not all(type(key) is str for key in current):
             return False
         active.add(marker)
         stack.append((current, current_depth, False))
@@ -708,15 +708,15 @@ PROBE_OUTPUT_NAN_RULES = frozenset({
 def probe_entry_shape_failures(
         entries: object, source: str = "probe contract") -> list[str]:
     """Typed closed shape validation for measurement-admission probe entries."""
-    if not isinstance(entries, dict):
+    if type(entries) is not dict:
         return [f"{source} probe entries are not an object"]
     failures: list[str] = []
     for name, entry in entries.items():
         label = f"{source} probe entry {name!r}"
-        if not isinstance(name, str) or not name:
+        if type(name) is not str or not name:
             failures.append(f"{source} probe entry name is absent or not a string")
             continue
-        if not isinstance(entry, dict) or set(entry) != PROBE_ENTRY_KEYS:
+        if type(entry) is not dict or set(entry) != PROBE_ENTRY_KEYS:
             failures.append(f"{label} does not have the exact declared key set")
             continue
         for key in ("input_bytes", "output_bytes"):
@@ -725,21 +725,21 @@ def probe_entry_shape_failures(
         for key in ("input_sha256", "output_sha256"):
             if not _sha256_hex(entry[key]):
                 failures.append(f"{label} {key} is not a sha256 hex digest")
-        if not isinstance(entry["input_schema"], dict):
+        if type(entry["input_schema"]) is not dict:
             failures.append(f"{label} input_schema is not an object")
         elif not probe_json_value_shape_valid(entry["input_schema"]):
             failures.append(f"{label} input_schema is not finite acyclic JSON-shaped data")
         descriptors = entry["output_descriptors"]
-        if not isinstance(descriptors, list) or not descriptors:
+        if type(descriptors) is not list or not descriptors:
             failures.append(f"{label} output_descriptors is not a nonempty list")
             continue
         for index, descriptor in enumerate(descriptors):
             descriptor_label = f"{label} output descriptor {index}"
-            if not isinstance(descriptor, dict) or set(descriptor) != PROBE_OUTPUT_DESCRIPTOR_KEYS:
+            if type(descriptor) is not dict or set(descriptor) != PROBE_OUTPUT_DESCRIPTOR_KEYS:
                 failures.append(f"{descriptor_label} does not have the exact declared key set")
                 continue
             for key in ("dtype", "endianness", "memory_order", "nan_rule"):
-                if not isinstance(descriptor[key], str) or not descriptor[key]:
+                if type(descriptor[key]) is not str or not descriptor[key]:
                     failures.append(f"{descriptor_label} {key} is not a nonempty string")
                     continue
                 allowed = {
@@ -751,7 +751,7 @@ def probe_entry_shape_failures(
                 if descriptor[key] not in allowed:
                     failures.append(f"{descriptor_label} {key} is outside the declared descriptor vocabulary")
             shape = descriptor["shape"]
-            if (not isinstance(shape, list)
+            if (type(shape) is not list
                     or not all(type(dimension) is int and dimension >= 0 for dimension in shape)):
                 failures.append(f"{descriptor_label} shape is not a nonnegative integer list")
     return failures

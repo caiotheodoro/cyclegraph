@@ -589,6 +589,9 @@ def _host_fingerprint_failures(fingerprint: Mapping[str, Any]) -> list[str]:
             failures.append("machine-class evidence homogeneous CPU identity carries ambiguous model names")
         if isinstance(model_name, list) and model_name != sorted(set(model_name)):
             failures.append("machine-class evidence CPU model-name list is malformed")
+        elif (isinstance(model_name, list) and type(cpu.get("processor_count")) is int
+                and len(model_name) > cpu["processor_count"]):
+            failures.append("machine-class evidence CPU model-name list exceeds the processor count")
         for key in ("homogeneous_flags", "homogeneous_identity"):
             if type(cpu.get(key)) is not bool:
                 failures.append(f"machine-class evidence CPU {key} is malformed")
@@ -875,7 +878,7 @@ def _machine_json_value_failures(report: Mapping[str, Any]) -> list[str]:
             if depth + height >= 64:
                 problems.append(f"machine-class evidence value at {path} exceeds the admission depth boundary")
             continue
-        if value is None or isinstance(value, (str, bool)):
+        if value is None or type(value) in (str, bool):
             continue
         if type(value) is int:
             if abs(value) >= 10 ** 4300:
@@ -899,7 +902,7 @@ def _machine_json_value_failures(report: Mapping[str, Any]) -> list[str]:
             else:
                 children = list(value.items())
             for key, child in reversed(list(children)):
-                if isinstance(value, dict) and not isinstance(key, str):
+                if isinstance(value, dict) and type(key) is not str:
                     problems.append(f"machine-class evidence object key at {path} is not a string")
                     continue
                 child_path = f"{path}[{key!r}]" if isinstance(value, dict) else f"{path}[{key}]"
@@ -1044,9 +1047,11 @@ def _validate_input_custody(value: Any, source: Mapping[str, Any]) -> list[str]:
     if value.get("object_format") != object_format:
         failures.append("machine-class evidence input custody object format disagrees with source identity")
     for key in ("head_revision", "head_commit"):
-        if value.get(key) != source.get("commit"):
+        if (type(value.get(key)) is not str or type(source.get("commit")) is not str
+                or value.get(key) != source.get("commit")):
             failures.append(f"machine-class evidence input custody {key} disagrees with source identity")
-    if value.get("head_tree") != source.get("tree"):
+    if (type(value.get("head_tree")) is not str or type(source.get("tree")) is not str
+            or value.get("head_tree") != source.get("tree")):
         failures.append("machine-class evidence input custody tree disagrees with source identity")
     if value.get("replacement_objects_disabled") is not True:
         failures.append("machine-class evidence input custody does not record replace-object isolation")

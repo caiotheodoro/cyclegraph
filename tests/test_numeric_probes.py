@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import hashlib
+import copy
 import json
 import re
 import shutil
@@ -430,3 +431,29 @@ def test_probe_shape_and_exact_equality_reject_container_subclasses() -> None:
     assert not probes.probe_json_value_shape_valid(HostileDict(a=1))
     assert not probes.exact_probe_json_equal(
         HostileDict(a=1), HostileDict(a=1))
+
+
+def test_probe_scalar_and_schema_position_subclasses_are_not_exact_values() -> None:
+    class LieStr(str):
+        def __eq__(self, other: object) -> bool:
+            return True
+
+        def __ne__(self, other: object) -> bool:
+            return False
+
+        def __hash__(self) -> int:
+            return str.__hash__(self)
+
+    class HostileDict(dict[str, object]):
+        pass
+
+    class HostileList(list[object]):
+        pass
+
+    assert not probes.probe_json_value_shape_valid({"x": LieStr("abc")})
+    assert not probes.exact_probe_json_equal({"x": LieStr("abc")}, {"x": LieStr("def")})
+    assert probes.probe_entry_shape_failures(HostileDict())
+    contract = json.loads((ROOT / "scripts/canonical_numeric_probe_contract.json").read_text())
+    entry = copy.deepcopy(next(iter(contract["probes"].values())))
+    entry["output_descriptors"] = HostileList(entry["output_descriptors"])
+    assert probes.probe_entry_shape_failures({"probe": entry})

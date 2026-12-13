@@ -301,7 +301,12 @@ keys, separates PDF container bytes from the checked extracted text layer, rejec
 bare-count subject coordination and negative/evidential/modal/attributed withdrawal forms, invalidates
 nominal/unwithdrawn/modal-negative/continued-in-force reversals, and prevents shared in-memory
 object references from masking depth violations in both machine-evidence admission and canonical
-probe JSON shape validation. These are machinery controls, not new measurement evidence.
+probe JSON shape validation. D190 further exact-types scalar/container custody values, bounds CPU
+model-name cardinality by visible processor count, rejects imperative/quoted/malformed withdrawal
+actor forms, covers pending/incapacity/nominal/operative reversal wording, scans render-invisible
+HTML/Markdown split variants (including empty inline links/images, inline images and simple hidden or
+non-rendered element content), and strips decoded invisible control characters from pilot keys while
+preserving raw NUL parser-boundary evidence. These are machinery controls, not new measurement evidence.
 
 **Execution status, 2026-12-10 D117 correction:** the D116 execution record is
 historical evidence for the pre-glibc-probe boundary only; it does not adjudicate the corrected

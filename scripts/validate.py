@@ -891,12 +891,85 @@ def _scan_invisible_character(character: str, *, strip_controls: bool = True) ->
     return category in {"Cf", "Cs", "Co", "Cn"}
 
 
+_HTML_TAG_START = re.compile(r"</?([A-Za-z][\w:-]*)(?:\s[^<>]*)?/?>")
+_NONRENDERED_HTML_ELEMENTS = {"script", "style", "template"}
+_HIDDEN_ATTRIBUTE = re.compile(
+    r"\bhidden\b|display\s*:\s*none|visibility\s*:\s*hidden", re.I)
+
+
+def _render_invisible_markup_expanded(text: str) -> str:
+    """A conservative linear scan variant without markup that contributes no rendered text.
+
+    This is not a complete renderer. HTML tags/comments, simple hidden or non-rendered element
+    content, inline images, empty inline links, and Markdown emphasis asterisks are formatting
+    structure rather than prose characters, so they may not split an otherwise visible claim or
+    figure from the custody scanner. Unclosed comments or non-rendered elements are treated as
+    hiding the remainder rather than silently clearing them.
+    """
+    output: list[str] = []
+    index = 0
+    lower = text.lower()
+    image_alt_search_exhausted = False
+    image_destination_search_exhausted = False
+    empty_link_destination_search_exhausted = False
+    while index < len(text):
+        if text.startswith("<!--", index):
+            close = text.find("-->", index + 4)
+            if close < 0:
+                break
+            index = close + 3
+            continue
+        if text.startswith("![", index) and not image_alt_search_exhausted:
+            alt_close = -1 if image_destination_search_exhausted else text.find("](", index + 2)
+            if alt_close < 0:
+                image_alt_search_exhausted = True
+            else:
+                close = text.find(")", alt_close + 2)
+                if close < 0:
+                    image_destination_search_exhausted = True
+                else:
+                    index = close + 1
+                    continue
+        if text.startswith("[](", index) and not empty_link_destination_search_exhausted:
+            close = text.find(")", index + 3)
+            if close < 0:
+                empty_link_destination_search_exhausted = True
+            else:
+                index = close + 1
+                continue
+        if text[index] == "<":
+            tag = _HTML_TAG_START.match(text, index)
+            if tag is not None:
+                tag_text = tag.group(0)
+                tag_name = tag.group(1).lower()
+                closing = tag_text.startswith("</")
+                self_closing = tag_text.rstrip().endswith("/>")
+                invisible_element = (
+                    tag_name in _NONRENDERED_HTML_ELEMENTS
+                    or _HIDDEN_ATTRIBUTE.search(tag_text) is not None)
+                if closing or self_closing or not invisible_element:
+                    index = tag.end()
+                    continue
+                close_start = lower.find(f"</{tag_name}", tag.end())
+                if close_start < 0:
+                    break
+                close_end = text.find(">", close_start)
+                if close_end < 0:
+                    break
+                index = close_end + 1
+                continue
+        output.append(text[index])
+        index += 1
+    return "".join(output).replace("*", "")
+
+
 def _unicode_scan_text(text: str) -> tuple[str, str]:
     """Conservative Unicode scan variants: invisible/control characters stripped, whitespace unified."""
     unescaped = unicodedata.normalize(
-        "NFKC", html.unescape(_yaml_escape_expanded(text)))
+        "NFKC", _render_invisible_markup_expanded(
+            html.unescape(_yaml_escape_expanded(text))))
     cfless = "".join(character for character in unescaped
-                     if not _scan_invisible_character(character, strip_controls=False))
+                     if character == "\x00" or not _scan_invisible_character(character))
     figure_source = "".join(character for character in unescaped
                             if not _scan_invisible_character(character))
     figure_text = re.sub(r"\s+", " ", figure_source)
@@ -1136,7 +1209,7 @@ def _post_coupling_invalidates(window: str, start: int, number: str,
         rf"[^.!?]*?\b(?:withdraw|withdrawn|withdrew|retract|retracted)\w*\b"
         rf"[^.!?]*?\b{escaped}\b", re.I)
     negative_inversion = re.compile(
-        rf"\b(?:under\s+no\s+\w+|in\s+no\s+(?:sense|way)|no\s+sense\s+in\s+which)\b"
+        rf"\b(?:under\s+no\s+\w+|in\s+no\s+(?:sense|way)|no\s+sense\s+in\s+which|at\s+no\s+point|nowhere)\b"
         rf"[^.!?]*?\b(?:withdraw|withdrawn|withdrew|retract|retracted)\w*\b"
         rf"[^.!?]*?\b{escaped}\b", re.I)
     modal_negative_withdrawal = re.compile(
@@ -1159,6 +1232,28 @@ def _post_coupling_invalidates(window: str, start: int, number: str,
     continued_in_force = re.compile(
         rf"\b{escaped}\b[^.!?]*?\b(?:is|are|was|were|remains?|continues?)\s+"
         r"(?:\w+\s+){0,2}?in\s+(?:force|effect)\b", re.I)
+    actor_modal_negative = re.compile(
+        rf"\b(?:can(?:not|['’]t)|could\s+not|will\s+never|won['’]t|must\s+not|"
+        rf"may\s+not|might\s+not|should\s+not|would\s+not)\b"
+        rf"[^.!?]*?\b(?:withdraw|retract)\w*\b[^.!?]*?\b{escaped}\b", re.I)
+    actor_incapable = re.compile(
+        rf"\bincapable\s+of\s+(?:being\s+)?(?:withdrawing|retracting|withdrawn|retracted)\b"
+        rf"[^.!?]*?\b{escaped}\b", re.I)
+    leaves_in_force = re.compile(
+        rf"\bleaves?\b[^.!?]*?\b{escaped}\b[^.!?]*?"
+        r"(?:\bin\s+(?:force|effect)\b|\b(?:standing|operative|valid|correct|accurate)\b)", re.I)
+    claim_endures = re.compile(
+        rf"\b{escaped}\s+(?:claim|statement|assertion|mechanism)\s+"
+        r"(?:endures|persists|remains\s+operative)\b", re.I)
+    yet_to_withdraw = re.compile(
+        rf"\b{escaped}\b[^.!?]*?\b(?:has|is|remains?|still)\s+"
+        rf"(?:yet\s+|still\s+)?to\s+be\s+(?:withdrawn|retracted)\b", re.I)
+    pending_withdrawal = re.compile(
+        rf"(?:\b{escaped}\b[^.!?]*?\bis\s+pending\s+(?:withdrawal|retraction)\b|"
+        rf"\b(?:withdrawal|retraction)\s+(?:of|for)\s+{escaped}\b[^.!?]*?\bpending\b)", re.I)
+    nominal_in_name_only = re.compile(
+        rf"\b(?:withdrawal|retraction)\s+(?:of|for)\s+{escaped}\b[^.!?]*?"
+        r"(?:\bin[-\s]name[-\s]only\b|\bnominal\b)", re.I)
     if (direct_verb_negation.search(trailing)
             or contracted_direct_negation.search(trailing)
             or contracted_label_negation.search(trailing)
@@ -1170,17 +1265,24 @@ def _post_coupling_invalidates(window: str, start: int, number: str,
             or unwithdrawn_or_nominal.search(trailing)
             or incapable_of_withdrawal.search(trailing)
             or bare_continued_validity.search(trailing)
-            or continued_in_force.search(trailing)):
+            or continued_in_force.search(trailing)
+            or actor_modal_negative.search(trailing)
+            or actor_incapable.search(trailing)
+            or leaves_in_force.search(trailing)
+            or claim_endures.search(trailing)
+            or yet_to_withdraw.search(trailing)
+            or pending_withdrawal.search(trailing)
+            or nominal_in_name_only.search(trailing)):
         return True
     labelled_validity = re.compile(
         rf"\b{escaped}\b[^.!?]*?\b(?:is|are|was|were|remains?|continues?|still)\s+"
-        r"(?:\w+\s+){0,3}?(?:to\s+)?(?:still\s+)?(?:valid|correct|accurate|true|supported|holds?|stands?)\b", re.I)
+        r"(?:\w+\s+){0,3}?(?:to\s+)?(?:still\s+)?(?:valid|correct|accurate|true|supported|operative|holds?|stands?|endures|persists)\b", re.I)
     if labelled_validity.search(trailing):
         return True
     unlabelled_validity = re.compile(
-        r"\b(?:it|this|that|the\s+(?:claim|statement|row|mechanism))\b[^.!?]*?"
+        r"\b(?:it|this|that|the(?:\s+\w+){0,3}\s+(?:claim|statement|row|mechanism))\b[^.!?]*?"
         r"\b(?:is|are|was|were|remains?|continues?|still)\s+"
-        r"(?:\w+\s+){0,3}?(?:to\s+)?(?:still\s+)?(?:valid|correct|accurate|true|supported|holds?|stands?)\b", re.I)
+        r"(?:\w+\s+){0,3}?(?:to\s+)?(?:still\s+)?(?:valid|correct|accurate|true|supported|operative|holds?|stands?|endures|persists)\b", re.I)
     return (include_unlabelled_validity
             and unlabelled_validity.search(trailing) is not None)
 
@@ -1318,6 +1420,11 @@ def _counted_withdrawal_lead_valid(lead: str) -> bool:
     return True
 
 
+def _starts_with_quotation(prefix: str) -> bool:
+    """Whether the withdrawal sentence itself begins as quoted/reported speech."""
+    return re.match(r"^[\s>*_#`()\[\]{},.;:]*[\"'“‘«]", prefix) is not None
+
+
 def _positive_active_withdrawal_prefix(prefix: str, strong_word: str) -> bool:
     """Whether a verb-first withdrawal has a closed positive correction voice.
 
@@ -1325,19 +1432,27 @@ def _positive_active_withdrawal_prefix(prefix: str, strong_word: str) -> bool:
     attributed speech is outside the completed-withdrawal forms even when it embeds the
     words `correction` or `withdraw` near the start of the sentence.
     """
+    if _starts_with_quotation(prefix):
+        return False
     lead = _positive_withdrawal_lead(prefix)
     if not lead:
-        return strong_word in ("withdraw", "withdrawn", "retract", "retracted")
+        return strong_word in ("withdrawn", "retracted")
     if _NEGATIVE_WITHDRAWAL_LEAD.search(lead):
         return False
     passive = strong_word in ("withdrawn", "retracted")
-    simple_pronoun = re.fullmatch(
-        r"(?:this|that|it|we|i)(?:\s+(?:is|are|was|were))?(?:\s+(?:hereby|explicitly|formally))?",
-        lead, re.I)
+    adverb = r"(?:\s+(?:hereby|explicitly|formally))?"
+    simple_active = re.fullmatch(
+        rf"(?:this|that|it|we|i){adverb}", lead, re.I)
+    simple_passive = re.fullmatch(
+        rf"(?:this\s+(?:is|was)|that\s+(?:is|was)|it\s+(?:is|was)|"
+        rf"we\s+(?:are|were)|i\s+(?:am|was)){adverb}", lead, re.I)
     correction_actor = re.fullmatch(
-        r"(?:this|the)\s+correction(?:\s+(?:hereby|explicitly|formally))?",
+        rf"(?:this|the)\s+correction{adverb}",
         lead, re.I)
-    if simple_pronoun is not None or (correction_actor is not None and not passive):
+    if passive:
+        if simple_passive is not None:
+            return True
+    elif simple_active is not None or correction_actor is not None:
         return True
     return _counted_withdrawal_lead_valid(lead)
 
@@ -1354,6 +1469,9 @@ def _active_withdrawal_voice_agrees(lead_text: str, strong_word: str) -> bool:
     if re.search(r"\b(?:are|were)\s*$", lead) and singular_lead:
         return False
     first_person_i = re.match(r"^i\b", lead) is not None
+    if (re.search(r"\b(?:is|are|was|were|am)\s*$", lead)
+            and strong_word not in ("withdrawn", "retracted")):
+        return False
     if strong_word in ("withdraw", "retract") and singular_lead and not first_person_i:
         return False
     if (strong_word in ("withdraws", "retracts")
@@ -1552,7 +1670,8 @@ def _retraction_scan_text(text: str) -> str:
     than allowed to split a retracted phrase.
     """
     visible = "".join(
-        ch for ch in html.unescape(text) if not _scan_invisible_character(ch))
+        ch for ch in _render_invisible_markup_expanded(html.unescape(text))
+        if not _scan_invisible_character(ch))
     return re.sub(r"\s+", " ", visible)
 
 

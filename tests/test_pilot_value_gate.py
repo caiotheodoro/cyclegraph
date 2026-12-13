@@ -539,3 +539,15 @@ def test_repeated_literal_question_marks_hit_a_bounded_yaml_scan_failure() -> No
 def test_hash_inside_plain_explicit_key_is_not_a_yaml_comment() -> None:
     payload = b'{? x#y pairs_per_s: 1}\n'
     assert validate.pilot_hits("x.yaml", payload) == ["field 'pairs_per_s' with a value"]
+
+
+def test_render_invisible_markup_and_decoded_control_splits_do_not_hide_pilot_values() -> None:
+    for text in (
+            "67**6**px", "676<span></span>px", "676<!--x-->px",
+            "67[]()6px", "67![]()6px", "67<script>x</script>6px",
+            "67<div hidden>x</div>6px", "67<span style=\"display:none\">x</span>6px",
+            "67![x](image.png)6px",
+    ):
+        assert any("676px" in hit for hit in validate.pilot_hits("x.md", text.encode()))
+    assert any("clips_probed" in hit for hit in
+               validate.pilot_hits("x.json", b'{"cl\\u0002ips_probed":12}'))
