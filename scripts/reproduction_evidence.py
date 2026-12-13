@@ -1555,6 +1555,8 @@ def _validate_semantic_lane_details(report: Mapping[str, Any], source: Mapping[s
                     and _sha256_hex(row.get("regenerated_sha256"))
                     and row["byte_equal"] != (row["reference_sha256"] == row["regenerated_sha256"])):
                 failures.append("machine-class evidence semantic byte equality contradicts artifact digests")
+            if row.get("byte_equal") is True and (row.get("movements") or row.get("diagnostics")):
+                failures.append("machine-class evidence semantic byte equality contradicts nonzero difference rows")
             diagnostics = row.get("diagnostics")
             diagnostics_well_formed = (isinstance(diagnostics, list)
                                        and all(_valid_semantic_diagnostic_row(item, artifact_required=False)

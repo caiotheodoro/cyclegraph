@@ -2618,6 +2618,27 @@ def test_licence_attestation_v2_exact_schema_and_duplicate_rejection(tmp_path: P
         comparator_assets.licence_attestation(tmp_path)
 
 
+def test_licence_attestation_rejects_exact_type_laundering(tmp_path: Path) -> None:
+    third = tmp_path / "third_party"
+    third.mkdir()
+    target = third / "licence-attestation.json"
+    base = _licence_attestation_payload()
+    mutations = (
+        lambda payload: cast(dict[str, Any], payload["scope"]).update(
+            redistribution_or_vendoring=0),
+        lambda payload: cast(dict[str, Any], payload["scope"]).update(
+            scientific_or_legal_conclusion=0),
+        lambda payload: cast(dict[str, Any], payload["upstream_evidence"])[
+            "cotracker_source_license"].update(bytes=19332.0),
+    )
+    for mutate in mutations:
+        payload = copy.deepcopy(base)
+        mutate(payload)
+        target.write_text(json.dumps(payload))
+        with pytest.raises(comparator_assets.AssetGovernanceError):
+            comparator_assets.licence_attestation(tmp_path)
+
+
 def test_licence_attestation_symlinked_parent_fails_closed(tmp_path: Path) -> None:
     real_third = tmp_path / "real-third-party"
     real_third.mkdir()

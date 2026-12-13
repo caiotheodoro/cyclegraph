@@ -942,8 +942,19 @@ def test_semantic_movement_rows_must_recompute_their_reported_difference(
     }
     comparisons = cast(dict[str, Any], positive["semantic_comparisons"])
     seeds_row = cast(dict[str, Any], comparisons["results/flow_gain_seeds.json"])
+    seeds_row["byte_equal"] = False
+    seeds_row["regenerated_sha256"] = "2" * 64
     seeds_row["movements"] = [copy.deepcopy(movement)]
     assert reproduction_evidence.machine_class_evidence_failures(positive, lane) == []
+
+    byte_equal_contradiction = copy.deepcopy(positive)
+    contradictory_comparisons = cast(dict[str, Any], byte_equal_contradiction["semantic_comparisons"])
+    contradictory_row = cast(dict[str, Any], contradictory_comparisons["results/flow_gain_seeds.json"])
+    contradictory_row["byte_equal"] = True
+    contradictory_row["regenerated_sha256"] = contradictory_row["reference_sha256"]
+    assert any("byte equality contradicts nonzero difference" in failure for failure in
+               reproduction_evidence.machine_class_evidence_failures(
+                   byte_equal_contradiction, lane))
 
     inconsistent = copy.deepcopy(positive)
     inconsistent_comparisons = cast(dict[str, Any], inconsistent["semantic_comparisons"])
@@ -1539,6 +1550,8 @@ def test_semantic_probe_artifact_diagnostics_must_match_comparison_rows(
     }
     comparisons = cast(dict[str, Any], record["semantic_comparisons"])
     seeds_row = cast(dict[str, Any], comparisons["results/flow_gain_seeds.json"])
+    seeds_row["byte_equal"] = False
+    seeds_row["regenerated_sha256"] = "2" * 64
     seeds_row["diagnostics"] = [copy.deepcopy(diagnostic)]
     provenance = cast(dict[str, Any], record["probe_exact_contract_provenance"])
     provenance["artifact_probe_hash_diagnostics"] = [

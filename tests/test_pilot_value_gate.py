@@ -431,3 +431,42 @@ def test_yaml_explicit_null_keys_with_crlf_are_scanned() -> None:
 def test_sequence_nested_yaml_explicit_keys_are_scanned() -> None:
     assert validate.pilot_hits("docs/leak.yaml", b"?\n  - pairs_per_s\n: 999.0\n")
     assert validate.pilot_hits("docs/leak.yaml", b"?\n  - pairs_per_s\n")
+
+
+def test_flow_sequence_explicit_yaml_keys_are_scanned() -> None:
+    for payload in (
+            b"? [pairs_per_s]\n: 999.0\n",
+            b"?\n  - [pairs_per_s]\n: 999.0\n",
+            b"{? [pairs_per_s]: 999.0}\n",
+            b"?\n  - [x, pairs_per_s]\n: 999.0\n",
+            b"{? [x, pairs_per_s]: 999.0}\n",
+    ):
+        assert validate.pilot_hits("docs/leak.yaml", payload) == ["field 'pairs_per_s' with a value"]
+    assert validate.pilot_hits("docs/leak.yaml", b"{? [x]: 999.0}\n") == []
+
+
+def test_block_scalar_explicit_yaml_keys_are_scanned() -> None:
+    payload = b"? |-\n  pairs_per_s\n: 999.0\n"
+    assert validate.pilot_hits("docs/leak.yaml", payload) == ["field 'pairs_per_s' with a value"]
+
+
+def test_explicit_key_anchor_tag_and_sequence_spellings_are_scanned() -> None:
+    payloads = (
+        b"? &a\n  pairs_per_s\n: 999.0\n",
+        b"? !!str\n  pairs_per_s\n: 999.0\n",
+        b"? - pairs_per_s\n: 999.0\n",
+        b"?\n- pairs_per_s\n: 999.0\n",
+        b"?\n  -\n    pairs_per_s\n  : 999.0\n",
+        b"?\n  - # comment\n    pairs_per_s\n  : 999.0\n",
+    )
+    for payload in payloads:
+        assert validate.pilot_hits("docs/leak.yaml", payload) == ["field 'pairs_per_s' with a value"], payload
+
+
+def test_explicit_key_same_indent_comment_does_not_end_key_scan() -> None:
+    payload = b"?\n# comment\n  pairs_per_s\n: 999.0\n"
+    assert validate.pilot_hits("docs/leak.yaml", payload) == ["field 'pairs_per_s' with a value"]
+
+
+def test_compatibility_equivalent_fullwidth_pilot_figures_are_scanned() -> None:
+    assert validate.pilot_hits("docs/leak.txt", "６７６ px".encode()) == ["figure '676 px'"]

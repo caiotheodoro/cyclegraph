@@ -539,3 +539,46 @@ def test_bare_count_coordination_must_match_distinct_label_count() -> None:
     consistent = ("Both R4 and R5 are withdrawn. "
                   "The knee is governed by the velocity discontinuity.")
     assert validate.retracted_hits(consistent, PATTERNS) == []
+
+
+def test_comma_parenthetical_later_direct_denial_invalidates_excuse() -> None:
+    for denial in (
+            "This correction does not, in fact, withdraw R5.",
+            "This correction does not, after the lengthy parenthetical explanation, withdraw R5.",
+            "This correction doesn't, in fact, withdraw R5.",
+            "R5 is not, in fact, withdrawn.",
+            "R5 isn't, in fact, withdrawn.",
+    ):
+        text = ("R5 is withdrawn. " + denial +
+                " The knee is governed by the velocity discontinuity.")
+        assert validate.retracted_hits(text, PATTERNS), denial
+
+
+def test_subject_verb_number_must_match_coordinated_label_count() -> None:
+    for malformed in (
+            "R4 and R5 is withdrawn.",
+            "Both R4 and R5 is withdrawn.",
+            "R5 are withdrawn.",
+    ):
+        text = malformed + " The knee is governed by the velocity discontinuity."
+        assert validate.retracted_hits(text, PATTERNS), malformed
+    for legitimate in (
+            "R5 is withdrawn.",
+            "R4 and R5 are withdrawn.",
+            "Both R4 and R5 are withdrawn.",
+    ):
+        text = legitimate + " The knee is governed by the velocity discontinuity."
+        assert validate.retracted_hits(text, PATTERNS) == [], legitimate
+
+
+def test_split_infinitive_and_matrix_clause_denial_invalidate_excuses() -> None:
+    split = ("This correction serves to formally withdraw R5. "
+             "The knee is governed by the velocity discontinuity.")
+    assert validate.retracted_hits(split, PATTERNS)
+    for denial in (
+            "It is not the case that R5 is withdrawn.",
+            "It is not true that R5 is withdrawn.",
+    ):
+        text = ("R5 is withdrawn. " + denial +
+                " The knee is governed by the velocity discontinuity.")
+        assert validate.retracted_hits(text, PATTERNS), denial

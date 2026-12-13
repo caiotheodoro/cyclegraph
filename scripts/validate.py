@@ -503,6 +503,23 @@ _PILOT_YAML_EXPLICIT_MULTILINE_KEY = re.compile(
     r"""(?:[ \t]*\#[^\r\n]*\r?\n)*[ \t]+(?:-[ \t]+)*"""
     r"""(?:[&!]\S+[ \t]+)*["']?(%s)["']?[ \t]*(?:\#[^\r\n]*)?(?:\r?\n[ \t]*:)?""" % _PILOT_NAME,
     re.MULTILINE)
+_PILOT_YAML_BLOCK_SCALAR_EXPLICIT_KEY = re.compile(
+    r"""^[ \t]*(?:-[ \t]+)*\?[ \t]+[|>][+-]?\d?[ \t]*(?:\#[^\r\n]*)?\r?\n"""
+    r"""(?:[ \t]+[^\r\n]*\r?\n){0,20}?[ \t]+["']?(%s)["']?[ \t]*(?:\r?\n|$)""" % _PILOT_NAME,
+    re.MULTILINE)
+_PILOT_YAML_INLINE_SEQUENCE_EXPLICIT_KEY = re.compile(
+    r"""^[ \t]*(?:-[ \t]+)*\?[ \t]+\[[^\]]{0,200}?["']?(%s)["']?""" % _PILOT_NAME,
+    re.MULTILINE)
+_PILOT_YAML_BLOCK_SEQUENCE_EXPLICIT_KEY = re.compile(
+    r"""^[ \t]*(?:-[ \t]+)*\?[ \t]*(?:\#[^\r\n]*)?\r?\n"""
+    r"""(?:[ \t]*\#[^\r\n]*\r?\n)*[ \t]+(?:-[ \t]+)*\[[^\]]{0,200}?"""
+    r"""["']?(%s)["']?""" % _PILOT_NAME,
+    re.MULTILINE)
+_PILOT_YAML_FLOW_SEQUENCE_EXPLICIT_KEY = re.compile(
+    r"""[{,](?:[ \t]|\r?\n|\#[^\r\n]*(?:\r?\n|$))*\?"""
+    r"""(?:[ \t]|\r?\n|\#[^\r\n]*(?:\r?\n|$))*\[[^\]]{0,200}?"""
+    r"""["']?(%s)["']?""" % _PILOT_NAME)
+
 _PILOT_YAML_FLOW_EXPLICIT_KEY = re.compile(
     r"""[{,](?:[ \t]|\r?\n|\#[^\r\n]*(?:\r?\n|$))*\?(?:[ \t]|\r?\n|\#[^\r\n]*(?:\r?\n|$))*"""
     r"""(?:[&!]\S+[ \t\r\n]+)*["']?(%s)["']?(?:[ \t]|\r?\n|\#[^\r\n]*(?:\r?\n|$))*:""" % _PILOT_NAME)
@@ -629,6 +646,48 @@ def _yaml_continuation_expanded(text: str) -> str:
     return re.sub(r"\\[ \t]*\r?\n[ \t]*", "", text)
 
 
+def _yaml_explicit_block_key_fields(text: str) -> set[str]:
+    """Conservatively scan the indented subtree of a block-style YAML explicit key.
+
+    YAML explicit keys may be scalars, anchored/tagged values, block scalars, or collections.
+    The pilot gate is deliberately lexical, so rather than enumerating every collection
+    spelling with a regex, scan the same-line remainder and following more-indented lines up
+    to the value indicator. Indentless block sequences at the `?` indentation are included.
+    Pure comment lines do not themselves count as key content, but they do not terminate the
+    explicit-key subtree.
+    """
+    fields: set[str] = set()
+    lines = text.splitlines()
+    starter = re.compile(r"^([ \t]*)(?:-[ \t]+)*\?(?:[ \t]+(.*))?$")
+    for index, line in enumerate(lines):
+        match = starter.match(line)
+        if match is None:
+            continue
+        base_indent = len(match.group(1))
+        regions = [match.group(2) or ""]
+        for following in lines[index + 1:]:
+            stripped = following.lstrip(" ")
+            indent = len(following) - len(stripped)
+            if not stripped:
+                regions.append(following)
+                continue
+            if stripped.startswith("#"):
+                continue
+            if stripped.startswith(":"):
+                break
+            if indent <= base_indent:
+                if indent == base_indent and stripped.startswith("-"):
+                    regions.append(following)
+                    continue
+                break
+            regions.append(following)
+        for region in regions:
+            found = _PILOT_NAME_RE.search(region)
+            if found is not None:
+                fields.add(found.group(0))
+    return fields
+
+
 def _yaml_pilot_fields(text: str) -> set[str]:
     """Pilot fields that are keys in a YAML file. A key with an inline value, a key with a
     block under it and a key with nothing after it (YAML's null) are all counted, as JSON's
@@ -637,12 +696,18 @@ def _yaml_pilot_fields(text: str) -> set[str]:
     patterns = (_PILOT_YAML_KEY, _PILOT_YAML_EXPLICIT_KEY,
                 _PILOT_YAML_EXPLICIT_MULTILINE_KEY, _PILOT_YAML_FLOW_EXPLICIT_KEY,
                 _PILOT_YAML_EXPLICIT_NULL_KEY, _PILOT_YAML_FLOW_EXPLICIT_NULL_KEY,
-                _PILOT_YAML_ANCHORED_KEY)
+                _PILOT_YAML_BLOCK_SCALAR_EXPLICIT_KEY,
+                _PILOT_YAML_INLINE_SEQUENCE_EXPLICIT_KEY,
+                _PILOT_YAML_BLOCK_SEQUENCE_EXPLICIT_KEY,
+                _PILOT_YAML_FLOW_SEQUENCE_EXPLICIT_KEY, _PILOT_YAML_ANCHORED_KEY)
     escaped = _yaml_escape_expanded(text)
     continued = _yaml_continuation_expanded(text)
     escaped_continued = _yaml_escape_expanded(continued)
-    return {m.group(1) for variant in (text, escaped, continued, escaped_continued)
-            for pattern in patterns for m in pattern.finditer(variant)}
+    fields = {m.group(1) for variant in (text, escaped, continued, escaped_continued)
+              for pattern in patterns for m in pattern.finditer(variant)}
+    for variant in (text, escaped, continued, escaped_continued):
+        fields.update(_yaml_explicit_block_key_fields(variant))
+    return fields
 
 
 def _json_keys(value: object) -> set[str]:
@@ -717,7 +782,7 @@ def _scan_invisible_character(character: str, *, strip_controls: bool = True) ->
 
 def _unicode_scan_text(text: str) -> tuple[str, str]:
     """Conservative Unicode scan variants: invisible/control characters stripped, whitespace unified."""
-    unescaped = html.unescape(text)
+    unescaped = unicodedata.normalize("NFKC", html.unescape(text))
     cfless = "".join(character for character in unescaped
                      if not _scan_invisible_character(character, strip_controls=False))
     figure_source = "".join(character for character in unescaped
@@ -870,13 +935,19 @@ def _post_coupling_invalidates(window: str, start: int, number: str) -> bool:
     trailing = window[start:]
     escaped = re.escape(number)
     negated_withdrawal = re.compile(
-        rf"\b{escaped}\b[^.!?]*?\b(?:is|are|was|were|has|have|had)\s+"
-        r"(?:\w+\s+){0,3}?(?:not|never|no\s+longer)(?:\s+\w+){0,2}?\s+(?:been\s+)?(?:withdrawn|retracted)\b", re.I)
+        rf"\b{escaped}\b[^.!?]*?\b(?:is|are|was|were|has|have|had)\b"
+        rf"[^.!?]*?\b(?:not|never|no\s+longer)\b[^.!?]*?"
+        r"\b(?:been\s+)?(?:withdrawn|retracted)\b", re.I)
     if negated_withdrawal.search(trailing):
         return True
     reverse_order_denial = re.compile(
         rf"\b(?:not|never)\s+(?:withdrawn|retracted)\s*:\s*{escaped}\b", re.I)
     if reverse_order_denial.search(trailing):
+        return True
+    matrix_clause_denial = re.compile(
+        rf"\bit\s+is\s+not\s+(?:the\s+case|true)\s+that\b[^.!?]*?"
+        rf"\b{escaped}\b[^.!?]*?\b(?:withdrawn|retracted)\b", re.I)
+    if matrix_clause_denial.search(trailing):
         return True
     rescission = re.compile(
         rf"\b(?:withdrawal|retraction)\s+of\s+{escaped}\b[^.!?]*?"
@@ -887,25 +958,25 @@ def _post_coupling_invalidates(window: str, start: int, number: str) -> bool:
     if rescission.search(trailing) or label_first_rescission.search(trailing):
         return True
     direct_verb_negation = re.compile(
-        rf"\b(?:does|do|did|has|have|had)\s+(?:\w+\s+){{0,2}}?not(?:\s+\w+){{0,2}}?"
-        rf"\s+(?:withdraw|withdrawn|retract|retracted)s?\s+{escaped}\b", re.I)
+        rf"\b(?:does|do|did|has|have|had)\b[^.!?]*?\bnot\b[^.!?]*?"
+        rf"\b(?:withdraw|withdrawn|retract|retracted)s?\s+{escaped}\b", re.I)
     contracted_direct_negation = re.compile(
-        rf"\b(?:doesn't|don't|didn't|hasn't|haven't|hadn't)\s+"
-        rf"(?:\w+\s+){{0,2}}?(?:withdraw|withdrawn|retract|retracted)s?\s+{escaped}\b", re.I)
+        rf"\b(?:doesn['’]t|don['’]t|didn['’]t|hasn['’]t|haven['’]t|hadn['’]t)\b"
+        rf"[^.!?]*?\b(?:withdraw|withdrawn|retract|retracted)s?\s+{escaped}\b", re.I)
     contracted_label_negation = re.compile(
-        rf"\b{escaped}\b[^.!?]*?\b(?:isn't|aren't|wasn't|weren't|hasn't|haven't|hadn't)\s+"
-        r"(?:been\s+)?(?:withdrawn|retracted)\b", re.I)
+        rf"\b{escaped}\b[^.!?]*?\b(?:isn['’]t|aren['’]t|wasn['’]t|weren['’]t|hasn['’]t|haven['’]t|hadn['’]t)\b"
+        r"[^.!?]*?\b(?:been\s+)?(?:withdrawn|retracted)\b", re.I)
     if (direct_verb_negation.search(trailing)
             or contracted_direct_negation.search(trailing)
             or contracted_label_negation.search(trailing)):
         return True
     labelled_validity = re.compile(
-        rf"\b{escaped}\b[^.!?]{{0,100}}?\b(?:is|are|was|were|remains?|continues?|still)\s+"
+        rf"\b{escaped}\b[^.!?]*?\b(?:is|are|was|were|remains?|continues?|still)\s+"
         r"(?:\w+\s+){0,3}?(?:to\s+)?(?:still\s+)?(?:valid|correct|accurate|true|supported|holds?|stands?)\b", re.I)
     if labelled_validity.search(trailing):
         return True
     unlabelled_validity = re.compile(
-        r"\b(?:it|this|that|the\s+(?:claim|statement|row|mechanism))\b[^.!?]{0,100}?"
+        r"\b(?:it|this|that|the\s+(?:claim|statement|row|mechanism))\b[^.!?]*?"
         r"\b(?:is|are|was|were|remains?|continues?|still)\s+"
         r"(?:\w+\s+){0,3}?(?:to\s+)?(?:still\s+)?(?:valid|correct|accurate|true|supported|holds?|stands?)\b", re.I)
     return unlabelled_validity.search(trailing) is not None
@@ -1047,7 +1118,7 @@ def _withdrawal_excuses(label: str, window: str) -> bool:
             if re.search(
                     r"\b(?:hypothetically|conditionally|partially|perhaps|possibly|"
                     r"potentially|would|could|might|may|will|shall|should|can)\b|"
-                    r"\bto\s+(?:withdraw|retract)\b|"
+                    r"\bto\b[^.!?]*?\b(?:withdraw|retract)\b|"
                     r"\b(?:plan|plans|planned|intend|intends|intended|expect|expects|expected|"
                     r"propose|proposes|proposed|mean|means|meant|aim|aims|aimed|hope|hopes|hoped)"
                     r"\s+to\b|"
@@ -1057,6 +1128,13 @@ def _withdrawal_excuses(label: str, window: str) -> bool:
             sentence_labels = re.findall(r"\bR\d+\b", sentence_span)
             if len(sentence_labels) != len(set(sentence_labels)):
                 continue
+            if subject_coupled:
+                auxiliary = re.search(r"\b(is|are|was|were)\b", coupling_gap, re.I)
+                label_count = len(set(sentence_labels))
+                if auxiliary is not None:
+                    singular_auxiliary = auxiliary.group(1).lower() in ("is", "was")
+                    if singular_auxiliary != (label_count == 1):
+                        continue
             counted = re.search(
                 r"\b(two|both|three|four)\s+(?:\w+\s+){0,2}?"
                 r"(?:statements|claims|retractions|corrections)\b", sentence_span, re.I)

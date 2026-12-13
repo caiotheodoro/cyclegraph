@@ -485,3 +485,15 @@ def test_quantized_numeric_comparison_rejects_numeric_type_changes(tmp_path: Pat
         before, after, _spec(contract, "results/flow_gain_seeds.json"))
     assert report["verdict"] == "fail"
     assert any("type changed" in failure for failure in report["failures"])
+
+
+def test_derived_spread_source_leaves_require_producer_float_types(seeds_payload: dict[str, Any]) -> None:
+    arm = copy.deepcopy(seeds_payload["farneback_fine_960"])
+    row = arm["per_seed"][0]
+    row["half_crossing_px"] = int(row["half_crossing_px"])
+    assert compare._arm_spread_consistency_failures(arm, "/x", "reference")
+
+    arm = copy.deepcopy(seeds_payload["farneback_fine_960"])
+    gains = arm["per_seed"][0]["gains"]
+    gains[0] = int(gains[0])
+    assert compare._arm_spread_consistency_failures(arm, "/x", "reference")

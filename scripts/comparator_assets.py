@@ -20,6 +20,7 @@ from pathlib import Path
 from typing import Any, Mapping
 
 from artifact_io import StrictJsonError, strict_json_loads_file
+from canonical_numeric_probes import exact_probe_json_equal
 from raft_checkpoint import RAFT_CHECKPOINT_BYTES as RAFT_CHECKPOINT_BYTES
 from raft_checkpoint import RAFT_CHECKPOINT_NAME as RAFT_CHECKPOINT_NAME
 from raft_checkpoint import RAFT_CHECKPOINT_SHA256 as RAFT_CHECKPOINT_SHA256
@@ -621,7 +622,7 @@ def licence_attestation(root: Path) -> dict[str, Any]:
         raise AssetGovernanceError("licence attestation decision_date is not a valid exact ISO date")
     if payload.get("outcome") != LICENCE_OUTCOME:
         raise AssetGovernanceError("licence attestation outcome is not the registered attestation outcome")
-    if payload.get("scope") != LICENCE_SCOPE:
+    if not exact_probe_json_equal(payload.get("scope"), LICENCE_SCOPE):
         raise AssetGovernanceError("licence attestation scope does not match the registered measurement scope")
     determinations = payload.get("determinations")
     if (not isinstance(determinations, dict)
@@ -635,7 +636,7 @@ def licence_attestation(root: Path) -> dict[str, Any]:
             or set(evidence_hashes) != {"decision_evidence_sha256", "attribution_evidence_sha256"}
             or not all(_valid_sha256_hex(value) for value in evidence_hashes.values())):
         raise AssetGovernanceError("licence attestation evidence hashes are absent or malformed")
-    if payload.get("upstream_evidence") != UPSTREAM_LICENSE_EVIDENCE:
+    if not exact_probe_json_equal(payload.get("upstream_evidence"), UPSTREAM_LICENSE_EVIDENCE):
         raise AssetGovernanceError("licence attestation upstream evidence does not match governed pins")
     return {
         "path": str(LICENCE_ATTESTATION),

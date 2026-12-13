@@ -255,9 +255,9 @@ def _arm_spread_consistency_failures(node: Any, path: str, side: str) -> list[st
         rows.append(row)
         gains = row.get("gains")
         if (not isinstance(gains, list) or len(gains) != len(by_displacement)
-                or any(not _is_finite_number(value) for value in gains)):
+                or any(type(value) is not float or not math.isfinite(value) for value in gains)):
             failures.append(f"{row_path}/gains: {side} derived-spread consistency refusal: "
-                            "gain row is absent, the wrong length, or contains a non-finite/non-numeric value")
+                            "gain row is absent, the wrong length, or contains a non-finite/non-producer-float value")
             gain_rows.append(None)
         else:
             gain_rows.append([float(value) for value in gains])
@@ -292,10 +292,10 @@ def _arm_spread_consistency_failures(node: Any, path: str, side: str) -> list[st
             value = row[source_key]
             if value is None:
                 continue
-            if not _is_finite_number(value):
+            if type(value) is not float or not math.isfinite(value):
                 malformed = True
                 failures.append(f"{path}/per_seed/{index}/{source_key}: {side} derived-spread "
-                                "consistency refusal: source value is non-finite or non-numeric")
+                                "consistency refusal: source value is non-finite or not a producer float")
                 continue
             aggregate_values.append(float(value))
         aggregate = node.get(aggregate_key)
