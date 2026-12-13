@@ -20,6 +20,7 @@ import re
 import shutil
 import secrets
 import sys
+from collections.abc import Iterable
 from datetime import datetime, timedelta, timezone
 from decimal import Decimal, InvalidOperation
 from pathlib import Path
@@ -955,6 +956,71 @@ def _validate_raft_preflight(value: Any) -> list[str]:
     return failures
 
 
+def reconstructed_git_tree_object_id(entries: Iterable[Mapping[str, Any]], object_format: Any) -> str | None:
+    """Reconstruct the root Git tree object ID claimed by regular-file custody entries.
+
+    This is pure content-address verification: no mutable repository, object database or Git
+    executable is trusted. It returns ``None`` when the entries cannot form a valid regular-
+    file-only Git tree (including a file/directory path conflict).
+    """
+    if not isinstance(object_format, str) or object_format not in ("sha1", "sha256"):
+        return None
+
+    def object_id(payload: bytes) -> str:
+        digest = hashlib.new(object_format)
+        digest.update(f"tree {len(payload)}\0".encode("ascii") + payload)
+        return digest.hexdigest()
+
+    root: dict[bytes, object] = {}
+    for entry in entries:
+        path = entry.get("path")
+        mode = entry.get("git_mode")
+        object_hex = entry.get("git_object_id")
+        if (not isinstance(path, str) or mode not in ("100644", "100755")
+                or not _object_name(object_hex, object_format)):
+            return None
+        parts = [os.fsencode(part) for part in path.split("/")]
+        if any(not part or part in (b".", b"..") for part in parts):
+            return None
+        node = root
+        for directory in parts[:-1]:
+            child = node.setdefault(directory, {})
+            if not isinstance(child, dict):
+                return None
+            node = child
+        leaf = parts[-1]
+        if leaf in node:
+            return None
+        node[leaf] = (str(mode), str(object_hex))
+
+    def tree_id(node: dict[bytes, object]) -> str | None:
+        rows: list[tuple[bytes, bytes, bytes]] = []
+        for name, child in node.items():
+            if isinstance(child, dict):
+                child_id = tree_id(child)
+                if child_id is None:
+                    return None
+                mode_raw = b"40000"
+                object_raw = bytes.fromhex(child_id)
+                sort_name = name + b"/"
+            else:
+                if type(child) is not tuple or len(child) != 2:
+                    return None
+                mode_text, object_hex = child
+                mode_raw = mode_text.encode("ascii")
+                object_raw = bytes.fromhex(object_hex)
+                sort_name = name
+            rows.append((sort_name, mode_raw, name + b"\0" + object_raw))
+        payload = b"".join(mode_raw + b" " + suffix
+                           for _sort, mode_raw, suffix in sorted(rows))
+        return object_id(payload)
+
+    try:
+        return tree_id(root)
+    except RecursionError:
+        return None
+
+
 def _validate_input_custody(value: Any, source: Mapping[str, Any]) -> list[str]:
     keys = {
         "archive_bytes", "archive_sha256", "blob_object_hashes_verified", "entries",
@@ -1049,6 +1115,14 @@ def _validate_input_custody(value: Any, source: Mapping[str, Any]) -> list[str]:
         else:
             if value.get("input_manifest_sha256") != hashlib.sha256(manifest_payload.encode()).hexdigest():
                 failures.append("machine-class evidence input custody manifest digest does not recompute")
+        try:
+            reconstructed_tree = reconstructed_git_tree_object_id(entries, object_format)
+        except RecursionError:
+            reconstructed_tree = None
+        if reconstructed_tree is None:
+            failures.append("machine-class evidence input custody entries cannot reconstruct a regular-file Git tree")
+        elif reconstructed_tree != value.get("head_tree"):
+            failures.append("machine-class evidence input custody entries do not reconstruct the claimed head tree")
     custody_blobs = source.get("custody_input_blobs")
     if isinstance(custody_blobs, dict):
         for custody_path, expected_object_id in custody_blobs.items():

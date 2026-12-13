@@ -582,3 +582,122 @@ def test_split_infinitive_and_matrix_clause_denial_invalidate_excuses() -> None:
         text = ("R5 is withdrawn. " + denial +
                 " The knee is governed by the velocity discontinuity.")
         assert validate.retracted_hits(text, PATTERNS), denial
+
+
+def test_nominal_matrix_and_meta_statement_withdrawal_denials_invalidate_excuses() -> None:
+    for denial in (
+            "It is not the case that the withdrawal of R5 occurred.",
+            "The withdrawal of R5 did not occur.",
+            "The R5 withdrawal did not occur.",
+            "R5 withdrawal never happened.",
+            "The R5 retraction is incomplete.",
+            "R5's withdrawal did not occur.",
+            "The withdrawal for R5 is provisional.",
+            "This withdrawal is partial.",
+            "That withdrawal is not complete.",
+            "The retraction is provisional.",
+            "No withdrawal of R5 occurred.",
+            "The withdrawal of R5 is invalid.",
+            "The withdrawal of R5 is partial.",
+            "The withdrawal of R5 is provisional.",
+            "The withdrawal of R5 is incomplete.",
+            "It is false that the withdrawal of R5 occurred.",
+            "It is wrong that R5 is withdrawn.",
+            "It is inaccurate that R5 is withdrawn.",
+            "It's not the case that the withdrawal of R5 occurred.",
+            'The claim "R5 is withdrawn" is false.',
+            'The claim that the withdrawal of R5 occurred is not correct.',
+    ):
+        text = ("R5 is withdrawn. " + denial +
+                " The knee is governed by the velocity discontinuity.")
+        assert validate.retracted_hits(text, PATTERNS), denial
+
+
+def test_negated_withdrawal_object_modifiers_and_intervening_words_invalidate_excuses() -> None:
+    for denial in (
+            "This correction does not withdraw, in fact, R5.",
+            "This correction does not withdraw the R5 mechanism.",
+            "This correction does not correct or withdraw R5.",
+            "This correction does not withdraw or correct R5.",
+            "This correction does not withdraw formally R5.",
+            "This correction doesn't withdraw, in fact, R5.",
+            "This correction does not withdraw, however, R5.",
+            "This correction does not withdraw the claim labelled R5.",
+            "This correction does not withdraw the R5 claim.",
+            "This correction does not withdraw claim R5.",
+            "This correction does not withdraw any claim, including R5.",
+            "This correction does not withdraw or rescind R5.",
+            "This correction fails to withdraw R5.",
+            "This correction declined to withdraw the R5 claim.",
+            "This correction omits any retraction of R5.",
+    ):
+        text = ("R5 is withdrawn. " + denial +
+                " The knee is governed by the velocity discontinuity.")
+        assert validate.retracted_hits(text, PATTERNS), denial
+
+
+def test_qualified_partial_withdrawals_do_not_excuse_retracted_wording() -> None:
+    claim = "The knee is governed by the velocity discontinuity."
+    for qualified in (
+            "This correction partly withdraws R5.",
+            "This correction provisionally withdraws R5.",
+            "This correction tentatively withdraws R5.",
+            "This correction temporarily withdraws R5.",
+            "This correction in part withdraws R5.",
+            "This correction withdraws R5 for now.",
+            "R5 is withdrawn for the time being.",
+            "R5 is withdrawn subject to further review.",
+    ):
+        assert validate.retracted_hits(qualified + " " + claim, PATTERNS), qualified
+
+
+def test_later_direct_reversal_is_not_hidden_by_distance() -> None:
+    filler = "Neutral methodological context. " * 20
+    text = ("R5 is withdrawn. The knee is governed by the velocity discontinuity. " +
+            filler + "This correction does not withdraw R5.")
+    assert validate.retracted_hits(text, PATTERNS)
+
+
+def test_far_positive_withdrawal_does_not_excuse_a_later_bare_restatement() -> None:
+    filler = "Neutral methodological context. " * 20
+    text = ("R5 is withdrawn. " + filler +
+            "The knee is governed by the velocity discontinuity.")
+    assert validate.retracted_hits(text, PATTERNS)
+
+
+def test_as_published_later_direct_reversal_is_not_hidden_by_head_length() -> None:
+    body = ("Correction: R5 is withdrawn.\n\n" + "Neutral context. " * 200 +
+            "This correction does not withdraw R5.\n\n" +
+            "The knee is governed by the velocity discontinuity.")
+    assert validate.as_published_hits(body, PATTERNS)
+
+
+def test_invalid_matrix_wording_is_not_a_positive_withdrawal() -> None:
+    text = ("It is invalid that R5 is withdrawn. "
+            "The knee is governed by the velocity discontinuity.")
+    assert validate.retracted_hits(text, PATTERNS)
+
+
+def test_conditional_or_interrogative_withdrawal_is_not_a_completed_withdrawal() -> None:
+    claim = "The knee is governed by the velocity discontinuity."
+    for wording in (
+            "If R5 is withdrawn.",
+            "Assuming R5 is withdrawn.",
+            "Whether R5 is withdrawn.",
+            "R5 is withdrawn?",
+    ):
+        assert validate.retracted_hits(wording + " " + claim, PATTERNS), wording
+
+
+def test_never_neglect_or_absent_withdrawal_invalidates_excuses() -> None:
+    claim = "The knee is governed by the velocity discontinuity."
+    for contradiction in (
+            "This correction never withdraws R5.",
+            "This correction never withdrew R5.",
+            "This correction neglects to withdraw R5.",
+            "This correction avoids withdrawing R5.",
+            "The withdrawal of R5 is absent.",
+            "The withdrawal of R5 is missing.",
+    ):
+        text = "R5 is withdrawn. " + contradiction + " " + claim
+        assert validate.retracted_hits(text, PATTERNS), contradiction

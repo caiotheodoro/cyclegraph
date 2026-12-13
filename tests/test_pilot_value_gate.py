@@ -470,3 +470,56 @@ def test_explicit_key_same_indent_comment_does_not_end_key_scan() -> None:
 
 def test_compatibility_equivalent_fullwidth_pilot_figures_are_scanned() -> None:
     assert validate.pilot_hits("docs/leak.txt", "６７６ px".encode()) == ["figure '676 px'"]
+
+
+def test_flow_sequence_explicit_key_comment_bracket_does_not_end_scan() -> None:
+    payload = b"{? [x, # comment with ]\n  pairs_per_s]: 999.0}\n"
+    assert validate.pilot_hits("docs/leak.yaml", payload) == ["field 'pairs_per_s' with a value"]
+    for payload in (
+            b"{? &a [x, pairs_per_s]: 999.0}\n",
+            b"{? !!seq [x, pairs_per_s]: 999.0}\n",
+            b"{? [']', pairs_per_s]: 999.0}\n",
+            b"{? [[x], pairs_per_s]: 999.0}\n",
+    ):
+        assert validate.pilot_hits("docs/leak.yaml", payload) == ["field 'pairs_per_s' with a value"], payload
+
+
+def test_unicode_escape_compatibility_spellings_do_not_hide_pilot_keys_or_figures() -> None:
+    fullwidth_field = "ｐａｉｒｓ＿ｐｅｒ＿ｓ"
+    field_escape = "".join(f"\\u{ord(c):04x}" for c in fullwidth_field)
+    fullwidth_figure = "７．５６８"
+    figure_escape = "".join(f"\\u{ord(c):04x}" for c in fullwidth_figure)
+    ascii_figure_escape = "".join(f"\\u{ord(c):04x}" for c in "7.568")
+    cases = [
+        ("x.yaml", f'"{field_escape}": 1', "field 'pairs_per_s'"),
+        ("x.json", '{"' + field_escape + '": 1}', "field 'pairs_per_s'"),
+        ("x.json", '{"note":"' + ascii_figure_escape + '"}', "figure '7.568'"),
+        ("x.json", '{"note":"' + figure_escape + '"}', "figure '7.568'"),
+        ("x.yaml", 'note: "' + figure_escape + '"', "figure '7.568'"),
+    ]
+    for suffix, text, expected in cases:
+        assert any(expected in hit for hit in validate.pilot_hits(suffix, text.encode())), (suffix, text)
+
+
+def test_json_surrogate_pair_compatibility_spellings_do_not_hide_pilot_keys() -> None:
+    mathematical = "𝐩𝐚𝐢𝐫𝐬_𝐩𝐞𝐫_𝐬"
+    assert all(ord(character) > 0xFFFF for character in mathematical[:1])
+    def escape_json_character(character: str) -> str:
+        codepoint = ord(character)
+        if codepoint < 0x10000:
+            return f"\\u{codepoint:04x}"
+        return (f"\\u{0xD800 + ((codepoint - 0x10000) >> 10):04x}"
+                f"\\u{0xDC00 + ((codepoint - 0x10000) & 0x3FF):04x}")
+
+    escaped = "".join(escape_json_character(character) for character in mathematical)
+    hits = validate.pilot_hits("x.json", ('{"' + escaped + '": 1}').encode())
+    assert hits == ["field 'pairs_per_s' with a value"]
+    mathematical_figure = "𝟕.𝟓𝟔𝟖"
+    escaped_figure = "".join(escape_json_character(character) for character in mathematical_figure)
+    assert validate.pilot_hits(
+        "x.json", ('{"note":"' + escaped_figure + '"}').encode()) == ["figure '7.568'"]
+    long_yaml = "".join(f"\\U{ord(character):08x}" for character in mathematical_figure)
+    assert validate.pilot_hits(
+        "x.yaml", ('note: "' + long_yaml + '"').encode()) == ["figure '7.568'"]
+    malformed = '{"' + escaped + '": 1,'
+    assert validate.pilot_hits("x.json", malformed.encode()) == ["field 'pairs_per_s' with a value"]

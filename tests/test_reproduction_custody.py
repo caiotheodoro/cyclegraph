@@ -493,7 +493,7 @@ class _MachineEvidenceSource:
     def identity(self) -> dict[str, object]:
         return {
             "commit": "a" * 40,
-            "tree": "9" * 40,
+            "tree": "0f126c9e605ea01477f5f66fdb20ce8988918ab8",
             "object_format": "sha1",
             "replacement_objects_disabled": True,
             "resolution_error": None,
@@ -603,7 +603,7 @@ def _complete_lane_record(monkeypatch: pytest.MonkeyPatch, lane: str) -> dict[st
         "entries": entries,
         "head_commit": "a" * 40,
         "head_revision": "a" * 40,
-        "head_tree": "9" * 40,
+        "head_tree": "0f126c9e605ea01477f5f66fdb20ce8988918ab8",
         "input_manifest_sha256": manifest,
         "method": "git archive HEAD",
         "object_format": "sha1",
@@ -1003,6 +1003,27 @@ def test_input_custody_executable_mode_class_is_internally_consistent(
         json.dumps(omitted_entries, sort_keys=True, separators=(",", ":")).encode()).hexdigest()
     assert any("omits a custody-input blob path" in failure for failure in
                reproduction_evidence.machine_class_evidence_failures(omitted, lane))
+
+
+    tree_omitted = copy.deepcopy(positive)
+    tree_custody = cast(dict[str, Any], tree_omitted["input_custody"])
+    tree_entries = cast(list[dict[str, Any]], tree_custody["entries"])
+    tree_entries[:] = [entry for entry in tree_entries if entry["path"] != "input.py"]
+    tree_custody["tracked_file_count"] = len(tree_entries)
+    tree_custody["input_manifest_sha256"] = hashlib.sha256(
+        json.dumps(tree_entries, sort_keys=True, separators=(",", ":")).encode()).hexdigest()
+    assert any("do not reconstruct the claimed head tree" in failure for failure in
+               reproduction_evidence.machine_class_evidence_failures(tree_omitted, lane))
+
+    conflicted = copy.deepcopy(positive)
+    conflicted_entries = cast(list[dict[str, Any]], cast(dict[str, Any], conflicted["input_custody"])["entries"])
+    conflicted_entries.append(dict(conflicted_entries[0], path="input.py/child"))
+    conflicted_custody = cast(dict[str, Any], conflicted["input_custody"])
+    conflicted_custody["tracked_file_count"] = len(conflicted_entries)
+    conflicted_custody["input_manifest_sha256"] = hashlib.sha256(
+        json.dumps(conflicted_entries, sort_keys=True, separators=(",", ":")).encode()).hexdigest()
+    assert any("cannot reconstruct a regular-file Git tree" in failure for failure in
+               reproduction_evidence.machine_class_evidence_failures(conflicted, lane))
 
 
 def test_malformed_image_config_types_are_redacted_not_emitted(
@@ -1635,3 +1656,11 @@ def test_lane_record_durations_require_producer_float_types(
     report_integer["duration_seconds"] = 0
     assert reproduction_evidence.machine_class_evidence_failures(
         report_integer, reproduction_evidence.BYTE_REPRODUCTION_LANE)
+
+
+def test_reconstructed_git_tree_deep_nesting_is_a_typed_non_tree() -> None:
+    import reproduction_evidence
+
+    deep_path = "/".join(["x"] * 1200)
+    entries = [{"path": deep_path, "git_mode": "100644", "git_object_id": "7" * 40}]
+    assert reproduction_evidence.reconstructed_git_tree_object_id(entries, "sha1") is None
