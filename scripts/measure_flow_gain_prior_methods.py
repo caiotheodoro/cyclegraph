@@ -1863,7 +1863,13 @@ def artifact_seed_scan(scan: Mapping[str, Any]) -> dict[str, Any]:
 
 
 def _finite_number(value: Any) -> bool:
-    return isinstance(value, int | float) and not isinstance(value, bool) and np.isfinite(value)
+    """Whether a JSON numeric leaf is finite and safely representable in float64 scoring."""
+    if isinstance(value, bool) or not isinstance(value, int | float):
+        return False
+    try:
+        return bool(np.isfinite(value))
+    except (TypeError, ValueError, OverflowError):
+        return False
 
 
 def _json_finite(value: Any) -> bool:
@@ -1881,6 +1887,8 @@ def _json_finite(value: Any) -> bool:
         if isinstance(current, bool) or current is None or isinstance(current, str):
             continue
         if isinstance(current, int):
+            if not _finite_number(current):
+                return False
             continue
         if isinstance(current, float):
             if not np.isfinite(current):

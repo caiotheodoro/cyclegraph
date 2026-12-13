@@ -6,6 +6,7 @@ repository itself: nothing new, and nothing on the allowlist without a decision 
 
 from __future__ import annotations
 
+import hashlib
 import sys
 from pathlib import Path
 
@@ -51,9 +52,12 @@ def test_a_new_tracked_file_with_a_pilot_value_fails_the_gate(
     (tmp_path / "docs").mkdir()
     (tmp_path / "results").mkdir()
     (tmp_path / "docs" / "DECISIONS.md").write_text("## D084 — the allowlist\n")
-    (tmp_path / "results" / "old.json").write_text('{"clips_probed": 97}')
+    old_bytes = b'{"clips_probed": 97}'
+    (tmp_path / "results" / "old.json").write_bytes(old_bytes)
     (tmp_path / "results" / "clean.json").write_text('{"gain": 0.99}')
-    (tmp_path / validate.PILOT_ALLOWLIST).write_text("results/old.json  D084  already public\n")
+    old_sha = hashlib.sha256(old_bytes).hexdigest()
+    (tmp_path / validate.PILOT_ALLOWLIST).write_text(
+        f"results/old.json  D084  {old_sha}  already public\n")
     tracked = ["docs/DECISIONS.md", "results/old.json", "results/clean.json"]
     monkeypatch.setattr(validate, "ROOT", tmp_path)
     monkeypatch.setattr(validate, "_tracked_files", lambda: (list(tracked), []))
@@ -72,11 +76,13 @@ def test_the_allowlist_cannot_rot(monkeypatch: pytest.MonkeyPatch, tmp_path: Pat
     (tmp_path / "results").mkdir()
     (tmp_path / "docs" / "DECISIONS.md").write_text("## D084 — the allowlist\n")
     (tmp_path / "results" / "cleaned.json").write_text('{"gain": 0.99}')
-    (tmp_path / "results" / "old.json").write_text('{"clips_probed": 97}')
+    old_bytes = b'{"clips_probed": 97}'
+    (tmp_path / "results" / "old.json").write_bytes(old_bytes)
+    old_sha = hashlib.sha256(old_bytes).hexdigest()
     (tmp_path / validate.PILOT_ALLOWLIST).write_text(
-        "results/old.json      D999  no such decision\n"
-        "results/gone.json     D084  file was deleted\n"
-        "results/cleaned.json  D084  value was removed\n"
+        f"results/old.json      D999  {old_sha}  no such decision\n"
+        f"results/gone.json     D084  {old_sha}  file was deleted\n"
+        f"results/cleaned.json  D084  {old_sha}  value was removed\n"
         "a line with no decision id\n")
     monkeypatch.setattr(validate, "ROOT", tmp_path)
     monkeypatch.setattr(
@@ -86,7 +92,7 @@ def test_the_allowlist_cannot_rot(monkeypatch: pytest.MonkeyPatch, tmp_path: Pat
     assert "D999, which is not an entry" in failures
     assert "results/gone.json, which is not tracked" in failures
     assert "results/cleaned.json is on the allowlist and no longer trips" in failures
-    assert "is not `path  Dnnn  reason`" in failures
+    assert "is not `path  Dnnn  sha256  reason`" in failures
 
 
 def test_the_gate_names_the_fields_and_figures_the_release_gate_names() -> None:
@@ -246,3 +252,44 @@ def test_yaml_double_quoted_unicode_key_spelling_trips_the_gate() -> None:
 
 def test_out_of_range_yaml_unicode_escape_spelling_does_not_crash_the_gate() -> None:
     assert validate.pilot_hits("results/note.yaml", b'"\\UFFFFFFFF": 1.0\n') == []
+
+
+def test_yaml_explicit_anchored_and_unicode_keys_trip_the_gate() -> None:
+    for leak in (
+        b"? pairs_per_s\n: 999.0\n",
+        b'? "pairs_per_s"\n: 999.0\n',
+        b'? "\\u0070airs_per_s"\n: 999.0\n',
+        b"&anchor pairs_per_s: 999.0\n",
+        b"!tag pairs_per_s: 999.0\n",
+    ):
+        assert validate.pilot_hits("results/leak.yaml", leak), leak
+
+
+def test_csv_parser_boundary_failures_fail_closed_instead_of_crashing() -> None:
+    for leak in (
+        b"a,b\nclips_probed,\x001\n",
+        b"a\n" + b"1" * 200000 + b"\n",
+    ):
+        assert any("parser boundary" in hit for hit in validate.pilot_hits("results/x.csv", leak))
+
+
+def test_allowlisted_file_digest_binding_rejects_accretion(
+    monkeypatch: pytest.MonkeyPatch, tmp_path: Path,
+) -> None:
+    (tmp_path / "docs").mkdir()
+    (tmp_path / "results").mkdir()
+    (tmp_path / "docs" / "DECISIONS.md").write_text("## D084 — the allowlist\n")
+    original = b'{"clips_probed": 97}'
+    target = tmp_path / "results" / "old.json"
+    target.write_bytes(original)
+    sha = hashlib.sha256(original).hexdigest()
+    (tmp_path / validate.PILOT_ALLOWLIST).write_text(
+        f"results/old.json  D084  {sha}  already public\n")
+    tracked = ["docs/DECISIONS.md", "results/old.json"]
+    monkeypatch.setattr(validate, "ROOT", tmp_path)
+    monkeypatch.setattr(validate, "_tracked_files", lambda: (list(tracked), []))
+    assert validate.gate_no_pilot_value_in_tracked_tree() == []
+
+    target.write_text('{"clips_probed": 97, "pairs_per_s": 999.0}')
+    failures = validate.gate_no_pilot_value_in_tracked_tree()
+    assert any("differs from its allowlisted sha256" in failure for failure in failures)

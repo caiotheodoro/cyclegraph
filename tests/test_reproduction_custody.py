@@ -458,8 +458,9 @@ def test_image_config_evidence_redacts_environment_and_label_values(
     assert config["sensitive_values_redacted"] is True
     env = config["Env"]
     assert isinstance(env, list)
-    assert env[0]["key"] == "SECRET_TOKEN"
+    assert env[0]["key"]["bytes"] == len("SECRET_TOKEN")
     assert env[0]["value"]["bytes"] == len("do-not-propagate")
+    assert "SECRET_TOKEN" not in rendered
 
 
 class _MachineEvidenceSource:
@@ -528,3 +529,188 @@ def test_malformed_image_config_types_are_redacted_not_emitted(
     config = identity["local_image_config"]
     assert config["Env"] == {"malformed_type": "dict", "value_redacted": True}
     assert config["Labels"] == {"malformed_type": "list", "value_redacted": True}
+
+
+def test_machine_class_evidence_validator_rejects_incomplete_or_type_confused_schema(
+        monkeypatch: pytest.MonkeyPatch) -> None:
+    import copy
+
+    import reproduction_evidence
+
+    def complete_report() -> dict[str, object]:
+        _pin_machine_image_identity(monkeypatch)
+        return reproduction_evidence.machine_class_evidence(
+            reproduction_evidence.BYTE_REPRODUCTION_LANE,
+            reproduction_evidence.source_identity(_MachineEvidenceSource()))
+
+    report = complete_report()
+    assert reproduction_evidence.machine_class_evidence_failures(
+        report, reproduction_evidence.BYTE_REPRODUCTION_LANE) == []
+
+    for mutate in (
+            lambda mutant: mutant["source_identity"]["custody_input_blobs"].pop(
+                "Dockerfile.reproduce", None),
+            lambda mutant: mutant["source_identity"].pop("resolution_error", None),
+            lambda mutant: [mutant["image_identity"].pop(key, None) for key in (
+                "declared_base_image", "declared_platform", "declared_python", "declared_glibc")],
+            lambda mutant: [mutant["environment_identity"].pop(key, None) for key in (
+                "ambient_environment_recorded", "canonical_env_sha256", "python_version",
+                "python_implementation", "python_executable_sha256", "git_executable_sha256",
+                "package_wheel_identities")],
+    ):
+        mutant = copy.deepcopy(report)
+        mutate(mutant)
+        assert reproduction_evidence.machine_class_evidence_failures(
+            mutant, reproduction_evidence.BYTE_REPRODUCTION_LANE)
+
+    float_schema = copy.deepcopy(report)
+    float_schema["schema_version"] = 2.0
+    assert reproduction_evidence.machine_class_evidence_failures(
+        float_schema, reproduction_evidence.BYTE_REPRODUCTION_LANE)
+
+    float_host_schema = copy.deepcopy(report)
+    environment = float_host_schema["environment_identity"]
+    assert isinstance(environment, dict)
+    host_fingerprint = environment["host_fingerprint"]
+    assert isinstance(host_fingerprint, dict)
+    host_fingerprint["schema_version"] = 2.0
+    assert reproduction_evidence.machine_class_evidence_failures(
+        float_host_schema, reproduction_evidence.BYTE_REPRODUCTION_LANE)
+
+    malformed_digest = copy.deepcopy(report)
+    malformed_image = malformed_digest["image_identity"]
+    assert isinstance(malformed_image, dict)
+    malformed_image["local_image_repo_digests"] = ["not-a-repo-digest"]
+    assert reproduction_evidence.machine_class_evidence_failures(
+        malformed_digest, reproduction_evidence.BYTE_REPRODUCTION_LANE)
+
+
+def test_machine_class_evidence_rejects_absent_or_unparseable_engine_identity(
+        monkeypatch: pytest.MonkeyPatch) -> None:
+    import reproduction_evidence
+
+    for value in (None, "not-json"):
+        _pin_machine_image_identity(monkeypatch)
+        if value is None:
+            monkeypatch.delenv("CYCLEGRAPH_REPRO_DOCKER_ENGINE_VERSION", raising=False)
+        else:
+            monkeypatch.setenv("CYCLEGRAPH_REPRO_DOCKER_ENGINE_VERSION", value)
+        report = reproduction_evidence.machine_class_evidence(
+            reproduction_evidence.BYTE_REPRODUCTION_LANE,
+            reproduction_evidence.source_identity(_MachineEvidenceSource()))
+        assert reproduction_evidence.machine_class_evidence_failures(
+            report, reproduction_evidence.BYTE_REPRODUCTION_LANE)
+
+
+def test_non_object_image_config_is_redacted_and_rejected(
+        monkeypatch: pytest.MonkeyPatch) -> None:
+    import reproduction_evidence
+
+    _pin_machine_image_identity(monkeypatch)
+    monkeypatch.setenv("CYCLEGRAPH_REPRO_IMAGE_CONFIG", json.dumps(["CANARY_TOP_LEVEL_CONFIG_VALUE"]))
+    identity = reproduction_evidence.image_identity()
+    rendered = json.dumps(identity)
+    assert "CANARY_TOP_LEVEL_CONFIG_VALUE" not in rendered
+    config = identity["local_image_config"]
+    assert config == {
+        "malformed_type": "list",
+        "value_redacted": True,
+        "sensitive_values_redacted": True,
+    }
+    report = reproduction_evidence.machine_class_evidence(
+        reproduction_evidence.BYTE_REPRODUCTION_LANE,
+        reproduction_evidence.source_identity(_MachineEvidenceSource()))
+    assert reproduction_evidence.machine_class_evidence_failures(
+        report, reproduction_evidence.BYTE_REPRODUCTION_LANE)
+
+
+def test_arbitrary_image_config_keys_are_digest_bound_but_not_copied(
+        monkeypatch: pytest.MonkeyPatch) -> None:
+    import reproduction_evidence
+
+    monkeypatch.setenv(
+        "CYCLEGRAPH_REPRO_IMAGE_CONFIG",
+        json.dumps({"Env": [], "Cmd": ["CANARY_COMMAND"], "Unexpected": "CANARY_VALUE"}))
+    identity = reproduction_evidence.image_identity()
+    rendered = json.dumps(identity)
+    assert "CANARY_COMMAND" not in rendered
+    assert "CANARY_VALUE" not in rendered
+    config = identity["local_image_config"]
+    assert "Cmd" not in config and "Unexpected" not in config
+    assert config["key_count"] == 3
+
+
+def test_image_label_keys_are_digest_bound_but_not_copied(monkeypatch: pytest.MonkeyPatch) -> None:
+    import reproduction_evidence
+
+    monkeypatch.setenv(
+        "CYCLEGRAPH_REPRO_IMAGE_CONFIG",
+        json.dumps({"Env": [], "Labels": {"CANARY_LABEL_KEY": "CANARY_LABEL_VALUE"}}))
+    identity = reproduction_evidence.image_identity()
+    rendered = json.dumps(identity)
+    assert "CANARY_LABEL_KEY" not in rendered
+    assert "CANARY_LABEL_VALUE" not in rendered
+    config = identity["local_image_config"]
+    entries = config["Labels"]["entries"]
+    assert entries[0]["key"]["sha256"] != "CANARY_LABEL_KEY"
+    assert entries[0]["value"]["sha256"] != "CANARY_LABEL_VALUE"
+
+
+def test_wrapper_machine_json_uses_strict_custody_parser(monkeypatch: pytest.MonkeyPatch) -> None:
+    import reproduction_evidence
+
+    hostile = '{"Env":["VISIBLE=1"],"dup":"first","dup":"second","badnum":1e999}'
+    monkeypatch.setenv("CYCLEGRAPH_REPRO_IMAGE_CONFIG", hostile)
+    identity = reproduction_evidence.image_identity()
+    rendered = json.dumps(identity)
+    assert identity["local_image_config"]["malformed_type"] == "str"
+    assert "second" not in rendered
+    assert "badnum" not in rendered
+
+    monkeypatch.setenv("CYCLEGRAPH_REPRO_IMAGE_CONFIG", '{"badnum":1e999}')
+    assert reproduction_evidence.image_identity()["local_image_config"]["malformed_type"] == "str"
+
+
+def test_machine_evidence_writer_never_emits_nonstandard_numeric_constants(tmp_path: Path) -> None:
+    import reproduction_evidence
+
+    report = {"schema_version": 2, "hostile": float("inf")}
+    with pytest.raises(ValueError, match="Out of range"):
+        reproduction_evidence.write_evidence_once(
+            report, tmp_path / "evidence.json", reproduction_evidence.BYTE_REPRODUCTION_LANE)
+    assert not (tmp_path / "evidence.json").exists()
+
+
+def test_wrapper_repo_digest_json_is_strict_and_total(monkeypatch: pytest.MonkeyPatch) -> None:
+    import reproduction_evidence
+
+    deep = "[" * 2000 + "0" + "]" * 2000
+    for hostile in (deep, '["x", 1e999]', '{"not":"a list"}'):
+        monkeypatch.setenv("CYCLEGRAPH_REPRO_IMAGE_REPO_DIGESTS", hostile)
+        identity = reproduction_evidence.image_identity()
+        assert identity["local_image_repo_digests"] in ("unparseable", "malformed")
+
+
+def test_wrapper_json_surrogateescaped_bytes_are_malformed_not_crashes(
+        monkeypatch: pytest.MonkeyPatch) -> None:
+    import reproduction_evidence
+
+    monkeypatch.setenv("CYCLEGRAPH_REPRO_IMAGE_CONFIG", '{"bad\udcff": 1}')
+    assert reproduction_evidence.image_identity()["local_image_config"]["malformed_type"] == "str"
+    monkeypatch.setenv("CYCLEGRAPH_REPRO_IMAGE_REPO_DIGESTS", '["x\udcff"]')
+    assert reproduction_evidence.image_identity()["local_image_repo_digests"] == "unparseable"
+
+
+def test_machine_schema_accepts_redacted_nonempty_image_environment(
+        monkeypatch: pytest.MonkeyPatch) -> None:
+    import reproduction_evidence
+
+    _pin_machine_image_identity(monkeypatch)
+    monkeypatch.setenv(
+        "CYCLEGRAPH_REPRO_IMAGE_CONFIG",
+        json.dumps({"Env": ["PATH=/usr/local/bin"], "Labels": {"operator": "redacted"}}))
+    report = reproduction_evidence.machine_class_evidence(
+        reproduction_evidence.BYTE_REPRODUCTION_LANE,
+        reproduction_evidence.source_identity(_MachineEvidenceSource()))
+    assert reproduction_evidence.machine_class_evidence_failures(
+        report, reproduction_evidence.BYTE_REPRODUCTION_LANE) == []

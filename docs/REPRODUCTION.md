@@ -236,7 +236,20 @@ failure rather than crashing on attribute access.
 Validation gates likewise fail closed when scanned text or the deposited PDF cannot be
 inspected, and a retracted wording is excused only by withdrawal language carrying the exact
 numbered retraction label rather than a withdrawal coupled only to a different label; coordinated
-or plural parenthesized label lists count only when the withdrawal grammar couples the whole list. D178 further requires a passing byte or semantic lane to carry a
+or plural parenthesized label lists count only when the withdrawal grammar couples the whole list.
+D179 closes the machine-class schema further: shared source/image/environment evidence requires exact
+key sets and typed integer schema versions, custody blob membership is exact, source object IDs match
+the declared Git object-format length, sentinel engine identity is not a version, malformed image
+config is redacted and invalid for pass admission, and arbitrary config keys are digest-bound rather
+than copied. Parser-representable oversized integers that the float64 scoring boundary cannot
+evaluate as finite are typed comparator artifact failures rather than untyped admission crashes.
+Wrapper-supplied machine-evidence JSON is admitted through the strict custody JSON parser, and machine evidence emission refuses non-finite numeric values rather than emitting nonstandard JSON.
+D179 also closes validation admission gaps found by the same probes: negated or selective
+withdrawal prose is not a retraction excuse, invisible format characters do not split scanned
+withdrawn wording, standard YAML explicit/anchored pilot-key spellings are scanned, malformed
+CSV/TSV input becomes typed fail-closed evidence rather than an uncaught parser exception, and
+allowlisted pilot files are bound to the exact bytes accounted for by sha256. The gates remain
+lexical tripwires, not natural-language proof or a complete YAML parser. D178 further requires a passing byte or semantic lane to carry a
 complete schema-v2 evidence object for its exact lane; malformed or incomplete evidence turns
 an otherwise positive numerical comparison into `fail-machine-class-evidence-incomplete`, and
 success is printed only after that admission.

@@ -21,11 +21,12 @@ from datetime import datetime, timezone
 from pathlib import Path
 from typing import Any, Mapping, cast
 
-from artifact_io import atomic_write_text_once
+from artifact_io import StrictJsonError, atomic_write_text_once, strict_json_loads_bytes
 from canonical_numeric_runtime import (
     CANONICAL_CONTAINER,
     CANONICAL_CONTRACT,
     CANONICAL_ENV,
+    CANONICAL_CUSTODY_ENV,
     canonical_container_runtime_corroboration,
     canonical_environment_admission,
 )
@@ -44,7 +45,7 @@ SEMANTIC_REPLICATION_LANE = "machine-class-scoped semantic replication"
 
 def stable_json_sha256(value: Any) -> str:
     """Digest of one canonical JSON serialization, for fixed environment identity."""
-    encoded = json.dumps(value, sort_keys=True, separators=(",", ":")).encode()
+    encoded = json.dumps(value, allow_nan=False, sort_keys=True, separators=(",", ":")).encode()
     return hashlib.sha256(encoded).hexdigest()
 
 
@@ -54,26 +55,25 @@ def _entry_object_id(entries: Mapping[str, Mapping[str, str]], path: str) -> str
     return object_id if isinstance(object_id, str) else "absent"
 
 
+CUSTODY_INPUT_BLOB_PATHS = (
+    "Dockerfile.reproduce",
+    "scripts/reproduce.py",
+    "scripts/replicate_semantic.py",
+    "scripts/measure_flow_gain_seeds.py",
+    "scripts/raft_checkpoint.py",
+    "scripts/canonical_numeric_runtime.py",
+    "scripts/reproduction_evidence.py",
+    "scripts/host_fingerprint.py",
+    "scripts/semantic_reproduction_contract.json",
+    ".dockerignore",
+    "pyproject.toml",
+    "constraints.txt",
+)
+
+
 def custody_input_blobs(entries: Mapping[str, Mapping[str, str]]) -> dict[str, str]:
     """Exact blob identities of the custody-relevant inputs in one committed tree."""
-    return {
-        "Dockerfile.reproduce": _entry_object_id(entries, "Dockerfile.reproduce"),
-        "scripts/reproduce.py": _entry_object_id(entries, "scripts/reproduce.py"),
-        "scripts/replicate_semantic.py": _entry_object_id(entries, "scripts/replicate_semantic.py"),
-        "scripts/measure_flow_gain_seeds.py": _entry_object_id(
-            entries, "scripts/measure_flow_gain_seeds.py"),
-        "scripts/raft_checkpoint.py": _entry_object_id(entries, "scripts/raft_checkpoint.py"),
-        "scripts/canonical_numeric_runtime.py": _entry_object_id(
-            entries, "scripts/canonical_numeric_runtime.py"),
-        "scripts/reproduction_evidence.py": _entry_object_id(
-            entries, "scripts/reproduction_evidence.py"),
-        "scripts/host_fingerprint.py": _entry_object_id(entries, "scripts/host_fingerprint.py"),
-        "scripts/semantic_reproduction_contract.json": _entry_object_id(
-            entries, "scripts/semantic_reproduction_contract.json"),
-        ".dockerignore": _entry_object_id(entries, ".dockerignore"),
-        "pyproject.toml": _entry_object_id(entries, "pyproject.toml"),
-        "constraints.txt": _entry_object_id(entries, "constraints.txt"),
-    }
+    return {path: _entry_object_id(entries, path) for path in CUSTODY_INPUT_BLOB_PATHS}
 
 
 def source_identity(source_tree: Any) -> dict[str, Any]:
@@ -96,8 +96,8 @@ def _repo_digests(value: str | None) -> list[str] | str:
     if not value:
         return []
     try:
-        parsed = json.loads(value)
-    except json.JSONDecodeError:
+        parsed = strict_json_loads_bytes(value.encode("utf-8", errors="surrogateescape"))
+    except StrictJsonError:
         return "unparseable"
     if isinstance(parsed, list) and all(isinstance(item, str) for item in parsed):
         return parsed
@@ -109,8 +109,8 @@ def _json_env(value: str | None) -> Any:
     if value in (None, ""):
         return "absent"
     try:
-        return json.loads(value)
-    except json.JSONDecodeError:
+        return strict_json_loads_bytes(value.encode("utf-8", errors="surrogateescape"))
+    except StrictJsonError:
         return "unparseable"
 
 
@@ -120,24 +120,32 @@ def _digest_string(value: str) -> dict[str, Any]:
 
 
 def _sanitized_image_config(config: Any) -> Any:
-    """Image-config identity without publishing environment or label values.
+    """Image-config identity without publishing environment, label, or arbitrary values.
 
-    The pinned image is not expected to contain secrets, but evidence objects must be safe by
-    construction rather than by inspection of one local build. Exact digests/lengths preserve
+    Only the redacted `Env`/`Labels` shapes and key-count/key-digest metadata are emitted.
+    Other operator-controlled config keys are represented by the whole-config digest recorded
+    beside this object, not copied into evidence. Exact value digests/lengths preserve
     machine-class identity while keeping values out of the emitted artifact.
     """
     if not isinstance(config, dict):
-        return config
-    sanitized = dict(config)
+        return {
+            "malformed_type": type(config).__name__,
+            "value_redacted": True,
+            "sensitive_values_redacted": True,
+        }
+    sanitized: dict[str, Any] = {
+        "key_count": len(config),
+        "keys_sha256": stable_json_sha256(sorted(str(key) for key in config)),
+    }
     env = config.get("Env")
     if isinstance(env, list):
-        rows = []
+        rows: list[dict[str, Any]] = []
         for item in env:
             if not isinstance(item, str):
                 rows.append({"malformed_type": type(item).__name__})
                 continue
             key, separator, value = item.partition("=")
-            row: dict[str, Any] = {"key": key if separator else "malformed"}
+            row: dict[str, Any] = {"key": _digest_string(key)} if separator else {"key": "malformed"}
             row["value" if separator else "entry"] = _digest_string(value if separator else item)
             rows.append(row)
         sanitized["Env"] = rows
@@ -146,8 +154,13 @@ def _sanitized_image_config(config: Any) -> Any:
     labels = config.get("Labels")
     if isinstance(labels, dict):
         sanitized["Labels"] = {
-            str(key): _digest_string(str(value)) if value is not None else "absent"
-            for key, value in labels.items()
+            "entries": [
+                {
+                    "key": _digest_string(str(key)),
+                    "value": _digest_string(str(value)) if value is not None else "absent",
+                }
+                for key, value in sorted(labels.items(), key=lambda item: str(item[0]))
+            ]
         }
     elif labels is not None:
         sanitized["Labels"] = {"malformed_type": type(labels).__name__, "value_redacted": True}
@@ -286,15 +299,197 @@ def machine_class_evidence(
     }
 
 
-def _object_name(value: Any) -> bool:
-    return (isinstance(value, str) and len(value) in (40, 64)
+def _sha256_hex(value: Any) -> bool:
+    return (isinstance(value, str) and len(value) == 64
             and all(character in "0123456789abcdef" for character in value))
+
+
+def _object_name(value: Any, object_format: str | None = None) -> bool:
+    if not isinstance(value, str) or not all(
+            character in "0123456789abcdef" for character in value):
+        return False
+    if object_format == "sha1":
+        return len(value) == 40
+    if object_format == "sha256":
+        return len(value) == 64
+    return len(value) in (40, 64)
 
 
 def _image_sha256(value: Any) -> bool:
     return (isinstance(value, str) and value.startswith("sha256:")
-            and len(value) == len("sha256:") + 64
-            and all(character in "0123456789abcdef" for character in value[len("sha256:"):]))
+            and _sha256_hex(value[len("sha256:"):]))
+
+
+def _repo_digest(value: Any) -> bool:
+    if not isinstance(value, str) or "@sha256:" not in value:
+        return False
+    suffix = value.rsplit("@sha256:", 1)[1]
+    return bool(value.split("@sha256:", 1)[0]) and _sha256_hex(suffix)
+
+
+SOURCE_IDENTITY_KEYS = frozenset({
+    "commit",
+    "tree",
+    "object_format",
+    "replacement_objects_disabled",
+    "resolution_error",
+    "custody_input_blobs",
+})
+IMAGE_IDENTITY_KEYS = frozenset({
+    "declared_base_image",
+    "declared_platform",
+    "declared_python",
+    "declared_glibc",
+    "local_image_id",
+    "local_image_repo_digests",
+    "local_image_config",
+    "local_image_rootfs",
+    "local_image_metadata",
+    "local_docker_engine_version",
+    "local_image_config_sha256",
+    "local_image_config_values_redacted",
+    "local_image_rootfs_sha256",
+    "rootfs_diff_ids",
+    "identity_boundary",
+})
+ENVIRONMENT_IDENTITY_KEYS = frozenset({
+    "canonical_contract",
+    "canonical_env",
+    "canonical_env_sha256",
+    "canonical_environment_admission",
+    "canonical_container_runtime_corroboration",
+    "python_version",
+    "python_implementation",
+    "python_executable_sha256",
+    "git_executable_sha256",
+    "package_wheel_identities",
+    "host_fingerprint",
+    "ambient_environment_recorded",
+    "environment_residuals",
+})
+ENVIRONMENT_ADMISSION_KEYS = frozenset({
+    "closed_world",
+    "admitted_passthrough_keys",
+    "admitted_passthrough_values",
+    "canonical_control_keys",
+    "fixed_custody_control_keys",
+    "dropped_parent_key_count",
+    "dropped_parent_key_sha256",
+    "unexpected_variables_propagated",
+    "values_recorded",
+})
+CORROBORATION_KEYS = frozenset({
+    "python",
+    "glibc",
+    "system",
+    "machine",
+    "mismatches",
+    "corroborated_fields",
+    "self_attested_residual_fields",
+    "base_image_digest_independently_proven_inside_container",
+})
+PACKAGE_IDENTITY_KEYS = frozenset({
+    "numpy",
+    "opencv-python-headless",
+    "torch",
+    "torchvision",
+})
+
+
+def _redacted_digest_shape(value: Any) -> bool:
+    return (isinstance(value, dict) and _sha256_hex(value.get("sha256"))
+            and type(value.get("bytes")) is int)
+
+
+def _image_config_shape_failures(config: Mapping[str, Any]) -> list[str]:
+    failures: list[str] = []
+    if "malformed_type" in config:
+        failures.append("machine-class evidence image config is malformed")
+    if type(config.get("key_count")) is not int or config.get("key_count", -1) < 0:
+        failures.append("machine-class evidence image config key count is malformed")
+    if not _sha256_hex(config.get("keys_sha256")):
+        failures.append("machine-class evidence image config key digest is malformed")
+    env = config.get("Env")
+    if env is not None:
+        if not isinstance(env, list):
+            failures.append("machine-class evidence image config Env is malformed")
+        else:
+            for row in env:
+                if not isinstance(row, dict) or "malformed_type" in row:
+                    failures.append("machine-class evidence image config Env entry is malformed")
+                    break
+                digest = row.get("value", row.get("entry"))
+                key_valid = row.get("key") == "malformed" or _redacted_digest_shape(row.get("key"))
+                if not key_valid or not _redacted_digest_shape(digest):
+                    failures.append("machine-class evidence image config Env entry is not redacted")
+                    break
+    labels = config.get("Labels")
+    if labels is not None:
+        if not isinstance(labels, dict) or not isinstance(labels.get("entries"), list):
+            failures.append("machine-class evidence image config Labels is malformed")
+        else:
+            for row in labels["entries"]:
+                key_digest = row.get("key") if isinstance(row, dict) else None
+                value_digest = row.get("value") if isinstance(row, dict) else None
+                value_valid = value_digest == "absent" or _redacted_digest_shape(value_digest)
+                if (not _redacted_digest_shape(key_digest) or not value_valid):
+                    failures.append("machine-class evidence image config label is not redacted")
+                    break
+    return failures
+
+
+def _environment_admission_failures(admission: Mapping[str, Any]) -> list[str]:
+    if set(admission) != ENVIRONMENT_ADMISSION_KEYS:
+        return ["machine-class evidence canonical environment admission keys are incomplete"]
+    failures: list[str] = []
+    if admission.get("closed_world") is not True:
+        failures.append("machine-class evidence closed-world environment admission is absent")
+    if admission.get("unexpected_variables_propagated") is not False:
+        failures.append("machine-class evidence admits unexpected environment propagation")
+    if admission.get("values_recorded") is not False:
+        failures.append("machine-class evidence records admitted environment values")
+    for key in ("admitted_passthrough_keys", "canonical_control_keys", "fixed_custody_control_keys"):
+        if not isinstance(admission.get(key), list) or not all(
+                isinstance(item, str) for item in admission[key]):
+            failures.append(f"machine-class evidence admission {key} is malformed")
+    if set(admission.get("canonical_control_keys", [])) != set(CANONICAL_ENV):
+        failures.append("machine-class evidence canonical control key list is incorrect")
+    if set(admission.get("fixed_custody_control_keys", [])) != set(CANONICAL_CUSTODY_ENV):
+        failures.append("machine-class evidence custody control key list is incorrect")
+    values = admission.get("admitted_passthrough_values")
+    if not isinstance(values, dict):
+        failures.append("machine-class evidence admitted environment digests are malformed")
+    else:
+        for key, row in values.items():
+            if (not isinstance(key, str) or not isinstance(row, dict)
+                    or not _sha256_hex(row.get("value_sha256"))
+                    or type(row.get("value_bytes")) is not int):
+                failures.append("machine-class evidence admitted environment digest row is malformed")
+                break
+    if type(admission.get("dropped_parent_key_count")) is not int:
+        failures.append("machine-class evidence dropped environment count is malformed")
+    dropped = admission.get("dropped_parent_key_sha256")
+    if not isinstance(dropped, list) or not all(_sha256_hex(item) for item in dropped):
+        failures.append("machine-class evidence dropped environment digests are malformed")
+    return failures
+
+
+def _package_identity_failures(packages: Any) -> list[str]:
+    if not isinstance(packages, dict) or set(packages) != PACKAGE_IDENTITY_KEYS:
+        return ["machine-class evidence package identity keys are incomplete"]
+    failures: list[str] = []
+    for name, row in packages.items():
+        if not isinstance(row, dict) or row.get("status") not in ("pass", "absent"):
+            failures.append(f"machine-class evidence package {name} status is malformed")
+            continue
+        if row["status"] == "absent":
+            continue
+        if (not isinstance(row.get("version"), str) or not row["version"]
+                or not _sha256_hex(row.get("metadata_sha256"))
+                or not _sha256_hex(row.get("record_sha256"))
+                or type(row.get("file_count")) is not int or row["file_count"] < 0):
+            failures.append(f"machine-class evidence package {name} identity is incomplete")
+    return failures
 
 
 def machine_class_evidence_failures(
@@ -306,8 +501,8 @@ def machine_class_evidence_failures(
     evidence and must become a typed failure.
     """
     failures: list[str] = []
-    if report.get("schema_version") != 2:
-        failures.append("machine-class evidence schema version is not 2")
+    if type(report.get("schema_version")) is not int or report.get("schema_version") != 2:
+        failures.append("machine-class evidence schema version is not integer 2")
     if report.get("lane") != expected_lane:
         failures.append("machine-class evidence lane discriminator is absent or incorrect")
     if not isinstance(report.get("what_this_is"), str) or not report.get("what_this_is"):
@@ -318,34 +513,57 @@ def machine_class_evidence_failures(
 
     source = report.get("source_identity")
     if isinstance(source, dict):
-        if not _object_name(source.get("commit")):
-            failures.append("machine-class evidence source commit is not an exact object ID")
-        if not _object_name(source.get("tree")):
-            failures.append("machine-class evidence source tree is not an exact object ID")
-        if source.get("object_format") not in ("sha1", "sha256"):
+        if set(source) != SOURCE_IDENTITY_KEYS:
+            failures.append("machine-class evidence source identity keys are incomplete")
+        object_format = source.get("object_format")
+        if object_format not in ("sha1", "sha256"):
             failures.append("machine-class evidence source object format is invalid")
+            object_format = None
+        if not _object_name(source.get("commit"), object_format):
+            failures.append("machine-class evidence source commit is not an exact object ID")
+        if not _object_name(source.get("tree"), object_format):
+            failures.append("machine-class evidence source tree is not an exact object ID")
         if source.get("replacement_objects_disabled") is not True:
             failures.append("machine-class evidence does not record replace-object isolation")
         if source.get("resolution_error") is not None:
             failures.append("machine-class evidence source identity is unresolved")
         blobs = source.get("custody_input_blobs")
-        if (not isinstance(blobs, dict) or not blobs
-                or not all(isinstance(name, str) for name in blobs)
-                or not all(_object_name(value) for value in blobs.values())):
-            failures.append("machine-class evidence custody input blob identity is incomplete")
+        if not isinstance(blobs, dict) or set(blobs) != set(CUSTODY_INPUT_BLOB_PATHS):
+            failures.append("machine-class evidence custody input blob keys are incomplete")
+        elif not all(_object_name(value, object_format) for value in blobs.values()):
+            failures.append("machine-class evidence custody input blob identity is malformed")
 
     image = report.get("image_identity")
     if isinstance(image, dict):
+        if set(image) != IMAGE_IDENTITY_KEYS:
+            failures.append("machine-class evidence image identity keys are incomplete")
+        declared = {
+            "declared_base_image": CANONICAL_CONTAINER["image"],
+            "declared_platform": CANONICAL_CONTAINER["platform"],
+            "declared_python": CANONICAL_CONTAINER["python"],
+            "declared_glibc": CANONICAL_CONTAINER["glibc"],
+        }
+        for key, expected in declared.items():
+            if image.get(key) != expected:
+                failures.append(f"machine-class evidence {key} is absent or incorrect")
         if not _image_sha256(image.get("local_image_id")):
             failures.append("machine-class evidence immutable local image ID is absent")
         digests = image.get("local_image_repo_digests")
-        if not isinstance(digests, list) or not all(isinstance(item, str) for item in digests):
+        if not isinstance(digests, list) or not all(_repo_digest(item) for item in digests):
             failures.append("machine-class evidence repository digest readback is malformed")
         config = image.get("local_image_config")
         if (not isinstance(config, dict)
                 or config.get("sensitive_values_redacted") is not True
                 or image.get("local_image_config_values_redacted") is not True):
             failures.append("machine-class evidence image config is absent or not safely redacted")
+        elif _image_config_shape_failures(config):
+            failures.extend(_image_config_shape_failures(config))
+        if not _sha256_hex(image.get("local_image_config_sha256")):
+            failures.append("machine-class evidence image config digest is absent")
+        if not isinstance(image.get("local_image_rootfs"), dict):
+            failures.append("machine-class evidence rootfs object is absent")
+        if not _sha256_hex(image.get("local_image_rootfs_sha256")):
+            failures.append("machine-class evidence rootfs digest is absent")
         rootfs_diff_ids = image.get("rootfs_diff_ids")
         if (not isinstance(rootfs_diff_ids, list) or not rootfs_diff_ids
                 or not all(_image_sha256(value) for value in rootfs_diff_ids)):
@@ -353,24 +571,53 @@ def machine_class_evidence_failures(
         if not isinstance(image.get("local_image_metadata"), dict):
             failures.append("machine-class evidence image metadata is absent")
         if (not isinstance(image.get("local_docker_engine_version"), str)
-                or not image.get("local_docker_engine_version")):
+                or not image.get("local_docker_engine_version")
+                or image.get("local_docker_engine_version") in ("absent", "unparseable", "malformed")):
             failures.append("machine-class evidence Docker engine version is absent")
+        if not isinstance(image.get("identity_boundary"), str) or not image.get("identity_boundary"):
+            failures.append("machine-class evidence image identity boundary is absent")
 
     environment = report.get("environment_identity")
     if isinstance(environment, dict):
-        if (not isinstance(environment.get("canonical_contract"), str)
-                or not environment.get("canonical_contract")):
-            failures.append("machine-class evidence canonical contract is absent")
-        if not isinstance(environment.get("canonical_env"), dict):
-            failures.append("machine-class evidence canonical environment is absent")
+        if set(environment) != ENVIRONMENT_IDENTITY_KEYS:
+            failures.append("machine-class evidence environment identity keys are incomplete")
+        if environment.get("canonical_contract") != CANONICAL_CONTRACT:
+            failures.append("machine-class evidence canonical contract is absent or incorrect")
+        if environment.get("canonical_env") != dict(sorted(CANONICAL_ENV.items())):
+            failures.append("machine-class evidence canonical environment is absent or incorrect")
+        if environment.get("canonical_env_sha256") != stable_json_sha256(dict(sorted(CANONICAL_ENV.items()))):
+            failures.append("machine-class evidence canonical environment digest is incorrect")
         admission = environment.get("canonical_environment_admission")
-        if not isinstance(admission, dict) or admission.get("closed_world") is not True:
+        if not isinstance(admission, dict):
             failures.append("machine-class evidence closed-world environment admission is absent")
-        if not isinstance(environment.get("canonical_container_runtime_corroboration"), dict):
-            failures.append("machine-class evidence runtime corroboration is absent")
+        else:
+            failures.extend(_environment_admission_failures(admission))
+        corroboration = environment.get("canonical_container_runtime_corroboration")
+        if not isinstance(corroboration, dict) or set(corroboration) != CORROBORATION_KEYS:
+            failures.append("machine-class evidence runtime corroboration is incomplete")
+        else:
+            if not isinstance(corroboration.get("mismatches"), list):
+                failures.append("machine-class evidence runtime mismatch list is malformed")
+            if corroboration.get("base_image_digest_independently_proven_inside_container") is not False:
+                failures.append("machine-class evidence overclaims inside-container base-image proof")
+        for key in ("python_version", "python_implementation"):
+            if not isinstance(environment.get(key), str) or not environment.get(key):
+                failures.append(f"machine-class evidence {key} is absent")
+        for key in ("python_executable_sha256", "git_executable_sha256"):
+            if not _sha256_hex(environment.get(key)):
+                failures.append(f"machine-class evidence {key} is absent")
+        failures.extend(_package_identity_failures(environment.get("package_wheel_identities")))
         fingerprint = environment.get("host_fingerprint")
-        if not isinstance(fingerprint, dict) or fingerprint.get("schema_version") != 2:
+        if (not isinstance(fingerprint, dict)
+                or type(fingerprint.get("schema_version")) is not int
+                or fingerprint.get("schema_version") != 2):
             failures.append("machine-class evidence host fingerprint schema is absent")
+        if environment.get("ambient_environment_recorded") is not False:
+            failures.append("machine-class evidence does not deny ambient environment capture")
+        residuals = environment.get("environment_residuals")
+        if not isinstance(residuals, list) or not residuals or not all(
+                isinstance(item, str) and item for item in residuals):
+            failures.append("machine-class evidence residual boundary list is absent")
     return failures
 
 
@@ -386,7 +633,8 @@ def write_evidence_once(report: dict[str, Any], requested: Path, lane: str) -> P
     """Write one evidence object through no-replace admission and return its exact path."""
     target = evidence_target(requested, lane)
     target.parent.mkdir(parents=True, exist_ok=True)
-    atomic_write_text_once(target, json.dumps(report, indent=1, sort_keys=True) + "\n")
+    atomic_write_text_once(
+        target, json.dumps(report, allow_nan=False, indent=1, sort_keys=True) + "\n")
     return target
 
 

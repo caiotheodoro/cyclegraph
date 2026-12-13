@@ -19,6 +19,7 @@ import shutil
 import stat
 import subprocess
 import sys
+import unicodedata
 from collections.abc import Sequence
 from pathlib import Path
 
@@ -475,6 +476,16 @@ _PILOT_JSON_KEY = re.compile(r'"(%s)"\s*:' % _PILOT_NAME)
 _PILOT_YAML_KEY = re.compile(
     r"""(?:^[ \t]*(?:-[ \t]+)*|[{,][ \t]*)["']?(%s)["']?[ \t]*:""" % _PILOT_NAME,
     re.MULTILINE)
+# YAML explicit keys put the key after a `?` line and the value after a following `:` line.
+# Anchors/tags may precede an ordinary key. These are still lexical over-approximations, not
+# a YAML parser; matching them is safer than treating standard spellings as invisible.
+_PILOT_YAML_EXPLICIT_KEY = re.compile(
+    r"""^[ \t]*\?[ \t]+(?:[&!]\S+[ \t]+)*["']?(%s)["']?[ \t]*\r?\n[ \t]*:""" % _PILOT_NAME,
+    re.MULTILINE)
+_PILOT_YAML_ANCHORED_KEY = re.compile(
+    r"""(?:^[ \t]*(?:-[ \t]+)*|[{,][ \t]*)(?:[&!][^\s,{}\[\]]+[ \t]+)+"""
+    r"""["']?(%s)["']?[ \t]*:""" % _PILOT_NAME,
+    re.MULTILINE)
 # "676" alone is the release test's figure; across a whole repository it matches unrelated
 # numbers, so here it is anchored to its unit.
 PILOT_FIGURES: tuple[str, ...] = ("7.568", "21.494", "676 px", "120 pilot")
@@ -498,12 +509,17 @@ _MODEL_SUFFIXES = frozenset({".joblib", ".pkl", ".pickle", ".pt", ".pth", ".ckpt
 # other unreadable/non-UTF8 tracked file is a fail-closed inspection failure.
 _PILOT_KNOWN_BINARY_SUFFIXES = frozenset({".pdf", ".woff", ".woff2"})
 PILOT_ALLOWLIST = "PILOT-VALUE-ALLOWLIST.txt"
-_ALLOW_LINE = re.compile(r"^(\S+)\s+(D\d{3})\s+\S.*$")
+_ALLOW_LINE = re.compile(r"^(\S+)\s+(D\d{3})\s+([0-9a-f]{64})\s+\S.*$")
 
 
-def pilot_allowlist() -> tuple[dict[str, str], list[str]]:
-    """`path -> decision id`, and every malformed line. A line is `path  Dnnn  reason`."""
-    allowed: dict[str, str] = {}
+def pilot_allowlist() -> tuple[dict[str, tuple[str, str]], list[str]]:
+    """`path -> (decision id, sha256)`, and every malformed line.
+
+    A line is `path  Dnnn  sha256  reason`. The digest binds the allowance to the exact bytes
+    already accounted for; otherwise a path-wide exception could accrete a new pilot value
+    without any gate-visible change.
+    """
+    allowed: dict[str, tuple[str, str]] = {}
     failures: list[str] = []
     p = ROOT / PILOT_ALLOWLIST
     if not p.exists():
@@ -514,9 +530,9 @@ def pilot_allowlist() -> tuple[dict[str, str], list[str]]:
             continue
         m = _ALLOW_LINE.match(line)
         if not m:
-            failures.append(f"pilot-values: {PILOT_ALLOWLIST}:{i} is not `path  Dnnn  reason`")
+            failures.append(f"pilot-values: {PILOT_ALLOWLIST}:{i} is not `path  Dnnn  sha256  reason`")
             continue
-        allowed[m.group(1)] = m.group(2)
+        allowed[m.group(1)] = (m.group(2), m.group(3))
     return allowed, failures
 
 
@@ -570,8 +586,9 @@ def _yaml_pilot_fields(text: str) -> set[str]:
     block under it and a key with nothing after it (YAML's null) are all counted, as JSON's
     are. No YAML parser is imported: this file runs before any dependency is installed, and a
     pattern is enough for a key and a colon."""
+    patterns = (_PILOT_YAML_KEY, _PILOT_YAML_EXPLICIT_KEY, _PILOT_YAML_ANCHORED_KEY)
     return {m.group(1) for variant in (text, _yaml_escape_expanded(text))
-            for m in _PILOT_YAML_KEY.finditer(variant)}
+            for pattern in patterns for m in pattern.finditer(variant)}
 
 
 def _json_keys(value: object) -> set[str]:
@@ -640,7 +657,14 @@ def pilot_hits(rel: str, data: bytes) -> list[str]:
                         "an uninspectable JSON file as clear")
             fields = set()
     elif suffix in _DELIMITED_SUFFIXES:
-        fields = _delimited_pilot_fields(text, _DELIMITED_SUFFIXES[suffix])
+        try:
+            if "\x00" in text:
+                raise csv.Error("NUL byte in delimited input")
+            fields = _delimited_pilot_fields(text, _DELIMITED_SUFFIXES[suffix])
+        except (csv.Error, ValueError, RecursionError):
+            hits.append("delimited input exceeds the scanner's parser boundary; refusing to "
+                        "treat an uninspectable CSV/TSV file as clear")
+            fields = set()
     elif suffix in _YAML_SUFFIXES:
         fields = _yaml_pilot_fields(text)
     return hits + [f"field {name!r} with a value" for name in sorted(fields)]
@@ -693,19 +717,30 @@ def _shared_plural_parenthetical_label_list(
     labels = re.findall(r"\bR\d+\b", window[opening + 1:closing])
     if number not in labels or len(labels) < 2:
         return False
-    context = window[max(0, strong_at - 120):strong_at + 40]
-    return re.search(r"\b(?:two|three|four|several|both|statements|things|claims)\b",
-                     context, re.I) is not None
+    sentence_start = 0
+    for boundary in re.finditer(r"[.!?](?:\s|$)", window[:strong_at]):
+        sentence_start = boundary.end()
+    sentence = window[sentence_start:closing + 1]
+    selective = re.compile(
+        r"\b(?:not|only|except|but|first|second|third|one|either|neither|listed|"
+        r"review(?:ed)?|under|former|latter)\b", re.I)
+    if selective.search(sentence):
+        return False
+    return re.search(
+        r"\b(?:two|three|four|several|both)\b[\s\S]{0,100}?"
+        r"\b(?:are|were)\s+(?:withdrawn|retracted)\b", sentence, re.I) is not None
 
 
 def _structurally_coordinated_label_gap(gap: str) -> bool:
     """Whether a gap containing other retraction labels is only a coordination list.
 
-    `R1, R2 and R3` or `: R1, R2 and` may couple one withdrawal verb to several exact labels.
+    `R1, R2 and R3` or `: R1, R2 and` may couple one withdrawal verb to several exact labels; `or` is ambiguous and may not.
     Ordinary prose, a semicolon clause boundary, or another verb between labels may not.
     """
+    if "(" in gap or ")" in gap:
+        return False
     return re.fullmatch(
-        r"(?:[\s,:()\[\]]|\bR\d+\b|\band\b|\bor\b)+", gap, re.I) is not None
+        r"(?:[\s,:\[\]]|\bR\d+\b|\band\b)+", gap, re.I) is not None
 
 
 def _withdrawal_excuses(label: str, window: str) -> bool:
@@ -744,6 +779,9 @@ def _withdrawal_excuses(label: str, window: str) -> bool:
                 coupling_gap = segment[number_match.end():strong_match.start()]
             else:
                 coupling_gap = segment[strong_match.end():number_match.start()]
+            if re.search(r"\bnot\b|\bnever\b|\bno\s+longer\b|n't|n’t",
+                         coupling_gap, re.I):
+                continue
             gap_labels = re.findall(r"\bR\d+\b", coupling_gap)
             other_gap_labels = [gap_label for gap_label in gap_labels if gap_label != number]
             strong_at = coupled.start() + strong_match.start()
@@ -764,10 +802,21 @@ def _withdrawal_excuses(label: str, window: str) -> bool:
     return False
 
 
+def _retraction_scan_text(text: str) -> str:
+    """Match text with invisible format characters removed and whitespace flattened.
+
+    Zero-width spaces/joiners do not change the visible published claim, but byte-exact regex
+    matching treats them as a different wording. They are stripped before scanning rather
+    than allowed to split a retracted phrase.
+    """
+    visible = "".join(ch for ch in text if unicodedata.category(ch) != "Cf")
+    return re.sub(r"\s+", " ", visible)
+
+
 def as_published_hits(text: str, patterns: list[tuple[str, re.Pattern[str]]]) -> list[str]:
     """For a dated publication kept as published: a retracted wording anywhere in it must be
     answered by that retraction's number and withdrawal language in the correction it opens with."""
-    flat = re.sub(r"\s+", " ", text)
+    flat = _retraction_scan_text(text)
     head = flat[:AS_PUBLISHED_HEAD]
     hits: list[str] = []
     for label, pattern in patterns:
@@ -799,7 +848,7 @@ def retracted_hits(text: str, patterns: list[tuple[str, re.Pattern[str]]]) -> li
     sit within `WITHDRAWAL_WINDOW` characters of it, which is what lets an erratum quote the
     sentence it withdraws without excusing a bare label or the wrong label.
     """
-    flat = re.sub(r"\s+", " ", text)
+    flat = _retraction_scan_text(text)
     hits: list[str] = []
     for label, pattern in patterns:
         for match in pattern.finditer(flat):
@@ -889,7 +938,7 @@ def gate_no_pilot_value_in_tracked_tree() -> list[str]:
     failures.extend(f"pilot-values: {failure}" for failure in enumeration_failures)
     if enumeration_failures:
         return failures
-    for rel, decision in sorted(allowed.items()):
+    for rel, (decision, expected_sha256) in sorted(allowed.items()):
         if decision not in decisions:
             failures.append(f"pilot-values: {rel} is allowed under {decision}, which is not "
                             f"an entry in {DECISIONS}")
@@ -901,6 +950,11 @@ def gate_no_pilot_value_in_tracked_tree() -> list[str]:
         if error is not None or data is None:
             failures.append(f"pilot-values: {rel}: {error}")
             continue
+        if rel in allowed:
+            actual_sha256 = hashlib.sha256(data).hexdigest()
+            if actual_sha256 != allowed[rel][1]:
+                failures.append(f"pilot-values: {rel} differs from its allowlisted sha256; "
+                                "an allowlisted file cannot accrete or replace pilot bytes silently")
         hits = pilot_hits(rel, data)
         if hits and rel not in allowed:
             failures.append(f"pilot-values: {rel}: {'; '.join(hits)}")

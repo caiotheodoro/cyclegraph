@@ -2921,3 +2921,16 @@ def test_seed_scan_json_shaped_nonjson_suffix_parse_failure_fails_closed(tmp_pat
     assert scan["malformed_json"] == ["results/extensionless"]
     with pytest.raises(RuntimeError, match="malformed"):
         prior.committed_seed_values(repo, "HEAD")
+
+
+def test_parser_representable_oversized_integers_are_typed_schema_failures() -> None:
+    huge = 10 ** 10000
+    for key in ("hand_displacement_px", "estimator_elapsed_s", "recovered_px", "gain",
+                "endpoint_error_px"):
+        payload = _mutated_artifact(lambda p, key=key: _first_row(p).update({key: huge}))
+        failures = prior.check_artifact(payload)
+        assert failures, key
+        assert any("schema" in failure or "nonfinite" in failure for failure in failures), failures
+    assert not prior._json_finite({"value": huge})
+    assert not prior._finite_number(huge)
+    assert prior._finite_number(3)

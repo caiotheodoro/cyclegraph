@@ -6,6 +6,7 @@ file is the gate failing on text it should fail on.
 
 from __future__ import annotations
 
+import subprocess
 import sys
 from pathlib import Path
 
@@ -140,7 +141,13 @@ def test_retracted_gate_fails_closed_for_non_utf8_tracked_scan_input(monkeypatch
 
 def test_retracted_gate_fails_closed_for_empty_pdf_text_layer(monkeypatch: pytest.MonkeyPatch, tmp_path: Path) -> None:
     _isolated_retraction_root(monkeypatch, tmp_path)
-    monkeypatch.setattr("validate.shutil.which", lambda name: "/bin/true")
+    monkeypatch.setattr("validate.shutil.which", lambda name: "/fake/pdftotext")
+
+    def empty_pdf_text(
+            argv: list[str], **kwargs: object) -> subprocess.CompletedProcess[str]:
+        return subprocess.CompletedProcess(argv, 0, stdout="", stderr="")
+
+    monkeypatch.setattr("validate.subprocess.run", empty_pdf_text)
     failures = validate.gate_retracted_claims()
     assert any("empty text layer" in failure for failure in failures)
 
@@ -244,3 +251,36 @@ def test_nul_delimited_tracked_enumeration_preserves_newline_paths(
     tracked, failures = validate._tracked_files()
     assert failures == []
     assert newline_name in tracked
+
+
+def test_zero_width_format_characters_do_not_split_a_withdrawn_wording() -> None:
+    claim = "The knee is governed by the velocity discontinuity."
+    for invisible in ("\u200b", "\u200c", "\u200d", "\ufeff"):
+        hostile = claim.replace("discontinuity", f"discontinu{invisible}ity")
+        assert validate.retracted_hits(hostile, PATTERNS), repr(invisible)
+
+
+def test_selective_plural_parenthetical_lists_do_not_excuse_each_label() -> None:
+    for prefix in (
+        "Two statements are under review; one is withdrawn (R4, R5).",
+        "Two statements are listed. Only the first is withdrawn (R4, R5).",
+        "Two statements are listed. The second is not withdrawn; the first is withdrawn (R4, R5).",
+    ):
+        text = prefix + " The knee is governed by the velocity discontinuity."
+        assert validate.retracted_hits(text, PATTERNS), prefix
+
+
+def test_explicit_negated_withdrawal_does_not_excuse_a_hit() -> None:
+    for prefix in (
+        "R5 is not withdrawn.",
+        "R5 is never withdrawn.",
+        "R5 is not retracted.",
+        "R5 isn't withdrawn.",
+    ):
+        text = prefix + " The knee is governed by the velocity discontinuity."
+        assert validate.retracted_hits(text, PATTERNS), prefix
+
+
+def test_disjunctive_label_coordination_does_not_withdraw_both_labels() -> None:
+    text = ("This withdraws R4 or R5. The knee is governed by the velocity discontinuity.")
+    assert validate.retracted_hits(text, PATTERNS)
