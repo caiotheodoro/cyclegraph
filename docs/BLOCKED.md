@@ -79,7 +79,7 @@ measurable precisely so that this asymmetry could not influence anything.
 
 ### H1a itself — and why cheap may be worse than nothing
 
-The judge is a second, independent label source. The probe is the reason: the sibling project's
+The judge is a second label source, but the existing probe/judge pair is terminally contaminated for independent-source reading: D038 records that the manipulation head was trained on stored judge responses. `docs/LABEL-SOURCE-ADMISSIBILITY.md` leaves open whether a future cleanly separated pair can satisfy independent-source agreement or whether H1a should instead use teacher-student substitution semantics; this paragraph does not decide that question. The probe's weakness is separate: the sibling project's
 rung-1 probe reached a teacher fidelity of **0.6933 against a pre-registered ≥0.90**
 (`../vernier/docs/DECISIONS.md` D061, as inherited in `docs/LINEAGE.md`). That figure is the
 sibling's probe and not this repository's; an earlier revision of this line attributed it to

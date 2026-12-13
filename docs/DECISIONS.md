@@ -7162,3 +7162,27 @@ canonical multiset/digest representation having equal or stronger deterministic 
 the owner/maintainer rejects this machinery before merge, in which case no evidence may cite
 it. Any weakening after verdicts governed by this machinery exist may not be applied
 retroactively.
+
+## D174 — Coverage claim-status rendering is generated from the measurement card
+
+2026-12-13. **Post-hoc documentation traceability correction only.** No registered hypothesis
+changes status, no result artifact or scientific outcome is created, and no protocol, estimand,
+evidence byte, comparator, custody, label-source or external hosted surface is changed.
+
+The measured-coverage section previously presented several registered hypotheses as tested
+when the machine-readable measurement card recorded them as untested. The section's registered
+claim-status table is now regenerated from the same card already used for the README surface,
+and its check is byte-exact. Adjacent coverage limits remain manually maintained because they
+are not registered claim-status rows.
+
+The blocked-work discussion no longer calls the existing judge/probe pair independent. It now
+matches the label-source admissibility record: training on stored judge responses terminally
+contaminates independent-source reading, while the future cleanly-separated-pair versus
+substitution-semantics question remains open and undecided. This wording correction neither
+repairs contamination nor selects an arm, and neither asserts nor removes any scientific
+verdict.
+
+**Reverses if:** a maintainer rejects this presentation-only correction before merge, or a
+later dated decision replaces the single-card rendering boundary with a stronger traceability
+mechanism. Reversal must restore truthful wording or the stronger mechanism; it may not
+reintroduce status text that contradicts the measurement card.

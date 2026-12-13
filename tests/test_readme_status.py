@@ -3,6 +3,8 @@ import subprocess
 import sys
 from pathlib import Path
 
+import pytest
+
 ROOT = Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(ROOT / "scripts"))
 
@@ -69,3 +71,64 @@ def test_every_evidence_path_is_tracked_or_explicitly_declared_absent() -> None:
     for row in card["claims"]:
         source = str(row["source"])
         assert (ROOT / source).exists() or source in declared, source
+
+
+def _coverage_block() -> str:
+    text = (ROOT / "docs" / "COVERAGE.md").read_text()
+    return text.split(readme_status.COVERAGE_START, 1)[1].split(
+        readme_status.COVERAGE_END, 1)[0]
+
+
+def test_coverage_status_block_is_exactly_generated_from_the_committed_card() -> None:
+    path = ROOT / "docs" / "COVERAGE.md"
+    text = path.read_text()
+    assert readme_status.splice_coverage(text, readme_status.generate_coverage()) == text
+    assert "regenerated from `MEASUREMENT_CARD.json`" in _coverage_block()
+    assert "the registered output path, not a claim that the file exists" in _coverage_block()
+
+
+def test_coverage_status_block_covers_all_twelve_card_claims_with_card_states() -> None:
+    block = _coverage_block()
+    card = json.loads((ROOT / "MEASUREMENT_CARD.json").read_text())
+    assert len(card["claims"]) == 12
+    assert "| Claim ID | Plain-language claim | State | Evidence path |" in block
+    for row in card["claims"]:
+        line = next(line for line in block.splitlines()
+                    if line.startswith(f"| `{row['id']}` |"))
+        assert f"**{readme_status.STATUS_TEXT[row['status']]}**" in line
+        assert f"`{row['source']}`" in line
+
+
+def test_a_mutated_coverage_status_fails_check(
+        monkeypatch: pytest.MonkeyPatch, tmp_path: Path) -> None:
+    stale = (ROOT / "docs" / "COVERAGE.md").read_text().replace(
+        "**Not tested**", "**Holds in the pilot**", 1)
+    mutated = tmp_path / "COVERAGE.md"
+    mutated.write_text(stale)
+    monkeypatch.setattr(readme_status, "COVERAGE", mutated)
+    assert readme_status.main(["--check"]) == 1
+
+
+def test_coverage_splice_requires_explicit_markers() -> None:
+    with pytest.raises(ValueError, match="coverage-status marker"):
+        readme_status.splice_coverage("no generated block markers\n", "")
+
+
+def test_blocked_h1a_wording_names_terminal_contamination_without_independence() -> None:
+    text = (ROOT / "docs" / "BLOCKED.md").read_text()
+    assert "The judge is a second, independent label source." not in text
+    required = (
+        "The judge is a second label source, but the existing probe/judge pair is terminally "
+        "contaminated for independent-source reading: D038 records that the manipulation head "
+        "was trained on stored judge responses. `docs/LABEL-SOURCE-ADMISSIBILITY.md` leaves "
+        "open whether a future cleanly separated pair can satisfy independent-source agreement "
+        "or whether H1a should instead use teacher-student substitution semantics; this "
+        "paragraph does not decide that question. The probe's weakness is separate:"
+    )
+    assert required in text
+
+
+def test_generated_coverage_edit_does_not_change_card_regeneration() -> None:
+    proc = subprocess.run([sys.executable, "scripts/refresh_card.py", "--check"], cwd=ROOT,
+                          capture_output=True, text=True, check=False)
+    assert proc.returncode == 0, proc.stderr
