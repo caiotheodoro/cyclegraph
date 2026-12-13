@@ -1047,9 +1047,12 @@ def _withdrawal_excuses(label: str, window: str) -> bool:
             if re.search(
                     r"\b(?:hypothetically|conditionally|partially|perhaps|possibly|"
                     r"potentially|would|could|might|may|will|shall|should|can)\b|"
-                    r"\b(?:plans?|intends?|expects?|proposes?|means?|aims?|hopes?)\s+to\b|"
+                    r"\bto\s+(?:withdraw|retract)\b|"
+                    r"\b(?:plan|plans|planned|intend|intends|intended|expect|expects|expected|"
+                    r"propose|proposes|proposed|mean|means|meant|aim|aims|aimed|hope|hopes|hoped)"
+                    r"\s+to\b|"
                     r"\b(?:going|about)\s+to\b|"
-                    r"\bis\s+to\b|\b(?:scheduled|due|set)\s+to\b", sentence_span, re.I):
+                    r"\b(?:is|are|was|were)\s+to\b|\b(?:scheduled|due|set)\s+to\b", sentence_span, re.I):
                 continue
             sentence_labels = re.findall(r"\bR\d+\b", sentence_span)
             if len(sentence_labels) != len(set(sentence_labels)):
@@ -1061,6 +1064,11 @@ def _withdrawal_excuses(label: str, window: str) -> bool:
                 expected_counts = {"two": 2, "both": 2, "three": 3, "four": 4}
                 expected_count = expected_counts[counted.group(1).lower()]
                 if len(sentence_labels) != expected_count:
+                    continue
+            bare_count = re.search(r"\b(two|both|three|four)\b", sentence_span, re.I)
+            if bare_count is not None:
+                expected_counts = {"two": 2, "both": 2, "three": 3, "four": 4}
+                if len(sentence_labels) != expected_counts[bare_count.group(1).lower()]:
                     continue
             labels_before = re.findall(r"\bR\d+\b", prefix)
             if any(label != number for label in labels_before) and number not in labels_before:

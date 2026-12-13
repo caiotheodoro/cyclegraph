@@ -905,6 +905,10 @@ def _finite_nonnegative_number(value: Any) -> bool:
     return (type(value) in (int, float) and math.isfinite(value) and value >= 0)
 
 
+def _finite_nonnegative_float(value: Any) -> bool:
+    return type(value) is float and math.isfinite(value) and value >= 0
+
+
 def _utc_timestamp(value: Any) -> datetime | None:
     if not isinstance(value, str) or not value.endswith("Z"):
         return None
@@ -1104,7 +1108,7 @@ def _validate_command_rows(value: Any) -> list[str]:
             return ["machine-class evidence pass carries a failed command"]
         if row.get("environment_recorded") is not False:
             return ["machine-class evidence command environment was recorded"]
-        if not _finite_nonnegative_number(row.get("duration_seconds")):
+        if not _finite_nonnegative_float(row.get("duration_seconds")):
             return ["machine-class evidence command duration is malformed"]
         for key in ("cwd", "environment_not_recorded_reason"):
             if not isinstance(row.get(key), str) or not row.get(key):
@@ -1135,7 +1139,7 @@ def _validate_byte_lane_details(report: Mapping[str, Any], source: Mapping[str, 
         failures.append("machine-class evidence byte-lane end precedes start")
     else:
         elapsed_seconds = (ended - started).total_seconds()
-    if not _finite_nonnegative_number(report.get("duration_seconds")):
+    if not _finite_nonnegative_float(report.get("duration_seconds")):
         failures.append("machine-class evidence byte-lane duration is malformed")
     elif elapsed_seconds is not None and abs(float(report["duration_seconds"]) - elapsed_seconds) > 1.0:
         failures.append("machine-class evidence byte-lane duration is inconsistent with its timestamps")
@@ -1192,7 +1196,7 @@ def _validate_byte_lane_details(report: Mapping[str, Any], source: Mapping[str, 
             if command_started is not None:
                 previous_started = command_started
             command_duration = row.get("duration_seconds")
-            if (command_started is not None and _finite_nonnegative_number(command_duration)
+            if (command_started is not None and _finite_nonnegative_float(command_duration)
                     and command_started + timedelta(seconds=float(cast(int | float, command_duration)))
                     > ended + timedelta(seconds=1.0)):
                 failures.append("machine-class evidence command duration extends beyond the lane execution span")

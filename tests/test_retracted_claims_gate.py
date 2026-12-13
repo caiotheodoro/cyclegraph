@@ -518,3 +518,24 @@ def test_long_direct_negated_withdrawal_still_invalidates_excuses() -> None:
             "paragraph and the additional context in this correction, is not withdrawn. "
             "The knee is governed by the velocity discontinuity.")
     assert validate.retracted_hits(text, PATTERNS)
+
+
+def test_intended_planned_and_future_in_past_withdrawals_are_not_completed_withdrawals() -> None:
+    for prefix in (
+            "We intended to withdraw R5.",
+            "We planned to withdraw R5.",
+            "We were to withdraw R5.",
+            "We wanted to withdraw R5.",
+            "We hoped to retract R5.",
+    ):
+        text = prefix + " The knee is governed by the velocity discontinuity."
+        assert validate.retracted_hits(text, PATTERNS), prefix
+
+
+def test_bare_count_coordination_must_match_distinct_label_count() -> None:
+    inconsistent = ("Both R4, R5 and R6 are withdrawn. "
+                    "The knee is governed by the velocity discontinuity.")
+    assert validate.retracted_hits(inconsistent, PATTERNS)
+    consistent = ("Both R4 and R5 are withdrawn. "
+                  "The knee is governed by the velocity discontinuity.")
+    assert validate.retracted_hits(consistent, PATTERNS) == []

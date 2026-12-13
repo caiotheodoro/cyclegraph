@@ -1605,3 +1605,20 @@ def test_semantic_movement_rows_require_exact_numeric_types() -> None:
     mixed = dict(row)
     mixed["reference"] = 1
     assert not reproduction_evidence._valid_semantic_movement_row(mixed)
+
+
+def test_lane_record_durations_require_producer_float_types(
+        monkeypatch: pytest.MonkeyPatch) -> None:
+    import reproduction_evidence
+
+    positive = _complete_lane_record(
+        monkeypatch, reproduction_evidence.BYTE_REPRODUCTION_LANE)
+    command_integer = copy.deepcopy(positive)
+    cast(list[dict[str, Any]], command_integer["commands"])[0]["duration_seconds"] = 0
+    assert reproduction_evidence.machine_class_evidence_failures(
+        command_integer, reproduction_evidence.BYTE_REPRODUCTION_LANE)
+
+    report_integer = copy.deepcopy(positive)
+    report_integer["duration_seconds"] = 0
+    assert reproduction_evidence.machine_class_evidence_failures(
+        report_integer, reproduction_evidence.BYTE_REPRODUCTION_LANE)
