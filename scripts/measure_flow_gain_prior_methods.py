@@ -1882,32 +1882,20 @@ def _finite_number(value: Any) -> bool:
         return False
 
 
-def _json_finite(value: Any) -> bool:
-    """True when every JSON numeric leaf is finite; bools are not numeric here.
+def _json_exact_types(value: Any) -> bool:
+    """Whether an in-memory object graph consists only of exact builtin JSON types.
 
-    Traversal is iterative so parser-accepted deeply nested hostile input cannot turn schema
-    admission into an untyped `RecursionError`. Object identity memoization also makes cyclic
-    Python objects terminating test inputs rather than infinite traversals; JSON itself has no
-    cycles.
+    Iterative DFS keeps parser-depth hostile input total. `active` is the current object
+    graph path: a repeated active container is cyclic and therefore not JSON-representable.
+    `done` permits shared acyclic objects, which ordinary generated evidence may contain.
     """
-    # Iterative DFS keeps parser-depth hostile input total. `active` is the current object
-    # graph path: a repeated active container is cyclic and therefore not JSON-representable.
-    # `done` permits shared acyclic objects, which ordinary generated evidence may contain.
     pending: list[tuple[Any, bool]] = [(value, True)]
     active_containers: set[int] = set()
     done_containers: set[int] = set()
     while pending:
         current, entering = pending.pop()
-        if not isinstance(current, list | dict):
-            if isinstance(current, bool) or current is None or isinstance(current, str):
-                continue
-            if isinstance(current, int):
-                if not _finite_number(current):
-                    return False
-                continue
-            if isinstance(current, float):
-                if not np.isfinite(current):
-                    return False
+        if type(current) not in (list, dict):
+            if type(current) in (str, int, float, bool) or current is None:
                 continue
             return False
         marker = id(current)
@@ -1919,11 +1907,35 @@ def _json_finite(value: Any) -> bool:
             return False
         if marker in done_containers:
             continue
-        if isinstance(current, dict) and not all(isinstance(key, str) for key in current):
+        if type(current) is dict and not all(type(key) is str for key in current):
             return False
         active_containers.add(marker)
         pending.append((current, False))
-        pending.extend((child, True) for child in (current.values() if isinstance(current, dict) else current))
+        pending.extend(
+            (child, True) for child in (
+                current.values() if type(current) is dict else current))
+    return True
+
+
+def _json_finite(value: Any) -> bool:
+    """True when every exact JSON numeric leaf is finite; bools are not numeric here."""
+    if not _json_exact_types(value):
+        return False
+    pending: list[Any] = [value]
+    done_containers: set[int] = set()
+    while pending:
+        current = pending.pop()
+        if type(current) in (list, dict):
+            marker = id(current)
+            if marker in done_containers:
+                continue
+            done_containers.add(marker)
+            pending.extend(current.values() if type(current) is dict else current)
+        elif type(current) is int:
+            if not _finite_number(current):
+                return False
+        elif type(current) is float and not np.isfinite(current):
+            return False
     return True
 
 
@@ -2487,6 +2499,8 @@ def check_artifact(payload: Any) -> list[str]:
     failures: list[str] = []
     if not isinstance(payload, dict):
         return ["artifact payload is not a JSON object"]
+    if not _json_exact_types(payload):
+        return ["artifact payload contains nonfinite or non-JSON numeric values"]
     if not _json_finite(payload):
         failures.append("artifact payload contains nonfinite or non-JSON numeric values")
     expected_top_level = {

@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import copy
+import typing
 import json
 import os
 import py_compile
@@ -681,8 +682,8 @@ def _complete_lane_record(monkeypatch: pytest.MonkeyPatch, lane: str) -> dict[st
                 "environment_recorded": False,
                 "exit_code": 0,
                 "started_at_utc": "2026-12-13T00:00:00Z",
-                "stderr_log": {"bytes": 0, "path": "stderr.log", "sha256": "e" * 64},
-                "stdout_log": {"bytes": 0, "path": "stdout.log", "sha256": "f" * 64},
+                "stderr_log": {"bytes": 0, "path": "stderr.log", "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"},
+                "stdout_log": {"bytes": 0, "path": "stdout.log", "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"},
             }],
             "verdict": "pass-machine-class-scoped-byte-equality",
         })
@@ -1766,3 +1767,46 @@ def test_string_subclasses_are_not_exact_machine_evidence_json_values() -> None:
 
     failures = reproduction_evidence._machine_json_value_failures({"x": LieStr("abc")})
     assert any("not a JSON value" in failure for failure in failures)
+
+
+def test_d191_same_command_log_path_cannot_have_different_bytes_or_digest() -> None:
+    import reproduction_evidence
+
+    row = {
+        "argv": ["python3", "x.py"], "cwd": "results/evidence",
+        "duration_seconds": 0.0, "environment_not_recorded_reason": "closed world",
+        "environment_recorded": False, "exit_code": 0,
+        "started_at_utc": "2026-01-01T00:00:00Z",
+        "stdout_log": {"bytes": 1, "path": "combined.log", "sha256": "a" * 64},
+        "stderr_log": {"bytes": 1, "path": "combined.log", "sha256": "a" * 64},
+    }
+    assert reproduction_evidence._validate_command_rows([row]) == []
+    row["stderr_log"] = {"bytes": 2, "path": "combined.log", "sha256": "b" * 64}
+    assert reproduction_evidence._validate_command_rows([row]) == [
+        "machine-class evidence command log custody is internally inconsistent"]
+
+
+def test_d191_command_log_custody_rejects_cross_row_collisions_and_impossible_empty_digest() -> None:
+    import copy
+
+    import reproduction_evidence
+
+    empty = "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+    row = {
+        "argv": ["python3", "x.py"], "cwd": "results/evidence",
+        "duration_seconds": 0.0, "environment_not_recorded_reason": "closed world",
+        "environment_recorded": False, "exit_code": 0,
+        "started_at_utc": "2026-01-01T00:00:00Z",
+        "stdout_log": {"bytes": 0, "path": "stdout.log", "sha256": empty},
+        "stderr_log": {"bytes": 0, "path": "stderr.log", "sha256": empty},
+    }
+    assert reproduction_evidence._validate_command_rows([copy.deepcopy(row)]) == []
+    impossible_empty = copy.deepcopy(row)
+    stdout_log = typing.cast(dict[str, object], impossible_empty["stdout_log"])
+    stdout_log["sha256"] = "f" * 64
+    assert reproduction_evidence._validate_command_rows([impossible_empty]) == [
+        "machine-class evidence command log custody is internally inconsistent"]
+    second = copy.deepcopy(row)
+    second["stdout_log"] = {"bytes": 1, "path": "stdout.log", "sha256": "a" * 64}
+    assert reproduction_evidence._validate_command_rows([row, second]) == [
+        "machine-class evidence command log custody is internally inconsistent"]

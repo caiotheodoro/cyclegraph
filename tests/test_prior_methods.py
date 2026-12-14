@@ -3185,3 +3185,45 @@ def test_asset_manifest_nested_numeric_and_boolean_leaves_require_exact_types() 
         lambda p: p["asset_manifest"]["licence_attestation"]["upstream_evidence"]
         ["cotracker_source_license"].update({"bytes": 19332.0}))
     assert any("asset manifest" in failure for failure in prior.check_artifact(evidence_float))
+
+
+def test_d191_comparator_pre_write_json_admission_rejects_builtin_type_laundering() -> None:
+    class LaunderingString(str):
+        def __eq__(self, other: object) -> bool:
+            return True
+
+        def __ne__(self, other: object) -> bool:
+            return False
+
+        def __hash__(self) -> int:
+            return str.__hash__(self)
+
+    class SubclassedDict(dict[str, object]):
+        pass
+
+    class SubclassedList(list[object]):
+        pass
+
+    laundering_key = LaunderingString("not-a-schema-key")
+    assert not prior._json_finite({"schema": laundering_key})
+    assert not prior._json_finite({"schema": LaunderingString("wrong")})
+    assert not prior._json_finite(SubclassedDict(schema=1))
+    assert not prior._json_finite(SubclassedList([1]))
+    assert prior._json_finite({"schema": {"nested": [1, 2.0, "x", True, None]}})
+
+
+
+def test_d191_comparator_hostile_subclass_key_failure_is_typed_before_schema_equality() -> None:
+    class HostileKey(str):
+        calls = 0
+
+        def __hash__(self) -> int:
+            type(self).calls += 1
+            if type(self).calls > 1:
+                raise RuntimeError("hostile hash must not run during schema admission")
+            return str.__hash__(self)
+
+    key = HostileKey("what_this_is")
+    assert prior.check_artifact({key: object()}) == [
+        "artifact payload contains nonfinite or non-JSON numeric values"]
+    assert HostileKey.calls == 1

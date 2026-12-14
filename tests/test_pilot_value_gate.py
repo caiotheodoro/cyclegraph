@@ -551,3 +551,55 @@ def test_render_invisible_markup_and_decoded_control_splits_do_not_hide_pilot_va
         assert any("676px" in hit for hit in validate.pilot_hits("x.md", text.encode()))
     assert any("clips_probed" in hit for hit in
                validate.pilot_hits("x.json", b'{"cl\\u0002ips_probed":12}'))
+
+
+def test_d191_rendered_link_html_and_malformed_image_boundaries_do_not_hide_figures() -> None:
+    assert validate.pilot_hits(
+        "x.md", b'7.<span data-x="a>b"></span>568') == ["figure '7.568'"]
+    for text in (
+            "7.5[6](https://example.invalid)8",
+            "7.5[6](https://example.invalid \"title\")8",
+            "7.5[6](<https://example.invalid/a b> \"title\")8",
+            "7.5[6](https://example.invalid/a_(b))8",
+            "7.5[6][reference]8\n\n[reference]: https://example.invalid\n",
+            "7.5`6`8", "7.5~~6~~8",
+    ):
+        assert validate.pilot_hits("x.md", text.encode()) == ["figure '7.568'"], text
+    malformed = "prefix ![ broken-opener 7.568 visible suffix ![x](image.png) tail"
+    assert validate.pilot_hits("x.md", malformed.encode()) == ["figure '7.568'"]
+
+
+def test_d191_json_yaml_control_escapes_and_raw_nul_do_not_hide_fields_or_figures() -> None:
+    field_cases = [
+        ("x.json", b'{"pair\\u0000s_per_s": 1}'),
+        ("x.json", b'{"pairs_\\u000bper_s":1}'),
+        ("x.json", b'{"pairs_\\u001fper_s":1}'),
+        ("x.json", b'{"pai\\brs_per_s": 1}'),
+        ("x.json", b'{"pai\\frs_per_s": 1}'),
+        ("x.yaml", b'"pai\\ars_per_s": 1'),
+        ("x.yaml", b'"pai\\brs_per_s": 1'),
+        ("x.yaml", b'"pai\\0rs_per_s": 1'),
+        ("x.yaml", b'"pairs_\\x0Bper_s": 1'),
+    ]
+    for suffix, payload in field_cases:
+        assert any("pairs_per_s" in hit for hit in validate.pilot_hits(suffix, payload)), payload
+    assert validate.pilot_hits("x.json", b'{"x":"7.5\\b68"}') == ["figure '7.568'"]
+    assert validate.pilot_hits("x.yaml", b'x: "7.5\\a68"') == ["figure '7.568'"]
+    for suffix, payload in (
+            ("x.json", b'{"pairs_per\x00s": 1}'),
+            ("x.yaml", b'pairs_per\x00s: 1'),
+    ):
+        hits = validate.pilot_hits(suffix, payload)
+        assert hits, payload
+        assert not any(hit == "field 'pairs_per_s' with a value" for hit in hits), hits
+        assert any("parser boundary" in hit for hit in hits), hits
+
+
+def test_d191_yaml_flow_sequence_explicit_keys_are_scanned() -> None:
+    for payload in (b"[? pairs_per_s: 1]", b"[? [x, pairs_per_s]: 1]"):
+        assert validate.pilot_hits("x.yaml", payload) == ["field 'pairs_per_s' with a value"]
+
+
+
+def test_d191_unclosed_markdown_comment_does_not_erase_visible_figure() -> None:
+    assert validate.pilot_hits("x.md", b"prefix <!-- broken 7.568 visible tail") == ["figure '7.568'"]

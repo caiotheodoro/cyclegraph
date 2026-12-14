@@ -1186,6 +1186,7 @@ def _validate_command_rows(value: Any) -> list[str]:
         "environment_recorded", "exit_code", "started_at_utc", "stderr_log", "stdout_log",
     }
     log_keys = {"bytes", "path", "sha256"}
+    log_identities: dict[str, tuple[int, str]] = {}
     for row in value:
         if not isinstance(row, dict) or set(row) != row_keys:
             return ["machine-class evidence command row keys are incomplete"]
@@ -1210,6 +1211,20 @@ def _validate_command_rows(value: Any) -> list[str]:
                     or not _sha256_hex(log.get("sha256"))
                     or not _relative_evidence_path(log.get("path"))):
                 return ["machine-class evidence command log custody is malformed"]
+        stdout_log = row["stdout_log"]
+        stderr_log = row["stderr_log"]
+        if (stdout_log["path"] == stderr_log["path"]
+                and (stdout_log["bytes"] != stderr_log["bytes"]
+                     or stdout_log["sha256"] != stderr_log["sha256"])):
+            return ["machine-class evidence command log custody is internally inconsistent"]
+        for log in (stdout_log, stderr_log):
+            identity = (log["bytes"], log["sha256"])
+            prior = log_identities.setdefault(log["path"], identity)
+            if prior != identity:
+                return ["machine-class evidence command log custody is internally inconsistent"]
+            if (log["bytes"] == 0 and log["sha256"] !=
+                    "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"):
+                return ["machine-class evidence command log custody is internally inconsistent"]
     return []
 
 

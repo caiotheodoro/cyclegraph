@@ -643,18 +643,28 @@ def _yaml_escape_expanded(text: str) -> str:
     YAML constructs where a backslash would be literal: a false tripwire is safe, while a
     byte-level spelling difference must not hide a semantically exact pilot key.
     """
-    def short(match: re.Match[str]) -> str:
+    def decoded_escape(match: re.Match[str]) -> str:
         try:
-            return chr(int(match.group(1), 16))
+            character = chr(int(match.group(1), 16))
         except (ValueError, OverflowError):
             return match.group(0)
+        if unicodedata.category(character) in {"Cc", "Zl", "Zp"}:
+            return ""
+        return character
+
+    def short(match: re.Match[str]) -> str:
+        return decoded_escape(match)
 
     def long(match: re.Match[str]) -> str:
-        try:
-            return chr(int(match.group(1), 16))
-        except (ValueError, OverflowError):
-            return match.group(0)
+        return decoded_escape(match)
 
+    single_escapes = {
+        "0": "\x00", "a": "\x07", "b": "\x08", "t": "", "n": "",
+        "v": "\x0b", "f": "\x0c", "r": "", "e": "\x1b",
+        "_": "\xa0", "N": "\x85", "L": "\u2028", "P": "\u2029",
+    }
+    text = re.sub(r"\\([0abtnvfre_NLP])",
+                  lambda match: single_escapes[match.group(1)], text)
     text = re.sub(r"\\x([0-9a-fA-F]{2})", short, text)
     text = re.sub(r"\\u([0-9a-fA-F]{4})", short, text)
     text = re.sub(r"\\U([0-9a-fA-F]{8})", long, text)
@@ -737,7 +747,7 @@ def _yaml_explicit_key_fields_lexically(text: str) -> set[str]:
     for index, character in enumerate(text):
         if character != "?":
             continue
-        before_ok = index == 0 or text[index - 1] in " \t\r\n{,-"
+        before_ok = index == 0 or text[index - 1] in " \t\r\n{[,-"
         after_ok = index + 1 == len(text) or text[index + 1] in " \t\r\n"
         if not before_ok or not after_ok:
             continue
@@ -823,7 +833,7 @@ def _yaml_pilot_fields(text: str) -> set[str]:
 def _json_keys(value: object) -> set[str]:
     """All object keys in one decoded JSON value, recursively."""
     if isinstance(value, dict):
-        object_keys = {key for key in value if isinstance(key, str)}
+        object_keys = {_scan_key_spelling(key) for key in value if isinstance(key, str)}
         for child in value.values():
             object_keys.update(_json_keys(child))
         return object_keys
@@ -871,17 +881,24 @@ def _json_escape_expanded(text: str) -> str:
     """
     def decode(match: re.Match[str]) -> str:
         try:
-            return chr(int(match.group(1), 16))
+            character = chr(int(match.group(1), 16))
         except (ValueError, OverflowError):
             return match.group(0)
+        if unicodedata.category(character) in {"Cc", "Zl", "Zp"}:
+            return ""
+        return character
 
+    single_escapes = {
+        "b": "\x08", "f": "\x0c", "n": "", "r": "", "t": "",
+    }
+    text = re.sub(r"\\([bfnrt])", lambda match: single_escapes[match.group(1)], text)
     return unicodedata.normalize(
         "NFKC", _combine_utf16_surrogate_pairs(re.sub(r"\\u([0-9a-fA-F]{4})", decode, text)))
 
 
 def _scan_invisible_character(character: str, *, strip_controls: bool = True) -> bool:
     """Unicode marks/control-use characters that do not add visible base text."""
-    if character.isspace():
+    if character in " \t\r\n":
         return False
     category = unicodedata.category(character)
     if category.startswith("M"):
@@ -891,76 +908,249 @@ def _scan_invisible_character(character: str, *, strip_controls: bool = True) ->
     return category in {"Cf", "Cs", "Co", "Cn"}
 
 
-_HTML_TAG_START = re.compile(r"</?([A-Za-z][\w:-]*)(?:\s[^<>]*)?/?>")
+def _scan_invisible_key_character(character: str) -> bool:
+    """Control-use characters stripped for machine-key spellings.
+
+    Structured-data keys are machine identifiers rather than rendered prose: even whitespace
+    control characters are a byte-level split, not legitimate spacing inside the registered
+    field spelling. Ordinary spaces are category Zs and remain visible text.
+    """
+    category = unicodedata.category(character)
+    return category.startswith("M") or category.startswith("C") or category in {"Zl", "Zp"}
+
+
+def _scan_key_spelling(key: str) -> str:
+    """The conservative NFKC/control-stripped spelling used for decoded object keys."""
+    return "".join(character for character in unicodedata.normalize("NFKC", key)
+                   if not _scan_invisible_key_character(character))
+
+
+_HTML_TAG_NAME = re.compile(r"</?([A-Za-z][\w:-]*)")
+_MARKDOWN_SCAN_SLICE_LIMIT = 4096
+_MARKDOWN_REFERENCE_DEFINITION = re.compile(r"^[ \t]{0,3}\[")
+
+
+def _html_tag_at(text: str, index: int) -> tuple[str, str, int] | None:
+    """Lex one simple HTML tag at `index`, respecting quoted `>` attribute bytes."""
+    name = _HTML_TAG_NAME.match(text, index)
+    if name is None:
+        return None
+    quote: str | None = None
+    position = name.end()
+    while position < len(text):
+        character = text[position]
+        if quote is not None:
+            if character == quote:
+                quote = None
+        elif character in "'\"":
+            quote = character
+        elif character == ">":
+            end = position + 1
+            return name.group(1), text[index:end], end
+        position += 1
+    return None
+
+
+def _markdown_bracket_end(text: str, start: int) -> int:
+    """Closing bracket for balanced/escaped bracket text within a bounded scan slice."""
+    depth = 0
+    index = start + 1
+    limit = min(len(text), start + _MARKDOWN_SCAN_SLICE_LIMIT)
+    while index < limit:
+        character = text[index]
+        if character == "\\":
+            index += 2
+            continue
+        if character == "[":
+            depth += 1
+        elif character == "]":
+            if depth == 0:
+                return index
+            depth -= 1
+        index += 1
+    return -1
+
+
+def _markdown_normalized_label(label: str) -> str:
+    return re.sub(r"\s+", " ", label.strip()).casefold()
+
+
+def _markdown_reference_labels(text: str) -> set[str]:
+    """Simple reference-definition labels visible anywhere in the Markdown input."""
+    labels: set[str] = set()
+    for line in text.splitlines():
+        if _MARKDOWN_REFERENCE_DEFINITION.match(line) is None:
+            continue
+        open_at = line.find("[")
+        close = _markdown_bracket_end(line, open_at)
+        if close >= 0 and line[close + 1:close + 2] == ":":
+            labels.add(_markdown_normalized_label(line[open_at + 1:close]))
+    return labels
+
+
+def _markdown_skip_space(text: str, index: int, limit: int) -> int:
+    while index < limit and text[index] in " \t\r\n":
+        index += 1
+    return index
+
+
+def _markdown_inline_link_end(text: str, open_paren: int) -> int:
+    """End of a simple valid inline link destination/title, or -1 when malformed.
+
+    Handles angle destinations, balanced parentheses in bare destinations, and quoted titles
+    inside the bounded lexical slice. It intentionally does not implement the complete
+    CommonMark delimiter algorithm.
+    """
+    limit = min(len(text), open_paren + _MARKDOWN_SCAN_SLICE_LIMIT)
+    index = _markdown_skip_space(text, open_paren + 1, limit)
+    if index >= limit:
+        return -1
+    if text[index] == ")":
+        return index + 1
+    if text[index] == "<":
+        end = text.find(">", index + 1, limit)
+        newline = text.find("\n", index + 1, limit)
+        if end < 0 or (newline >= 0 and newline < end):
+            return -1
+        index = end + 1
+    else:
+        destination_start = index
+        depth = 0
+        while index < limit:
+            character = text[index]
+            if character == "\\":
+                index += 2
+                continue
+            if character in " \t\r\n":
+                break
+            if character == "(":
+                depth += 1
+            elif character == ")":
+                if depth == 0:
+                    break
+                depth -= 1
+            index += 1
+        if index == destination_start or index >= limit or depth != 0:
+            return -1
+    index = _markdown_skip_space(text, index, limit)
+    if index < limit and text[index] == ")":
+        return index + 1
+    if index < limit and (text[index] in "'\"" or text[index] == "("):
+        quote = text[index]
+        index += 1
+        while index < limit:
+            if text[index] == "\\":
+                index += 2
+                continue
+            if text[index] == (")" if quote == "(" else quote):
+                index += 1
+                break
+            index += 1
+        else:
+            return -1
+        index = _markdown_skip_space(text, index, limit)
+        if index < limit and text[index] == ")":
+            return index + 1
+    return -1
+
+
+def _markdown_link_at(text: str, index: int, references: set[str]) -> tuple[str, int] | None:
+    """Visible label text and end for a simple inline/reference Markdown link."""
+    close = _markdown_bracket_end(text, index)
+    if close < 0:
+        return None
+    label = text[index + 1:close]
+    after = close + 1
+    if after < len(text) and text[after] == "(":
+        end = _markdown_inline_link_end(text, after)
+        if end >= 0:
+            return label, end
+    reference_label: str | None = None
+    end = after
+    if after < len(text) and text[after] == "[":
+        reference_close = _markdown_bracket_end(text, after)
+        if reference_close < 0:
+            return None
+        reference_label = text[after + 1:reference_close] or label
+        end = reference_close + 1
+    else:
+        reference_label = label
+    if _markdown_normalized_label(reference_label) in references:
+        return label, end
+    return None
+
 _NONRENDERED_HTML_ELEMENTS = {"script", "style", "template"}
 _HIDDEN_ATTRIBUTE = re.compile(
     r"\bhidden\b|display\s*:\s*none|visibility\s*:\s*hidden", re.I)
 
 
-def _render_invisible_markup_expanded(text: str) -> str:
-    """A conservative linear scan variant without markup that contributes no rendered text.
+def _render_invisible_markup_expanded(text: str, _depth: int = 0) -> str:
+    """A conservative scan variant without markup that contributes no rendered text.
 
     This is not a complete renderer. HTML tags/comments, simple hidden or non-rendered element
-    content, inline images, empty inline links, and Markdown emphasis asterisks are formatting
-    structure rather than prose characters, so they may not split an otherwise visible claim or
-    figure from the custody scanner. Unclosed comments or non-rendered elements are treated as
-    hiding the remainder rather than silently clearing them.
+    content, inline images, link destinations, empty inline links, and Markdown emphasis/code
+    markers are formatting structure rather than prose characters, so they may not split an
+    otherwise visible claim or figure from the custody scanner. Link text remains visible.
+    Unclosed non-rendered elements are treated as hiding the remainder rather than silently
+    clearing them, while an unclosed Markdown comment opener remains literal visible text.
+    Markdown collection parsing is deliberately simple: nested
+    bracket balancing and complex link destinations remain outside the lexical gate.
     """
+    if _depth >= 32:
+        return text.replace("*", "").replace("`", "").replace("~~", "")
     output: list[str] = []
     index = 0
     lower = text.lower()
-    image_alt_search_exhausted = False
-    image_destination_search_exhausted = False
-    empty_link_destination_search_exhausted = False
+    references = _markdown_reference_labels(text)
     while index < len(text):
         if text.startswith("<!--", index):
             close = text.find("-->", index + 4)
             if close < 0:
-                break
+                # Markdown renderers expose an unclosed comment opener as literal text. Treating
+                # it as hiding the remainder would erase visible prose from the scan.
+                output.append(text[index])
+                index += 1
+                continue
             index = close + 3
             continue
-        if text.startswith("![", index) and not image_alt_search_exhausted:
-            alt_close = -1 if image_destination_search_exhausted else text.find("](", index + 2)
-            if alt_close < 0:
-                image_alt_search_exhausted = True
-            else:
-                close = text.find(")", alt_close + 2)
-                if close < 0:
-                    image_destination_search_exhausted = True
-                else:
-                    index = close + 1
+        if text.startswith("![", index):
+            close = _markdown_bracket_end(text, index + 1)
+            if close >= 0 and close + 1 < len(text) and text[close + 1] == "(":
+                end = _markdown_inline_link_end(text, close + 1)
+                if end >= 0:
+                    index = end
                     continue
-        if text.startswith("[](", index) and not empty_link_destination_search_exhausted:
-            close = text.find(")", index + 3)
-            if close < 0:
-                empty_link_destination_search_exhausted = True
-            else:
-                index = close + 1
+        elif text[index] == "[":
+            link = _markdown_link_at(text, index, references)
+            if link is not None:
+                label, end = link
+                output.append(_render_invisible_markup_expanded(label, _depth + 1))
+                index = end
                 continue
         if text[index] == "<":
-            tag = _HTML_TAG_START.match(text, index)
+            tag = _html_tag_at(text, index)
             if tag is not None:
-                tag_text = tag.group(0)
-                tag_name = tag.group(1).lower()
+                tag_name, tag_text, tag_end = tag
+                tag_name = tag_name.lower()
                 closing = tag_text.startswith("</")
                 self_closing = tag_text.rstrip().endswith("/>")
                 invisible_element = (
                     tag_name in _NONRENDERED_HTML_ELEMENTS
                     or _HIDDEN_ATTRIBUTE.search(tag_text) is not None)
                 if closing or self_closing or not invisible_element:
-                    index = tag.end()
+                    index = tag_end
                     continue
-                close_start = lower.find(f"</{tag_name}", tag.end())
+                close_start = lower.find(f"</{tag_name}", tag_end)
                 if close_start < 0:
                     break
-                close_end = text.find(">", close_start)
-                if close_end < 0:
+                close_tag = _html_tag_at(text, close_start)
+                if close_tag is None:
                     break
-                index = close_end + 1
+                index = close_tag[2]
                 continue
         output.append(text[index])
         index += 1
-    return "".join(output).replace("*", "")
+    return "".join(output).replace("*", "").replace("`", "").replace("~~", "")
 
 
 def _unicode_scan_text(text: str) -> tuple[str, str]:
@@ -969,7 +1159,7 @@ def _unicode_scan_text(text: str) -> tuple[str, str]:
         "NFKC", _render_invisible_markup_expanded(
             html.unescape(_yaml_escape_expanded(text))))
     cfless = "".join(character for character in unescaped
-                     if character == "\x00" or not _scan_invisible_character(character))
+                     if character in " \t\r\n" or not _scan_invisible_key_character(character))
     figure_source = "".join(character for character in unescaped
                             if not _scan_invisible_character(character))
     figure_text = re.sub(r"\s+", " ", figure_source)
@@ -990,6 +1180,8 @@ def pilot_hits(rel: str, data: bytes) -> list[str]:
     text = text.removeprefix("\ufeff")
     key_text, figure_text = _unicode_scan_text(text)
     hits = [f"figure {fig!r}" for fig in PILOT_FIGURES if fig in figure_text]
+    if "\x00" in text and (suffix in _DATA_SUFFIXES or suffix in _PILOT_KNOWN_BINARY_SUFFIXES):
+        hits.append("raw NUL byte in structured input exceeds the scanner's parser boundary")
     hits += [f"figure {name!r}" for name, pattern in _PILOT_FIGURE_VARIANTS
              if pattern.search(figure_text)]
     fields: set[str] = set()
@@ -1140,7 +1332,7 @@ def _post_coupling_invalidates(window: str, start: int, number: str,
     if reverse_order_denial.search(trailing):
         return True
     trailing_sentences = re.split(r"(?<=[.!?])\s+", trailing)
-    withdrawal_word = re.compile(r"\b(?:withdraw\w*|retract\w*)\b", re.I)
+    withdrawal_word = re.compile(r"\b(?:withdraw\w*|withdrew|retract\w*)\b", re.I)
     matrix_prefix = re.compile(
         r"\b(?:it|this|that)(?:\s+is|['’]s)\b[^.!?]*?"
         r"\b(?:not|false|incorrect|wrong|untrue|inaccurate|invalid)\b[^.!?]*?\bthat\b", re.I)
@@ -1159,7 +1351,8 @@ def _post_coupling_invalidates(window: str, start: int, number: str,
         r"\b(?:this|that|the)\s+(?:withdrawal|retraction)\b[^.!?]*?"
         r"(?:\b(?:partial|incomplete|provisional|tentative|temporary|conditional|"
         r"rescinded|reversed|cancelled|canceled)\b|"
-        r"\bnot\s+(?:final|complete|effective)\b)", re.I)
+        r"\bnot\s+(?:final|complete|effective)\b|\bnominal\b|\bin\s+name\s+only\b|"
+        r"\b(?:void|invalid|null|ineffective|ineffectual)\b)", re.I)
     direct_withdrawal_qualification = re.compile(
         r"\b(?:partial|partially|incomplete|incompletely|provisional|provisionally|"
         r"tentative|tentatively|temporary|temporarily|conditional|nominal|nominally|"
@@ -1214,7 +1407,7 @@ def _post_coupling_invalidates(window: str, start: int, number: str,
         rf"[^.!?]*?\b{escaped}\b", re.I)
     modal_negative_withdrawal = re.compile(
         rf"\b{escaped}\b[^.!?]*?"
-        rf"\b(?:can(?:not|['’]t)|could\s+not|will\s+never|shall\s+never|won['’]t|"
+        rf"\b(?:can(?:not|['’]t)|could\s+not|will\s+not|shall\s+not|will\s+never|shall\s+never|won['’]t|"
         rf"must\s+not|may\s+not|might\s+not|should\s+not|would\s+not|"
         rf"(?:can|could|will|would|shall|should|may|might|must)\s+never)\b"
         rf"[^.!?]*?\b(?:be\s+)?(?:withdrawn|retracted)\b", re.I)
@@ -1233,7 +1426,7 @@ def _post_coupling_invalidates(window: str, start: int, number: str,
         rf"\b{escaped}\b[^.!?]*?\b(?:is|are|was|were|remains?|continues?)\s+"
         r"(?:\w+\s+){0,2}?in\s+(?:force|effect)\b", re.I)
     actor_modal_negative = re.compile(
-        rf"\b(?:can(?:not|['’]t)|could\s+not|will\s+never|won['’]t|must\s+not|"
+        rf"\b(?:can(?:not|['’]t)|could\s+not|will\s+not|shall\s+not|will\s+never|won['’]t|must\s+not|"
         rf"may\s+not|might\s+not|should\s+not|would\s+not)\b"
         rf"[^.!?]*?\b(?:withdraw|retract)\w*\b[^.!?]*?\b{escaped}\b", re.I)
     actor_incapable = re.compile(
@@ -1250,7 +1443,29 @@ def _post_coupling_invalidates(window: str, start: int, number: str,
         rf"(?:yet\s+|still\s+)?to\s+be\s+(?:withdrawn|retracted)\b", re.I)
     pending_withdrawal = re.compile(
         rf"(?:\b{escaped}\b[^.!?]*?\bis\s+pending\s+(?:withdrawal|retraction)\b|"
+        rf"\b{escaped}(?:['’]s)?\s+(?:withdrawal|retraction)\b[^.!?]*?\bpending\b|"
         rf"\b(?:withdrawal|retraction)\s+(?:of|for)\s+{escaped}\b[^.!?]*?\bpending\b)", re.I)
+    future_or_scheduled_withdrawal = re.compile(
+        rf"\b{escaped}\b[^.!?]*?(?:\b(?:is|are|was|were)\s+"
+        rf"(?:(?:going|about)\s+to\s+be\s+(?:withdrawn|retracted)\b|"
+        rf"(?:scheduled|due|set)\s+(?:to\s+be\s+(?:withdrawn|retracted)\b|"
+        rf"for\s+(?:withdrawal|retraction)\b))|"
+        rf"\b(?:will|shall)\s+(?:soon\s+)?be\s+(?:withdrawn|retracted)\b)", re.I)
+    subject_to_future_withdrawal = re.compile(
+        rf"\b{escaped}\b[^.!?]*?\bremains?\s+subject\s+to\s+"
+        rf"(?:withdrawal|retraction)\b", re.I)
+    unlabelled_pending_or_ineffective = re.compile(
+        r"\b(?:(?:this|that|the)\s+)?(?:withdrawal|retraction)\b[^.!?]*?"
+        r"(?:\bpending\b|\b(?:has|have|had|did|does|do)\s+not\s+"
+        r"(?:(?:take|taken)\s+(?:effect|force)|(?:become|be)\s+effective)\b|"
+        r"\bnever\s+(?:took|take|became|become)\s+(?:effect|force)\b|"
+        r"\bnot\s+yet\s+effective\b|\bremains?\s+ineffective\b)", re.I)
+    incapable_nominal_withdrawal = re.compile(
+        rf"\b{escaped}\b[^.!?]*?\bincapable\s+of\s+"
+        rf"(?:being\s+)?(?:withdrawn|retracted|withdrawal|retraction)\b", re.I)
+    left_or_continued_standing = re.compile(
+        rf"\b{escaped}\b[^.!?]*?\b(?:is|are|was|were|remains?)\s+"
+        rf"(?:left\s+)?standing\b", re.I)
     nominal_in_name_only = re.compile(
         rf"\b(?:withdrawal|retraction)\s+(?:of|for)\s+{escaped}\b[^.!?]*?"
         r"(?:\bin[-\s]name[-\s]only\b|\bnominal\b)", re.I)
@@ -1272,17 +1487,22 @@ def _post_coupling_invalidates(window: str, start: int, number: str,
             or claim_endures.search(trailing)
             or yet_to_withdraw.search(trailing)
             or pending_withdrawal.search(trailing)
+            or future_or_scheduled_withdrawal.search(trailing)
+            or incapable_nominal_withdrawal.search(trailing)
+            or left_or_continued_standing.search(trailing)
+            or subject_to_future_withdrawal.search(trailing)
+            or unlabelled_pending_or_ineffective.search(trailing)
             or nominal_in_name_only.search(trailing)):
         return True
     labelled_validity = re.compile(
-        rf"\b{escaped}\b[^.!?]*?\b(?:is|are|was|were|remains?|continues?|still)\s+"
-        r"(?:\w+\s+){0,3}?(?:to\s+)?(?:still\s+)?(?:valid|correct|accurate|true|supported|operative|holds?|stands?|endures|persists)\b", re.I)
+        rf"\b{escaped}\b[^.!?]*?\b(?:is|are|was|were|remains?|continues?|stays?|still)\s+"
+        r"(?:\w+\s+){0,3}?(?:to\s+)?(?:still\s+)?(?:valid|correct|accurate|true|supported|operative|applicable|applies|apply|holds?|stands?|endures|persists)\b", re.I)
     if labelled_validity.search(trailing):
         return True
     unlabelled_validity = re.compile(
         r"\b(?:it|this|that|the(?:\s+\w+){0,3}\s+(?:claim|statement|row|mechanism))\b[^.!?]*?"
-        r"\b(?:is|are|was|were|remains?|continues?|still)\s+"
-        r"(?:\w+\s+){0,3}?(?:to\s+)?(?:still\s+)?(?:valid|correct|accurate|true|supported|operative|holds?|stands?|endures|persists)\b", re.I)
+        r"\b(?:is|are|was|were|remains?|continues?|stays?|still)\s+"
+        r"(?:\w+\s+){0,3}?(?:to\s+)?(?:still\s+)?(?:valid|correct|accurate|true|supported|operative|applicable|applies|apply|holds?|stands?|endures|persists)\b", re.I)
     return (include_unlabelled_validity
             and unlabelled_validity.search(trailing) is not None)
 
@@ -1311,7 +1531,7 @@ def _structurally_coordinated_label_gap(gap: str) -> bool:
 def _subject_coupling_gap(gap: str) -> bool:
     """A label-to-verb gap only when the label is actually the withdrawal subject."""
     return re.fullmatch(
-        r"(?:(?:\s*,\s*|\s+and\s+)R\d+\b)*\s+(?:is|are|was|were)\s+",
+        r"(?:(?:\s*,\s*|\s+and\s+)R\d+\b)*\s+(?:(?:is|are|was|were)\s+)?",
         gap, re.I) is not None
 
 
@@ -1339,19 +1559,29 @@ _NEGATIVE_WITHDRAWAL_LEAD = re.compile(
     r"scarcely|rarely|seldom)\b", re.I)
 
 
-def _rigid_subject_withdrawal_prefix(prefix: str, number: str) -> bool:
+def _rigid_subject_withdrawal_prefix(prefix: str, number: str, strong_word: str) -> bool:
     """Whether subject-first labels form one rigid coordinated withdrawal subject.
 
     The label sequence may have institutional count prose before it, but malformed adjacency
-    such as `R4 R5 are withdrawn` may not borrow the well-formed local tail for R5.
+    such as `R4 R5 are withdrawn` may not borrow the well-formed local tail for R5. Standing
+    phrases are finite predicates (`R5 does not stand`), not passive auxiliaries.
     """
-    label_subject = re.search(
-        r"(R\d+(?:(?:\s*,\s*|\s+and\s+)R\d+)*)\s+(?:is|are|was|were)\s*$",
-        prefix, re.I)
+    if strong_word in ("does not stand", "do not stand", "did not survive"):
+        label_subject = re.search(
+            r"(R\d+(?:(?:\s*,\s*|\s+and\s+)R\d+)*)\s*$",
+            prefix, re.I)
+    else:
+        label_subject = re.search(
+            r"(R\d+(?:(?:\s*,\s*|\s+and\s+)R\d+)*)\s+(?:is|are|was|were)\s*$",
+            prefix, re.I)
     if label_subject is None:
         return False
     labels = re.findall(r"\bR\d+\b", label_subject.group(1))
     if number not in labels or len(labels) != len(set(labels)):
+        return False
+    if strong_word == "does not stand" and len(labels) != 1:
+        return False
+    if strong_word == "do not stand" and len(labels) < 2:
         return False
     lead = _positive_withdrawal_lead(prefix[:label_subject.start()])
     if re.search(r"\bR\d+\b", lead):
@@ -1434,6 +1664,13 @@ def _positive_active_withdrawal_prefix(prefix: str, strong_word: str) -> bool:
     """
     if _starts_with_quotation(prefix):
         return False
+    if strong_word in ("does not stand", "do not stand", "did not survive"):
+        lead = _positive_withdrawal_lead(prefix)
+        if (not lead or strong_word == "does not stand"
+                or re.fullmatch(r"(?:this|the)\s+correction(?:\s+(?:hereby|explicitly|formally))?", lead, re.I)
+                or re.fullmatch(r"(?:this|that|it|we|i)(?:\s+(?:hereby|explicitly|formally))?", lead, re.I)):
+            return False
+        return _counted_withdrawal_lead_valid(lead)
     lead = _positive_withdrawal_lead(prefix)
     if not lead:
         return strong_word in ("withdrawn", "retracted")
@@ -1648,11 +1885,17 @@ def _withdrawal_excuses(label: str, window: str,
             labels_before = re.findall(r"\bR\d+\b", prefix)
             if any(label != number for label in labels_before) and number not in labels_before:
                 continue
-            if subject_coupled and not _rigid_subject_withdrawal_prefix(prefix, number):
+            if subject_coupled and not _rigid_subject_withdrawal_prefix(
+                    prefix, number, strong_match.group(0).lower()):
+                continue
+            strong_word = strong_match.group(0).lower()
+            if (not subject_coupled
+                    and strong_word in ("does not stand", "do not stand", "did not survive")
+                    and not re.search(r"[:;(]", coupling_gap)):
                 continue
             if (not subject_coupled
                     and not _positive_active_withdrawal_prefix(
-                        prefix, strong_match.group(0).lower())):
+                        prefix, strong_word)):
                 continue
             if (not subject_coupled
                     and not _active_withdrawal_voice_agrees(

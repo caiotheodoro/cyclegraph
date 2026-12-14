@@ -929,3 +929,94 @@ def test_pending_incapacity_nominal_and_operative_reversals_invalidate_withdrawa
     ):
         text = "R5 is withdrawn. " + reversal + " " + claim
         assert validate.retracted_hits(text, PATTERNS), reversal
+
+
+def test_d191_rendered_link_html_and_malformed_image_boundaries_do_not_hide_claims() -> None:
+    assert validate.retracted_hits(
+        'The knee is governed by the <span data-x="a>b"></span>velocity discontinuity.', PATTERNS)
+    for text in (
+            "The knee is governed by the [velocity](https://example.invalid) discontinuity.",
+            "The knee is governed by the velo[city](https://example.invalid) discontinuity.",
+            "The knee is governed by the [velocity][v] discontinuity.\n\n[v]: https://example.invalid\n",
+            "The knee is governed by the velo`city` discontinuity.",
+    ):
+        assert validate.retracted_hits(text, PATTERNS), text
+    malformed = ("prefix ![ broken-opener governed by the velocity discontinuity visible suffix "
+                 "![x](image.png) tail")
+    assert validate.retracted_hits(malformed, PATTERNS)
+
+
+def test_d191_withdrawal_irregular_past_matrix_denials_invalidate_completion() -> None:
+    claim = "The knee is governed by the velocity discontinuity."
+    for denial in (
+            "It is not the case that this correction withdrew R5.",
+            "It is false that this correction withdrew R5.",
+            "The claim that this correction withdrew R5 is false.",
+    ):
+        text = "R5 is withdrawn. " + denial + " " + claim
+        assert validate.retracted_hits(text, PATTERNS), denial
+
+
+def test_d191_pending_nominal_scheduled_and_continued_validity_reverse_withdrawal() -> None:
+    claim = "The knee is governed by the velocity discontinuity."
+    for reversal in (
+            "R5 withdrawal is pending.",
+            "R5's withdrawal is pending.",
+            "R5 continues to apply.",
+            "R5 remains applicable.",
+            "R5 stays valid.",
+            "The mechanism stays valid.",
+            "R5 still applies.",
+            "The withdrawal is only nominal.",
+            "This withdrawal is in name only.",
+            "R5 is going to be withdrawn.",
+            "R5 is scheduled for withdrawal.",
+            "R5 is incapable of withdrawal.",
+            "The withdrawal is pending.",
+            "Withdrawal is pending.",
+            "The withdrawal has not taken effect.",
+            "R5 will be withdrawn.",
+            "R5 shall be withdrawn.",
+            "R5 remains subject to withdrawal.",
+            "The withdrawal never took effect.",
+            "The withdrawal is void.",
+            "The withdrawal is invalid.",
+            "R5 will not be withdrawn.",
+            "R5 shall not be withdrawn.",
+    ):
+        text = "R5 is withdrawn. " + reversal + " " + claim
+        assert validate.retracted_hits(text, PATTERNS), reversal
+
+
+def test_d191_standing_phrases_require_label_first_or_plural_correction_subjects() -> None:
+    claim = "The knee is governed by the velocity discontinuity."
+    for malformed in (
+            "This correction does not stand R5.",
+            "This correction do not stand R5.",
+            "This correction did not survive R5.",
+            "It does not stand R5.",
+            "R4 and R5 does not stand.",
+            "R5 do not stand.",
+            "Two things do not stand R5 and R4.",
+    ):
+        assert validate.retracted_hits(malformed + " " + claim, PATTERNS), malformed
+    for legitimate in (
+            "R5 does not stand.",
+            "R5 did not survive.",
+            "R4 and R5 do not stand.",
+            "Two things do not stand: R5 and R4.",
+            "Two things did not survive: R5 and R4.",
+    ):
+        assert not validate.retracted_hits(legitimate + " " + claim, PATTERNS), legitimate
+
+
+
+def test_d191_unclosed_markdown_comment_does_not_erase_visible_retracted_wording() -> None:
+    text = "prefix <!-- broken governed by the velocity discontinuity visible tail"
+    assert validate.retracted_hits(text, PATTERNS)
+
+
+def test_d191_left_standing_and_applicable_reverse_withdrawal() -> None:
+    claim = "The knee is governed by the velocity discontinuity."
+    for reversal in ("R5 is left standing.", "R5 remains standing.", "R5 is applicable."):
+        assert validate.retracted_hits("R5 is withdrawn. " + reversal + " " + claim, PATTERNS)

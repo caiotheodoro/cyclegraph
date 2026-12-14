@@ -306,7 +306,7 @@ model-name cardinality by visible processor count, rejects imperative/quoted/mal
 actor forms, covers pending/incapacity/nominal/operative reversal wording, scans render-invisible
 HTML/Markdown split variants (including empty inline links/images, inline images and simple hidden or
 non-rendered element content), and strips decoded invisible control characters from pilot keys while
-preserving raw NUL parser-boundary evidence. These are machinery controls, not new measurement evidence.
+preserving raw NUL parser-boundary evidence. D191 further binds every command-log path to one byte/digest identity, requires the empty-byte digest for zero-byte logs, exact-types comparator pre-write JSON admission, scans basic nonempty Markdown link/code/strikethrough and quoted-attribute HTML boundaries without erasing malformed visible prose, scans compact YAML flow-sequence explicit keys and standard control escapes, and corrects standing-withdrawal polarity plus irregular-past/pending/nominal/continued-validity reversals. These are machinery controls, not new measurement evidence.
 
 **Execution status, 2026-12-10 D117 correction:** the D116 execution record is
 historical evidence for the pre-glibc-probe boundary only; it does not adjudicate the corrected
