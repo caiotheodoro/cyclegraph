@@ -1299,6 +1299,8 @@ _CSS_DISPLAY_VALUES = frozenset((
     "inline-grid", "flow", "flow-root", "table", "table-row", "table-cell",
     "table-caption", "table-row-group", "table-header-group", "table-footer-group",
     "table-column", "table-column-group", "list-item", "contents", "run-in",
+    "inline-table", "ruby", "ruby-base", "ruby-text", "ruby-base-container",
+    "ruby-text-container",
     "inherit", "initial", "unset", "revert", "revert-layer",
 ))
 _CSS_VISIBILITY_VALUES = frozenset((
@@ -1547,18 +1549,6 @@ def _render_invisible_markup_expanded(text: str, _depth: int = 0) -> str:
                 if closing or self_closing or not invisible_element:
                     index = tag_end
                     continue
-                if hidden_cause == "visibility":
-                    region_end_probe = text.find(f"</{tag_name}", tag_end)
-                    region = text[tag_end:region_end_probe if region_end_probe >= 0
-                                  else len(text)]
-                    if re.search(r"visibility\s*:", _css_scan_decoded(region), re.I):
-                        # A `visibility:hidden` parent is overridden by any
-                        # `visibility:visible` descendant in real CSS cascade. The lexical
-                        # scan cannot resolve which descendants render, so content carrying
-                        # any visibility declaration is scanned as visible rather than
-                        # erased.
-                        index = tag_end
-                        continue
                 # Hidden/non-rendered content ends at the close tag matching the opener at
                 # the same nesting depth. Nested same-name opens count, and tags lexed with
                 # their quoted attributes cannot terminate the element early, so neither a
@@ -1626,6 +1616,8 @@ def _render_invisible_markup_expanded(text: str, _depth: int = 0) -> str:
                                 "button": {"button"},
                                 "a": {"a"},
                                 "nobr": {"nobr"},
+                                "select": {"select"},
+                                "table": {"table"},
                             }
                             # The tree-construction scope check scans the open-element
                             # stack top-down: the target closes unless a special element
@@ -1653,8 +1645,26 @@ def _render_invisible_markup_expanded(text: str, _depth: int = 0) -> str:
                                                 for open_name in inner_open)):
                                 end_index = scan
                                 break
+                            void_elements = {
+                                "area", "base", "br", "col", "embed", "hr", "img",
+                                "input", "link", "meta", "param", "source", "track",
+                                "wbr",
+                            }
                             inner_lower = inner_name.lower()
                             inner_closing = inner_text.startswith("</")
+                            if inner_lower in void_elements and not inner_closing:
+                                # Void elements have no contents and no end tag: they
+                                # neither nest nor block the implicit closure of an
+                                # enclosing element in the tree-construction scope check.
+                                scan = inner_end
+                                continue
+                            if (tag_name in ("script", "style") and inner_closing
+                                    and inner_lower == tag_name):
+                                # HTML rawtext elements never nest: script/style content is
+                                # raw character data and the first matching end tag closes
+                                # the element regardless of any tag-shaped bytes inside.
+                                end_index = inner_end
+                                break
                             if inner_lower == tag_name:
                                 if inner_closing:
                                     depth -= 1
@@ -1706,6 +1716,15 @@ def _render_invisible_markup_expanded(text: str, _depth: int = 0) -> str:
                                 end_index = scan
                                 break
                     scan += 1
+                if hidden_cause == "visibility":
+                    # A `visibility:hidden` parent is overridden by any
+                    # `visibility:visible` descendant in real CSS cascade. The region
+                    # probe must be depth-aware: a nested same-name element that closes
+                    # early cannot truncate the search before a later visible descendant.
+                    region = text[tag_end:end_index if end_index >= 0 else len(text)]
+                    if re.search(r"visibility\s*:", _css_scan_decoded(region), re.I):
+                        index = tag_end
+                        continue
                 if end_index < 0:
                     break
                 index = end_index
@@ -1750,15 +1769,23 @@ def _yaml_alias_expanded(text: str) -> str:
     # expansion must reconstruct them rather than leaving the semantically exact key
     # invisible.
     block_anchor = re.compile(
-        r"&([A-Za-z0-9_-]{1,128})[ \t]+[>|][+-]?[ \t]*(?:\#[^\n]*)?\n"
-        r"(?:[ \t]*\#[^\n]*\n|[ \t]*\n)*[ \t]+([^\s,}\]&#*\n]+)")
+        r"&([A-Za-z0-9_-]{1,128})[ \t]+(?:(?:!!?[A-Za-z0-9_/:.-]+|!<[^>\s]*>)[ \t]+)*"
+        r"[>|][+-]?[ \t]*(?:\#[^\n]*)?\r?\n"
+        r"(?:[ \t]*\#[^\n]*\r?\n|[ \t]*\r?\n)*[ \t]+([^\s,}\]&#*\r\n]+)")
     for match in block_anchor.finditer(text):
         if len(match.group(2)) <= 4096:
             anchors.setdefault(match.group(1), match.group(2))
+    single_anchor = re.compile(
+        r"&([A-Za-z0-9_-]{1,128})[ \t]+(?:(?:!!?[A-Za-z0-9_/:.-]+|!<[^>\s]*>)[ \t]+)*"
+        r"'((?:[^'\n]|''){1,4096}?)'")
+    for match in single_anchor.finditer(text):
+        scalar = match.group(2).replace("''", "'")
+        anchors.setdefault(match.group(1), scalar)
     quoted_anchor = re.compile(
-        r'&([A-Za-z0-9_-]{1,128})[ \t]+"((?:[^"\\\n]|\\.|\\\n){1,4096}?)"')
+        r'&([A-Za-z0-9_-]{1,128})[ \t]+(?:(?:!!?[A-Za-z0-9_/:.-]+|!<[^>\s]*>)[ \t]+)*'
+        r'"((?:[^"\\\n]|\\.|\\\r?\n){1,4096}?)"')
     for match in quoted_anchor.finditer(text):
-        scalar = re.sub(r"\\\n[ \t]*", "", match.group(2))
+        scalar = re.sub(r"\\\r?\n[ \t]*", "", match.group(2))
         scalar = scalar.replace('\\"', '"').replace("\\\\", "\\")
         anchors.setdefault(match.group(1), scalar)
     if not anchors:
@@ -2031,7 +2058,9 @@ def _post_coupling_invalidates_text(window: str, start: int, number: str,
     polarity_catchall = re.compile(
         r"\b(?:never|not|no\s+longer|n['’]t\b|without|yet\s+to|fails?\s+to|failed\s+to|"
         r"incapable|impossible|uncompleted|incomplete|ineffective|ineffectual|cannot|lacks?|devoid|"
-        r"won['’]t|will\s+not|shall\s+not|pending|scheduled|unfinalized)\b", re.I)
+        r"inoperative|inoperable|null|"
+        r"won['’]t|will\s+not|shall\s+not|pending|scheduled|unfinalized|"
+        r"can['’]t|couldn['’]t|could\s+not|wouldn['’]t|would\s+not)\b", re.I)
     # Occurrence, completion and effectiveness of the withdrawal are a closed semantic
     # field: every reversal construction in it negates one of these few tokens. Requiring
     # the field token beside the polarity closes the grammatical-arrangement tail —
@@ -2041,11 +2070,35 @@ def _post_coupling_invalidates_text(window: str, start: int, number: str,
         r"\b(?:occur\w*|happen\w*|takes?\s+(?:place|effect)|took\s+(?:place|effect)|"
         r"taking\s+(?:place|effect)|take\s+(?:place|effect)|go\s+through|went\s+through|"
         r"going\s+through|materializ\w*|(?:un|in)?complet\w*|(?:un)?finaliz\w*|in\s+(?:force|effect)|"
-        r"(?:force|effect)\b|\bstand(?:s|ing|ood)?\b)", re.I)
+        r"(?:force|effectiv\w*|effect)\b|\bstand(?:s|ing|ood)?\b)", re.I)
+    # Futurity and scheduling are self-sufficient contradictions of completion: a
+    # withdrawal that will occur, is planned or is due has not occurred. Unlike the
+    # polarity tier this needs no occurrence-field token, because scheduling vocabulary
+    # applies to the withdrawal event itself.
+    futurity = re.compile(
+        r"\b(?:will|planned|scheduled|pending|due|set\s+to|going\s+to|about\s+to|"
+        r"is\s+to|are\s+to|was\s+to|were\s+to|future|upcoming|yet\s+to)\b", re.I)
     for sentence in trailing_sentences:
         if unlabelled_nominal_qualification.search(sentence):
             return True
-        if (withdrawal_word.search(sentence) and polarity_catchall.search(sentence)
+        if withdrawal_word.search(sentence) and futurity.search(sentence):
+            return True
+        # Direct nullity adjectives are likewise self-sufficient: a void or inoperative
+        # withdrawal has not validly occurred, and no occurrence-field token is needed
+        # because the adjective already predicates the withdrawal event itself.
+        if (withdrawal_word.search(sentence)
+                and re.search(r"\b(?:void|null|inoperative|inoperable)\b", sentence, re.I)):
+            return True
+        # `no effect`/`no force` couples a negation determiner to the effect/force field
+        # in one phrase, so it invalidates without the bare determiner `no` — which is
+        # far too noisy across legitimate prose — entering the polarity vocabulary.
+        if (withdrawal_word.search(sentence)
+                and re.search(r"\b(?:has|have|had|with|of)\s+no\s+(?:effect|force)\b"
+                              r"|\bno\s+(?:effect|force)\b", sentence, re.I)):
+            return True
+        referent = (withdrawal_word.search(sentence)
+                    or re.match(r"\s*(?:it|this|that|these|such)\b", sentence, re.I))
+        if (referent and polarity_catchall.search(sentence)
                 and occurrence_field.search(sentence)):
             return True
         if not (label_word.search(sentence) and withdrawal_word.search(sentence)):
@@ -2117,7 +2170,7 @@ def _post_coupling_invalidates_text(window: str, start: int, number: str,
         rf"\b{escaped}\b[^.!?]*?\b(?:is|are|was|were|remains?)\b"
         rf"[^.!?]*?\bincapable\s+of\s+being\s+(?:withdrawn|retracted)\b", re.I)
     bare_continued_validity = re.compile(
-        rf"\b{escaped}\b\s+(?:holds?|stands?|applies|obtains|endures|persists|survives?)\b", re.I)
+        rf"\b{escaped}\b\s+(?:holds?|stands?|applies|obtains|endures|persists|survives?)\b|\b{escaped}\b[^.!?]*?\bremains?\s+(?:the\s+case|true|correct|accurate|so)\b", re.I)
     continued_in_force = re.compile(
         rf"\b{escaped}\b[^.!?]*?\b(?:is|are|was|were|remains?|continues?)\s+"
         r"(?:\w+\s+){0,2}?in\s+(?:[\w-]+\s+){0,3}?(?:force|effect)\b", re.I)
@@ -2733,7 +2786,7 @@ def retracted_hits(text: str, patterns: list[tuple[str, re.Pattern[str]]], *,
     scans the full following text rather than a fixed-radius slice, so a later reversal cannot
     become invisible merely by distance.
     """
-    flat = _retraction_scan_text(text)
+    flat = _retraction_scan_text(text, render_markup=render_markup)
     hits: list[str] = []
     for label, pattern in patterns:
         for match in pattern.finditer(flat):

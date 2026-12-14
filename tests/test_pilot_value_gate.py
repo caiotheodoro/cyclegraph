@@ -81,6 +81,45 @@ def test_d197_repairs_close_d196_verification_findings() -> None:
                  "<dl><dt hidden>secret<div><dt>7.568</dl>",
                  "<table><tr><td hidden>secret<div><td>7.568</table>"):
         assert validate.pilot_hits("docs/X.md", html.encode()), html
+    # Nested same-name select/table closes the outer element outside cells; a table
+    # legally nested inside a cell stays hidden.
+    assert validate.pilot_hits(
+        "docs/X.md",
+        b"<select hidden><option>x</option><select><option>7.568</option></select>tail")
+    assert validate.pilot_hits(
+        "docs/X.md",
+        b"<table hidden><tr><td>x</td></tr><table><tr><td>7.568</td></tr></table>tail")
+    assert not validate.pilot_hits(
+        "docs/X.md",
+        b"<table hidden><tr><td>x<table><tr><td>7.568</td></tr></table></td></tr></table>")
+    # Void elements never block implicit sibling closure.
+    assert validate.pilot_hits("docs/X.md", b"<ul><li hidden>secret<hr><li>7.568</ul>")
+    assert validate.pilot_hits("docs/X.md", b"<ul><li hidden>secret<img src=x><li>7.568</ul>")
+    # A visibility override is found depth-aware past an early nested close.
+    assert validate.pilot_hits(
+        "docs/X.md",
+        b'<span style="visibility:hidden"><span>x</span>'
+        b'<span style="visibility:visible">7.568</span></span>')
+    assert validate.pilot_hits(
+        "docs/X.md",
+        b'<div style="visibility:hidden"><div>x</div>'
+        b'<span style="visibility:visible">7.568</span></div>')
+    assert not validate.pilot_hits("docs/X.md", b'<span style="visibility:hidden">7.568</span>')
+    # inline-table is a valid display keyword and overrides display:none.
+    assert validate.pilot_hits(
+        "docs/X.md", b'<span style="display:none; display:inline-table">7.568</span>')
+    assert not validate.pilot_hits("docs/X.md", b'<span style="display:none">7.568</span>')
+    # Tagged anchors and CRLF continuations decode to the exact pilot key.
+    assert validate.pilot_hits("d.yaml", 'a: &p !!str "pairs_per_s"\n*p: 1\n'.encode())
+    assert validate.pilot_hits("d.yaml", "a: &p 'pairs_per_s'\n*p: 1\n".encode())
+    assert validate.pilot_hits("d.yaml", "a: &p !!str 'pairs_per_s'\n*p: 1\n".encode())
+    assert validate.pilot_hits("d.yaml", 'a: &p !!str >-\n  pairs_per_s\n*p: 1\n'.encode())
+    assert validate.pilot_hits(
+        "d.yaml", 'a: &p "pairs_\\\r\n  per_s"\r\n*p: 1\r\n'.encode())
+    # Rawtext script/style elements never nest: the first matching end tag closes them.
+    assert validate.pilot_hits("docs/X.md", b"<script>secret<script></script>7.568</script>")
+    assert validate.pilot_hits("docs/X.md", b"<style>secret<style></style>7.568</style>")
+    assert not validate.pilot_hits("docs/X.md", b"<script>7.568</script>")
     # Content genuinely inside cells, captions or options stays hidden.
     for hidden in ("<table hidden><tr><td>7.568</td></tr></table>",
                    "<table hidden><caption>7.568</caption></table>",

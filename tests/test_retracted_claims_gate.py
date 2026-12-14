@@ -1223,7 +1223,28 @@ def test_d196_direct_negative_occurrence_invalidation() -> None:
             "R5 is withdrawn. R5 remains in full force and effect. ",
             "R5 is withdrawn. The withdrawal of R5 lacks effect. ",
             "R5 is withdrawn. The withdrawal lacks force. ",
-            "R5 is withdrawn. The withdrawal is devoid of effect. "):
+            "R5 is withdrawn. The withdrawal is devoid of effect. ",
+            "R5 is withdrawn. It never happened. ",
+            "R5 is withdrawn. It did not occur. ",
+            "R5 is withdrawn. That never took effect. ",
+            "R5 is withdrawn. This is without effect. ",
+            "R5 is withdrawn. It remains uncompleted. ",
+            "R5 is withdrawn. It is not effective. ",
+            "R5 is withdrawn. R5 remains the case. ",
+            "R5 is withdrawn. Withdrawal of R5 will occur later. ",
+            "R5 is withdrawn. Withdrawal of R5 will take effect later. ",
+            "R5 is withdrawn. Withdrawal of R5 is to occur later. ",
+            "R5 is withdrawn. Withdrawal of R5 is planned. ",
+            "R5 is withdrawn. The withdrawal of R5 will be completed later. ",
+            "R5 is withdrawn. The withdrawal is scheduled for later. ",
+            "R5 is withdrawn. The withdrawal has no effect. ",
+            "R5 is withdrawn. The withdrawal has no force. ",
+            "R5 is withdrawn. The withdrawal is of no effect. ",
+            "R5 is withdrawn. The withdrawal is inoperative. ",
+            "R5 is withdrawn. The withdrawal of R5 is inoperative. ",
+            "R5 is withdrawn. The withdrawal is void. ",
+            "R5 is withdrawn. The withdrawal couldn't occur. ",
+            "R5 is withdrawn. The withdrawal could not occur. "):
         assert validate.retracted_hits(reversal + claim, PATTERNS), reversal
 
 
@@ -1233,3 +1254,10 @@ def test_d196_long_adverb_chains_invalidate() -> None:
     reversal = ("R5 is withdrawn. The withdrawal of R5 cannot possibly ever under any "
                 "conceivable circumstances at all really truly occur. ")
     assert validate.retracted_hits(reversal + claim, PATTERNS)
+
+
+def test_retracted_hits_forwards_render_markup_false() -> None:
+    patterns = validate.retracted_patterns("R5 mechanism | governed by the boundary\n")
+    payload = "<span hidden>The knee is governed by the boundary.</span>"
+    assert validate.retracted_hits(payload, patterns, render_markup=False)
+    assert not validate.retracted_hits(payload, patterns, render_markup=True)
