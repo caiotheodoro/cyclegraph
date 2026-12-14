@@ -1147,7 +1147,7 @@ def _html_tag_attributes(tag_text: str) -> list[tuple[str, str | None]]:
     attributes: list[tuple[str, str | None]] = []
     position = name_end.end()
     while position < len(tag_text):
-        while position < len(tag_text) and tag_text[position] in " \t\r\n/":
+        while position < len(tag_text) and tag_text[position] in " \t\r\n\f/":
             position += 1
         if position >= len(tag_text) or tag_text[position] == ">":
             break
@@ -1158,11 +1158,11 @@ def _html_tag_attributes(tag_text: str) -> list[tuple[str, str | None]]:
         position += len(name_match.group(0))
         value: str | None = None
         save = position
-        while position < len(tag_text) and tag_text[position] in " \t\r\n":
+        while position < len(tag_text) and tag_text[position] in " \t\r\n\f":
             position += 1
         if position < len(tag_text) and tag_text[position] == "=":
             position += 1
-            while position < len(tag_text) and tag_text[position] in " \t\r\n":
+            while position < len(tag_text) and tag_text[position] in " \t\r\n\f":
                 position += 1
             if position < len(tag_text) and tag_text[position] in "'\"":
                 quote = tag_text[position]
@@ -1219,7 +1219,19 @@ def _css_declarations(style: str) -> list[tuple[str, str]]:
             continue
         if quote is not None:
             if escaped:
+                # A backslash-newline pair is a CSS line continuation inside a string,
+                # not a bad-string terminator.
                 escaped = False
+            elif character in "\n\r\f":
+                # Browsers terminate a string token at an unescaped newline as a bad
+                # string; the enclosing declaration is dropped at parse time, and the
+                # following `;` still ends it so later declarations apply. The NUL
+                # sentinel cannot occur in any valid keyword value, so the declaration
+                # fails the value whitelist and is dropped like the browser's parse error.
+                quote = None
+                current.append("\x00")
+                index += 1
+                continue
             elif character == "\\":
                 escaped = True
             elif character == quote:
@@ -1301,7 +1313,31 @@ def _css_declaration_value_valid(prop: str, value: str) -> bool:
     if vocabulary is None:
         return True
     keywords = value.split()
-    return bool(keywords) and all(keyword in vocabulary for keyword in keywords)
+    if not keywords or not all(keyword in vocabulary for keyword in keywords):
+        return False
+    if prop != "display" or len(keywords) == 1:
+        return True
+    # Multi-keyword display values are not a free keyword set: CSS display grammar admits
+    # at most one outside keyword (block/inline/run-in), at most one inside keyword
+    # (flow/flow-root/table/flex/grid/ruby), and list-item, without duplicates. Browser
+    # parse errors such as `block inline` or duplicated keywords drop the declaration.
+    if len(set(keywords)) != len(keywords):
+        return False
+    outside = {"block", "inline", "run-in"}
+    inside = {"flow", "flow-root", "table", "flex", "grid", "ruby"}
+    special = {"none", "contents", "inline-block", "inline-flex", "inline-grid",
+               "inline-table", "table-row", "table-cell", "table-caption",
+               "table-row-group", "table-header-group", "table-footer-group",
+               "table-column", "table-column-group", "inherit", "initial", "unset",
+               "revert", "revert-layer"}
+    if any(keyword in special for keyword in keywords):
+        return False
+    outside_count = sum(keyword in outside for keyword in keywords)
+    inside_count = sum(keyword in inside for keyword in keywords)
+    list_count = sum(keyword == "list-item" for keyword in keywords)
+    if outside_count > 1 or inside_count > 1 or list_count > 1:
+        return False
+    return outside_count + inside_count + list_count == len(keywords)
 
 
 def _css_final_properties(style: str) -> dict[str, str]:
@@ -1418,6 +1454,48 @@ def _render_invisible_markup_expanded(text: str, _depth: int = 0) -> str:
                 output.append(_render_invisible_markup_expanded(label, _depth + 1))
                 index = end
                 continue
+        if text[index] == "`":
+            # Markdown code spans make their bytes literal visible text: markup inside
+            # them is not interpreted by a renderer, so the scan must copy the contents
+            # verbatim rather than treating `<...>` as HTML. The closing fence is a
+            # backtick run of exactly the same length; an unclosed opener is ordinary
+            # text and falls through to normal scanning.
+            run_end = index
+            while run_end < len(text) and text[run_end] == "`":
+                run_end += 1
+            tick_count = run_end - index
+            close = text.find("`" * tick_count, run_end)
+            if close >= 0:
+                output.append(text[run_end:close])
+                index = close + tick_count
+                continue
+        if (index == 0 or text[index - 1] == "\n"):
+            fence = re.match(r" {0,3}(`{3,}|~{3,})", text[index:])
+            if fence is not None:
+                fence_char = fence.group(1)[0]
+                fence_len = len(fence.group(1))
+                fence_close = re.compile(
+                    r"\n {0,3}" + re.escape(fence_char) + "{" + str(fence_len) + r",}[ \t]*(?:\n|$)")
+                close_match = fence_close.search(text, index + fence.end())
+                body_end = close_match.start() + 1 if close_match is not None else len(text)
+                line_end = text.find("\n", index)
+                first_end = len(text) if line_end < 0 else line_end + 1
+                output.append(text[first_end:body_end])
+                if close_match is not None:
+                    index = close_match.end()
+                else:
+                    index = len(text)
+                continue
+            if text.startswith("    ", index) or text.startswith("\t", index):
+                # An indented line is literal code text in Markdown, not markup. This is
+                # a conservative approximation of the indented-code rule (it cannot in
+                # truth interrupt a paragraph), and over-literalness scans more text as
+                # visible, which is the fail-closed direction for this tripwire.
+                line_end = text.find("\n", index)
+                end = len(text) if line_end < 0 else line_end
+                output.append(text[index:end])
+                index = end
+                continue
         if text[index] == "<":
             if text.startswith("<![CDATA[", index) and svg_depth > 0:
                 # Inside SVG foreign content a CDATA section is real rendered text, not a
@@ -1523,6 +1601,34 @@ def _render_invisible_markup_expanded(text: str, _depth: int = 0) -> str:
                                     and inner_name.lower() in p_breakers):
                                 end_index = scan
                                 break
+                            # HTML tree construction implicitly closes several elements
+                            # when a sibling-start tag appears: `<li>` before a new `<li>`,
+                            # `<dt>`/`<dd>` before either, `<option>` before `<option>`,
+                            # and table cells/rows before table structure. A hidden open
+                            # element therefore cannot hide the following sibling's content
+                            # unless an intervening non-inline element is still open inside
+                            # it; inline formatting elements do not block the implied end.
+                            implicit_closers = {
+                                "li": {"li"},
+                                "dt": {"dt", "dd"},
+                                "dd": {"dt", "dd"},
+                                "option": {"option", "optgroup"},
+                                "optgroup": {"optgroup"},
+                                "tr": {"tr"},
+                                "td": {"td", "th", "tr"},
+                                "th": {"td", "th", "tr"},
+                            }
+                            inline_only = {
+                                "a", "b", "i", "em", "strong", "span", "u", "s", "small",
+                                "code", "font", "big", "tt", "sub", "sup", "mark", "abbr",
+                            }
+                            if (not inner_text.startswith("</")
+                                    and tag_name in implicit_closers
+                                    and inner_name.lower() in implicit_closers[tag_name]
+                                    and all(open_name in inline_only
+                                            for open_name in inner_open)):
+                                end_index = scan
+                                break
                             inner_lower = inner_name.lower()
                             inner_closing = inner_text.startswith("</")
                             if inner_lower == tag_name:
@@ -1570,7 +1676,7 @@ def _render_invisible_markup_expanded(text: str, _depth: int = 0) -> str:
 
 _YAML_ANCHOR_DEFINITION = re.compile(
     r"&([A-Za-z0-9_-]+)(?:[ \t]+(?:!!?[A-Za-z0-9_/:.-]+|!<[^>\s]*>))*"
-    r"(?:[ \t]+([^\s,}\]&#*]+)|[ \t]*\n[ \t]+([^\s,}\]&#*\n]+))")
+    r"(?:[ \t]+([^\s,}\]&#*]+)|[ \t]*(?:\#[^\n]*)?\n(?:[ \t]*\#[^\n]*\n|[ \t]*\n)*[ \t]+(?:(?:!!?[A-Za-z0-9_/:.-]+|!<[^>\s]*>)[ \t]+)*([^\s,}\]&#*\n]+))")
 
 
 def _yaml_alias_expanded(text: str) -> str:
@@ -1599,13 +1705,18 @@ def _yaml_alias_expanded(text: str) -> str:
                   lambda match: anchors.get(match.group(1), match.group(0)), text)
 
 
-def _unicode_scan_text(text: str, *, expand_yaml_escapes: bool = True) -> tuple[str, str]:
+def _unicode_scan_text(text: str, *, expand_yaml_escapes: bool = True,
+                       render_markup: bool = True) -> tuple[str, str]:
     """Conservative Unicode scan variants: invisible/control characters stripped, whitespace unified."""
     aliased = _yaml_alias_expanded(text)
     expanded = _yaml_escape_expanded(aliased) if expand_yaml_escapes else aliased
-    unescaped = unicodedata.normalize(
-        "NFKC", _render_invisible_markup_expanded(
-            html.unescape(expanded)))
+    # Rendered-markup expansion applies only where markup is actually interpreted by a
+    # rendering consumer. JSON/YAML/CSV/TSV bytes are data, not documents a browser
+    # renders: a `<span hidden>` spelling inside one string value must never erase the
+    # neighboring keys from the scan, so those formats scan raw.
+    rendered = (_render_invisible_markup_expanded(html.unescape(expanded))
+                if render_markup else expanded)
+    unescaped = unicodedata.normalize("NFKC", rendered)
     cfless = "".join(character for character in unescaped
                      if character in " \t\r\n" or not _scan_invisible_key_character(character))
     figure_source = "".join(character for character in unescaped
@@ -1628,11 +1739,14 @@ def pilot_hits(rel: str, data: bytes) -> list[str]:
         return ["non-UTF8 bytes in a file the pilot-value gate otherwise scans"]
     text = text.removeprefix("\ufeff")
     try:
-        key_text, figure_text = _unicode_scan_text(text)
+        render_markup = (suffix not in _DATA_SUFFIXES
+                         and suffix not in _PILOT_KNOWN_BINARY_SUFFIXES)
+        key_text, figure_text = _unicode_scan_text(text, render_markup=render_markup)
         # YAML/CSS-style backslash escape namespaces collide lexically: `\0` is a YAML control
         # escape but the prefix of a CSS hex escape in inline styles. Scanning both the expanded
         # and unexpanded figure variants keeps either reading inside the tripwire.
-        _, raw_figure_text = _unicode_scan_text(text, expand_yaml_escapes=False)
+        _, raw_figure_text = _unicode_scan_text(text, expand_yaml_escapes=False,
+                                                render_markup=render_markup)
     except PilotScanBoundaryError as exc:
         return [str(exc)]
     figure_texts = {figure_text, raw_figure_text}
@@ -1952,10 +2066,15 @@ def _post_coupling_invalidates_text(window: str, start: int, number: str,
         rf"not\s+(?:yet\s+)?(?:effective|final|complete))\b", re.I)
     direct_negative_occurrence = re.compile(
         r"\b(?:(?:this|that|the)\s+)?(?:withdrawal|retraction)\b[^.!?]*?"
-        r"(?:\b(?:did|does|do|has|have|had)\s+(?:never\s+|not\s+)(?:occur(?:red)?|happen(?:ed)?|"
-        r"take(?:n)?\s+place|go(?:ne)?\s+through|materialize|complete)\b|"
+        r"(?:\b(?:did|does|do|has|have|had)\s+(?:never\s+|not\s+)(?:yet\s+)?(?:occur(?:red)?|happen(?:ed)?|"
+        r"take(?:n)?\s+place|go(?:ne)?\s+through|materialize|complete[ds]?|finaliz(?:e|ed))\b|"
+        r"\bfails?\s+to\s+(?:occur|happen|take\s+(?:effect|place))\b|"
+        r"\bfailed\s+to\s+(?:occur|happen|take\s+(?:effect|place))\b|"
+        r"\b(?:is|are|was|were|remains?)\s+not\s+in\s+(?:force|effect)\b|"
         r"\bnever\s+(?:did\s+)?(?:occur(?:red)?|happened|happen|took\s+place|went\s+through|materialized?)\b|"
+        r"\bnever\s+(?:completed|finalized|effective)\b|"
         r"\b(?:was|were|is|are)\s+never\s+(?:completed|effective|finalized)\b|"
+        r"\b(?:is|are|was|were|remains?)\s+not\s+(?:yet\s+)?(?:completed?|finaliz(?:e|ed)|effective)\b|\b(?:has|have|had)\s+(?:never\s+|not\s+)(?:yet\s+)?been\s+(?:completed?|finaliz(?:e|ed)|effective)\b|"
         r"\b(?:is|are|was|were|remains?|has|have|had)\s+(?:yet\s+to\s+(?:occur|happen|take\s+(?:effect|place)|be\s+(?:completed|effective))\b|"
         r"(?:still\s+)?(?:uncompleted|incomplete|ineffective))\b|"
         r"\b(?:is|are|was|were|remains?)\s+without\s+(?:force|effect)\b)", re.I)
@@ -1967,7 +2086,7 @@ def _post_coupling_invalidates_text(window: str, start: int, number: str,
         r"\bnot\s+yet\s+effective\b|\bremains?\s+ineffective\b|"
         r"\b(?:can(?:not|['’]t)|could\s+not|will\s+not|shall\s+not|won['’]t)\s+[^.!?]*?"
         r"(?:take\s+effect|occur|happen|be\s+effective|be\s+carried\s+out|succeed)\b|"
-        r"\bincapable\s+(?:[\w-]+[\s,]+){0,6}of\s+(?:[\w-]+[\s,]+){0,12}(?:taking\s+effect|occurring|happening|completion)\b|"
+        r"\bincapable\s+(?:[\w-]+[\s,]+)*of\s+(?:[\w-]+[\s,]+)*(?:taking\s+effect|occurring|happening|completion)\b|"
         r"\b(?:is|are|was|were|remains?)\s+[^.!?]*?(?:impossible|without\s+effect)\b)", re.I)
     nominal_withdrawal_incapacity = re.compile(
         rf"\b(?:withdrawal|retraction)\s+(?:of|for)\s+{escaped}\b[^.!?]*?"
@@ -2669,7 +2788,7 @@ def _pdf_pilot_failures(rel: str) -> list[str]:
     hits: list[str] = []
     for variant in {out.stdout, _dehyphenated_pdf_text(out.stdout),
                     _hyphen_joined_pdf_text(out.stdout)}:
-        scan_text, figure_text = _unicode_scan_text(variant)
+        scan_text, figure_text = _unicode_scan_text(variant, render_markup=False)
         hits.extend(f"figure {fig!r} in the extracted PDF text layer"
                     for fig in PILOT_FIGURES if fig in figure_text)
         hits.extend(f"figure {name!r} in the extracted PDF text layer"

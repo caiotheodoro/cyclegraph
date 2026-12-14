@@ -23,6 +23,55 @@ import validate  # noqa: E402
 from tests import test_release_leakage as release  # noqa: E402
 
 
+def test_d197_repairs_close_d196_verification_findings() -> None:
+    # YAML anchors tolerate comments, blank lines, and tags on the multiline scalar line.
+    for document in (
+            "a: &p # comment\n  pairs_per_s\n*p: 1\n",
+            "a: &p !!str # comment\n  pairs_per_s\n*p: 1\n",
+            "a: &p\n  !!str pairs_per_s\n*p: 1\n",
+            "a: &p\n  # comment\n  pairs_per_s\n*p: 1\n",
+            "a: &p\n\n  pairs_per_s\n*p: 1\n"):
+        assert validate.pilot_hits("x.yaml", document.encode()), document
+    # Browsers drop invalid multi-keyword display declarations at parse time, so they
+    # cannot override an earlier valid display:none.
+    for invalid in ("block inline", "inline block", "block block", "flex grid"):
+        payload = f'7.<span style="display:none; display:{invalid}">x</span>568'
+        assert validate.pilot_hits("docs/X.md", payload.encode()), invalid
+    # Valid multi-keyword display spellings still cascade to visible.
+    for valid in ("inline flow", "block flex", "block flow list-item"):
+        payload = f'7.<span style="display:none; display:{valid}">x</span>568'
+        assert not validate.pilot_hits("docs/X.md", payload.encode()), valid
+    # Form feed is HTML whitespace in tag attribute lexing.
+    assert validate.pilot_hits("docs/X.md", b"7.<span\fhidden>x</span>568")
+    assert validate.pilot_hits("docs/X.md", b'7.<span\fstyle="display:none">x</span>568')
+    # A newline inside a CSS string tokenizes as a bad string: the declaration is dropped
+    # and following declarations still apply, exactly as browsers parse it.
+    assert validate.pilot_hits("docs/X.md", b"7.<span style=\"content:'abc\n;display:none\">x</span>568")
+    # Implicit end tags close hidden list/definition items before their siblings.
+    for html in ("<ul><li hidden>secret<li>7.568</ul>",
+                 "<dl><dt hidden>secret<dt>7.568</dl>",
+                 "<dl><dd hidden>secret<dd>7.568</dl>",
+                 "<ul><li hidden>secret</li><li>7.568</ul>"):
+        assert validate.pilot_hits("docs/X.md", html.encode()), html
+    # Markdown code spans and fenced/indented code are literal visible text: markup bytes
+    # inside them are not interpreted, so pilot figures inside remain in the scan.
+    assert validate.pilot_hits("docs/X.md", b"`<span hidden>7.568</span>`")
+    assert validate.pilot_hits("docs/X.md", b"```\n<span hidden>7.568</span>\n```\n")
+    assert validate.pilot_hits("docs/X.md", b"~~~\n7.568\n~~~\n")
+    assert validate.pilot_hits("docs/X.md", b"para\n\n    7.568\n")
+    assert not validate.pilot_hits("docs/X.md", b"<span hidden>7.568</span>")
+    # Data formats never render as markup: pseudo-HTML inside one string value must not
+    # erase neighboring keys or values from the scan.
+    assert validate.pilot_hits(
+        "x.json",
+        b'{"a":"<span hidden>", "pairs_per_s":1, "b":"</span>"}')
+    assert validate.pilot_hits(
+        "x.yaml",
+        'a: "<span hidden>"\npairs_per_s: 1\nb: "</span>"\n'.encode())
+    assert validate.pilot_hits("x.csv", b"pairs_per_s,x\n1,2\n")
+    assert validate.pilot_hits("x.json", b'{"pairs_per_s": 1}')
+
+
 def test_the_tracked_tree_carries_no_pilot_value_outside_the_allowlist() -> None:
     assert validate.gate_no_pilot_value_in_tracked_tree() == []
 
