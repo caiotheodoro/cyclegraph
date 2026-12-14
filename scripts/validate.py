@@ -772,7 +772,10 @@ def _yaml_explicit_key_fields_lexically(text: str) -> set[str]:
     intervals: list[tuple[int, int]] = []
     for match in re.finditer(r"\?", text):
         start = match.end()
-        end = min(len(text), start + _YAML_EXPLICIT_KEY_WINDOW)
+        # Windows run to end of input: merged disjoint intervals sum to at most the input
+        # length, so scanning stays linear while no valid explicit key, however long, can
+        # place a pilot field beyond the scan.
+        end = len(text)
         if intervals and start <= intervals[-1][1]:
             intervals[-1] = (intervals[-1][0], max(intervals[-1][1], end))
         else:
@@ -1195,13 +1198,18 @@ def _css_declarations(style: str) -> list[tuple[str, str]]:
     style attribute is last-declaration-wins per property; callers must evaluate the final
     value of each property rather than any matching declaration.
     """
-    style = re.sub(r"/\*.*?\*/", "", style, flags=re.S)
+    style = re.sub(r"/\*.*?(?:\*/|$)", "", style, flags=re.S)
     declarations: list[str] = []
     current: list[str] = []
     quote: str | None = None
+    escaped = False
     for character in style:
         if quote is not None:
-            if character == quote:
+            if escaped:
+                escaped = False
+            elif character == "\\":
+                escaped = True
+            elif character == quote:
                 quote = None
             current.append(character)
             continue
@@ -1220,9 +1228,14 @@ def _css_declarations(style: str) -> list[tuple[str, str]]:
         # Re-split respecting quotes: a `:` inside a quoted string is not the separator.
         quote = None
         separator = -1
+        escaped = False
         for index, character in enumerate(declaration):
             if quote is not None:
-                if character == quote:
+                if escaped:
+                    escaped = False
+                elif character == "\\":
+                    escaped = True
+                elif character == quote:
                     quote = None
                 continue
             if character in "'\"":
@@ -1242,17 +1255,48 @@ def _css_declarations(style: str) -> list[tuple[str, str]]:
     return parsed
 
 
+_CSS_DISPLAY_VALUES = frozenset((
+    "none", "block", "inline", "inline-block", "flex", "inline-flex", "grid",
+    "inline-grid", "flow", "flow-root", "table", "table-row", "table-cell",
+    "table-caption", "table-row-group", "table-header-group", "table-footer-group",
+    "table-column", "table-column-group", "list-item", "contents", "run-in",
+    "inherit", "initial", "unset", "revert", "revert-layer",
+))
+_CSS_VISIBILITY_VALUES = frozenset((
+    "visible", "hidden", "collapse", "inherit", "initial", "unset", "revert",
+    "revert-layer",
+))
+
+
+def _css_declaration_value_valid(prop: str, value: str) -> bool:
+    """Whether one cascaded display/visibility value is a keyword CSS would accept.
+
+    Browsers drop syntactically invalid declarations at parse time, so an invalid later
+    declaration cannot override a valid earlier one. Multi-keyword display spellings such
+    as `inline flow` are valid CSS; every keyword must be recognized.
+    """
+    vocabulary = {"display": _CSS_DISPLAY_VALUES,
+                  "visibility": _CSS_VISIBILITY_VALUES}.get(prop)
+    if vocabulary is None:
+        return True
+    keywords = value.split()
+    return bool(keywords) and all(keyword in vocabulary for keyword in keywords)
+
+
 def _css_final_properties(style: str) -> dict[str, str]:
     """The cascaded final value of each property in one inline style.
 
     Important declarations outrank normal ones regardless of order; among declarations of
-    the same importance the last wins.
+    the same importance the last wins. Declarations whose display/visibility values are not
+    valid CSS keywords are dropped like browser parse errors rather than cascading.
     """
     final: dict[str, str] = {}
     final_important: dict[str, bool] = {}
     for prop, raw_value in _css_declarations(style):
         important = raw_value.endswith(" !")
         value = raw_value[:-2] if important else raw_value
+        if not _css_declaration_value_valid(prop, value):
+            continue
         if prop not in final or important or not final_important[prop]:
             final[prop] = value
             final_important[prop] = important
@@ -1299,7 +1343,7 @@ def _css_scan_decoded(text: str) -> str:
     declaration rather than distinct spellings. This is a conservative lexical variant, not
     a CSS parser.
     """
-    text = re.sub(r"/\*.*?\*/", "", text, flags=re.S)
+    text = re.sub(r"/\*.*?(?:\*/|$)", "", text, flags=re.S)
 
     def escape(match: re.Match[str]) -> str:
         try:
@@ -1418,6 +1462,7 @@ def _render_invisible_markup_expanded(text: str, _depth: int = 0) -> str:
                 depth = 1
                 scan = tag_end
                 end_index = -1
+                inner_open: list[str] = []
                 # HTML tree construction auto-closes an open `<p>` before any block-level
                 # start tag; a hidden paragraph therefore cannot hide the block content
                 # after it. This is a conservative approximation of the real insertion-mode
@@ -1457,14 +1502,38 @@ def _render_invisible_markup_expanded(text: str, _depth: int = 0) -> str:
                                     and inner_name.lower() in p_breakers):
                                 end_index = scan
                                 break
-                            if inner_name.lower() == tag_name:
-                                if inner_text.startswith("</"):
+                            inner_lower = inner_name.lower()
+                            inner_closing = inner_text.startswith("</")
+                            if inner_lower == tag_name:
+                                if inner_closing:
                                     depth -= 1
                                     if depth == 0:
                                         end_index = inner_end
                                         break
                                 elif not inner_text.rstrip().endswith("/>"):
                                     depth += 1
+                                    inner_open.append(inner_lower)
+                            elif inner_closing:
+                                if inner_lower in inner_open:
+                                    while inner_open and inner_open[-1] != inner_lower:
+                                        inner_open.pop()
+                                    if inner_open:
+                                        inner_open.pop()
+                                elif not inner_open:
+                                    # An end tag with no matching open element inside the
+                                    # hidden content belongs to an ancestor. HTML tree
+                                    # construction pops intervening inline elements at such
+                                    # an end tag, so the hidden element cannot hide text
+                                    # after it. This is a conservative approximation of the
+                                    # insertion-mode rules, and scanning the trailing bytes
+                                    # as visible is the fail-closed direction. A genuinely
+                                    # unmatched end tag that a browser would ignore (no such
+                                    # ancestor open) over-detects visible text instead, which
+                                    # is the documented residual of the lexical tripwire.
+                                    end_index = scan
+                                    break
+                            elif not inner_text.rstrip().endswith("/>"):
+                                inner_open.append(inner_lower)
                             scan = inner_end
                             continue
                     scan += 1
@@ -1679,6 +1748,27 @@ def _post_coupling_invalidates(window: str, start: int, number: str,
                                *, include_unlabelled_validity: bool = True) -> bool:
     """Whether later text directly reverses or continues the exact withdrawn label.
 
+    Comma-parenthetical adverbs (`cannot, however, occur`) are ordinary punctuation around
+    the same words, so the commaless variant of the trailing text is scanned alongside the
+    original. Stripping commas over-detects rather than silently clearing, and the inverted
+    comma-denial family is matched against the original variant first.
+    """
+    if _post_coupling_invalidates_text(
+            window, start, number, include_unlabelled_validity=include_unlabelled_validity):
+        return True
+    if "," in window:
+        compressed = window.replace(",", "")
+        compressed_start = len(window[:start].replace(",", ""))
+        return _post_coupling_invalidates_text(
+            compressed, compressed_start, number,
+            include_unlabelled_validity=include_unlabelled_validity)
+    return False
+
+
+def _post_coupling_invalidates_text(window: str, start: int, number: str,
+                                    *, include_unlabelled_validity: bool = True) -> bool:
+    """Whether later text directly reverses or continues the exact withdrawn label.
+
     Sentence punctuation does not launder a denial: `R5 is withdrawn. R5 remains valid.`
     cannot be used as a completed withdrawal of R5. Mere re-citation of the label is not a
     reversal because legitimate corrections cite their retraction records; the screen is for
@@ -1837,17 +1927,17 @@ def _post_coupling_invalidates(window: str, start: int, number: str,
         r"(?:(?:take|taken)\s+(?:effect|force)|(?:become|be)\s+effective)\b|"
         r"\bnever\s+(?:took|take|became|become)\s+(?:effect|force)\b|"
         r"\bnot\s+yet\s+effective\b|\bremains?\s+ineffective\b|"
-        r"\b(?:can(?:not|['’]t)|could\s+not|will\s+not|shall\s+not|won['’]t)\s+(?:[\w-]+\s+){0,4}"
-        r"(?:take\s+effect|occur|happen|be\s+effective|succeed)\b|"
-        r"\bincapable\s+of\s+(?:ever\s+)?(?:taking\s+effect|occurring|happening)\b|"
-        r"\b(?:is|are|was|were)\s+(?:[\w-]+\s+){0,4}impossible\b)", re.I)
+        r"\b(?:can(?:not|['’]t)|could\s+not|will\s+not|shall\s+not|won['’]t)\s+(?:[\w-]+\s+){0,8}"
+        r"(?:take\s+effect|occur|happen|be\s+effective|be\s+carried\s+out|succeed)\b|"
+        r"\bincapable\s+(?:[\w-]+\s+){0,2}of\s+(?:[\w-]+\s+){0,2}(?:taking\s+effect|occurring|happening|completion)\b|"
+        r"\b(?:is|are|was|were|remains?)\s+(?:[\w-]+\s+){0,8}(?:impossible|without\s+effect)\b)", re.I)
     nominal_withdrawal_incapacity = re.compile(
         rf"\b(?:withdrawal|retraction)\s+(?:of|for)\s+{escaped}\b[^.!?]*?"
         rf"(?:\b(?:can(?:not|['’]t)|could\s+not|will\s+not|shall\s+not|won['’]t|"
-        rf"(?:can|could|will|would|shall|should)\s+never)\s+(?:[\w-]+\s+){0,4}"
-        rf"(?:occur|happen|take\s+effect|be\s+effective|succeed)\b|"
-        rf"\b(?:is|are|was|were|remains?)\s+(?:[\w-]+\s+){0,4}(?:impossible|ineffective|"
-        rf"incapable\s+of\s+(?:ever\s+)?(?:occurring|taking\s+effect|happening))\b)", re.I)
+        rf"(?:can|could|will|would|shall|should)\s+never)\s+(?:[\w-]+\s+){0,8}"
+        rf"(?:occur|happen|take\s+effect|be\s+effective|be\s+carried\s+out|succeed)\b|"
+        rf"\b(?:is|are|was|were|remains?)\s+(?:[\w-]+\s+){0,8}(?:impossible|ineffective|without\s+effect|"
+        rf"incapable\s+(?:[\w-]+\s+){0,2}of\s+(?:[\w-]+\s+){0,2}(?:occurring|taking\s+effect|happening|completion))\b)", re.I)
     incapable_nominal_withdrawal = re.compile(
         rf"\b{escaped}\b[^.!?]*?\bincapable\s+of\s+"
         rf"(?:being\s+)?(?:withdrawn|retracted|withdrawal|retraction)\b", re.I)
@@ -1859,7 +1949,17 @@ def _post_coupling_invalidates(window: str, start: int, number: str,
     nominal_in_name_only = re.compile(
         rf"\b(?:withdrawal|retraction)\s+(?:of|for)\s+{escaped}\b[^.!?]*?"
         r"(?:\bin[-\s]name[-\s]only\b|\bnominal\b)", re.I)
-    if (direct_verb_negation.search(trailing)
+    active_rescission = re.compile(
+        rf"\b(?:rescinds?|reverses?|cancels?|cancels|undoes|unwithdraws?|unretracts?)\b"
+        rf"[^.!?]{{0,80}}?\b{escaped}\b|"
+        rf"\b{escaped}\b[^.!?]{{0,80}}?\b(?:rescinded|reversed|cancelled|canceled|undone)\b", re.I)
+    that_clause_falsehood = re.compile(
+        rf"\bthat\s+{escaped}\s+(?:is|are|was|were)\s+"
+        rf"(?:withdrawn|retracted)\s+(?:is|are|was|were)\s+"
+        r"(?:false|incorrect|wrong|untrue|inaccurate|invalid|not\s+(?:true|correct|accurate))\b", re.I)
+    if (active_rescission.search(trailing)
+            or that_clause_falsehood.search(trailing)
+            or direct_verb_negation.search(trailing)
             or contracted_direct_negation.search(trailing)
             or contracted_label_negation.search(trailing)
             or failure_to_withdraw.search(trailing)
@@ -2394,7 +2494,7 @@ def _hyphen_joined_pdf_text(text: str) -> str:
     `pixel-\\nlevel` in extracted text is the visible word `pixel-level` broken at a line
     boundary, so one scan variant keeps the hyphen while discarding the break whitespace.
     """
-    return re.sub(r"([-\u2010\u2011\u2012\u2013\u2014\u2015\u00ad])\s+", r"\1", text)
+    return re.sub(r"([-\u2010\u2011\u2012\u2013\u2014\u2015\u00ad\u2212\u2043])\s+", r"\1", text)
 
 
 def _dehyphenated_pdf_text(text: str) -> str:
@@ -2403,7 +2503,7 @@ def _dehyphenated_pdf_text(text: str) -> str:
     index = 0
     while index < len(text):
         character = text[index]
-        if ((unicodedata.category(character) == "Pd" or character == "\u00ad")
+        if ((unicodedata.category(character) == "Pd" or character in "\u00ad\u2212\u2043")
                 and index + 1 < len(text) and text[index + 1].isspace()):
             index += 1
             while index < len(text) and text[index].isspace():

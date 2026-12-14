@@ -804,3 +804,50 @@ def test_d194_unicode_hyphen_spellings_are_scanned() -> None:
         # The exact pilot figure uses an ASCII space; this probes hyphen unification in
         # scan variants without asserting a figure that is not configured.
         assert hyphen not in validate._unify_scan_hyphens(text)
+
+def test_d195_css_escaped_quotes_do_not_end_strings() -> None:
+    """A backslash-escaped quote is CSS string content, not a delimiter."""
+    assert validate.pilot_hits(
+        "docs/X.md",
+        '<span style="content:\'\\\';display:none;\'; display:inline">7.568</span>'.encode())
+    assert validate.pilot_hits(
+        "docs/X.md",
+        "<span style='content:\"\\\";display:none;b\"'>7.568</span>".encode())
+
+
+def test_d195_unclosed_css_comment_hides_to_end_of_style() -> None:
+    """An unclosed comment extends to end-of-input, so `display:none/*` hides."""
+    assert validate.pilot_hits(
+        "docs/X.md", '7.<span style="display:none/*">x</span>568'.encode())
+
+
+def test_d195_invalid_later_declarations_drop_like_browser_parse_errors() -> None:
+    """Invalid display/visibility values never override valid earlier declarations."""
+    assert validate.pilot_hits(
+        "docs/X.md", '7.<span style="display:none; display:block garbage">x</span>568'.encode())
+    assert validate.pilot_hits(
+        "docs/X.md",
+        '7.<span style="visibility:hidden; visibility:visible garbage">x</span>568'.encode())
+    # Valid multi-keyword display spellings still cascade.
+    assert validate.pilot_hits(
+        "docs/X.md", '<span style="display:none; display:inline flow">7.568</span>'.encode())
+
+
+def test_d195_ancestor_end_tag_implies_inline_closure() -> None:
+    """Browser tree construction pops open inline elements at ancestor end tags."""
+    assert validate.pilot_hits(
+        "docs/X.md", '<div><span hidden>hidden</div>visible 7.568'.encode())
+
+
+def test_d195_long_flow_explicit_keys_are_scanned() -> None:
+    """No valid explicit key, however long, places a pilot field beyond the scan."""
+    payload = ("{? [" + "a" * 600 + ", pairs_per_s]: 1}\n").encode()
+    assert validate.pilot_hits("results/x.yaml", payload)
+
+
+def test_d195_minus_and_hyphen_bullet_pdf_line_breaks() -> None:
+    """U+2212/U+2043 end-of-line hyphenation reconstructs in both PDF variants."""
+    assert validate._hyphen_joined_pdf_text("proving pixel\u2212\n  level") == \
+        "proving pixel\u2212level"
+    assert validate._dehyphenated_pdf_text("proving pixel\u2043\n  level") == \
+        "proving pixellevel"

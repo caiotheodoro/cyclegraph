@@ -1878,3 +1878,13 @@ def test_d193_machine_evidence_rejects_nul_custody_path(
     })
     failures = reproduction_evidence.machine_class_evidence_failures(record, lane)
     assert failures
+
+def test_d195_huge_integer_movement_row_is_typed_failure_not_crash() -> None:
+    """Huge JSON-representable integers reject as typed failures rather than OverflowError."""
+    import reproduction_evidence
+
+    row = {"abs_difference": 0.0, "json_path": "/x", "reference": 10 ** 400,
+           "regenerated": 10 ** 400, "tolerance": 1.0}
+    assert reproduction_evidence._valid_semantic_movement_row(row) is False
+    assert reproduction_evidence._finite_number(10 ** 400) is False
+    assert reproduction_evidence._finite_number(5) is True

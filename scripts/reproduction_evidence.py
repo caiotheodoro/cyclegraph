@@ -915,8 +915,23 @@ def _machine_json_value_failures(report: Mapping[str, Any]) -> list[str]:
     return []
 
 
+def _finite_checked(value: Any) -> bool:
+    """Whether a JSON number is finite without raising on huge integer conversion.
+
+    Arbitrary-precision integers beyond float range are not finite machine-evidence
+    numbers for custody purposes; they are rejected as typed validation failures rather
+    than crashing the admission path.
+    """
+    if type(value) not in (int, float):
+        return False
+    try:
+        return math.isfinite(value)
+    except OverflowError:
+        return False
+
+
 def _finite_nonnegative_number(value: Any) -> bool:
-    return (type(value) in (int, float) and math.isfinite(value) and value >= 0)
+    return _finite_checked(value) and value >= 0
 
 
 def _finite_nonnegative_float(value: Any) -> bool:
@@ -1323,7 +1338,7 @@ def _validate_byte_lane_details(report: Mapping[str, Any], source: Mapping[str, 
 
 
 def _finite_number(value: Any) -> bool:
-    return type(value) in (int, float) and math.isfinite(value)
+    return _finite_checked(value)
 
 
 def _semantic_movement_decimal_difference(value: Mapping[str, Any]) -> Decimal | None:

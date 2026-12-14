@@ -1132,3 +1132,35 @@ def test_d194_unicode_hyphen_retraction_spellings_hit() -> None:
     for hyphen in ("\u2010", "\u2011", "\u2012", "\u2013"):
         claim = f"This is proving pixel{hyphen}level agreement."
         assert validate.retracted_hits(claim, PATTERNS), repr(hyphen)
+
+def test_d195_comma_parenthetical_and_extended_reversals() -> None:
+    """Comma-parentheticals, carried-out/completion/without-effect and long adverb chains."""
+    claim = "The knee is governed by the velocity discontinuity."
+    for reversal in (
+            "R5 is withdrawn. The withdrawal of R5 cannot, however, occur. ",
+            "R5 is withdrawn. The withdrawal of R5 is, simply, impossible. ",
+            "R5 is withdrawn. The withdrawal of R5 is incapable, ever, of taking effect. ",
+            "R5 is withdrawn. The withdrawal cannot, however, take effect. ",
+            "R5 is withdrawn. The withdrawal of R5 cannot be carried out. ",
+            "R5 is withdrawn. The withdrawal of R5 is incapable of completion. ",
+            "R5 is withdrawn. The withdrawal of R5 is without effect. ",
+            "R5 is withdrawn. The withdrawal of R5 cannot possibly ever under any circumstances occur. ",
+            "R5 is withdrawn. The withdrawal cannot possibly ever under any circumstances take effect. "):
+        assert validate.retracted_hits(reversal + claim, PATTERNS), reversal
+
+
+def test_d195_active_rescission_and_matrix_that_clause() -> None:
+    """Active rescission verbs and that-clause falsehood invalidate a prior excuse."""
+    claim = "The knee is governed by the velocity discontinuity."
+    for reversal in (
+            "R5 is withdrawn. The correction rescinds the withdrawal of R5. ",
+            "R5 is withdrawn. The correction rescinds its withdrawal of R5. ",
+            "R5 is withdrawn. The correction reverses the withdrawal of R5. ",
+            "R5 is withdrawn. The correction undoes the withdrawal of R5. ",
+            "R5 is withdrawn. The correction unwithdraws R5. ",
+            "R5 is withdrawn. The correction unretracts R5. ",
+            "R5 is withdrawn. That R5 is withdrawn is false. "):
+        assert validate.retracted_hits(reversal + claim, PATTERNS), reversal
+    # Rescission of a different label does not launder or corrupt this one.
+    assert not validate.retracted_hits(
+        "R5 is withdrawn. The correction rescinds the withdrawal of R4. " + claim, PATTERNS)
