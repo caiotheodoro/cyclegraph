@@ -755,30 +755,31 @@ def _yaml_explicit_key_slice(text: str, question_index: int) -> str:
     return text[question_index + 1:index]
 
 
+_YAML_EXPLICIT_KEY_WINDOW = 512
+
+
 def _yaml_explicit_key_fields_lexically(text: str) -> set[str]:
-    """Scan explicit-key slices whether they are block-style or embedded in flow YAML."""
+    """Scan explicit-key slices whether they are block-style or embedded in flow YAML.
+
+    Every `?` is conservatively treated as a potential explicit-key opener and a bounded
+    window after it is scanned. Overlapping windows are merged first, so total scanning
+    work is linear in the input size rather than quadratic in the number of openers.
+    Windows over-cover plain content following a question mark, which over-detects rather
+    than silently clearing hostile input.
+    """
+    if len(text) > _YAML_EXPLICIT_KEY_TOTAL_SCAN_LIMIT:
+        raise PilotScanBoundaryError("YAML input exceeds the scanner's total work bound")
+    intervals: list[tuple[int, int]] = []
+    for match in re.finditer(r"\?", text):
+        start = match.end()
+        end = min(len(text), start + _YAML_EXPLICIT_KEY_WINDOW)
+        if intervals and start <= intervals[-1][1]:
+            intervals[-1] = (intervals[-1][0], max(intervals[-1][1], end))
+        else:
+            intervals.append((start, end))
     fields: set[str] = set()
-    scanned = 0
-    furthest_end = 0
-    for index, character in enumerate(text):
-        if character != "?":
-            continue
-        before_ok = index == 0 or text[index - 1] in " \t\r\n{[,-"
-        after_ok = index + 1 == len(text) or text[index + 1] in " \t\r\n"
-        if not before_ok or not after_ok:
-            continue
-        key_slice = _yaml_explicit_key_slice(text, index)
-        slice_end = index + 1 + len(key_slice)
-        if slice_end <= furthest_end:
-            # This slice is entirely inside a region already scanned from an earlier
-            # opener; rescanning it is duplicated quadratic work with no new detections.
-            continue
-        furthest_end = max(furthest_end, slice_end)
-        scanned += len(key_slice)
-        if scanned > _YAML_EXPLICIT_KEY_TOTAL_SCAN_LIMIT:
-            raise PilotScanBoundaryError("YAML explicit-key scanning exceeded its total work bound")
-        found = _PILOT_NAME_RE.search(key_slice)
-        if found is not None:
+    for start, end in intervals:
+        for found in _PILOT_NAME_RE.finditer(text[start:end]):
             fields.add(found.group(0))
     return fields
 
@@ -1177,37 +1178,117 @@ def _html_tag_attributes(tag_text: str) -> list[tuple[str, str | None]]:
         else:
             position = save
         attributes.append((attribute_name, value))
-    return attributes
+    # HTML attribute parsing keeps only the first occurrence of a duplicate attribute
+    # name; later duplicates are ignored by the parser rather than overriding.
+    first: dict[str, str | None] = {}
+    for attribute_name, value in attributes:
+        if attribute_name not in first:
+            first[attribute_name] = value
+    return [(name, value) for name, value in first.items()]
+
+
+def _css_declarations(style: str) -> list[tuple[str, str]]:
+    """Split one inline style into declarations, respecting quoted strings.
+
+    A `;` inside a quoted CSS string is string content, not a declaration separator, so
+    `content:';display:none;'` is not a hiding declaration. CSS cascade order within one
+    style attribute is last-declaration-wins per property; callers must evaluate the final
+    value of each property rather than any matching declaration.
+    """
+    style = re.sub(r"/\*.*?\*/", "", style, flags=re.S)
+    declarations: list[str] = []
+    current: list[str] = []
+    quote: str | None = None
+    for character in style:
+        if quote is not None:
+            if character == quote:
+                quote = None
+            current.append(character)
+            continue
+        if character in "'\"":
+            quote = character
+            current.append(character)
+            continue
+        if character == ";":
+            declarations.append("".join(current))
+            current = []
+            continue
+        current.append(character)
+    declarations.append("".join(current))
+    parsed: list[tuple[str, str]] = []
+    for declaration in declarations:
+        # Re-split respecting quotes: a `:` inside a quoted string is not the separator.
+        quote = None
+        separator = -1
+        for index, character in enumerate(declaration):
+            if quote is not None:
+                if character == quote:
+                    quote = None
+                continue
+            if character in "'\"":
+                quote = character
+                continue
+            if character == ":":
+                separator = index
+                break
+        if separator < 0:
+            continue
+        prop = _css_scan_decoded(declaration[:separator]).strip().lower()
+        value = _css_scan_decoded(declaration[separator + 1:]).strip().lower()
+        important = bool(re.search(r"!\s*important\s*$", value))
+        value = re.sub(r"!\s*important\s*$", "", value).strip()
+        if prop:
+            parsed.append((prop, value + (" !" if important else "")))
+    return parsed
+
+
+def _css_final_properties(style: str) -> dict[str, str]:
+    """The cascaded final value of each property in one inline style.
+
+    Important declarations outrank normal ones regardless of order; among declarations of
+    the same importance the last wins.
+    """
+    final: dict[str, str] = {}
+    final_important: dict[str, bool] = {}
+    for prop, raw_value in _css_declarations(style):
+        important = raw_value.endswith(" !")
+        value = raw_value[:-2] if important else raw_value
+        if prop not in final or important or not final_important[prop]:
+            final[prop] = value
+            final_important[prop] = important
+    return final
 
 
 def _css_declaration_hidden(style: str) -> bool:
     """Whether one inline style value carries real display:none/visibility:hidden."""
-    style = re.sub(r"/\*.*?\*/", "", style, flags=re.S)
-    for declaration in style.split(";"):
-        if ":" not in declaration:
-            continue
-        prop, _, raw_value = declaration.partition(":")
-        prop = _css_scan_decoded(prop).strip().lower()
-        value = _css_scan_decoded(raw_value).strip().lower()
-        value = re.sub(r"!\s*important\s*$", "", value).strip()
-        if (prop == "display" and value == "none") or (prop == "visibility" and value == "hidden"):
-            return True
-    return False
+    final = _css_final_properties(style)
+    return ((final.get("display") == "none") or (final.get("visibility") == "hidden"))
 
 
-def _html_element_hidden(tag_text: str) -> bool:
-    """Whether a tag hides its content: the boolean hidden attribute or a real inline style.
+def _html_element_hidden_cause(tag_text: str) -> str | None:
+    """Why a tag hides its content: boolean attribute, display, or visibility.
 
     Attribute names must be exact: `data-hidden`, `aria-hidden`, `class="hidden"` and
     unknown CSS properties such as `xdisplay` are visible content in a browser, and treating
-    them as hidden would erase published text from the scan.
+    them as hidden would erase published text from the scan. The cause matters because a
+    `visibility:hidden` parent can be overridden by a `visibility:visible` descendant while
+    `display:none` and the boolean attribute cannot.
     """
     for attribute_name, value in _html_tag_attributes(tag_text):
         if attribute_name == "hidden":
-            return True
-        if attribute_name == "style" and value is not None and _css_declaration_hidden(value):
-            return True
-    return False
+            return "attribute"
+        if attribute_name == "style" and value is not None:
+            final = _css_final_properties(value)
+            if final.get("display") == "none":
+                return "display"
+            if final.get("visibility") in ("hidden", "collapse"):
+                return "visibility"
+    return None
+
+
+def _html_element_hidden(tag_text: str) -> bool:
+    """Whether a tag hides its content: the boolean hidden attribute or a real inline style."""
+    return _html_element_hidden_cause(tag_text) is not None
 
 
 def _css_scan_decoded(text: str) -> str:
@@ -1310,12 +1391,25 @@ def _render_invisible_markup_expanded(text: str, _depth: int = 0) -> str:
                         svg_depth = max(0, svg_depth - 1)
                     elif not self_closing:
                         svg_depth += 1
+                hidden_cause = _html_element_hidden_cause(tag_text)
                 invisible_element = (
                     tag_name in _NONRENDERED_HTML_ELEMENTS
-                    or _html_element_hidden(tag_text))
+                    or hidden_cause is not None)
                 if closing or self_closing or not invisible_element:
                     index = tag_end
                     continue
+                if hidden_cause == "visibility":
+                    region_end_probe = text.find(f"</{tag_name}", tag_end)
+                    region = text[tag_end:region_end_probe if region_end_probe >= 0
+                                  else len(text)]
+                    if re.search(r"visibility\s*:", _css_scan_decoded(region), re.I):
+                        # A `visibility:hidden` parent is overridden by any
+                        # `visibility:visible` descendant in real CSS cascade. The lexical
+                        # scan cannot resolve which descendants render, so content carrying
+                        # any visibility declaration is scanned as visible rather than
+                        # erased.
+                        index = tag_end
+                        continue
                 # Hidden/non-rendered content ends at the close tag matching the opener at
                 # the same nesting depth. Nested same-name opens count, and tags lexed with
                 # their quoted attributes cannot terminate the element early, so neither a
@@ -1324,6 +1418,14 @@ def _render_invisible_markup_expanded(text: str, _depth: int = 0) -> str:
                 depth = 1
                 scan = tag_end
                 end_index = -1
+                # HTML tree construction auto-closes an open `<p>` before any block-level
+                # start tag; a hidden paragraph therefore cannot hide the block content
+                # after it. This is a conservative approximation of the real insertion-mode
+                # rules, not a complete tree builder.
+                p_breakers = {"address", "article", "aside", "blockquote", "details", "div",
+                              "dl", "fieldset", "figcaption", "figure", "footer", "form",
+                              "h1", "h2", "h3", "h4", "h5", "h6", "header", "hr", "main",
+                              "menu", "nav", "ol", "p", "pre", "section", "table", "ul"}
                 while scan < len(text):
                     if text[scan] == "<":
                         if text.startswith("<!--", scan):
@@ -1339,8 +1441,22 @@ def _render_invisible_markup_expanded(text: str, _depth: int = 0) -> str:
                             scan = len(text) if cdata_end < 0 else cdata_end + 3
                             continue
                         inner = _html_tag_at(text, scan)
+                        if inner is None and scan + 1 < len(text) and (
+                                text[scan + 1].isalpha()
+                                or (text[scan + 1] == "/" and scan + 2 < len(text)
+                                    and text[scan + 2].isalpha())):
+                            # A tag-shaped opener that cannot lex inside its bounded
+                            # lookahead is pathological; treating hidden content as ended
+                            # scans the remainder as visible rather than dropping bytes
+                            # that a browser may render.
+                            end_index = scan
+                            break
                         if inner is not None:
                             inner_name, inner_text, inner_end = inner
+                            if (tag_name == "p" and not inner_text.startswith("</")
+                                    and inner_name.lower() in p_breakers):
+                                end_index = scan
+                                break
                             if inner_name.lower() == tag_name:
                                 if inner_text.startswith("</"):
                                     depth -= 1
@@ -1375,6 +1491,11 @@ def _yaml_alias_expanded(text: str) -> str:
     merge keys remain documented residual parser boundaries.
     """
     anchors: dict[str, str] = {}
+    for match in re.finditer(r"&([A-Za-z0-9_-]+)", text):
+        if len(match.group(1)) > 128:
+            raise PilotScanBoundaryError(
+                "YAML anchor name exceeds the scanner's bounded spelling; refusing to treat "
+                "the input as clear")
     for match in _YAML_ANCHOR_DEFINITION.finditer(text):
         name, scalar = match.group(1), match.group(2)
         if len(name) <= 128 and len(scalar) <= 4096:
@@ -1396,7 +1517,8 @@ def _unicode_scan_text(text: str, *, expand_yaml_escapes: bool = True) -> tuple[
                      if character in " \t\r\n" or not _scan_invisible_key_character(character))
     figure_source = "".join(character for character in unescaped
                             if not _scan_invisible_character(character))
-    figure_text = re.sub(r"\s+", " ", _strip_emphasis_underscores(_strip_markdown_backslash_escapes(figure_source)))
+    figure_text = re.sub(r"\s+", " ", _unify_scan_hyphens(
+        _strip_emphasis_underscores(_strip_markdown_backslash_escapes(figure_source))))
     return cfless, figure_text
 
 
@@ -1412,11 +1534,14 @@ def pilot_hits(rel: str, data: bytes) -> list[str]:
             return []
         return ["non-UTF8 bytes in a file the pilot-value gate otherwise scans"]
     text = text.removeprefix("\ufeff")
-    key_text, figure_text = _unicode_scan_text(text)
-    # YAML/CSS-style backslash escape namespaces collide lexically: `\0` is a YAML control
-    # escape but the prefix of a CSS hex escape in inline styles. Scanning both the expanded
-    # and unexpanded figure variants keeps either reading inside the tripwire.
-    _, raw_figure_text = _unicode_scan_text(text, expand_yaml_escapes=False)
+    try:
+        key_text, figure_text = _unicode_scan_text(text)
+        # YAML/CSS-style backslash escape namespaces collide lexically: `\0` is a YAML control
+        # escape but the prefix of a CSS hex escape in inline styles. Scanning both the expanded
+        # and unexpanded figure variants keeps either reading inside the tripwire.
+        _, raw_figure_text = _unicode_scan_text(text, expand_yaml_escapes=False)
+    except PilotScanBoundaryError as exc:
+        return [str(exc)]
     figure_texts = {figure_text, raw_figure_text}
     hits = [f"figure {fig!r}" for fig in PILOT_FIGURES
             if any(fig in variant for variant in figure_texts)]
@@ -1712,17 +1837,17 @@ def _post_coupling_invalidates(window: str, start: int, number: str,
         r"(?:(?:take|taken)\s+(?:effect|force)|(?:become|be)\s+effective)\b|"
         r"\bnever\s+(?:took|take|became|become)\s+(?:effect|force)\b|"
         r"\bnot\s+yet\s+effective\b|\bremains?\s+ineffective\b|"
-        r"\b(?:can(?:not|['’]t)|could\s+not|will\s+not|shall\s+not|won['’]t)\s+"
+        r"\b(?:can(?:not|['’]t)|could\s+not|will\s+not|shall\s+not|won['’]t)\s+(?:[\w-]+\s+){0,4}"
         r"(?:take\s+effect|occur|happen|be\s+effective|succeed)\b|"
-        r"\bincapable\s+of\s+(?:taking\s+effect|occurring|happening)\b|"
-        r"\b(?:is|are|was|were)\s+impossible\b)", re.I)
+        r"\bincapable\s+of\s+(?:ever\s+)?(?:taking\s+effect|occurring|happening)\b|"
+        r"\b(?:is|are|was|were)\s+(?:[\w-]+\s+){0,4}impossible\b)", re.I)
     nominal_withdrawal_incapacity = re.compile(
         rf"\b(?:withdrawal|retraction)\s+(?:of|for)\s+{escaped}\b[^.!?]*?"
         rf"(?:\b(?:can(?:not|['’]t)|could\s+not|will\s+not|shall\s+not|won['’]t|"
-        rf"(?:can|could|will|would|shall|should)\s+never)\s+"
+        rf"(?:can|could|will|would|shall|should)\s+never)\s+(?:[\w-]+\s+){0,4}"
         rf"(?:occur|happen|take\s+effect|be\s+effective|succeed)\b|"
-        rf"\b(?:is|are|was|were|remains?)\s+(?:impossible|ineffective|"
-        rf"incapable\s+of\s+(?:occurring|taking\s+effect|happening))\b)", re.I)
+        rf"\b(?:is|are|was|were|remains?)\s+(?:[\w-]+\s+){0,4}(?:impossible|ineffective|"
+        rf"incapable\s+of\s+(?:ever\s+)?(?:occurring|taking\s+effect|happening))\b)", re.I)
     incapable_nominal_withdrawal = re.compile(
         rf"\b{escaped}\b[^.!?]*?\bincapable\s+of\s+"
         rf"(?:being\s+)?(?:withdrawn|retracted|withdrawal|retraction)\b", re.I)
@@ -2191,6 +2316,17 @@ def _withdrawal_excuses(label: str, window: str,
     return False
 
 
+_UNICODE_HYPHEN_TRANSLATION = str.maketrans({
+    "\u2010": "-", "\u2011": "-", "\u2012": "-", "\u2013": "-",
+    "\u2014": "-", "\u2015": "-", "\u2212": "-", "\u2043": "-",
+})
+
+
+def _unify_scan_hyphens(text: str) -> str:
+    """Dash-category characters that NFKC does not fold are one visible hyphen for scanning."""
+    return text.translate(_UNICODE_HYPHEN_TRANSLATION)
+
+
 def _retraction_scan_text(text: str) -> str:
     """Match text with invisible format characters removed and whitespace flattened.
 
@@ -2201,7 +2337,8 @@ def _retraction_scan_text(text: str) -> str:
     visible = "".join(
         ch for ch in unicodedata.normalize("NFKC", _render_invisible_markup_expanded(html.unescape(text)))
         if not _scan_invisible_character(ch))
-    return re.sub(r"\s+", " ", _strip_emphasis_underscores(_strip_markdown_backslash_escapes(visible)))
+    return re.sub(r"\s+", " ", _unify_scan_hyphens(
+        _strip_emphasis_underscores(_strip_markdown_backslash_escapes(visible))))
 
 
 def as_published_hits(text: str, patterns: list[tuple[str, re.Pattern[str]]]) -> list[str]:
@@ -2251,6 +2388,15 @@ def retracted_hits(text: str, patterns: list[tuple[str, re.Pattern[str]]]) -> li
     return hits
 
 
+def _hyphen_joined_pdf_text(text: str) -> str:
+    """PDF scan variant joining line-break hyphens with the hyphen kept.
+
+    `pixel-\\nlevel` in extracted text is the visible word `pixel-level` broken at a line
+    boundary, so one scan variant keeps the hyphen while discarding the break whitespace.
+    """
+    return re.sub(r"([-\u2010\u2011\u2012\u2013\u2014\u2015\u00ad])\s+", r"\1", text)
+
+
 def _dehyphenated_pdf_text(text: str) -> str:
     """PDF scan variant joining words split at line, page or indentation boundaries."""
     joined: list[str] = []
@@ -2293,7 +2439,8 @@ def _pdf_retraction_failures(
         return [f"{rel}: pdftotext produced an empty text layer; refusing to treat an "
                 "unscanned PDF as clear"]
     hits: list[str] = []
-    for variant in {out.stdout, _dehyphenated_pdf_text(out.stdout)}:
+    for variant in {out.stdout, _dehyphenated_pdf_text(out.stdout),
+                    _hyphen_joined_pdf_text(out.stdout)}:
         hits.extend(retracted_hits(variant, patterns))
     return [f"{rel}: {hit}" for hit in sorted(set(hits))]
 
@@ -2376,8 +2523,12 @@ def _pdf_pilot_failures(rel: str) -> list[str]:
     if out.returncode != 0:
         detail = (out.stderr or out.stdout or "no diagnostic").strip()[:240]
         return [f"{rel}: pdftotext failed; refusing to treat the tracked PDF as clear ({detail})"]
+    if not out.stdout.strip():
+        return [f"{rel}: pdftotext produced an empty text layer; refusing to treat an "
+                "unscanned PDF as clear"]
     hits: list[str] = []
-    for variant in {out.stdout, _dehyphenated_pdf_text(out.stdout)}:
+    for variant in {out.stdout, _dehyphenated_pdf_text(out.stdout),
+                    _hyphen_joined_pdf_text(out.stdout)}:
         scan_text, figure_text = _unicode_scan_text(variant)
         hits.extend(f"figure {fig!r} in the extracted PDF text layer"
                     for fig in PILOT_FIGURES if fig in figure_text)

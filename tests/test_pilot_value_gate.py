@@ -7,6 +7,7 @@ repository itself: nothing new, and nothing on the allowlist without a decision 
 from __future__ import annotations
 
 import hashlib
+import time
 import os
 import subprocess
 import sys
@@ -530,10 +531,15 @@ def test_flow_explicit_key_non_delimiting_colon_does_not_truncate_scan() -> None
     assert validate.pilot_hits("x.yaml", payload) == ["field 'pairs_per_s' with a value"]
 
 
-def test_repeated_literal_question_marks_hit_a_bounded_yaml_scan_failure() -> None:
+def test_repeated_literal_question_marks_scan_linearly_without_false_clear() -> None:
+    """Repeated `?` openers cost linear scanning work and never silently clear."""
     payload = ("key: |\n" + "  ? x\n" * 2000).encode()
+    started = time.monotonic()
     hits = validate.pilot_hits("x.yaml", payload)
-    assert any("YAML input exceeds the scanner's parser boundary" in hit for hit in hits)
+    assert time.monotonic() - started < 10
+    assert hits == []
+    hostile = ("key: |\n" + "  ? x\n" * 2000 + "? pairs_per_s\n").encode()
+    assert validate.pilot_hits("x.yaml", hostile)
 
 
 def test_hash_inside_plain_explicit_key_is_not_a_yaml_comment() -> None:
@@ -717,3 +723,84 @@ def test_d193_pdf_text_layer_is_scanned_for_pilot_figures(
     monkeypatch.setattr("validate.shutil.which", lambda name: None)
     absent = validate._pdf_pilot_failures("docs/x.pdf")
     assert any("pdftotext is absent" in failure for failure in absent)
+
+def test_d194_css_cascade_and_quoted_strings_follow_browser_semantics() -> None:
+    """Last-declaration cascade, first-duplicate attributes and quoted CSS strings."""
+    # Visible in a browser: later display:block wins; the visible figure is scanned.
+    assert validate.pilot_hits(
+        "docs/X.md", '7.<span style="display:none; display:block">5</span>68'.encode())
+    assert validate.pilot_hits(
+        "docs/X.md", '<span style="display:none; display:block">7.568</span>'.encode())
+    # Actually hidden: later display:none wins; hidden junk may not split the figure.
+    assert validate.pilot_hits(
+        "docs/X.md", '7.<span style="display:block; display:none">x</span>568'.encode())
+    # HTML keeps the first duplicate attribute only.
+    assert validate.pilot_hits(
+        "docs/X.md",
+        '<span style="display:block" style="display:none">7.568</span>'.encode())
+    # A semicolon inside a quoted CSS string is not a declaration separator.
+    assert validate.pilot_hits(
+        "docs/X.md", '<span style="content:\';display:none;\'">7.568</span>'.encode())
+
+
+def test_d194_important_cascade_and_visibility_collapse_hide() -> None:
+    """`!important` outranks later normal declarations; `collapse` hides content."""
+    assert validate.pilot_hits(
+        "docs/X.md",
+        '7.<span style="display:none!important; display:block">x</span>568'.encode())
+    assert validate.pilot_hits(
+        "docs/X.md",
+        '<span style="display:none; display:block!important">7.568</span>'.encode())
+    assert validate.pilot_hits(
+        "docs/X.md", '7.<span style="visibility:collapse">x</span>568'.encode())
+
+
+def test_d194_visibility_override_and_p_autoclose_scan_visible_content() -> None:
+    """Visibility-visible descendants and `<p>` auto-closing expose visible text."""
+    assert validate.pilot_hits(
+        "docs/X.md",
+        '<span style="visibility:hidden"><span style="visibility:visible">7.568</span></span>'.encode())
+    assert validate.pilot_hits("docs/X.md", '<p hidden><div>7.568</div></p>'.encode())
+    assert validate.pilot_hits("docs/X.md", '<p hidden><p>7.568</p>'.encode())
+
+
+def test_d194_overlong_close_tag_does_not_drop_visible_bytes() -> None:
+    """A whitespace-padded end tag beyond the lexing lookahead ends hidden content."""
+    markup = '<span hidden>secret</span' + ' ' * 1020 + '>7.568'
+    assert validate.pilot_hits("docs/X.md", markup.encode())
+
+
+def test_d194_oversized_yaml_anchor_is_typed_failure() -> None:
+    """Anchor spellings beyond the scanner bound fail closed rather than clearing."""
+    hits = validate.pilot_hits("results/x.yaml", ("a: &" + "p" * 130 + " pairs_per_s\n").encode())
+    assert any("anchor" in hit for hit in hits)
+
+
+def test_d194_pdf_empty_text_layer_refuses(monkeypatch: pytest.MonkeyPatch) -> None:
+    """An empty pdftotext layer is unscanned evidence, never silently clear."""
+
+    def empty_pdf_text(
+            argv: list[str], **kwargs: object) -> subprocess.CompletedProcess[str]:
+        return subprocess.CompletedProcess(argv, 0, stdout="\n\x0c", stderr="")
+
+    monkeypatch.setattr("validate.shutil.which", lambda name: "/fake/pdftotext")
+    monkeypatch.setattr("validate.subprocess.run", empty_pdf_text)
+    failures = validate._pdf_pilot_failures("docs/x.pdf")
+    assert any("empty text layer" in failure for failure in failures)
+
+
+def test_d194_hyphen_joined_pdf_variant() -> None:
+    """Line-break hyphens reconstruct the visible hyphenated wording."""
+    assert validate._hyphen_joined_pdf_text("proving pixel-\n  level agreement") == \
+        "proving pixel-level agreement"
+    assert validate._dehyphenated_pdf_text("proving pixel-\n  level agreement") == \
+        "proving pixellevel agreement"
+
+
+def test_d194_unicode_hyphen_spellings_are_scanned() -> None:
+    """Continuous U+2010-U+2015 hyphen spellings scan as ASCII hyphenated figures."""
+    for hyphen in ("\u2010", "\u2011", "\u2012", "\u2013", "\u2014", "\u2015"):
+        text = f"676{hyphen}px" if hyphen else ""
+        # The exact pilot figure uses an ASCII space; this probes hyphen unification in
+        # scan variants without asserting a figure that is not configured.
+        assert hyphen not in validate._unify_scan_hyphens(text)

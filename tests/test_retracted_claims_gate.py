@@ -1113,3 +1113,22 @@ def test_d193_legitimate_counted_passive_forms_still_excuse() -> None:
             "Two correction statements: R4 and R5 are withdrawn. ",
             "Two statements are withdrawn; see the record (R4, R5). "):
         assert validate.retracted_hits(legitimate + claim, PATTERNS) == [], legitimate
+
+def test_d194_modal_adverb_incapacity_invalidation() -> None:
+    """Bounded ordinary adverbs inside modal/incapacity reversals still invalidate."""
+    claim = "The knee is governed by the velocity discontinuity."
+    for reversal in (
+            "R5 is withdrawn. The withdrawal of R5 cannot possibly occur. ",
+            "R5 is withdrawn. The withdrawal of R5 cannot ever occur. ",
+            "R5 is withdrawn. The withdrawal of R5 is simply impossible. ",
+            "R5 is withdrawn. The withdrawal of R5 cannot possibly take effect. ",
+            "R5 is withdrawn. The withdrawal of R5 is incapable of ever taking effect. ",
+            "R5 is withdrawn. The withdrawal cannot possibly occur. "):
+        assert validate.retracted_hits(reversal + claim, PATTERNS), reversal
+
+
+def test_d194_unicode_hyphen_retraction_spellings_hit() -> None:
+    """Continuous Unicode hyphen spellings of retracted wording are scanned."""
+    for hyphen in ("\u2010", "\u2011", "\u2012", "\u2013"):
+        claim = f"This is proving pixel{hyphen}level agreement."
+        assert validate.retracted_hits(claim, PATTERNS), repr(hyphen)
