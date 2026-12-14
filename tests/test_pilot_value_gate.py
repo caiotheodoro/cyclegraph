@@ -70,6 +70,41 @@ def test_d197_repairs_close_d196_verification_findings() -> None:
         'a: "<span hidden>"\npairs_per_s: 1\nb: "</span>"\n'.encode())
     assert validate.pilot_hits("x.csv", b"pairs_per_s,x\n1,2\n")
     assert validate.pilot_hits("x.json", b'{"pairs_per_s": 1}')
+    # Browser tree construction closes or foster-parents content out of hidden elements.
+    for html in ("<a hidden>secret<a>7.568</a>",
+                 "<nobr hidden>secret<nobr>7.568</nobr>",
+                 "<button hidden>secret<button>7.568</button>",
+                 "<select hidden>secret<select>7.568</select>tail",
+                 "<table hidden>secret<table><tr><td>7.568</td></tr></table>tail",
+                 "<table hidden>7.568<tr><td>x</td></tr></table>",
+                 "<ul><li hidden>secret<div><li>7.568</ul>",
+                 "<dl><dt hidden>secret<div><dt>7.568</dl>",
+                 "<table><tr><td hidden>secret<div><td>7.568</table>"):
+        assert validate.pilot_hits("docs/X.md", html.encode()), html
+    # Content genuinely inside cells, captions or options stays hidden.
+    for hidden in ("<table hidden><tr><td>7.568</td></tr></table>",
+                   "<table hidden><caption>7.568</caption></table>",
+                   "<select hidden><option>7.568</option></select>"):
+        assert not validate.pilot_hits("docs/X.md", hidden.encode()), hidden
+    # YAML block-scalar and quoted-continuation anchors decode to the exact scalar.
+    for document in (
+            "a: &p >-\n  pairs_per_s\n*p: 1\n",
+            "a: &p |-\n  pairs_per_s\n*p: 1\n",
+            "a: &p |- # comment\n  pairs_per_s\n*p: 1\n",
+            'a: &p "pairs_\\\n  per_s"\n*p: 1\n',
+            'a: &p "pairs_per_s"\n*p: 1\n'):
+        assert validate.pilot_hits("x.yaml", document.encode()), document
+    # Plain-text, source and extensionless files are not markup-rendered either: pseudo-
+    # markup bytes are literal content and must never erase or join the scan.
+    assert validate.pilot_hits("x.txt", b"<span hidden>7.568</span>")
+    assert validate.pilot_hits("x.py", b"<span hidden>7.568</span>")
+    assert validate.pilot_hits("LICENSE", b"<span hidden>7.568</span>")
+    assert validate.pilot_hits("x.tex", b"7.568")
+    assert not validate.pilot_hits("x.txt", b"7.<span hidden>x</span>568")
+    # Markdown and HTML surfaces keep the render model in both directions.
+    assert validate.pilot_hits("docs/X.md", b"7.<span hidden>x</span>568")
+    assert validate.pilot_hits("page.html", b"7.<span hidden>x</span>568")
+    assert not validate.pilot_hits("docs/X.md", b"<span hidden>7.568</span>")
 
 
 def test_the_tracked_tree_carries_no_pilot_value_outside_the_allowlist() -> None:

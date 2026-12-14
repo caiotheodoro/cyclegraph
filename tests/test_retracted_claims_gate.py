@@ -1210,7 +1210,20 @@ def test_d196_direct_negative_occurrence_invalidation() -> None:
             "R5 is withdrawn. The withdrawal is not yet complete. ",
             "R5 is withdrawn. The withdrawal is not completed. ",
             "R5 is withdrawn. The withdrawal has not been completed. ",
-            "R5 is withdrawn. The withdrawal of R5 is incapable of really truly actually possibly ever under any circumstances at any time in any way taking effect. "):
+            "R5 is withdrawn. The withdrawal of R5 is incapable of really truly actually possibly ever under any circumstances at any time in any way taking effect. ",
+            "R5 is withdrawn. The withdrawal never takes place. ",
+            "R5 is withdrawn. The withdrawal never occurs. ",
+            "R5 is withdrawn. The withdrawal is not yet in force. ",
+            "R5 is withdrawn. The withdrawal, yet to occur, was announced. ",
+            "R5 is withdrawn. The withdrawal, not in force, was announced. ",
+            "R5 is withdrawn. The withdrawal, yet to be completed, was announced. ",
+            "R5 is withdrawn. The withdrawal, still uncompleted, was announced. ",
+            "R5 is withdrawn. R5 survives. ",
+            "R5 is withdrawn. R5 remains in full force. ",
+            "R5 is withdrawn. R5 remains in full force and effect. ",
+            "R5 is withdrawn. The withdrawal of R5 lacks effect. ",
+            "R5 is withdrawn. The withdrawal lacks force. ",
+            "R5 is withdrawn. The withdrawal is devoid of effect. "):
         assert validate.retracted_hits(reversal + claim, PATTERNS), reversal
 
 

@@ -807,9 +807,15 @@ def _yaml_explicit_block_key_fields(text: str) -> set[str]:
         if match is None:
             continue
         base_indent = len(match.group(1))
+        if index < furthest_line:
+            # A nested opener's indented subtree is contained in the already-walked outer
+            # subtree: any line shallow enough to end the outer walk ends the inner one
+            # first, so rescanning is duplicated quadratic work with no new detections.
+            continue
         regions = [match.group(2) or ""]
         last_line = index
-        for offset, following in enumerate(lines[index + 1:], start=1):
+        for offset in range(1, len(lines) - index):
+            following = lines[index + offset]
             stripped = following.lstrip(" ")
             indent = len(following) - len(stripped)
             if not stripped:
@@ -1617,16 +1623,34 @@ def _render_invisible_markup_expanded(text: str, _depth: int = 0) -> str:
                                 "tr": {"tr"},
                                 "td": {"td", "th", "tr"},
                                 "th": {"td", "th", "tr"},
+                                "button": {"button"},
+                                "a": {"a"},
+                                "nobr": {"nobr"},
                             }
-                            inline_only = {
-                                "a", "b", "i", "em", "strong", "span", "u", "s", "small",
-                                "code", "font", "big", "tt", "sub", "sup", "mark", "abbr",
+                            # The tree-construction scope check scans the open-element
+                            # stack top-down: the target closes unless a special element
+                            # other than address/div/p intervenes. Inline formatting
+                            # elements never block, and neither do address/div/p — which is
+                            # why `<li hidden>secret<div><li>` still closes the hidden item
+                            # in a browser — while intervening list/table structure does.
+                            special_blocking = {
+                                "applet", "article", "aside", "blockquote", "body",
+                                "button", "caption", "center", "colgroup", "details",
+                                "embed", "fieldset", "figcaption", "figure", "footer",
+                                "form", "frame", "frameset", "h1", "h2", "h3", "h4", "h5",
+                                "h6", "head", "header", "hr", "html", "iframe", "img",
+                                "input", "li", "link", "listing", "main", "marquee",
+                                "menu", "nav", "object", "ol", "param", "plaintext",
+                                "pre", "script", "section", "select", "style", "summary",
+                                "table", "tbody", "td", "template", "textarea", "tfoot",
+                                "th", "thead", "tr", "ul", "xmp",
                             }
                             if (not inner_text.startswith("</")
                                     and tag_name in implicit_closers
                                     and inner_name.lower() in implicit_closers[tag_name]
-                                    and all(open_name in inline_only
-                                            for open_name in inner_open)):
+                                    and not any(open_name in special_blocking
+                                                and open_name != tag_name
+                                                for open_name in inner_open)):
                                 end_index = scan
                                 break
                             inner_lower = inner_name.lower()
@@ -1664,6 +1688,23 @@ def _render_invisible_markup_expanded(text: str, _depth: int = 0) -> str:
                                 inner_open.append(inner_lower)
                             scan = inner_end
                             continue
+                    elif not text[scan].isspace():
+                        # HTML tree construction foster-parents character content that
+                        # appears directly inside table structure (`table`, `tbody`,
+                        # `thead`, `tfoot`, `tr`) rather than inside a cell or caption,
+                        # and drops text inside `select` outside `option`/`optgroup` to
+                        # outside the element. Either way the bytes render outside the
+                        # hidden element, so hidden content cannot extend past them.
+                        if tag_name in ("table", "tbody", "thead", "tfoot", "tr"):
+                            if not any(open_name in ("td", "th", "caption")
+                                       for open_name in inner_open):
+                                end_index = scan
+                                break
+                        if tag_name == "select":
+                            if not any(open_name in ("option", "optgroup")
+                                       for open_name in inner_open):
+                                end_index = scan
+                                break
                     scan += 1
                 if end_index < 0:
                     break
@@ -1697,8 +1738,29 @@ def _yaml_alias_expanded(text: str) -> str:
     for match in _YAML_ANCHOR_DEFINITION.finditer(text):
         name = match.group(1)
         scalar = match.group(2) or match.group(3) or ""
-        if len(name) <= 128 and len(scalar) <= 4096:
+        if re.fullmatch(r"[>|][+-]?", scalar) or scalar.startswith(("'", '"')):
+            # A block-scalar header or quoted opener is not the anchored scalar; the
+            # dedicated forms below reconstruct the real scalar content instead.
+            scalar = ""
+        if len(name) <= 128 and len(scalar) <= 4096 and scalar:
             anchors.setdefault(name, scalar)
+    # Block-scalar anchors (`&p >-` or `&p |-` followed by an indented scalar line) decode
+    # to the indented scalar text, and double-quoted anchors join backslash-newline
+    # continuations. Both are valid spellings of the exact anchored scalar, so the alias
+    # expansion must reconstruct them rather than leaving the semantically exact key
+    # invisible.
+    block_anchor = re.compile(
+        r"&([A-Za-z0-9_-]{1,128})[ \t]+[>|][+-]?[ \t]*(?:\#[^\n]*)?\n"
+        r"(?:[ \t]*\#[^\n]*\n|[ \t]*\n)*[ \t]+([^\s,}\]&#*\n]+)")
+    for match in block_anchor.finditer(text):
+        if len(match.group(2)) <= 4096:
+            anchors.setdefault(match.group(1), match.group(2))
+    quoted_anchor = re.compile(
+        r'&([A-Za-z0-9_-]{1,128})[ \t]+"((?:[^"\\\n]|\\.|\\\n){1,4096}?)"')
+    for match in quoted_anchor.finditer(text):
+        scalar = re.sub(r"\\\n[ \t]*", "", match.group(2))
+        scalar = scalar.replace('\\"', '"').replace("\\\\", "\\")
+        anchors.setdefault(match.group(1), scalar)
     if not anchors:
         return text
     return re.sub(r"\*([A-Za-z0-9_-]+)",
@@ -1739,8 +1801,13 @@ def pilot_hits(rel: str, data: bytes) -> list[str]:
         return ["non-UTF8 bytes in a file the pilot-value gate otherwise scans"]
     text = text.removeprefix("\ufeff")
     try:
-        render_markup = (suffix not in _DATA_SUFFIXES
-                         and suffix not in _PILOT_KNOWN_BINARY_SUFFIXES)
+        # Render expansion applies only where a consumer actually renders markup:
+        # Markdown and HTML document suffixes. Every other format — data files, source
+        # files, plain text, extensionless files — is scanned raw, because erasing or
+        # joining bytes through a render model no consumer applies would hide literal
+        # pilot bytes that are physically present in the tracked tree.
+        render_markup = suffix in {".md", ".markdown", ".mdown", ".mkd",
+                                   ".html", ".htm", ".xhtml"}
         key_text, figure_text = _unicode_scan_text(text, render_markup=render_markup)
         # YAML/CSS-style backslash escape namespaces collide lexically: `\0` is a YAML control
         # escape but the prefix of a CSS hex escape in inline styles. Scanning both the expanded
@@ -1954,8 +2021,32 @@ def _post_coupling_invalidates_text(window: str, start: int, number: str,
         r"ineffective|ineffectual|rescinded|reversed|cancelled|canceled|apparently|"
         r"reportedly|allegedly|supposedly|seemingly|effectively|virtually|practically)\b|"
         r"\bnot\s+(?:final|finally|complete|completely|fully|effective|effectively)\b", re.I)
+    # Structural closure rather than grammar enumeration: any sentence carrying
+    # withdrawal vocabulary together with negation, incapacity, pendency or scheduling
+    # polarity contradicts a completed-withdrawal excuse regardless of how the English
+    # construction is arranged. This deliberately over-detects — `The withdrawal does not
+    # affect R4` invalidates too — because the gate is a custody tripwire whose documented
+    # safe direction is false positives, and enumerating grammatical reversals has an
+    # infinite tail of adjacent forms.
+    polarity_catchall = re.compile(
+        r"\b(?:never|not|no\s+longer|n['’]t\b|without|yet\s+to|fails?\s+to|failed\s+to|"
+        r"incapable|impossible|uncompleted|incomplete|ineffective|ineffectual|cannot|lacks?|devoid|"
+        r"won['’]t|will\s+not|shall\s+not|pending|scheduled|unfinalized)\b", re.I)
+    # Occurrence, completion and effectiveness of the withdrawal are a closed semantic
+    # field: every reversal construction in it negates one of these few tokens. Requiring
+    # the field token beside the polarity closes the grammatical-arrangement tail —
+    # copula-less adjectival and comma-parenthetical spellings included — while legitimate
+    # negations of anything else (`The withdrawal does not affect R4`) stay excusable.
+    occurrence_field = re.compile(
+        r"\b(?:occur\w*|happen\w*|takes?\s+(?:place|effect)|took\s+(?:place|effect)|"
+        r"taking\s+(?:place|effect)|take\s+(?:place|effect)|go\s+through|went\s+through|"
+        r"going\s+through|materializ\w*|(?:un|in)?complet\w*|(?:un)?finaliz\w*|in\s+(?:force|effect)|"
+        r"(?:force|effect)\b|\bstand(?:s|ing|ood)?\b)", re.I)
     for sentence in trailing_sentences:
         if unlabelled_nominal_qualification.search(sentence):
+            return True
+        if (withdrawal_word.search(sentence) and polarity_catchall.search(sentence)
+                and occurrence_field.search(sentence)):
             return True
         if not (label_word.search(sentence) and withdrawal_word.search(sentence)):
             continue
@@ -2026,10 +2117,10 @@ def _post_coupling_invalidates_text(window: str, start: int, number: str,
         rf"\b{escaped}\b[^.!?]*?\b(?:is|are|was|were|remains?)\b"
         rf"[^.!?]*?\bincapable\s+of\s+being\s+(?:withdrawn|retracted)\b", re.I)
     bare_continued_validity = re.compile(
-        rf"\b{escaped}\b\s+(?:holds?|stands?|applies|obtains|endures|persists)\b", re.I)
+        rf"\b{escaped}\b\s+(?:holds?|stands?|applies|obtains|endures|persists|survives?)\b", re.I)
     continued_in_force = re.compile(
         rf"\b{escaped}\b[^.!?]*?\b(?:is|are|was|were|remains?|continues?)\s+"
-        r"(?:\w+\s+){0,2}?in\s+(?:force|effect)\b", re.I)
+        r"(?:\w+\s+){0,2}?in\s+(?:[\w-]+\s+){0,3}?(?:force|effect)\b", re.I)
     actor_modal_negative = re.compile(
         rf"\b(?:can(?:not|['’]t)|could\s+not|will\s+not|shall\s+not|will\s+never|won['’]t|must\s+not|"
         rf"may\s+not|might\s+not|should\s+not|would\s+not)\b"
@@ -2586,24 +2677,29 @@ def _unify_scan_hyphens(text: str) -> str:
     return text.translate(_UNICODE_HYPHEN_TRANSLATION)
 
 
-def _retraction_scan_text(text: str) -> str:
+def _retraction_scan_text(text: str, *, render_markup: bool = True) -> str:
     """Match text with invisible format characters removed and whitespace flattened.
 
     Zero-width spaces/joiners do not change the visible published claim, but byte-exact regex
     matching treats them as a different wording. They are stripped before scanning rather
-    than allowed to split a retracted phrase.
+    than allowed to split a retracted phrase. Render expansion applies only where a consumer
+    actually renders markup; data/source/plain-text formats scan raw so pseudo-markup bytes
+    can never erase literal retracted wording that is physically present.
     """
+    rendered = (_render_invisible_markup_expanded(html.unescape(text))
+                if render_markup else html.unescape(text))
     visible = "".join(
-        ch for ch in unicodedata.normalize("NFKC", _render_invisible_markup_expanded(html.unescape(text)))
+        ch for ch in unicodedata.normalize("NFKC", rendered)
         if not _scan_invisible_character(ch))
     return re.sub(r"\s+", " ", _unify_scan_hyphens(
         _strip_emphasis_underscores(_strip_markdown_backslash_escapes(visible))))
 
 
-def as_published_hits(text: str, patterns: list[tuple[str, re.Pattern[str]]]) -> list[str]:
+def as_published_hits(text: str, patterns: list[tuple[str, re.Pattern[str]]], *,
+                      render_markup: bool = True) -> list[str]:
     """For a dated publication kept as published: a retracted wording anywhere in it must be
     answered by that retraction's number and withdrawal language in the correction it opens with."""
-    flat = _retraction_scan_text(text)
+    flat = _retraction_scan_text(text, render_markup=render_markup)
     head = flat[:AS_PUBLISHED_HEAD]
     hits: list[str] = []
     for label, pattern in patterns:
@@ -2627,7 +2723,8 @@ def retracted_patterns(text: str) -> list[tuple[str, re.Pattern[str]]]:
     return patterns
 
 
-def retracted_hits(text: str, patterns: list[tuple[str, re.Pattern[str]]]) -> list[str]:
+def retracted_hits(text: str, patterns: list[tuple[str, re.Pattern[str]]], *,
+                   render_markup: bool = True) -> list[str]:
     """Labels of retracted wordings stated in `text` with no withdrawal beside them.
 
     Whitespace is flattened first, because the published sentences wrap across lines. A match
@@ -2700,7 +2797,7 @@ def _pdf_retraction_failures(
     hits: list[str] = []
     for variant in {out.stdout, _dehyphenated_pdf_text(out.stdout),
                     _hyphen_joined_pdf_text(out.stdout)}:
-        hits.extend(retracted_hits(variant, patterns))
+        hits.extend(retracted_hits(variant, patterns, render_markup=False))
     return [f"{rel}: {hit}" for hit in sorted(set(hits))]
 
 
@@ -2752,7 +2849,10 @@ def gate_retracted_claims() -> list[str]:
         # can corrupt sentence boundaries; the extracted text layer below is the PDF scan.
         if not name.lower().endswith(".pdf"):
             scan = as_published_hits if name in as_published else retracted_hits
-            failures += [f"{name}: {hit}" for hit in scan(text, patterns)]
+            render_markup = Path(name).suffix.lower() in {
+                ".md", ".markdown", ".mdown", ".mkd", ".html", ".htm", ".xhtml"}
+            failures += [f"{name}: {hit}" for hit in scan(
+                text, patterns, render_markup=render_markup)]
     for name in sorted(name for name in tracked if name.lower().endswith(".pdf")):
         if name in contents:
             failures.extend(_pdf_retraction_failures(name, patterns))
