@@ -1846,3 +1846,35 @@ def test_d192_semantic_contract_custody_digests_cross_bind_to_governed_pins(
         if entry["path"] != "scripts/semantic_reproduction_contract.json"]
     failures = reproduction_evidence.machine_class_evidence_failures(absent, lane)
     assert any("governed contract path" in failure for failure in failures), failures
+
+def test_d193_impossible_custody_paths_are_typed_failures() -> None:
+    """NUL and surrogate custody pathnames are impossible Git tree names, not evidence."""
+    import reproduction_evidence
+    for hostile in ("input\x00impossible.py", "x\ud800y"):
+        assert not reproduction_evidence._relative_evidence_path(hostile)
+        entries = [{"path": hostile, "git_mode": "100644", "git_object_id": "0" * 40}]
+        # Typed failure (None), never an exception or an accepted impossible tree.
+        assert reproduction_evidence.reconstructed_git_tree_object_id(entries, "sha1") is None
+
+
+def test_d193_machine_evidence_rejects_nul_custody_path(
+        monkeypatch: pytest.MonkeyPatch) -> None:
+    """A NUL pathname in input custody produces typed failures, not silent acceptance."""
+    import reproduction_evidence
+    lane = reproduction_evidence.SEMANTIC_REPLICATION_LANE
+    record = _complete_lane_record(monkeypatch, lane)
+    entries = typing.cast(
+        list[dict[str, object]],
+        typing.cast(dict[str, object], record["input_custody"])["entries"])
+    entries.append({
+        "archive_mode": "0644",
+        "git_mode": "100644",
+        "git_object_id": "0" * 40,
+        "mode": "0644",
+        "object_hash_verified": True,
+        "path": "input\x00impossible.py",
+        "sha256": "8" * 64,
+        "size": 1,
+    })
+    failures = reproduction_evidence.machine_class_evidence_failures(record, lane)
+    assert failures

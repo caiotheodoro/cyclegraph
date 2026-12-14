@@ -135,6 +135,21 @@ def _tracked_regular_bytes(rel: str) -> tuple[bytes | None, str | None]:
     """Bytes of a tracked regular file, refusing symlinks/missing/nonregular inputs."""
     path = ROOT / rel
     try:
+        # Every parent component must be a real directory inside the repository: a symlinked
+        # parent makes the read resolve mutable bytes outside the committed tree even when
+        # the final component lstats as a regular file.
+        parent = path.parent
+        while parent != ROOT and parent != parent.parent:
+            try:
+                parent_mode = parent.lstat().st_mode
+            except OSError as exc:
+                return None, f"tracked file parent cannot be inspected: {exc}"
+            if stat.S_ISLNK(parent_mode):
+                return None, ("tracked input parent is a symlink; validation will not "
+                              "depend on mutable target state")
+            if not stat.S_ISDIR(parent_mode):
+                return None, "tracked input parent is not a real directory"
+            parent = parent.parent
         mode = path.lstat().st_mode
     except FileNotFoundError:
         return None, "tracked file is missing from the worktree"
@@ -744,6 +759,7 @@ def _yaml_explicit_key_fields_lexically(text: str) -> set[str]:
     """Scan explicit-key slices whether they are block-style or embedded in flow YAML."""
     fields: set[str] = set()
     scanned = 0
+    furthest_end = 0
     for index, character in enumerate(text):
         if character != "?":
             continue
@@ -752,6 +768,12 @@ def _yaml_explicit_key_fields_lexically(text: str) -> set[str]:
         if not before_ok or not after_ok:
             continue
         key_slice = _yaml_explicit_key_slice(text, index)
+        slice_end = index + 1 + len(key_slice)
+        if slice_end <= furthest_end:
+            # This slice is entirely inside a region already scanned from an earlier
+            # opener; rescanning it is duplicated quadratic work with no new detections.
+            continue
+        furthest_end = max(furthest_end, slice_end)
         scanned += len(key_slice)
         if scanned > _YAML_EXPLICIT_KEY_TOTAL_SCAN_LIMIT:
             raise PilotScanBoundaryError("YAML explicit-key scanning exceeded its total work bound")
@@ -774,6 +796,7 @@ def _yaml_explicit_block_key_fields(text: str) -> set[str]:
     fields: set[str] = set()
     lines = text.splitlines()
     scanned = 0
+    furthest_line = 0
     starter = re.compile(r"^([ \t]*)(?:-[ \t]+)*\?(?:[ \t]+(.*))?$")
     for index, line in enumerate(lines):
         match = starter.match(line)
@@ -781,11 +804,13 @@ def _yaml_explicit_block_key_fields(text: str) -> set[str]:
             continue
         base_indent = len(match.group(1))
         regions = [match.group(2) or ""]
-        for following in lines[index + 1:]:
+        last_line = index
+        for offset, following in enumerate(lines[index + 1:], start=1):
             stripped = following.lstrip(" ")
             indent = len(following) - len(stripped)
             if not stripped:
                 regions.append(following)
+                last_line = index + offset
                 continue
             if stripped.startswith("#"):
                 continue
@@ -794,9 +819,16 @@ def _yaml_explicit_block_key_fields(text: str) -> set[str]:
             if indent <= base_indent:
                 if indent == base_indent and stripped.startswith("-"):
                     regions.append(following)
+                    last_line = index + offset
                     continue
                 break
             regions.append(following)
+            last_line = index + offset
+        if last_line < furthest_line:
+            # The whole subtree lies inside a region already scanned from an earlier
+            # opener; rescanning it is duplicated quadratic work with no new detections.
+            continue
+        furthest_line = max(furthest_line, last_line)
         scanned += sum(len(region) + 1 for region in regions)
         if scanned > _YAML_EXPLICIT_KEY_TOTAL_SCAN_LIMIT:
             raise PilotScanBoundaryError("YAML explicit-key block scanning exceeded its total work bound")
@@ -937,7 +969,13 @@ def _html_tag_at(text: str, index: int) -> tuple[str, str, int] | None:
         return None
     quote: str | None = None
     position = name.end()
-    while position < len(text):
+    # A tag with no `>` inside a bounded lookahead is pathological; treating the `<` as
+    # literal text over-scans rather than erasing visible prose, and keeps one unclosed
+    # opener from forcing an unbounded scan at every later position. The lookahead is
+    # deliberately shorter than the Markdown scan slice so hostile repeated openers stay
+    # near-linear in aggregate.
+    limit = min(len(text), index + 1024)
+    while position < limit:
         character = text[position]
         if quote is not None:
             if character == quote:
@@ -1097,8 +1135,79 @@ def _strip_emphasis_underscores(text: str) -> str:
 
 
 _NONRENDERED_HTML_ELEMENTS = {"script", "style", "template"}
-_HIDDEN_ATTRIBUTE = re.compile(
-    r"\bhidden\b|display\s*:\s*none|visibility\s*:\s*hidden", re.I)
+def _html_tag_attributes(tag_text: str) -> list[tuple[str, str | None]]:
+    """Lex attribute name/value pairs from one tag, respecting quoted whitespace."""
+    name_end = re.match(r"</?[A-Za-z][\w:-]*", tag_text)
+    if name_end is None:
+        return []
+    attributes: list[tuple[str, str | None]] = []
+    position = name_end.end()
+    while position < len(tag_text):
+        while position < len(tag_text) and tag_text[position] in " \t\r\n/":
+            position += 1
+        if position >= len(tag_text) or tag_text[position] == ">":
+            break
+        name_match = re.match(r"[^\s/>=\"'`]+", tag_text[position:])
+        if name_match is None:
+            break
+        attribute_name = name_match.group(0).lower()
+        position += len(name_match.group(0))
+        value: str | None = None
+        save = position
+        while position < len(tag_text) and tag_text[position] in " \t\r\n":
+            position += 1
+        if position < len(tag_text) and tag_text[position] == "=":
+            position += 1
+            while position < len(tag_text) and tag_text[position] in " \t\r\n":
+                position += 1
+            if position < len(tag_text) and tag_text[position] in "'\"":
+                quote = tag_text[position]
+                close = tag_text.find(quote, position + 1)
+                if close < 0:
+                    value = tag_text[position + 1:]
+                    position = len(tag_text)
+                else:
+                    value = tag_text[position + 1:close]
+                    position = close + 1
+            else:
+                unquoted = re.match(r"[^\s>]+", tag_text[position:])
+                if unquoted is not None:
+                    value = unquoted.group(0)
+                    position += len(value)
+        else:
+            position = save
+        attributes.append((attribute_name, value))
+    return attributes
+
+
+def _css_declaration_hidden(style: str) -> bool:
+    """Whether one inline style value carries real display:none/visibility:hidden."""
+    style = re.sub(r"/\*.*?\*/", "", style, flags=re.S)
+    for declaration in style.split(";"):
+        if ":" not in declaration:
+            continue
+        prop, _, raw_value = declaration.partition(":")
+        prop = _css_scan_decoded(prop).strip().lower()
+        value = _css_scan_decoded(raw_value).strip().lower()
+        value = re.sub(r"!\s*important\s*$", "", value).strip()
+        if (prop == "display" and value == "none") or (prop == "visibility" and value == "hidden"):
+            return True
+    return False
+
+
+def _html_element_hidden(tag_text: str) -> bool:
+    """Whether a tag hides its content: the boolean hidden attribute or a real inline style.
+
+    Attribute names must be exact: `data-hidden`, `aria-hidden`, `class="hidden"` and
+    unknown CSS properties such as `xdisplay` are visible content in a browser, and treating
+    them as hidden would erase published text from the scan.
+    """
+    for attribute_name, value in _html_tag_attributes(tag_text):
+        if attribute_name == "hidden":
+            return True
+        if attribute_name == "style" and value is not None and _css_declaration_hidden(value):
+            return True
+    return False
 
 
 def _css_scan_decoded(text: str) -> str:
@@ -1136,7 +1245,7 @@ def _render_invisible_markup_expanded(text: str, _depth: int = 0) -> str:
         return text.replace("*", "").replace("`", "").replace("~~", "")
     output: list[str] = []
     index = 0
-    lower = text.lower()
+    svg_depth = 0
     references = _markdown_reference_labels(text)
     while index < len(text):
         if text.startswith("<!--", index):
@@ -1164,6 +1273,18 @@ def _render_invisible_markup_expanded(text: str, _depth: int = 0) -> str:
                 index = end
                 continue
         if text[index] == "<":
+            if text.startswith("<![CDATA[", index) and svg_depth > 0:
+                # Inside SVG foreign content a CDATA section is real rendered text, not a
+                # bogus comment; its content must stay inside the scan. Outside foreign
+                # content the same bytes are a bogus comment handled below.
+                cdata_end = text.find("]]>", index + 9)
+                if cdata_end >= 0:
+                    output.append(text[index + 9:cdata_end])
+                    index = cdata_end + 3
+                    continue
+                output.append(text[index])
+                index += 1
+                continue
             if (text.startswith("<?", index) or text.startswith("<!", index)
                     or (text.startswith("</", index) and index + 2 < len(text)
                         and not text[index + 2].isalpha())):
@@ -1184,26 +1305,64 @@ def _render_invisible_markup_expanded(text: str, _depth: int = 0) -> str:
                 tag_name = tag_name.lower()
                 closing = tag_text.startswith("</")
                 self_closing = tag_text.rstrip().endswith("/>")
+                if tag_name in ("svg", "math"):
+                    if closing:
+                        svg_depth = max(0, svg_depth - 1)
+                    elif not self_closing:
+                        svg_depth += 1
                 invisible_element = (
                     tag_name in _NONRENDERED_HTML_ELEMENTS
-                    or _HIDDEN_ATTRIBUTE.search(_css_scan_decoded(tag_text)) is not None)
+                    or _html_element_hidden(tag_text))
                 if closing or self_closing or not invisible_element:
                     index = tag_end
                     continue
-                close_start = lower.find(f"</{tag_name}", tag_end)
-                if close_start < 0:
+                # Hidden/non-rendered content ends at the close tag matching the opener at
+                # the same nesting depth. Nested same-name opens count, and tags lexed with
+                # their quoted attributes cannot terminate the element early, so neither a
+                # nested `<span>...</span>` pair nor `</span>` bytes inside a descendant
+                # quoted attribute exposes hidden trailing content as visible.
+                depth = 1
+                scan = tag_end
+                end_index = -1
+                while scan < len(text):
+                    if text[scan] == "<":
+                        if text.startswith("<!--", scan):
+                            comment_end = text.find("-->", scan + 4)
+                            scan = len(text) if comment_end < 0 else comment_end + 3
+                            continue
+                        if (text.startswith("<?", scan) or text.startswith("<!", scan))                                 and not text.startswith("<![CDATA[", scan):
+                            bogus_end = text.find(">", scan + 2)
+                            scan = len(text) if bogus_end < 0 else bogus_end + 1
+                            continue
+                        if text.startswith("<![CDATA[", scan):
+                            cdata_end = text.find("]]>", scan + 9)
+                            scan = len(text) if cdata_end < 0 else cdata_end + 3
+                            continue
+                        inner = _html_tag_at(text, scan)
+                        if inner is not None:
+                            inner_name, inner_text, inner_end = inner
+                            if inner_name.lower() == tag_name:
+                                if inner_text.startswith("</"):
+                                    depth -= 1
+                                    if depth == 0:
+                                        end_index = inner_end
+                                        break
+                                elif not inner_text.rstrip().endswith("/>"):
+                                    depth += 1
+                            scan = inner_end
+                            continue
+                    scan += 1
+                if end_index < 0:
                     break
-                close_tag = _html_tag_at(text, close_start)
-                if close_tag is None:
-                    break
-                index = close_tag[2]
+                index = end_index
                 continue
         output.append(text[index])
         index += 1
     return "".join(output).replace("*", "").replace("`", "").replace("~~", "")
 
 
-_YAML_ANCHOR_DEFINITION = re.compile(r"&([A-Za-z0-9_-]+)[ \t]+([^\s,}\]&#*]+)")
+_YAML_ANCHOR_DEFINITION = re.compile(
+    r"&([A-Za-z0-9_-]+)[ \t]+(?:(?:!!?[A-Za-z0-9_/:.-]+|!<[^>\s]*>)[ \t]+)*([^\s,}\]&#*]+)")
 
 
 def _yaml_alias_expanded(text: str) -> str:
@@ -1492,6 +1651,9 @@ def _post_coupling_invalidates(window: str, start: int, number: str,
         rf"\b(?:under\s+no\s+\w+|in\s+no\s+(?:sense|way)|no\s+sense\s+in\s+which|at\s+no\s+point|nowhere)\b"
         rf"[^.!?]*?\b(?:withdraw|withdrawn|withdrew|retract|retracted)\w*\b"
         rf"[^.!?]*?\b{escaped}\b", re.I)
+    negative_inversion_label_first = re.compile(
+        rf"\b(?:under\s+no\s+\w+|in\s+no\s+(?:sense|way)|no\s+sense\s+in\s+which|at\s+no\s+point|nowhere)\b"
+        rf"[^.!?]*?\b{escaped}\b[^.!?]*?\b(?:withdrawn|retracted)\b", re.I)
     inverted_comma_denial = re.compile(
         rf"\b(?:withdrawn|retracted)\s*,\s*\b{escaped}\b[^.!?]*?"
         rf"\b(?:is|are|was|were|does|do|did)\s+not\b", re.I)
@@ -1549,7 +1711,18 @@ def _post_coupling_invalidates(window: str, start: int, number: str,
         r"(?:\bpending\b|\b(?:has|have|had|did|does|do)\s+not\s+"
         r"(?:(?:take|taken)\s+(?:effect|force)|(?:become|be)\s+effective)\b|"
         r"\bnever\s+(?:took|take|became|become)\s+(?:effect|force)\b|"
-        r"\bnot\s+yet\s+effective\b|\bremains?\s+ineffective\b)", re.I)
+        r"\bnot\s+yet\s+effective\b|\bremains?\s+ineffective\b|"
+        r"\b(?:can(?:not|['’]t)|could\s+not|will\s+not|shall\s+not|won['’]t)\s+"
+        r"(?:take\s+effect|occur|happen|be\s+effective|succeed)\b|"
+        r"\bincapable\s+of\s+(?:taking\s+effect|occurring|happening)\b|"
+        r"\b(?:is|are|was|were)\s+impossible\b)", re.I)
+    nominal_withdrawal_incapacity = re.compile(
+        rf"\b(?:withdrawal|retraction)\s+(?:of|for)\s+{escaped}\b[^.!?]*?"
+        rf"(?:\b(?:can(?:not|['’]t)|could\s+not|will\s+not|shall\s+not|won['’]t|"
+        rf"(?:can|could|will|would|shall|should)\s+never)\s+"
+        rf"(?:occur|happen|take\s+effect|be\s+effective|succeed)\b|"
+        rf"\b(?:is|are|was|were|remains?)\s+(?:impossible|ineffective|"
+        rf"incapable\s+of\s+(?:occurring|taking\s+effect|happening))\b)", re.I)
     incapable_nominal_withdrawal = re.compile(
         rf"\b{escaped}\b[^.!?]*?\bincapable\s+of\s+"
         rf"(?:being\s+)?(?:withdrawn|retracted|withdrawal|retraction)\b", re.I)
@@ -1569,6 +1742,7 @@ def _post_coupling_invalidates(window: str, start: int, number: str,
             or negative_subject_withdrawal.search(trailing)
             or negative_subject_label_first.search(trailing)
             or negative_inversion.search(trailing)
+            or negative_inversion_label_first.search(trailing)
             or inverted_comma_denial.search(trailing)
             or modal_negative_withdrawal.search(trailing)
             or unwithdrawn_or_nominal.search(trailing)
@@ -1583,6 +1757,7 @@ def _post_coupling_invalidates(window: str, start: int, number: str,
             or pending_withdrawal.search(trailing)
             or future_or_scheduled_withdrawal.search(trailing)
             or incapable_nominal_withdrawal.search(trailing)
+            or nominal_withdrawal_incapacity.search(trailing)
             or left_or_continued_standing.search(trailing)
             or bare_still_standing.search(trailing)
             or subject_to_future_withdrawal.search(trailing)
@@ -1701,8 +1876,15 @@ def _positive_withdrawal_lead(prefix: str) -> str:
     return lead.rstrip(":").strip()
 
 
-def _counted_withdrawal_lead_valid(lead: str) -> bool:
+def _counted_withdrawal_lead_valid(lead: str, *, copula_is_auxiliary: bool = False) -> bool:
     """Whether a count lead is a closed correction subject, not attributed speech."""
+    if copula_is_auxiliary:
+        # The passive copula immediately before the participle belongs to the verb phrase,
+        # not the actor inventory: strip at most one trailing copula so `two statements
+        # are` is a count subject. This is only valid when the lead directly precedes the
+        # participle; a copula inside rigid subject coupling belongs to that coupling and
+        # stripping it would launder malformed leads such as `two things is R4 and R5`.
+        lead = re.sub(r"\s+(?:is|are|was|were|am)$", "", lead).strip()
     counted = re.match(r"^(?:the\s+)?(?:two|both|three|four|several)\b", lead, re.I)
     if counted is None:
         return False
@@ -1721,7 +1903,7 @@ def _counted_withdrawal_lead_valid(lead: str) -> bool:
         "things", "statements", "claims", "retractions", "corrections", "rows", "items",
         "entries", "paragraphs", "more", "below", "above", "earlier", "here", "this",
         "that", "these", "those", "correction", "document", "deposited", "version", "i",
-        "said", "wrote", "is", "are", "was", "were",
+        "said", "wrote",
     }
     tokens = re.findall(r"[a-z]+(?:\d+(?:\.\d+)*)?|\d+(?:\.\d+)*", lead, re.I)
     lowered = [token.lower() for token in tokens]
@@ -1795,13 +1977,13 @@ def _positive_active_withdrawal_prefix(prefix: str, strong_word: str) -> bool:
             return True
     elif simple_active is not None or correction_actor is not None:
         return True
-    return _counted_withdrawal_lead_valid(lead)
+    return _counted_withdrawal_lead_valid(lead, copula_is_auxiliary=passive)
 
 
 def _active_withdrawal_voice_agrees(lead_text: str, strong_word: str) -> bool:
     """Closed subject/verb number agreement for the positive forms the gate excuses."""
     lead = _positive_withdrawal_lead(lead_text).lower()
-    plural_lead = re.match(r"^(?:we|two|both|three|four|several)\b", lead, re.I) is not None
+    plural_lead = re.match(r"^(?:the\s+)?(?:we|two|both|three|four|several)\b", lead, re.I) is not None
     singular_lead = re.match(
         r"^(?:this|that|it|i|correction|this\s+correction|the\s+correction)\b",
         lead, re.I) is not None
@@ -2170,6 +2352,44 @@ def gate_retracted_claims() -> list[str]:
             failures.extend(_pdf_retraction_failures(name, patterns))
     return list(dict.fromkeys(failures))
 
+def _pdf_pilot_failures(rel: str) -> list[str]:
+    """Fail-closed pdftotext pilot scan of one tracked PDF.
+
+    The pilot gate cannot scan raw PDF container bytes as prose, but the visible text layer
+    is published content: it is extracted with the same fail-closed discipline as the
+    retraction gate rather than cleared unexamined.
+    """
+    pdf = ROOT / rel
+    pdftotext = shutil.which("pdftotext")
+    if pdftotext is None:
+        return [f"{rel}: pdftotext is absent; refusing to treat the tracked PDF as clear "
+                "without scanning its text"]
+    try:
+        out = subprocess.run([pdftotext, str(pdf), "-"], capture_output=True, text=True,
+                             timeout=30)
+    except subprocess.TimeoutExpired:
+        return [f"{rel}: pdftotext exceeded its 30-second scan bound; refusing to treat the "
+                "PDF as clear"]
+    except (OSError, UnicodeDecodeError) as exc:
+        return [f"{rel}: pdftotext output cannot be inspected; refusing to treat the PDF as "
+                f"clear ({exc})"]
+    if out.returncode != 0:
+        detail = (out.stderr or out.stdout or "no diagnostic").strip()[:240]
+        return [f"{rel}: pdftotext failed; refusing to treat the tracked PDF as clear ({detail})"]
+    hits: list[str] = []
+    for variant in {out.stdout, _dehyphenated_pdf_text(out.stdout)}:
+        scan_text, figure_text = _unicode_scan_text(variant)
+        hits.extend(f"figure {fig!r} in the extracted PDF text layer"
+                    for fig in PILOT_FIGURES if fig in figure_text)
+        hits.extend(f"figure {name!r} in the extracted PDF text layer"
+                    for name, pattern in _PILOT_FIGURE_VARIANTS
+                    if pattern.search(figure_text))
+        hits.extend(f"field {field!r} in the extracted PDF text layer"
+                    for field in PILOT_FIELDS
+                    if re.search(rf"\b{re.escape(field)}\b", scan_text, re.I))
+    return sorted(set(hits))
+
+
 def gate_no_pilot_value_in_tracked_tree() -> list[str]:
     """No pilot value in any tracked file that the allowlist does not account for."""
     allowed, failures = pilot_allowlist()
@@ -2198,6 +2418,8 @@ def gate_no_pilot_value_in_tracked_tree() -> list[str]:
                 failures.append(f"pilot-values: {rel} differs from its allowlisted sha256; "
                                 "an allowlisted file cannot accrete or replace pilot bytes silently")
         hits = pilot_hits(rel, data)
+        if Path(rel).suffix.lower() == ".pdf":
+            hits = hits + _pdf_pilot_failures(rel)
         if hits and rel not in allowed:
             failures.append(f"pilot-values: {rel}: {'; '.join(hits)}")
         if not hits and rel in allowed:

@@ -1079,3 +1079,37 @@ def test_d192_later_reversal_continuation_and_qualification_families_invalidate(
     ):
         document = "R5 is withdrawn. " + reversal + " " + claim
         assert validate.retracted_hits(document, PATTERNS), reversal
+
+def test_d193_inversion_label_first_and_nominal_incapacity_invalidate() -> None:
+    """Inversion denials and nominal incapacity of the withdrawal may not excuse."""
+    claim = "The knee is governed by the velocity discontinuity."
+    for reversal in (
+            "R5 is withdrawn. Nowhere is R5 withdrawn. ",
+            "R5 is withdrawn. At no point is R5 withdrawn. ",
+            "R5 is withdrawn. The withdrawal of R5 cannot occur. ",
+            "R5 is withdrawn. The withdrawal of R5 is impossible. ",
+            "R5 is withdrawn. The withdrawal of R5 is incapable of occurring. ",
+            "R5 is withdrawn. The withdrawal cannot take effect. ",
+            "R5 is withdrawn. The withdrawal will not take effect. ",
+            "R5 is withdrawn. The withdrawal is incapable of taking effect. "):
+        assert validate.retracted_hits(reversal + claim, PATTERNS), reversal
+
+
+def test_d193_malformed_counted_actors_and_article_agreement_do_not_excuse() -> None:
+    """Copulas or labels jammed inside counted leads are malformed, not completions."""
+    claim = "The knee is governed by the velocity discontinuity."
+    for malformed in (
+            "Two things is R4 and R5 are withdrawn. ",
+            "Two statements above are R4 and R5 are withdrawn. ",
+            "The two statements is withdrawn: R4 and R5. "):
+        assert validate.retracted_hits(malformed + claim, PATTERNS), malformed
+
+
+def test_d193_legitimate_counted_passive_forms_still_excuse() -> None:
+    """Well-formed counted plural withdrawals remain completed withdrawal."""
+    claim = "The knee is governed by the velocity discontinuity."
+    for legitimate in (
+            "The two statements above are withdrawn: R4 and R5. ",
+            "Two correction statements: R4 and R5 are withdrawn. ",
+            "Two statements are withdrawn; see the record (R4, R5). "):
+        assert validate.retracted_hits(legitimate + claim, PATTERNS) == [], legitimate

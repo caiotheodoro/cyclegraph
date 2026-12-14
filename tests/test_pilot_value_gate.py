@@ -644,3 +644,76 @@ def test_d192_yaml_alias_keys_are_scanned() -> None:
     assert any("pairs_per_s" in hit for hit in hits), hits
     plain = validate.pilot_hits("results/leak.yaml", b"farneback:\n  pairs_per_s: 3.1\n")
     assert any("pairs_per_s" in hit for hit in plain), plain
+
+def test_d193_visible_attribute_and_css_confusion_forms_stay_scanned() -> None:
+    """Attribute/CSS lookalikes that browsers render visible may not erase pilot figures."""
+    for markup in (
+            '<span data-hidden>7.568</span>',
+            '<span aria-hidden="true">7.568</span>',
+            '<span class="hidden">7.568</span>',
+            '<span data-style="display:none">7.568</span>',
+            '<span style="xdisplay:none">7.568</span>',
+            '<span style="font-family:hidden">7.568</span>'):
+        assert validate.pilot_hits("docs/X.md", markup.encode()), markup
+
+
+def test_d193_nested_and_fake_close_hidden_markup_cannot_launder_split() -> None:
+    """Nested hidden elements and quoted fake close tags may not expose hidden content."""
+    for markup in (
+            '7.<span style="display:none"><span style="display:none">x</span>junk</span>568',
+            '7.<span style="display:none"><em title="</span>">x</em></span>568',
+            '7.<span hidden>x</span>568',
+            '7.<span style="display: none !important">x</span>568'):
+        assert validate.pilot_hits("docs/X.md", markup.encode()), markup
+
+
+def test_d193_foreign_content_cdata_is_visible_text() -> None:
+    """CDATA inside SVG foreign content renders visibly and must be scanned."""
+    assert validate.pilot_hits(
+        "docs/X.md", '<svg><text><![CDATA[7.568]]></text></svg>'.encode())
+    # Outside foreign content the same bytes are a bogus comment and still may not split.
+    assert validate.pilot_hits("docs/X.md", '7.5<![CDATA[x]]>68'.encode())
+
+
+def test_d193_tagged_yaml_anchor_alias_keys_are_scanned() -> None:
+    """Valid tagged anchors such as `&p !!str pairs_per_s` decode to the exact key."""
+    assert validate.pilot_hits(
+        "results/x.yaml", b"a: &p !!str pairs_per_s\n*p: 1\n")
+    assert validate.pilot_hits("results/x.yaml", b"a: &p pairs_per_s\n*p: 1\n")
+
+
+def test_d193_tracked_regular_bytes_refuses_symlinked_parents(
+        tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    """A symlinked parent directory may not substitute mutable outside bytes."""
+    outside = tmp_path / "outside"
+    outside.mkdir()
+    target = outside / "input.json"
+    target.write_text('{"clips_probed": 12}')
+    tree = tmp_path / "tree"
+    tree.mkdir()
+    (tree / "results").symlink_to(outside)
+    monkeypatch.setattr(validate, "ROOT", tree)
+    data, error = validate._tracked_regular_bytes("results/input.json")
+    assert data is None
+    assert error is not None and "symlink" in error
+
+
+def test_d193_pdf_text_layer_is_scanned_for_pilot_figures(
+        tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    """The pilot gate scans extracted PDF text rather than clearing container bytes."""
+
+    def fake_run(argv: object, **kwargs: object) -> object:
+        class Out:
+            returncode = 0
+            stdout = "visible 7.568 text layer\n"
+            stderr = ""
+        return Out()
+
+    monkeypatch.setattr("validate.subprocess.run", fake_run)
+    monkeypatch.setattr("validate.shutil.which", lambda name: "/usr/bin/pdftotext")
+    failures = validate._pdf_pilot_failures("docs/x.pdf")
+    assert any("7.568" in failure for failure in failures)
+
+    monkeypatch.setattr("validate.shutil.which", lambda name: None)
+    absent = validate._pdf_pilot_failures("docs/x.pdf")
+    assert any("pdftotext is absent" in failure for failure in absent)

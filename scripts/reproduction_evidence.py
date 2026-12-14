@@ -936,7 +936,16 @@ def _utc_timestamp(value: Any) -> datetime | None:
 
 
 def _relative_evidence_path(value: Any) -> bool:
-    return (isinstance(value, str) and bool(value) and not value.startswith("/")
+    # NUL cannot appear in a Git tree filename (names are NUL-terminated in the
+    # serialization), and lone surrogates cannot encode to filesystem bytes; either shape
+    # is impossible committed-input custody rather than a valid path.
+    if not isinstance(value, str) or not value or "\x00" in value:
+        return False
+    try:
+        value.encode("utf-8")
+    except UnicodeEncodeError:
+        return False
+    return (not value.startswith("/")
             and all(part not in ("", ".", "..") for part in value.split("/")))
 
 
@@ -992,7 +1001,12 @@ def reconstructed_git_tree_object_id(entries: Iterable[Mapping[str, Any]], objec
         if (not isinstance(path, str) or mode not in ("100644", "100755")
                 or not _object_name(object_hex, object_format)):
             return None
-        parts = [os.fsencode(part) for part in path.split("/")]
+        if "\x00" in path:
+            return None
+        try:
+            parts = [os.fsencode(part) for part in path.split("/")]
+        except UnicodeEncodeError:
+            return None
         if any(not part or part in (b".", b"..") for part in parts):
             return None
         node = root
