@@ -1329,11 +1329,19 @@ def _validate_byte_lane_details(report: Mapping[str, Any], source: Mapping[str, 
             if command_started is not None:
                 previous_started = command_started
             command_duration = row.get("duration_seconds")
-            if (command_started is not None and _finite_nonnegative_float(command_duration)
-                    and command_started + timedelta(seconds=float(cast(int | float, command_duration)))
-                    > ended + timedelta(seconds=1.0)):
-                failures.append("machine-class evidence command duration extends beyond the lane execution span")
-                break
+            if command_started is not None and _finite_nonnegative_float(command_duration):
+                # Huge finite durations overflow timedelta conversion; a duration that
+                # large necessarily extends beyond any real lane execution span, so it is
+                # typed rejection evidence rather than an admission crash.
+                try:
+                    command_end = command_started + timedelta(
+                        seconds=float(cast(int | float, command_duration)))
+                    overflows = False
+                except OverflowError:
+                    overflows = True
+                if overflows or command_end > ended + timedelta(seconds=1.0):
+                    failures.append("machine-class evidence command duration extends beyond the lane execution span")
+                    break
     return failures
 
 

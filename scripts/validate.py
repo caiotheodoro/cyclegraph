@@ -1198,12 +1198,25 @@ def _css_declarations(style: str) -> list[tuple[str, str]]:
     style attribute is last-declaration-wins per property; callers must evaluate the final
     value of each property rather than any matching declaration.
     """
-    style = re.sub(r"/\*.*?(?:\*/|$)", "", style, flags=re.S)
+    # One tokenization pass handles comments and quoted strings together: `/*` inside a
+    # quoted string is string content, not a comment opener, and an unclosed comment
+    # extends to end-of-input as browsers tokenize it. Only `;` outside both constructs
+    # separates declarations.
     declarations: list[str] = []
     current: list[str] = []
     quote: str | None = None
     escaped = False
-    for character in style:
+    in_comment = False
+    index = 0
+    while index < len(style):
+        character = style[index]
+        if in_comment:
+            if character == "*" and index + 1 < len(style) and style[index + 1] == "/":
+                in_comment = False
+                index += 2
+            else:
+                index += 1
+            continue
         if quote is not None:
             if escaped:
                 escaped = False
@@ -1212,16 +1225,24 @@ def _css_declarations(style: str) -> list[tuple[str, str]]:
             elif character == quote:
                 quote = None
             current.append(character)
+            index += 1
+            continue
+        if character == "/" and index + 1 < len(style) and style[index + 1] == "*":
+            in_comment = True
+            index += 2
             continue
         if character in "'\"":
             quote = character
             current.append(character)
+            index += 1
             continue
         if character == ";":
             declarations.append("".join(current))
             current = []
+            index += 1
             continue
         current.append(character)
+        index += 1
     declarations.append("".join(current))
     parsed: list[tuple[str, str]] = []
     for declaration in declarations:
@@ -1519,17 +1540,18 @@ def _render_invisible_markup_expanded(text: str, _depth: int = 0) -> str:
                                         inner_open.pop()
                                     if inner_open:
                                         inner_open.pop()
-                                elif not inner_open:
+                                else:
                                     # An end tag with no matching open element inside the
                                     # hidden content belongs to an ancestor. HTML tree
-                                    # construction pops intervening inline elements at such
-                                    # an end tag, so the hidden element cannot hide text
-                                    # after it. This is a conservative approximation of the
-                                    # insertion-mode rules, and scanning the trailing bytes
-                                    # as visible is the fail-closed direction. A genuinely
-                                    # unmatched end tag that a browser would ignore (no such
-                                    # ancestor open) over-detects visible text instead, which
-                                    # is the documented residual of the lexical tripwire.
+                                    # construction pops all intervening inline elements at
+                                    # such an end tag, including unclosed descendants, so
+                                    # the hidden element cannot hide text after it. This is
+                                    # a conservative approximation of the insertion-mode
+                                    # rules, and scanning the trailing bytes as visible is
+                                    # the fail-closed direction. A genuinely unmatched end
+                                    # tag that a browser would ignore (no such ancestor
+                                    # open) over-detects visible text instead, which is the
+                                    # documented residual of the lexical tripwire.
                                     end_index = scan
                                     break
                             elif not inner_text.rstrip().endswith("/>"):
@@ -1547,7 +1569,8 @@ def _render_invisible_markup_expanded(text: str, _depth: int = 0) -> str:
 
 
 _YAML_ANCHOR_DEFINITION = re.compile(
-    r"&([A-Za-z0-9_-]+)[ \t]+(?:(?:!!?[A-Za-z0-9_/:.-]+|!<[^>\s]*>)[ \t]+)*([^\s,}\]&#*]+)")
+    r"&([A-Za-z0-9_-]+)(?:[ \t]+(?:!!?[A-Za-z0-9_/:.-]+|!<[^>\s]*>))*"
+    r"(?:[ \t]+([^\s,}\]&#*]+)|[ \t]*\n[ \t]+([^\s,}\]&#*\n]+))")
 
 
 def _yaml_alias_expanded(text: str) -> str:
@@ -1566,7 +1589,8 @@ def _yaml_alias_expanded(text: str) -> str:
                 "YAML anchor name exceeds the scanner's bounded spelling; refusing to treat "
                 "the input as clear")
     for match in _YAML_ANCHOR_DEFINITION.finditer(text):
-        name, scalar = match.group(1), match.group(2)
+        name = match.group(1)
+        scalar = match.group(2) or match.group(3) or ""
         if len(name) <= 128 and len(scalar) <= 4096:
             anchors.setdefault(name, scalar)
     if not anchors:
@@ -1919,25 +1943,39 @@ def _post_coupling_invalidates_text(window: str, start: int, number: str,
         rf"for\s+(?:withdrawal|retraction)\b))|"
         rf"\b(?:will|shall)\s+(?:soon\s+)?be\s+(?:withdrawn|retracted)\b)", re.I)
     subject_to_future_withdrawal = re.compile(
-        rf"\b{escaped}\b[^.!?]*?\bremains?\s+subject\s+to\s+"
+        rf"\b{escaped}\b[^.!?]*?\b(?:remains?|is|are|was|were|continues?|stays?)\s+subject\s+to\s+"
         rf"(?:future\s+|pending\s+)?(?:withdrawal|retraction)\b", re.I)
+    nominal_scheduled_withdrawal = re.compile(
+        rf"(?:\b(?:withdrawal|retraction)\s+(?:of|for)\s+{escaped}\b|"
+        rf"\b{escaped}(?:['’]s)?\s+(?:withdrawal|retraction)\b)[^.!?]*?"
+        rf"\b(?:is|are|was|were|remains?)\s+(?:[\w-]+\s+){{0,4}}?(?:scheduled|pending|"
+        rf"not\s+(?:yet\s+)?(?:effective|final|complete))\b", re.I)
+    direct_negative_occurrence = re.compile(
+        r"\b(?:(?:this|that|the)\s+)?(?:withdrawal|retraction)\b[^.!?]*?"
+        r"(?:\b(?:did|does|do|has|have|had)\s+(?:never\s+|not\s+)(?:occur(?:red)?|happen(?:ed)?|"
+        r"take(?:n)?\s+place|go(?:ne)?\s+through|materialize|complete)\b|"
+        r"\bnever\s+(?:did\s+)?(?:occur(?:red)?|happened|happen|took\s+place|went\s+through|materialized?)\b|"
+        r"\b(?:was|were|is|are)\s+never\s+(?:completed|effective|finalized)\b|"
+        r"\b(?:is|are|was|were|remains?|has|have|had)\s+(?:yet\s+to\s+(?:occur|happen|take\s+(?:effect|place)|be\s+(?:completed|effective))\b|"
+        r"(?:still\s+)?(?:uncompleted|incomplete|ineffective))\b|"
+        r"\b(?:is|are|was|were|remains?)\s+without\s+(?:force|effect)\b)", re.I)
     unlabelled_pending_or_ineffective = re.compile(
         r"\b(?:(?:this|that|the)\s+)?(?:withdrawal|retraction)\b[^.!?]*?"
         r"(?:\bpending\b|\b(?:has|have|had|did|does|do)\s+not\s+"
         r"(?:(?:take|taken)\s+(?:effect|force)|(?:become|be)\s+effective)\b|"
         r"\bnever\s+(?:took|take|became|become)\s+(?:effect|force)\b|"
         r"\bnot\s+yet\s+effective\b|\bremains?\s+ineffective\b|"
-        r"\b(?:can(?:not|['’]t)|could\s+not|will\s+not|shall\s+not|won['’]t)\s+(?:[\w-]+\s+){0,8}"
+        r"\b(?:can(?:not|['’]t)|could\s+not|will\s+not|shall\s+not|won['’]t)\s+[^.!?]*?"
         r"(?:take\s+effect|occur|happen|be\s+effective|be\s+carried\s+out|succeed)\b|"
-        r"\bincapable\s+(?:[\w-]+\s+){0,2}of\s+(?:[\w-]+\s+){0,2}(?:taking\s+effect|occurring|happening|completion)\b|"
-        r"\b(?:is|are|was|were|remains?)\s+(?:[\w-]+\s+){0,8}(?:impossible|without\s+effect)\b)", re.I)
+        r"\bincapable\s+(?:[\w-]+[\s,]+){0,6}of\s+(?:[\w-]+[\s,]+){0,12}(?:taking\s+effect|occurring|happening|completion)\b|"
+        r"\b(?:is|are|was|were|remains?)\s+[^.!?]*?(?:impossible|without\s+effect)\b)", re.I)
     nominal_withdrawal_incapacity = re.compile(
         rf"\b(?:withdrawal|retraction)\s+(?:of|for)\s+{escaped}\b[^.!?]*?"
         rf"(?:\b(?:can(?:not|['’]t)|could\s+not|will\s+not|shall\s+not|won['’]t|"
-        rf"(?:can|could|will|would|shall|should)\s+never)\s+(?:[\w-]+\s+){0,8}"
+        rf"(?:can|could|will|would|shall|should)\s+never)\s+[^.!?]*?"
         rf"(?:occur|happen|take\s+effect|be\s+effective|be\s+carried\s+out|succeed)\b|"
-        rf"\b(?:is|are|was|were|remains?)\s+(?:[\w-]+\s+){0,8}(?:impossible|ineffective|without\s+effect|"
-        rf"incapable\s+(?:[\w-]+\s+){0,2}of\s+(?:[\w-]+\s+){0,2}(?:occurring|taking\s+effect|happening|completion))\b)", re.I)
+        rf"\b(?:is|are|was|were|remains?)\s+[^.!?]*?(?:impossible|ineffective|without\s+effect|"
+        rf"incapable\s+(?:[\w-]+[\s,]+){0,6}of\s+(?:[\w-]+[\s,]+){0,12}(?:occurring|taking\s+effect|happening|completion))\b)", re.I)
     incapable_nominal_withdrawal = re.compile(
         rf"\b{escaped}\b[^.!?]*?\bincapable\s+of\s+"
         rf"(?:being\s+)?(?:withdrawn|retracted|withdrawal|retraction)\b", re.I)
@@ -1986,6 +2024,8 @@ def _post_coupling_invalidates_text(window: str, start: int, number: str,
             or left_or_continued_standing.search(trailing)
             or bare_still_standing.search(trailing)
             or subject_to_future_withdrawal.search(trailing)
+            or nominal_scheduled_withdrawal.search(trailing)
+            or direct_negative_occurrence.search(trailing)
             or unlabelled_pending_or_ineffective.search(trailing)
             or nominal_in_name_only.search(trailing)):
         return True

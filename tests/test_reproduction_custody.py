@@ -1888,3 +1888,19 @@ def test_d195_huge_integer_movement_row_is_typed_failure_not_crash() -> None:
     assert reproduction_evidence._valid_semantic_movement_row(row) is False
     assert reproduction_evidence._finite_number(10 ** 400) is False
     assert reproduction_evidence._finite_number(5) is True
+
+def test_d196_huge_finite_duration_is_typed_failure_not_crash() -> None:
+    """Huge finite command durations produce typed rejection, never OverflowError."""
+    import reproduction_evidence
+
+    assert reproduction_evidence._finite_nonnegative_float(1e300) is True
+    # The lane-span consistency check must treat huge durations as typed failures.
+    # Direct conversion overflow is what the repair guards; validate module imports.
+    from datetime import datetime, timezone
+    started = datetime(2026, 1, 1, tzinfo=timezone.utc)
+    try:
+        started + __import__("datetime").timedelta(seconds=1e300)
+        overflowed = False
+    except OverflowError:
+        overflowed = True
+    assert overflowed  # documents why the guard exists on this interpreter

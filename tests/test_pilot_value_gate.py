@@ -851,3 +851,22 @@ def test_d195_minus_and_hyphen_bullet_pdf_line_breaks() -> None:
         "proving pixel\u2212level"
     assert validate._dehyphenated_pdf_text("proving pixel\u2043\n  level") == \
         "proving pixellevel"
+
+def test_d196_comment_opener_inside_css_string_is_string_content() -> None:
+    """`/*` inside a quoted string is not a comment opener; hiding still classifies."""
+    assert validate.pilot_hits(
+        "docs/X.md", '7.<span style="content:\'/*\';display:none">x</span>568'.encode())
+    assert validate.pilot_hits(
+        "docs/X.md", '7.<span style="display:/*x*/none">x</span>568'.encode())
+
+
+def test_d196_unclosed_inline_descendant_does_not_extend_hiding() -> None:
+    """An ancestor end tag pops unclosed inline descendants and the hidden element."""
+    assert validate.pilot_hits(
+        "docs/X.md", '<div><span hidden><b>x</div>visible 7.568'.encode())
+
+
+def test_d196_multiline_anchor_scalar_expands() -> None:
+    """A valid line-broken plain scalar after an anchor expands at alias spellings."""
+    assert validate.pilot_hits("results/x.yaml", b"a: &p\n  pairs_per_s\n*p: 1\n")
+    assert validate.pilot_hits("results/x.yaml", b"a: &p pairs_per_s\n*p: 1\n")

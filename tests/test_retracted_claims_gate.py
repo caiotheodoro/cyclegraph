@@ -1164,3 +1164,47 @@ def test_d195_active_rescission_and_matrix_that_clause() -> None:
     # Rescission of a different label does not launder or corrupt this one.
     assert not validate.retracted_hits(
         "R5 is withdrawn. The correction rescinds the withdrawal of R4. " + claim, PATTERNS)
+
+def test_d196_scheduled_nominal_and_subject_copula_variants() -> None:
+    """Nominal scheduled forms and is/continues subject-to-future withdrawal invalidate."""
+    claim = "The knee is governed by the velocity discontinuity."
+    for reversal in (
+            "R5 is withdrawn. Withdrawal of R5 is scheduled. ",
+            "R5 is withdrawn. Withdrawal of R5 is scheduled for later. ",
+            "R5 is withdrawn. The withdrawal of R5 is scheduled. ",
+            "R5 is withdrawn. R5 withdrawal is scheduled. ",
+            "R5 is withdrawn. R5 is subject to future withdrawal. ",
+            "R5 is withdrawn. R5 continues subject to future withdrawal. "):
+        assert validate.retracted_hits(reversal + claim, PATTERNS), reversal
+
+
+def test_d196_direct_negative_occurrence_invalidation() -> None:
+    """Direct denials of occurrence invalidate a prior positive withdrawal excuse."""
+    claim = "The knee is governed by the velocity discontinuity."
+    for reversal in (
+            "R5 is withdrawn. The withdrawal did not occur. ",
+            "R5 is withdrawn. The withdrawal never happened. ",
+            "R5 is withdrawn. The withdrawal did not happen. ",
+            "R5 is withdrawn. The withdrawal never occurred. ",
+            "R5 is withdrawn. The withdrawal has not occurred. ",
+            "R5 is withdrawn. The withdrawal was never completed. ",
+            "R5 is withdrawn. The withdrawal did not go through. ",
+            "R5 is withdrawn. The retraction never happened. ",
+            "R5 is withdrawn. The retraction did not take place. ",
+            "R5 is withdrawn. The retraction is without force. ",
+            "R5 is withdrawn. The withdrawal has never occurred. ",
+            "R5 is withdrawn. The withdrawal never did occur. ",
+            "R5 is withdrawn. The withdrawal is yet to occur. ",
+            "R5 is withdrawn. The withdrawal has yet to take effect. ",
+            "R5 is withdrawn. The withdrawal remains uncompleted. ",
+            "R5 is withdrawn. The withdrawal was never finalized. ",
+            "R5 is withdrawn. The withdrawal did not materialize. "):
+        assert validate.retracted_hits(reversal + claim, PATTERNS), reversal
+
+
+def test_d196_long_adverb_chains_invalidate() -> None:
+    """Modal incapacity survives long ordinary adverb chains beyond eight words."""
+    claim = "The knee is governed by the velocity discontinuity."
+    reversal = ("R5 is withdrawn. The withdrawal of R5 cannot possibly ever under any "
+                "conceivable circumstances at all really truly occur. ")
+    assert validate.retracted_hits(reversal + claim, PATTERNS)
