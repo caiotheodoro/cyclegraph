@@ -1855,6 +1855,11 @@ def test_d193_impossible_custody_paths_are_typed_failures() -> None:
         entries = [{"path": hostile, "git_mode": "100644", "git_object_id": "0" * 40}]
         # Typed failure (None), never an exception or an accepted impossible tree.
         assert reproduction_evidence.reconstructed_git_tree_object_id(entries, "sha1") is None
+    # Linux extraction bounds: a pathname over the PATH_MAX reserve or a component over
+    # NAME_MAX cannot be opened as the extraction target on the mandated host.
+    assert not reproduction_evidence._relative_evidence_path("d/" + "a" * 4994)
+    assert not reproduction_evidence._relative_evidence_path("a" * 300)
+    assert reproduction_evidence._relative_evidence_path("scripts/validate.py")
 
 
 def test_d193_machine_evidence_rejects_nul_custody_path(

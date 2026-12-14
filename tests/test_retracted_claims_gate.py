@@ -1244,7 +1244,16 @@ def test_d196_direct_negative_occurrence_invalidation() -> None:
             "R5 is withdrawn. The withdrawal of R5 is inoperative. ",
             "R5 is withdrawn. The withdrawal is void. ",
             "R5 is withdrawn. The withdrawal couldn't occur. ",
-            "R5 is withdrawn. The withdrawal could not occur. "):
+            "R5 is withdrawn. The withdrawal could not occur. ",
+            "Several statements withdraw R5. ",
+            "Several corrections retract R5. ",
+            "Several statements: R5 is withdrawn. ",
+            "R5 is withdrawn. The withdrawal is not valid. ",
+            "R5 is withdrawn. No such withdrawal occurred. ",
+            "R5 is withdrawn. Actually it does not. ",
+            "R5 is withdrawn. Actually it is not withdrawn. ",
+            "R5 is withdrawn. It never was withdrawn. ",
+            "R5 is withdrawn. It was never withdrawn. "):
         assert validate.retracted_hits(reversal + claim, PATTERNS), reversal
 
 

@@ -7466,3 +7466,23 @@ D198 verification (`e5a2594`) failed with narrower defects in the same closure f
 
 Reversal clause: if any of these repairs is shown to reject legitimate rendered/raw content that browsers or YAML parsers treat as visible/literal, or to miss a valid spelling of hidden/erased content, the responsible mechanism is corrected in a new dated entry; this entry is never edited.
 
+
+## D200 — Entity/markup ordering, CSS comment tokenization, foreign-content hidden semantics, rawtext visibility, uncounted plurals, and Linux extraction path bounds
+
+**Date:** 2026-12-14
+
+D199 verification (`5ce0cf8`) failed with narrower defects; byte reproduction and semantic replication both passed at that head. This entry records the repairs, each with regression coverage:
+
+1. **Entity decoding order** — `&lt;span hidden&gt;` renders as literal visible text in a browser and never forms tag structure; both custody scanners now scan markup before decoding entities rather than re-tokenizing decoded bytes as live markup. Image alt bytes stay invisible formatting structure: attacker-arranged alt text cannot break the rejoined scan of surrounding prose, and a successfully rendered image shows no alt text.
+2. **CSS comments split tokens** — a comment inside a declaration produces no token in a browser, so `display:n/**/one` is two invalid idents, not `none`; comments now emit a token separator in the declaration tokenizer rather than joining surrounding bytes.
+3. **Markdown autolinks** — `<https://host/7.568>` renders as a link whose visible text is the URI itself; the URI bytes now contribute to the scan.
+4. **The boolean hidden attribute cascades** — it is user-agent `display:none`, so a valid inline display value overrides it (`<span hidden style="display:block">` is visible), and it is HTML-only semantics: SVG/MathML foreign content (`<svg hidden>`, `<math hidden>`, `<foreignObject hidden>`) renders visible because the attribute is undefined there, while genuine CSS display/visibility declarations still apply inside foreign content.
+5. **Visible rawtext/RCDATA** — `xmp`/`plaintext` rawtext and `textarea`/`title` RCDATA content is literal visible text, never live markup; `xmp`/`plaintext`/`listing` join the hidden-paragraph breakers.
+6. **`several` removed from counted withdrawal leads** — an uncounted plural cannot reconcile cardinality, so `Several statements withdraw R5` fails closed instead of excusing.
+6b. **Direct nominal/pronominal contradictions** — `The withdrawal is not valid` (valid joins the occurrence field), `No such withdrawal occurred`, a directly negated withdrawal verb (`it is not withdrawn`), and bare negative ellipses (`Actually it does not.`) invalidate a completed-withdrawal excuse.
+7. **Linux extraction path bounds** — custody paths are bounded by a conservative PATH_MAX reserve (3900 bytes) and NAME_MAX (255 bytes per component), because an admitted custody path that cannot be opened as the extraction target on the mandated host describes an impossible successful execution.
+8. **Decision-index regeneration** — D199's committed index row was stale at its own head (validation of the final tree raced the index regeneration); consistency is now verified immediately before commit.
+
+Verified non-finding: the shared-acyclic-object depth memoization claim (one lane's B4) was directly probed at multiple logical depths and traversal orders; verdicts are order-independent and consistent at equal logical expansion depths, so the memoized height propagation enforces the stated boundary and no repair was made.
+
+Reversal clause: if any repair is shown to reject legitimate browser-visible or parser-valid content, or to miss a valid concealment spelling, the responsible mechanism is corrected in a new dated entry; this entry is never edited.

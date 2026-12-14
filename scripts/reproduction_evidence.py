@@ -960,8 +960,24 @@ def _relative_evidence_path(value: Any) -> bool:
         value.encode("utf-8")
     except UnicodeEncodeError:
         return False
-    return (not value.startswith("/")
-            and all(part not in ("", ".", "..") for part in value.split("/")))
+    if value.startswith("/"):
+        return False
+    parts = value.split("/")
+    if any(part in ("", ".", "..") for part in parts):
+        return False
+    # The mandated extraction host is Linux: filesystem syscalls bound a single
+    # pathname component to NAME_MAX (255 bytes) and the assembled target pathname to
+    # PATH_MAX (4096 bytes) including the extraction-directory prefix. A custody path
+    # that cannot be opened as the extraction target describes an impossible successful
+    # execution of the custody mechanism, so the boundary is enforced here with a
+    # conservative reserve for the temporary extraction prefix rather than at write
+    # time where the failure would be silent.
+    encoded = value.encode("utf-8")
+    if len(encoded) > 3900:
+        return False
+    if any(len(part.encode("utf-8")) > 255 for part in parts):
+        return False
+    return True
 
 
 def _validate_raft_preflight(value: Any) -> list[str]:

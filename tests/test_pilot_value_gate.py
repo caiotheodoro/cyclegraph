@@ -116,6 +116,54 @@ def test_d197_repairs_close_d196_verification_findings() -> None:
     assert validate.pilot_hits("d.yaml", 'a: &p !!str >-\n  pairs_per_s\n*p: 1\n'.encode())
     assert validate.pilot_hits(
         "d.yaml", 'a: &p "pairs_\\\r\n  per_s"\r\n*p: 1\r\n'.encode())
+    # Entity-encoded pseudo-tags never form markup structure: `&lt;span hidden&gt;`
+    # renders as literal visible text in a browser.
+    assert validate.pilot_hits("docs/X.md", b"&lt;span hidden&gt;7.568&lt;/span&gt;")
+    assert validate.pilot_hits("docs/X.md", b"7&#46;568")
+    assert not validate.pilot_hits("docs/X.md", b"<span hidden>7&#46;568</span>")
+    # CSS comments split identifiers rather than joining them, so comment-split
+    # hiding declarations are invalid and the content stays visible.
+    assert validate.pilot_hits("docs/X.md", b'<span style="display:n/**/one">7.568</span>')
+    assert validate.pilot_hits("docs/X.md", b'<span style="displ/**/ay:none">7.568</span>')
+    assert validate.pilot_hits("docs/X.md", b'<span style="display:no/**/ne">7.568</span>')
+    assert not validate.pilot_hits("docs/X.md", b'<span style="display:/**/none">7.568</span>')
+    # Markdown autolinks render their URI as visible link text.
+    assert validate.pilot_hits("docs/X.md", b"<https://x/7.568>")
+    # Images are formatting structure: alt bytes cannot break or carry scan content,
+    # and the destination stays invisible.
+    assert not validate.pilot_hits("docs/X.md", b"![7.568](img.png)")
+    assert not validate.pilot_hits("docs/X.md", b"![alt](7.568.png)")
+    # The boolean hidden attribute is user-agent `display:none`: a valid inline display
+    # value overrides it in a browser, while invalid or absent display leaves it hidden.
+    assert validate.pilot_hits(
+        "docs/X.md", b'<span hidden style="display:block">7.568</span>')
+    assert not validate.pilot_hits("docs/X.md", b"<span hidden>7.568</span>")
+    assert not validate.pilot_hits(
+        "docs/X.md", b'<span hidden style="display:bogus">7.568</span>')
+    assert not validate.pilot_hits(
+        "docs/X.md", b'<span hidden style="display:none">7.568</span>')
+    # xmp/plaintext rawtext and textarea/title RCDATA content is literal visible text,
+    # never live markup, and xmp/plaintext/listing break a hidden paragraph.
+    assert validate.pilot_hits("docs/X.md", b"<xmp><span hidden>7.568</span></xmp>")
+    assert validate.pilot_hits("docs/X.md", b"<plaintext><span hidden>7.568</span>")
+    assert validate.pilot_hits(
+        "docs/X.md", b"<p hidden>secret<xmp>7.568</xmp></p>")
+    assert validate.pilot_hits(
+        "docs/X.md", b"<p hidden>secret<plaintext>7.568</plaintext></p>")
+    assert validate.pilot_hits(
+        "docs/X.md", b"<p hidden>secret<listing>7.568</listing></p>")
+    assert validate.pilot_hits(
+        "docs/X.md", b"<textarea><span hidden>7.568</span></textarea>")
+    # The boolean hidden attribute is HTML-only semantics: SVG/MathML foreign content
+    # renders visible in a browser, while real CSS display still hides inside it.
+    assert validate.pilot_hits(
+        "docs/X.md", b'<svg hidden><text x="1" y="20">7.568</text></svg>')
+    assert validate.pilot_hits("docs/X.md", b"<math hidden><mtext>7.568</mtext></math>")
+    assert validate.pilot_hits(
+        "docs/X.md",
+        b"<svg><foreignObject hidden><div>7.568</div></foreignObject></svg>")
+    assert not validate.pilot_hits(
+        "docs/X.md", b'<svg style="display:none"><text>7.568</text></svg>')
     # Rawtext script/style elements never nest: the first matching end tag closes them.
     assert validate.pilot_hits("docs/X.md", b"<script>secret<script></script>7.568</script>")
     assert validate.pilot_hits("docs/X.md", b"<style>secret<style></style>7.568</style>")

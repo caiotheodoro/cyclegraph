@@ -1219,6 +1219,13 @@ def _css_declarations(style: str) -> list[tuple[str, str]]:
         if in_comment:
             if character == "*" and index + 1 < len(style) and style[index + 1] == "/":
                 in_comment = False
+                # CSS comments produce no token of their own, which means they split
+                # identifiers rather than joining them: `n/**/one` tokenizes as two
+                # separate idents in a browser, not `none`. Emitting a token separator
+                # reproduces that behavior for the keyword grammars validated here, so
+                # comment-split hiding declarations fail the value whitelist and the
+                # content stays scanned as visible exactly as the browser renders it.
+                current.append(" ")
                 index += 2
             else:
                 index += 1
@@ -1383,15 +1390,24 @@ def _html_element_hidden_cause(tag_text: str) -> str | None:
     `visibility:hidden` parent can be overridden by a `visibility:visible` descendant while
     `display:none` and the boolean attribute cannot.
     """
+    attributes: dict[str, str | None] = {}
     for attribute_name, value in _html_tag_attributes(tag_text):
-        if attribute_name == "hidden":
-            return "attribute"
-        if attribute_name == "style" and value is not None:
-            final = _css_final_properties(value)
-            if final.get("display") == "none":
-                return "display"
-            if final.get("visibility") in ("hidden", "collapse"):
-                return "visibility"
+        attributes.setdefault(attribute_name, value)
+    final = {}
+    style_value = attributes.get("style")
+    if style_value is not None:
+        final = _css_final_properties(style_value)
+    if final.get("display") == "none":
+        return "display"
+    if final.get("visibility") in ("hidden", "collapse"):
+        return "visibility"
+    if "hidden" in attributes and "display" not in final:
+        # The boolean hidden attribute is implemented through the user-agent style
+        # layer as `display:none`, so any valid inline display value overrides it in a
+        # browser; only the absence of an inline display declaration leaves the element
+        # hidden. An invalid display declaration drops at parse time and does not
+        # override, which is exactly what the absence of a final value captures.
+        return "attribute"
     return None
 
 
@@ -1433,6 +1449,10 @@ def _render_invisible_markup_expanded(text: str, _depth: int = 0) -> str:
     """
     if _depth >= 32:
         return text.replace("*", "").replace("`", "").replace("~~", "")
+    # Markdown autolinks render as a link whose visible text is the URI itself, so
+    # `<https://host/7.568>` contributes its URI bytes to the scan rather than being
+    # consumed as an unknown HTML tag whose attribute-position bytes never render.
+    text = re.sub(r"<((?:https?|ftp)://[^\s<>]{1,2048})>", r"\1", text)
     output: list[str] = []
     index = 0
     svg_depth = 0
@@ -1453,6 +1473,12 @@ def _render_invisible_markup_expanded(text: str, _depth: int = 0) -> str:
             if close >= 0 and close + 1 < len(text) and text[close + 1] == "(":
                 end = _markdown_inline_link_end(text, close + 1)
                 if end >= 0:
+                    # Images are formatting structure rather than prose: the custody
+                    # threat is laundering through markup, and treating image syntax as
+                    # invisible rejoins the surrounding scan text, so no attacker
+                    # arrangement of alt bytes can break a visible claim or figure in
+                    # the scan. A successfully rendered image displays no alt text at
+                    # all, so this is browser-faithful for the render that matters.
                     index = end
                     continue
         elif text[index] == "[":
@@ -1543,9 +1569,32 @@ def _render_invisible_markup_expanded(text: str, _depth: int = 0) -> str:
                     elif not self_closing:
                         svg_depth += 1
                 hidden_cause = _html_element_hidden_cause(tag_text)
+                if svg_depth > 0 and hidden_cause == "attribute":
+                    # The boolean hidden attribute is defined only for HTML elements.
+                    # SVG and MathML foreign content has no such attribute semantics in
+                    # a browser — `<svg hidden>` and `<math hidden>` render visible —
+                    # while real CSS display/visibility declarations still apply inside
+                    # foreign content, so only the attribute cause is excepted.
+                    hidden_cause = None
                 invisible_element = (
                     tag_name in _NONRENDERED_HTML_ELEMENTS
                     or hidden_cause is not None)
+                if not closing and not self_closing and tag_name in (
+                        "xmp", "plaintext", "textarea", "title"):
+                    # xmp/plaintext are rawtext elements and textarea/title are RCDATA:
+                    # their content is literal character data in a browser, never live
+                    # markup, so tag-shaped bytes inside render as visible text. Copy the
+                    # raw content verbatim rather than recursively interpreting it.
+                    # plaintext never ends: everything after it is literal text.
+                    if tag_name == "plaintext":
+                        output.append(text[tag_end:])
+                        index = len(text)
+                        continue
+                    close_probe = text.lower().find(f"</{tag_name}", tag_end)
+                    end_of_content = close_probe if close_probe >= 0 else len(text)
+                    output.append(text[tag_end:end_of_content])
+                    index = end_of_content
+                    continue
                 if closing or self_closing or not invisible_element:
                     index = tag_end
                     continue
@@ -1565,7 +1614,8 @@ def _render_invisible_markup_expanded(text: str, _depth: int = 0) -> str:
                 p_breakers = {"address", "article", "aside", "blockquote", "details", "div",
                               "dl", "fieldset", "figcaption", "figure", "footer", "form",
                               "h1", "h2", "h3", "h4", "h5", "h6", "header", "hr", "main",
-                              "menu", "nav", "ol", "p", "pre", "section", "table", "ul"}
+                              "menu", "nav", "ol", "p", "pre", "section", "table", "ul",
+                              "xmp", "plaintext", "listing"}
                 while scan < len(text):
                     if text[scan] == "<":
                         if text.startswith("<!--", scan):
@@ -1803,7 +1853,11 @@ def _unicode_scan_text(text: str, *, expand_yaml_escapes: bool = True,
     # rendering consumer. JSON/YAML/CSV/TSV bytes are data, not documents a browser
     # renders: a `<span hidden>` spelling inside one string value must never erase the
     # neighboring keys from the scan, so those formats scan raw.
-    rendered = (_render_invisible_markup_expanded(html.unescape(expanded))
+    # Entity decoding follows markup scanning, never precedes it: in a browser
+    # `&lt;span hidden&gt;` renders as literal visible text and no tag structure is
+    # formed from decoded bytes, so scanning markup after unescaping would let
+    # entity-encoded pseudo-tags erase visible content from the scan.
+    rendered = (html.unescape(_render_invisible_markup_expanded(expanded))
                 if render_markup else expanded)
     unescaped = unicodedata.normalize("NFKC", rendered)
     cfless = "".join(character for character in unescaped
@@ -2070,7 +2124,7 @@ def _post_coupling_invalidates_text(window: str, start: int, number: str,
         r"\b(?:occur\w*|happen\w*|takes?\s+(?:place|effect)|took\s+(?:place|effect)|"
         r"taking\s+(?:place|effect)|take\s+(?:place|effect)|go\s+through|went\s+through|"
         r"going\s+through|materializ\w*|(?:un|in)?complet\w*|(?:un)?finaliz\w*|in\s+(?:force|effect)|"
-        r"(?:force|effectiv\w*|effect)\b|\bstand(?:s|ing|ood)?\b)", re.I)
+        r"(?:force|effectiv\w*|effect)\b|\bstand(?:s|ing|ood)?\b|\bvalid\b)", re.I)
     # Futurity and scheduling are self-sufficient contradictions of completion: a
     # withdrawal that will occur, is planned or is due has not occurred. Unlike the
     # polarity tier this needs no occurrence-field token, because scheduling vocabulary
@@ -2095,6 +2149,24 @@ def _post_coupling_invalidates_text(window: str, start: int, number: str,
         if (withdrawal_word.search(sentence)
                 and re.search(r"\b(?:has|have|had|with|of)\s+no\s+(?:effect|force)\b"
                               r"|\bno\s+(?:effect|force)\b", sentence, re.I)):
+            return True
+        # `No such withdrawal occurred` negates the existence of the withdrawal event
+        # itself; the determiner phrase is constrained enough to stand alone.
+        if re.search(r"\bno\s+such\s+(?:withdrawal|retraction)\b", sentence, re.I):
+            return True
+        # A directly negated withdrawal verb (`it is not withdrawn`) denies the
+        # withdrawal rather than merely qualifying it.
+        if re.search(r"\b(?:is|are|was|were|has|have|had|do|does|did)\s+"
+                     r"(?:not|never)\s+(?:yet\s+)?(?:withdrawn|retracted)\b"
+                     r"|\bnever\s+(?:is|are|was|were)\s+(?:withdrawn|retracted)\b",
+                     sentence, re.I):
+            return True
+        # A bare negative ellipsis whose only content is a pronoun referent and a
+        # negated auxiliary (`Actually it does not.`) can only deny the antecedent
+        # withdrawal event; anything more specific would carry content words.
+        if re.match(r"^\s*(?:actually\s+)?(?:it|this|that)\s+"
+                    r"(?:does|did|do|is|was|were|has|had|have|could|would|will|can|shall)"
+                    r"\s+(?:not|never)\s*\.?\s*$", sentence, re.I):
             return True
         referent = (withdrawal_word.search(sentence)
                     or re.match(r"\s*(?:it|this|that|these|such)\b", sentence, re.I))
@@ -2413,12 +2485,12 @@ def _counted_withdrawal_lead_valid(lead: str, *, copula_is_auxiliary: bool = Fal
         # participle; a copula inside rigid subject coupling belongs to that coupling and
         # stripping it would launder malformed leads such as `two things is R4 and R5`.
         lead = re.sub(r"\s+(?:is|are|was|were|am)$", "", lead).strip()
-    counted = re.match(r"^(?:the\s+)?(?:two|both|three|four|several)\b", lead, re.I)
+    counted = re.match(r"^(?:the\s+)?(?:two|both|three|four)\b", lead, re.I)
     if counted is None:
         return False
     if re.fullmatch(r"(?:the\s+)?both", lead, re.I):
         return True
-    if re.fullmatch(r"(?:the\s+)?(?:two|three|four|several)", lead, re.I):
+    if re.fullmatch(r"(?:the\s+)?(?:two|three|four)", lead, re.I):
         # A bare cardinal count is not a closed noun phrase: `Two R4 and R5 are withdrawn`
         # is malformed rather than a completed withdrawal of either label.
         return False
@@ -2739,7 +2811,7 @@ def _retraction_scan_text(text: str, *, render_markup: bool = True) -> str:
     actually renders markup; data/source/plain-text formats scan raw so pseudo-markup bytes
     can never erase literal retracted wording that is physically present.
     """
-    rendered = (_render_invisible_markup_expanded(html.unescape(text))
+    rendered = (html.unescape(_render_invisible_markup_expanded(text))
                 if render_markup else html.unescape(text))
     visible = "".join(
         ch for ch in unicodedata.normalize("NFKC", rendered)
