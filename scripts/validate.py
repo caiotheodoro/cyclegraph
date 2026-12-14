@@ -1079,9 +1079,45 @@ def _markdown_link_at(text: str, index: int, references: set[str]) -> tuple[str,
         return label, end
     return None
 
+def _strip_markdown_backslash_escapes(text: str) -> str:
+    """Remove backslashes before ASCII punctuation: Markdown renders the punctuation literally."""
+    return re.sub(r'\\([!"#$%&\'()*+,\-./:;<=>?@\[\]^`{|}~_])', r'\1', text)
+
+
+def _strip_emphasis_underscores(text: str) -> str:
+    """Remove underscore emphasis delimiters in flank-valid positions only.
+
+    Intra-word underscores (alphanumeric on both sides) are literal prose characters in
+    CommonMark, not emphasis, so snake_case spellings survive; delimiters in emphasis-valid
+    flanking positions are formatting rather than prose. This is a lexical approximation of
+    the delimiter rules, not a complete emphasis parser.
+    """
+    text = re.sub(r"(?<![A-Za-z0-9])_+(?=[A-Za-z0-9])", "", text)
+    return re.sub(r"(?<=[A-Za-z0-9])_+(?![A-Za-z0-9])", "", text)
+
+
 _NONRENDERED_HTML_ELEMENTS = {"script", "style", "template"}
 _HIDDEN_ATTRIBUTE = re.compile(
     r"\bhidden\b|display\s*:\s*none|visibility\s*:\s*hidden", re.I)
+
+
+def _css_scan_decoded(text: str) -> str:
+    """Inline-style scan variant with CSS comments stripped and escapes decoded.
+
+    CSS tokenization discards `/*...*/` comments and decodes backslash-hex escapes before
+    declaration matching, so `display:/**/none` and `display:\00006eone` are the hidden
+    declaration rather than distinct spellings. This is a conservative lexical variant, not
+    a CSS parser.
+    """
+    text = re.sub(r"/\*.*?\*/", "", text, flags=re.S)
+
+    def escape(match: re.Match[str]) -> str:
+        try:
+            return chr(int(match.group(1), 16))
+        except (ValueError, OverflowError):
+            return ""
+
+    return re.sub(r"\\([0-9a-fA-F]{1,6})\s?", escape, text)
 
 
 def _render_invisible_markup_expanded(text: str, _depth: int = 0) -> str:
@@ -1128,6 +1164,20 @@ def _render_invisible_markup_expanded(text: str, _depth: int = 0) -> str:
                 index = end
                 continue
         if text[index] == "<":
+            if (text.startswith("<?", index) or text.startswith("<!", index)
+                    or (text.startswith("</", index) and index + 2 < len(text)
+                        and not text[index + 2].isalpha())):
+                # Processing-instruction/declaration/CDATA-like spellings are bogus comments
+                # in HTML rendering: they contribute no visible prose. An unclosed opener is
+                # treated as literal text, matching the unclosed-comment rule, so visible
+                # prose is never erased from the scan.
+                bogus_end = text.find(">", index + 2)
+                if bogus_end >= 0:
+                    index = bogus_end + 1
+                    continue
+                output.append(text[index])
+                index += 1
+                continue
             tag = _html_tag_at(text, index)
             if tag is not None:
                 tag_name, tag_text, tag_end = tag
@@ -1136,7 +1186,7 @@ def _render_invisible_markup_expanded(text: str, _depth: int = 0) -> str:
                 self_closing = tag_text.rstrip().endswith("/>")
                 invisible_element = (
                     tag_name in _NONRENDERED_HTML_ELEMENTS
-                    or _HIDDEN_ATTRIBUTE.search(tag_text) is not None)
+                    or _HIDDEN_ATTRIBUTE.search(_css_scan_decoded(tag_text)) is not None)
                 if closing or self_closing or not invisible_element:
                     index = tag_end
                     continue
@@ -1153,16 +1203,41 @@ def _render_invisible_markup_expanded(text: str, _depth: int = 0) -> str:
     return "".join(output).replace("*", "").replace("`", "").replace("~~", "")
 
 
-def _unicode_scan_text(text: str) -> tuple[str, str]:
+_YAML_ANCHOR_DEFINITION = re.compile(r"&([A-Za-z0-9_-]+)[ \t]+([^\s,}\]&#*]+)")
+
+
+def _yaml_alias_expanded(text: str) -> str:
+    """Expand simple YAML anchor/alias scalar spellings for the conservative scan.
+
+    `a: &p pairs_per_s` followed by `*p: 1` decodes to a mapping carrying the exact key
+    `pairs_per_s`. Lexically substituting the anchored scalar at alias spellings keeps the
+    semantically exact key inside the tripwire without a complete YAML parser. Only simple
+    short unquoted scalar anchors are expanded; anchored collections, quoted scalars and
+    merge keys remain documented residual parser boundaries.
+    """
+    anchors: dict[str, str] = {}
+    for match in _YAML_ANCHOR_DEFINITION.finditer(text):
+        name, scalar = match.group(1), match.group(2)
+        if len(name) <= 128 and len(scalar) <= 4096:
+            anchors.setdefault(name, scalar)
+    if not anchors:
+        return text
+    return re.sub(r"\*([A-Za-z0-9_-]+)",
+                  lambda match: anchors.get(match.group(1), match.group(0)), text)
+
+
+def _unicode_scan_text(text: str, *, expand_yaml_escapes: bool = True) -> tuple[str, str]:
     """Conservative Unicode scan variants: invisible/control characters stripped, whitespace unified."""
+    aliased = _yaml_alias_expanded(text)
+    expanded = _yaml_escape_expanded(aliased) if expand_yaml_escapes else aliased
     unescaped = unicodedata.normalize(
         "NFKC", _render_invisible_markup_expanded(
-            html.unescape(_yaml_escape_expanded(text))))
+            html.unescape(expanded)))
     cfless = "".join(character for character in unescaped
                      if character in " \t\r\n" or not _scan_invisible_key_character(character))
     figure_source = "".join(character for character in unescaped
                             if not _scan_invisible_character(character))
-    figure_text = re.sub(r"\s+", " ", figure_source)
+    figure_text = re.sub(r"\s+", " ", _strip_emphasis_underscores(_strip_markdown_backslash_escapes(figure_source)))
     return cfless, figure_text
 
 
@@ -1179,11 +1254,17 @@ def pilot_hits(rel: str, data: bytes) -> list[str]:
         return ["non-UTF8 bytes in a file the pilot-value gate otherwise scans"]
     text = text.removeprefix("\ufeff")
     key_text, figure_text = _unicode_scan_text(text)
-    hits = [f"figure {fig!r}" for fig in PILOT_FIGURES if fig in figure_text]
+    # YAML/CSS-style backslash escape namespaces collide lexically: `\0` is a YAML control
+    # escape but the prefix of a CSS hex escape in inline styles. Scanning both the expanded
+    # and unexpanded figure variants keeps either reading inside the tripwire.
+    _, raw_figure_text = _unicode_scan_text(text, expand_yaml_escapes=False)
+    figure_texts = {figure_text, raw_figure_text}
+    hits = [f"figure {fig!r}" for fig in PILOT_FIGURES
+            if any(fig in variant for variant in figure_texts)]
     if "\x00" in text and (suffix in _DATA_SUFFIXES or suffix in _PILOT_KNOWN_BINARY_SUFFIXES):
         hits.append("raw NUL byte in structured input exceeds the scanner's parser boundary")
     hits += [f"figure {name!r}" for name, pattern in _PILOT_FIGURE_VARIANTS
-             if pattern.search(figure_text)]
+             if any(pattern.search(variant) for variant in figure_texts)]
     fields: set[str] = set()
     if suffix in _JSON_SUFFIXES:
         try:
@@ -1322,7 +1403,7 @@ def _post_coupling_invalidates(window: str, start: int, number: str,
     trailing = window[start:]
     escaped = re.escape(number)
     negated_withdrawal = re.compile(
-        rf"\b{escaped}\b[^.!?]*?\b(?:is|are|was|were|has|have|had)\b"
+        rf"\b{escaped}\b[^.!?]*?\b(?:is|are|was|were|has|have|had|remains?|continues?|stays?)\b"
         rf"[^.!?]*?\b(?:not|never|no\s+longer)\b[^.!?]*?"
         r"\b(?:been\s+)?(?:withdrawn|retracted)\b", re.I)
     if negated_withdrawal.search(trailing):
@@ -1346,7 +1427,8 @@ def _post_coupling_invalidates(window: str, start: int, number: str,
     nominal_negative = re.compile(
         r"\b(?:not|never|no|false|incorrect|wrong|untrue|invalid|partial|incomplete|"
         r"provisional|tentative|temporary|conditional|omit|omits|omitted|fail|fails|failed|"
-        r"decline|declines|declined|refuse|refuses|refused|absent|missing|ineffective|ineffectual|void|nominal)\b", re.I)
+        r"decline|declines|declined|refuse|refuses|refused|absent|missing|ineffective|ineffectual|void|nominal)\b|"
+        r"\bin\s+name\s+only\b", re.I)
     unlabelled_nominal_qualification = re.compile(
         r"\b(?:this|that|the)\s+(?:withdrawal|retraction)\b[^.!?]*?"
         r"(?:\b(?:partial|incomplete|provisional|tentative|temporary|conditional|"
@@ -1356,9 +1438,10 @@ def _post_coupling_invalidates(window: str, start: int, number: str,
     direct_withdrawal_qualification = re.compile(
         r"\b(?:partial|partially|incomplete|incompletely|provisional|provisionally|"
         r"tentative|tentatively|temporary|temporarily|conditional|nominal|nominally|"
+        r"partly|partially\s+or\s+in\s+part|essentially|in\s+part|barely|scarcely|hardly|"
         r"ineffective|ineffectual|rescinded|reversed|cancelled|canceled|apparently|"
         r"reportedly|allegedly|supposedly|seemingly|effectively|virtually|practically)\b|"
-        r"\bnot\s+(?:final|finally|complete|completely|effective|effectively)\b", re.I)
+        r"\bnot\s+(?:final|finally|complete|completely|fully|effective|effectively)\b", re.I)
     for sentence in trailing_sentences:
         if unlabelled_nominal_qualification.search(sentence):
             return True
@@ -1401,10 +1484,17 @@ def _post_coupling_invalidates(window: str, start: int, number: str,
         rf"\b(?:nobody|none|no\s+(?:one|correction|part|reading|sense|way))\b"
         rf"[^.!?]*?\b(?:withdraw|withdrawn|withdrew|retract|retracted)\w*\b"
         rf"[^.!?]*?\b{escaped}\b", re.I)
+    negative_subject_label_first = re.compile(
+        rf"\b(?:nobody|none|no\s+(?:one|correction|part|reading|sense|way))\b"
+        rf"[^.!?]*?\b{escaped}\b[^.!?]*?"
+        rf"\b(?:is|are|was|were)(?:\s+not)?\s+(?:withdrawn|retracted)\b", re.I)
     negative_inversion = re.compile(
         rf"\b(?:under\s+no\s+\w+|in\s+no\s+(?:sense|way)|no\s+sense\s+in\s+which|at\s+no\s+point|nowhere)\b"
         rf"[^.!?]*?\b(?:withdraw|withdrawn|withdrew|retract|retracted)\w*\b"
         rf"[^.!?]*?\b{escaped}\b", re.I)
+    inverted_comma_denial = re.compile(
+        rf"\b(?:withdrawn|retracted)\s*,\s*\b{escaped}\b[^.!?]*?"
+        rf"\b(?:is|are|was|were|does|do|did)\s+not\b", re.I)
     modal_negative_withdrawal = re.compile(
         rf"\b{escaped}\b[^.!?]*?"
         rf"\b(?:can(?:not|['’]t)|could\s+not|will\s+not|shall\s+not|will\s+never|shall\s+never|won['’]t|"
@@ -1453,7 +1543,7 @@ def _post_coupling_invalidates(window: str, start: int, number: str,
         rf"\b(?:will|shall)\s+(?:soon\s+)?be\s+(?:withdrawn|retracted)\b)", re.I)
     subject_to_future_withdrawal = re.compile(
         rf"\b{escaped}\b[^.!?]*?\bremains?\s+subject\s+to\s+"
-        rf"(?:withdrawal|retraction)\b", re.I)
+        rf"(?:future\s+|pending\s+)?(?:withdrawal|retraction)\b", re.I)
     unlabelled_pending_or_ineffective = re.compile(
         r"\b(?:(?:this|that|the)\s+)?(?:withdrawal|retraction)\b[^.!?]*?"
         r"(?:\bpending\b|\b(?:has|have|had|did|does|do)\s+not\s+"
@@ -1464,8 +1554,10 @@ def _post_coupling_invalidates(window: str, start: int, number: str,
         rf"\b{escaped}\b[^.!?]*?\bincapable\s+of\s+"
         rf"(?:being\s+)?(?:withdrawn|retracted|withdrawal|retraction)\b", re.I)
     left_or_continued_standing = re.compile(
-        rf"\b{escaped}\b[^.!?]*?\b(?:is|are|was|were|remains?)\s+"
-        rf"(?:left\s+)?standing\b", re.I)
+        rf"\b{escaped}\b[^.!?]*?\b(?:is|are|was|were|remains?|continues?|stays?)\s+"
+        rf"(?:left\s+|still\s+)?standing\b", re.I)
+    bare_still_standing = re.compile(
+        rf"\b{escaped}\s+(?:still\s+)?standing\b", re.I)
     nominal_in_name_only = re.compile(
         rf"\b(?:withdrawal|retraction)\s+(?:of|for)\s+{escaped}\b[^.!?]*?"
         r"(?:\bin[-\s]name[-\s]only\b|\bnominal\b)", re.I)
@@ -1475,7 +1567,9 @@ def _post_coupling_invalidates(window: str, start: int, number: str,
             or failure_to_withdraw.search(trailing)
             or never_withdraw.search(trailing)
             or negative_subject_withdrawal.search(trailing)
+            or negative_subject_label_first.search(trailing)
             or negative_inversion.search(trailing)
+            or inverted_comma_denial.search(trailing)
             or modal_negative_withdrawal.search(trailing)
             or unwithdrawn_or_nominal.search(trailing)
             or incapable_of_withdrawal.search(trailing)
@@ -1490,6 +1584,7 @@ def _post_coupling_invalidates(window: str, start: int, number: str,
             or future_or_scheduled_withdrawal.search(trailing)
             or incapable_nominal_withdrawal.search(trailing)
             or left_or_continued_standing.search(trailing)
+            or bare_still_standing.search(trailing)
             or subject_to_future_withdrawal.search(trailing)
             or unlabelled_pending_or_ineffective.search(trailing)
             or nominal_in_name_only.search(trailing)):
@@ -1611,8 +1706,12 @@ def _counted_withdrawal_lead_valid(lead: str) -> bool:
     counted = re.match(r"^(?:the\s+)?(?:two|both|three|four|several)\b", lead, re.I)
     if counted is None:
         return False
-    if re.fullmatch(r"(?:the\s+)?(?:two|both|three|four|several)", lead, re.I):
+    if re.fullmatch(r"(?:the\s+)?both", lead, re.I):
         return True
+    if re.fullmatch(r"(?:the\s+)?(?:two|three|four|several)", lead, re.I):
+        # A bare cardinal count is not a closed noun phrase: `Two R4 and R5 are withdrawn`
+        # is malformed rather than a completed withdrawal of either label.
+        return False
     if not re.search(
             r"\b(?:things|statements|claims|retractions|corrections|rows|items|entries|paragraphs)\b",
             lead, re.I):
@@ -1636,6 +1735,12 @@ def _counted_withdrawal_lead_valid(lead: str) -> bool:
     }
     noun_positions = [index for index, token in enumerate(lowered) if token in content_nouns]
     if any(second - first == 1 for first, second in zip(noun_positions, noun_positions[1:])):
+        return False
+    if re.search(
+            r"\b(?:things|statements|claims|retractions|corrections|rows|items|entries|paragraphs)"
+            r"\s+(?:correction|document|version)\b", lead, re.I):
+        # `Two statements correction:` inverts the head-noun order of a count noun phrase;
+        # `two correction statements` remains the legitimate reading.
         return False
     speech = list(re.finditer(
         r"\b(?:say|says|said|report|reports|reported|claim|claimed|assert|asserts|asserted|"
@@ -1681,8 +1786,7 @@ def _positive_active_withdrawal_prefix(prefix: str, strong_word: str) -> bool:
     simple_active = re.fullmatch(
         rf"(?:this|that|it|we|i){adverb}", lead, re.I)
     simple_passive = re.fullmatch(
-        rf"(?:this\s+(?:is|was)|that\s+(?:is|was)|it\s+(?:is|was)|"
-        rf"we\s+(?:are|were)|i\s+(?:am|was)){adverb}", lead, re.I)
+        rf"(?:this\s+(?:is|was)|that\s+(?:is|was)|i\s+(?:am|was)){adverb}", lead, re.I)
     correction_actor = re.fullmatch(
         rf"(?:this|the)\s+correction{adverb}",
         lead, re.I)
@@ -1913,9 +2017,9 @@ def _retraction_scan_text(text: str) -> str:
     than allowed to split a retracted phrase.
     """
     visible = "".join(
-        ch for ch in _render_invisible_markup_expanded(html.unescape(text))
+        ch for ch in unicodedata.normalize("NFKC", _render_invisible_markup_expanded(html.unescape(text)))
         if not _scan_invisible_character(ch))
-    return re.sub(r"\s+", " ", visible)
+    return re.sub(r"\s+", " ", _strip_emphasis_underscores(_strip_markdown_backslash_escapes(visible)))
 
 
 def as_published_hits(text: str, patterns: list[tuple[str, re.Pattern[str]]]) -> list[str]:

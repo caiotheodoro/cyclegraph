@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import hashlib
+import typing
 import copy
 import json
 import re
@@ -457,3 +458,52 @@ def test_probe_scalar_and_schema_position_subclasses_are_not_exact_values() -> N
     entry = copy.deepcopy(next(iter(contract["probes"].values())))
     entry["output_descriptors"] = HostileList(entry["output_descriptors"])
     assert probes.probe_entry_shape_failures({"probe": entry})
+
+
+def test_d192_probe_entry_keys_and_digests_require_exact_builtin_str() -> None:
+    """Subclassed keys or digest strings may not launder exact probe custody."""
+    import canonical_numeric_probes as cnp
+
+    entry = {
+        "input_bytes": 1,
+        "input_schema": {},
+        "input_sha256": "a" * 64,
+        "output_bytes": 1,
+        "output_descriptors": [{
+            "dtype": "float32", "endianness": "little", "memory_order": "C",
+            "nan_rule": "exact IEEE-754 bit patterns; NaN payload bits are preserved",
+            "shape": [1],
+        }],
+        "output_sha256": "b" * 64,
+    }
+    assert cnp.probe_entry_shape_failures({"p": dict(entry)}) == []
+
+    class LaunderingKey(str):
+        def __eq__(self, other: object) -> bool:
+            return True
+
+        def __ne__(self, other: object) -> bool:
+            return False
+
+        def __hash__(self) -> int:
+            return str.__hash__(self)
+
+    laundered = {LaunderingKey("input_bytes_UNEXPECTED"): 1,
+                 **{key: value for key, value in entry.items() if key != "input_bytes"}}
+    assert cnp.probe_entry_shape_failures({"p": laundered})
+
+    class SubclassedString(str):
+        pass
+
+    subclassed_digest = dict(entry)
+    subclassed_digest["input_sha256"] = SubclassedString("a" * 64)
+    assert cnp.probe_entry_shape_failures({"p": subclassed_digest})
+
+    subclassed_descriptor_key = dict(entry)
+    subclassed_descriptor_key["output_descriptors"] = [{
+        LaunderingKey("dtype_UNEXPECTED"): "float32",
+        **{key: value for key, value in
+           typing.cast(list[dict[str, object]], entry["output_descriptors"])[0].items()
+           if key != "dtype"},
+    }]
+    assert cnp.probe_entry_shape_failures({"p": subclassed_descriptor_key})

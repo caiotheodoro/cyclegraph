@@ -1020,3 +1020,62 @@ def test_d191_left_standing_and_applicable_reverse_withdrawal() -> None:
     claim = "The knee is governed by the velocity discontinuity."
     for reversal in ("R5 is left standing.", "R5 remains standing.", "R5 is applicable."):
         assert validate.retracted_hits("R5 is withdrawn. " + reversal + " " + claim, PATTERNS)
+
+
+def test_d192_nfkc_ligature_retraction_spellings_are_scanned() -> None:
+    assert validate.retracted_hits("the gain falls o\ufb00 a cliff", PATTERNS)
+    assert validate.retracted_hits("the gain falls off a cliff", PATTERNS)
+    assert not validate.retracted_hits(
+        "R1 is withdrawn. the gain falls o\ufb00 a cliff", PATTERNS)
+
+
+def test_d192_underscore_emphasis_does_not_hide_retracted_claims() -> None:
+    assert validate.retracted_hits(
+        "The knee is governed by the _velocity discontinuity_.", PATTERNS)
+    assert not validate.retracted_hits(
+        "R5 is withdrawn. The knee is governed by the _velocity discontinuity_.", PATTERNS)
+
+
+def test_d192_ambiguous_passive_pronoun_leads_are_not_completed_withdrawals() -> None:
+    claim = "The knee is governed by the velocity discontinuity."
+    for wording in (
+            "The correction is complete. It is withdrawn: R5.",
+            "The authors speak. We are withdrawn (R5).",
+    ):
+        assert validate.retracted_hits(wording + " " + claim, PATTERNS), wording
+    assert not validate.retracted_hits("That is withdrawn (R5). " + claim, PATTERNS)
+    assert not validate.retracted_hits("I am withdrawn (R5). " + claim, PATTERNS)
+
+
+def test_d192_malformed_counted_actor_spelling_is_not_completed_withdrawal() -> None:
+    claim = "The knee is governed by the velocity discontinuity."
+    for wording in (
+            "Two R4 and R5 are withdrawn.",
+            "Two statements correction: R4 and R5 are withdrawn.",
+    ):
+        assert validate.retracted_hits(wording + " " + claim, PATTERNS), wording
+    assert not validate.retracted_hits(
+        "Two statements are withdrawn: R4 and R5. " + claim, PATTERNS)
+    assert not validate.retracted_hits(
+        "Two correction statements: R4 and R5 are withdrawn. " + claim, PATTERNS)
+    assert not validate.retracted_hits("Both R4 and R5 are withdrawn. " + claim, PATTERNS)
+
+
+def test_d192_later_reversal_continuation_and_qualification_families_invalidate() -> None:
+    claim = "The knee is governed by the velocity discontinuity."
+    for reversal in (
+            "R5 remains not yet withdrawn.",
+            "R5 continues not withdrawn.",
+            "No part of R5 is withdrawn.",
+            "Withdrawn, R5 is not.",
+            "R5 is partly withdrawn.",
+            "R5 is withdrawn in part.",
+            "R5 is essentially withdrawn.",
+            "R5 withdrawal is in name only.",
+            "R5's withdrawal is in name only.",
+            "R5 remains subject to future withdrawal.",
+            "R5 continues standing.",
+            "R5 is still standing.",
+    ):
+        document = "R5 is withdrawn. " + reversal + " " + claim
+        assert validate.retracted_hits(document, PATTERNS), reversal

@@ -603,3 +603,44 @@ def test_d191_yaml_flow_sequence_explicit_keys_are_scanned() -> None:
 
 def test_d191_unclosed_markdown_comment_does_not_erase_visible_figure() -> None:
     assert validate.pilot_hits("x.md", b"prefix <!-- broken 7.568 visible tail") == ["figure '7.568'"]
+
+
+def test_d192_bogus_comment_and_cdata_spellings_do_not_hide_figures() -> None:
+    """HTML processing-instruction/declaration/CDATA-like forms contribute no visible prose."""
+    for spelling in (
+            b"7.5<?x?>68",
+            b"7.5<!A>68",
+            b"7.5<![CDATA[x]]>68",
+            b"7.5<?xml version='1.0'?>68",
+    ):
+        hits = validate.pilot_hits("docs/leak.md", spelling)
+        assert any("7.568" in hit for hit in hits), (spelling, hits)
+
+
+def test_d192_underscore_emphasis_does_not_split_figures_but_snake_case_survives() -> None:
+    hits = validate.pilot_hits("docs/leak.md", b"7._568_")
+    assert any("7.568" in hit for hit in hits), hits
+    # Intra-word underscores are literal prose characters, not emphasis: no joining occurs.
+    assert not validate.pilot_hits("docs/leak.md", b"the figure is 7._5_68.")
+    assert not validate.pilot_hits("docs/leak.md", b"value_7.5 suffix_68")
+    yaml_hits = validate.pilot_hits("results/leak.yaml", "pairs_per\u200b_s: 1\n".encode())
+    assert any("pairs_per_s" in hit for hit in yaml_hits), yaml_hits
+
+
+def test_d192_inline_css_comments_and_escapes_do_not_launder_hidden_content() -> None:
+    for style in (
+            "display:/**/none",
+            "display /*x*/ : /*y*/ none",
+            "display:\\00006eone",
+            "display:none",
+    ):
+        leak = f'7.<span style="{style}">junk</span>568 pairs/s'.encode()
+        hits = validate.pilot_hits("docs/leak.md", leak)
+        assert any("7.568" in hit for hit in hits), (style, hits)
+
+
+def test_d192_yaml_alias_keys_are_scanned() -> None:
+    hits = validate.pilot_hits("results/leak.yaml", b"a: &p pairs_per_s\n*p: 1\n")
+    assert any("pairs_per_s" in hit for hit in hits), hits
+    plain = validate.pilot_hits("results/leak.yaml", b"farneback:\n  pairs_per_s: 3.1\n")
+    assert any("pairs_per_s" in hit for hit in plain), plain

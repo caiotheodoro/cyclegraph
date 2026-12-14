@@ -586,6 +586,12 @@ def _complete_lane_record(monkeypatch: pytest.MonkeyPatch, lane: str) -> dict[st
     for custody_path in custody_paths:
         object_id = (_MachineEvidenceSource.entries.get(custody_path, {}).get("object_id")
                      or "7" * 40)
+        entry_sha256 = {
+            "scripts/semantic_reproduction_contract.json":
+                reproduction_evidence.SEMANTIC_CONTRACT_SHA256,
+            "scripts/canonical_numeric_probe_contract.json":
+                reproduction_evidence.CANONICAL_NUMERIC_PROBE_CONTRACT_SHA256,
+        }.get(custody_path, "8" * 64)
         custody_entries.append({
             "archive_mode": "0644",
             "git_mode": "100644",
@@ -593,7 +599,7 @@ def _complete_lane_record(monkeypatch: pytest.MonkeyPatch, lane: str) -> dict[st
             "mode": "0644",
             "object_hash_verified": True,
             "path": custody_path,
-            "sha256": "8" * 64,
+            "sha256": entry_sha256,
             "size": 1,
         })
     entries = custody_entries
@@ -1810,3 +1816,33 @@ def test_d191_command_log_custody_rejects_cross_row_collisions_and_impossible_em
     second["stdout_log"] = {"bytes": 1, "path": "stdout.log", "sha256": "a" * 64}
     assert reproduction_evidence._validate_command_rows([row, second]) == [
         "machine-class evidence command log custody is internally inconsistent"]
+
+
+def test_d192_semantic_contract_custody_digests_cross_bind_to_governed_pins(
+        monkeypatch: pytest.MonkeyPatch) -> None:
+    """Input custody may not record different contract bytes than the asserted pins."""
+    import reproduction_evidence
+
+    lane = reproduction_evidence.SEMANTIC_REPLICATION_LANE
+    positive = _complete_lane_record(monkeypatch, lane)
+    assert reproduction_evidence.machine_class_evidence_failures(positive, lane) == []
+
+    for path in ("scripts/semantic_reproduction_contract.json",
+                 "scripts/canonical_numeric_probe_contract.json"):
+        mutated = _complete_lane_record(monkeypatch, lane)
+        mutated_entries = typing.cast(
+            list[dict[str, object]],
+            typing.cast(dict[str, object], mutated["input_custody"])["entries"])
+        for entry in mutated_entries:
+            if entry["path"] == path:
+                entry["sha256"] = "8" * 64
+        failures = reproduction_evidence.machine_class_evidence_failures(mutated, lane)
+        assert any("contract digest" in failure for failure in failures), (path, failures)
+
+    absent = _complete_lane_record(monkeypatch, lane)
+    absent_custody = typing.cast(dict[str, object], absent["input_custody"])
+    absent_custody["entries"] = [
+        entry for entry in typing.cast(list[dict[str, object]], absent_custody["entries"])
+        if entry["path"] != "scripts/semantic_reproduction_contract.json"]
+    failures = reproduction_evidence.machine_class_evidence_failures(absent, lane)
+    assert any("governed contract path" in failure for failure in failures), failures

@@ -34,7 +34,8 @@ from canonical_numeric_probes import (
     exact_probe_json_equal,
     probe_entry_shape_failures,
 )
-from compare_flow_gain_semantic import SEMANTIC_CONTRACT_SHA256, load_semantic_contract
+from compare_flow_gain_semantic import SEMANTIC_CONTRACT_SHA256 as SEMANTIC_CONTRACT_SHA256
+from compare_flow_gain_semantic import load_semantic_contract
 from canonical_numeric_runtime import (
     CANONICAL_CONTAINER,
     CANONICAL_CONTRACT,
@@ -1428,6 +1429,45 @@ def _semantic_contract_rule(contract: Mapping[str, Any], artifact_path: str, jso
     return default if isinstance(default, Mapping) else None
 
 
+def _validate_semantic_contract_custody_binding(report: Mapping[str, Any]) -> list[str]:
+    """Cross-bind governed contract custody-entry digests to the asserted contract pins.
+
+    Input custody and contract provenance are validated separately; this closes the seam where
+    a record simultaneously asserts the governed digest and records different committed-input
+    bytes at the contract's own path. Missing or malformed objects are reported by the shape
+    validators, so this check stays quiet unless the shapes are present.
+    """
+    custody = report.get("input_custody")
+    if not isinstance(custody, dict) or not isinstance(custody.get("entries"), list):
+        return []
+    digests: dict[str, Any] = {}
+    for entry in custody["entries"]:
+        if isinstance(entry, dict) and type(entry.get("path")) is str:
+            digests[entry["path"]] = entry.get("sha256")
+    torch_preflight = report.get("torch_preflight")
+    canonical = (torch_preflight.get("contract_sha256")
+                 if isinstance(torch_preflight, dict) else None)
+    pairs = (
+        ("scripts/semantic_reproduction_contract.json",
+         report.get("contract_sha256"), SEMANTIC_CONTRACT_SHA256),
+        ("scripts/canonical_numeric_probe_contract.json",
+         canonical, CANONICAL_NUMERIC_PROBE_CONTRACT_SHA256),
+    )
+    failures: list[str] = []
+    for path, asserted, pin in pairs:
+        if asserted != pin:
+            continue
+        recorded = digests.get(path)
+        if recorded is None:
+            failures.append(
+                "machine-class evidence semantic input custody lacks the governed contract path")
+        elif recorded != pin:
+            failures.append(
+                "machine-class evidence semantic input custody contract digest "
+                "disagrees with the asserted governed pin")
+    return failures
+
+
 def _validate_semantic_lane_details(report: Mapping[str, Any], source: Mapping[str, Any]) -> list[str]:
     failures: list[str] = []
     if not _sha256_hex(report.get("contract_sha256")):
@@ -1441,6 +1481,7 @@ def _validate_semantic_lane_details(report: Mapping[str, Any], source: Mapping[s
     failures.extend(_validate_input_tree_status(report.get("input_tree_status"), SEMANTIC_REPLICATION_LANE))
     failures.extend(_validate_raft_preflight(report.get("raft_checkpoint_preflight")))
     failures.extend(_validate_input_custody(report.get("input_custody"), source))
+    failures.extend(_validate_semantic_contract_custody_binding(report))
 
     torch_preflight = report.get("torch_preflight")
     torch_keys = {

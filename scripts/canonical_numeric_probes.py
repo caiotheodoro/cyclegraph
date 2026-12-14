@@ -677,7 +677,7 @@ def compare_probe_entries(
 
 
 def _sha256_hex(value: object) -> bool:
-    return (isinstance(value, str) and len(value) == 64
+    return (type(value) is str and len(value) == 64
             and all(character in "0123456789abcdef" for character in value))
 
 
@@ -716,7 +716,9 @@ def probe_entry_shape_failures(
         if type(name) is not str or not name:
             failures.append(f"{source} probe entry name is absent or not a string")
             continue
-        if type(entry) is not dict or set(entry) != PROBE_ENTRY_KEYS:
+        if (type(entry) is not dict
+                or not all(type(key) is str for key in entry)
+                or set(entry) != PROBE_ENTRY_KEYS):
             failures.append(f"{label} does not have the exact declared key set")
             continue
         for key in ("input_bytes", "output_bytes"):
@@ -735,7 +737,9 @@ def probe_entry_shape_failures(
             continue
         for index, descriptor in enumerate(descriptors):
             descriptor_label = f"{label} output descriptor {index}"
-            if type(descriptor) is not dict or set(descriptor) != PROBE_OUTPUT_DESCRIPTOR_KEYS:
+            if (type(descriptor) is not dict
+                    or not all(type(key) is str for key in descriptor)
+                    or set(descriptor) != PROBE_OUTPUT_DESCRIPTOR_KEYS):
                 failures.append(f"{descriptor_label} does not have the exact declared key set")
                 continue
             for key in ("dtype", "endianness", "memory_order", "nan_rule"):

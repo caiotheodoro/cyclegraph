@@ -242,6 +242,12 @@ def _fake_semantic_driver(monkeypatch: pytest.MonkeyPatch) -> list[list[str]]:
         for custody_path in sorted(committed):
             expected = committed[custody_path]
             executable = expected["mode"] == "100755"
+            governed_digests = {
+                "scripts/semantic_reproduction_contract.json":
+                    reproduction_evidence.SEMANTIC_CONTRACT_SHA256,
+                "scripts/canonical_numeric_probe_contract.json":
+                    reproduction_evidence.CANONICAL_NUMERIC_PROBE_CONTRACT_SHA256,
+            }
             entries.append({
                 "archive_mode": "0755" if executable else "0644",
                 "git_mode": expected["mode"],
@@ -249,7 +255,7 @@ def _fake_semantic_driver(monkeypatch: pytest.MonkeyPatch) -> list[list[str]]:
                 "mode": "0755" if executable else "0644",
                 "object_hash_verified": True,
                 "path": custody_path,
-                "sha256": "8" * 64,
+                "sha256": governed_digests.get(custody_path, "8" * 64),
                 "size": 1,
             })
         manifest = hashlib.sha256(
