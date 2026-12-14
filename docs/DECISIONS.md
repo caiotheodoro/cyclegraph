@@ -7451,7 +7451,7 @@ Withdrawal contradiction closure becomes structural rather than enumerative with
 
 ## D199 — Render-scope forwarding, rawtext elements, void elements, depth-aware visibility overrides, tagged/CRLF YAML anchors, and direct nullity/futurity reversal closure
 
-**Date:** 2026-12-14
+2026-12-14. **Engineering/evidence-custody correction before any comparator measurement, corpus access, licence acceptance, endpoint spend or new scientific outcome.** No frozen pre-registration text, historical measured value, tolerance, seed, artifact byte, paper source, retraction entry, owner decision or exposure claim is edited or created.
 
 D198 verification (`e5a2594`) failed with narrower defects in the same closure families. This entry records the repairs, each with regression coverage in `tests/test_pilot_value_gate.py` and `tests/test_retracted_claims_gate.py`:
 
@@ -7469,7 +7469,7 @@ Reversal clause: if any of these repairs is shown to reject legitimate rendered/
 
 ## D200 — Entity/markup ordering, CSS comment tokenization, foreign-content hidden semantics, rawtext visibility, uncounted plurals, and Linux extraction path bounds
 
-**Date:** 2026-12-14
+2026-12-14. **Engineering/evidence-custody correction before any comparator measurement, corpus access, licence acceptance, endpoint spend or new scientific outcome.** No frozen pre-registration text, historical measured value, tolerance, seed, artifact byte, paper source, retraction entry, owner decision or exposure claim is edited or created.
 
 D199 verification (`5ce0cf8`) failed with narrower defects; byte reproduction and semantic replication both passed at that head. This entry records the repairs, each with regression coverage:
 
@@ -7484,5 +7484,21 @@ D199 verification (`5ce0cf8`) failed with narrower defects; byte reproduction an
 8. **Decision-index regeneration** — D199's committed index row was stale at its own head (validation of the final tree raced the index regeneration); consistency is now verified immediately before commit.
 
 Verified non-finding: the shared-acyclic-object depth memoization claim (one lane's B4) was directly probed at multiple logical depths and traversal orders; verdicts are order-independent and consistent at equal logical expansion depths, so the memoized height propagation enforces the stated boundary and no repair was made.
+
+Reversal clause: if any repair is shown to reject legitimate browser-visible or parser-valid content, or to miss a valid concealment spelling, the responsible mechanism is corrected in a new dated entry; this entry is never edited.
+
+## D201 — Date-line convention, heading/table-section/inner tree construction, rawtext end-tag exactness, attribute entity decoding, simple CSS escapes, generalized autolinks, copular contractions, and discourse adverbs
+
+2026-12-14. **Engineering/evidence-custody correction before any comparator measurement, corpus access, licence acceptance, endpoint spend or new scientific outcome.** No frozen pre-registration text, historical measured value, tolerance, seed, artifact byte, paper source, retraction entry, owner decision or exposure claim is edited or created.
+
+D200 verification (`d25626f`) failed with seven blocker families; byte reproduction and semantic replication had passed at D199's head. Repairs, each with regression coverage:
+
+1. **Decision-index consistency made structural** — the root cause was not a race but the date format: `decision_index.py` derives dates only from bare `YYYY-MM-DD.` body lines, falling back to `git log -S` otherwise, and the fallback is chicken-and-egg for an entry committed together with its index row. D199/D200 now carry conventional bare date lines, and a regression test requires every entry to carry one so the git fallback is never load-bearing. The in-place format correction of those two unmerged in-flight entries is disclosed here; no substance, historical value or earlier entry is revised.
+2. **Tree construction extended** — headings close sibling headings, `tbody`/`thead`/`tfoot` close sibling sections, and start tags inside hidden content implicitly close open elements of their closure class (`<button>` inside `<button>`), so a stale open element cannot keep visible siblings hidden in the scan.
+3. **Rawtext end-tag exactness** — `<xmp>`/`<textarea>`/`<title>` content ends only at a true end tag; `</xmpx` is literal text, as in a browser.
+4. **Attribute character references** — HTML entities in attribute values are decoded before CSS classification (`display:&#110;one` is `display:none`).
+5. **Simple CSS escapes** — a backslash before a non-hex non-newline character escapes that character (`\none` is `none`).
+6. **Generalized autolinks** — any valid scheme (`<ab:7.568>`) and email autolinks contribute their visible label text, not just http/https/ftp.
+7. **Copular contractions and discourse adverbs** — `isn't`/`wasn't`/`-n't` contractions carry negation in the polarity vocabulary and negated-withdrawal-verb closure (`it isn't withdrawn`, `isn't effective`), and a short comma-terminated leading discourse clause (`In fact,`, `However,`) no longer launders bare negative ellipses or pronominal referents.
 
 Reversal clause: if any repair is shown to reject legitimate browser-visible or parser-valid content, or to miss a valid concealment spelling, the responsible mechanism is corrected in a new dated entry; this entry is never edited.

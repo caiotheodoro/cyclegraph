@@ -1392,7 +1392,11 @@ def _html_element_hidden_cause(tag_text: str) -> str | None:
     """
     attributes: dict[str, str | None] = {}
     for attribute_name, value in _html_tag_attributes(tag_text):
-        attributes.setdefault(attribute_name, value)
+        # HTML character references are decoded in attribute values by the tokenizer,
+        # so `style="display:&#110;one"` is the hiding declaration `display:none` in a
+        # browser; classification must see the decoded value.
+        attributes.setdefault(
+            attribute_name, html.unescape(value) if value is not None else None)
     final = {}
     style_value = attributes.get("style")
     if style_value is not None:
@@ -1432,7 +1436,10 @@ def _css_scan_decoded(text: str) -> str:
         except (ValueError, OverflowError):
             return ""
 
-    return re.sub(r"\\([0-9a-fA-F]{1,6})\s?", escape, text)
+    decoded = re.sub(r"\\([0-9a-fA-F]{1,6})\s?", escape, text)
+    # A backslash followed by a non-hexdigit, non-newline character is a simple escape
+    # of that character in CSS tokenization, so `\none` is the identifier `none`.
+    return re.sub(r"\\([^0-9a-fA-F\n\r\f])", r"\1", decoded)
 
 
 def _render_invisible_markup_expanded(text: str, _depth: int = 0) -> str:
@@ -1452,7 +1459,9 @@ def _render_invisible_markup_expanded(text: str, _depth: int = 0) -> str:
     # Markdown autolinks render as a link whose visible text is the URI itself, so
     # `<https://host/7.568>` contributes its URI bytes to the scan rather than being
     # consumed as an unknown HTML tag whose attribute-position bytes never render.
-    text = re.sub(r"<((?:https?|ftp)://[^\s<>]{1,2048})>", r"\1", text)
+    text = re.sub(r"<((?:[A-Za-z][A-Za-z0-9+.\-]{1,31}:[^\s<>]{1,2048}))>", r"\1", text)
+    text = re.sub(r"<([A-Za-z0-9.!#$%&'*+/=?^_`{|}~\-]{1,64}@[A-Za-z0-9](?:[A-Za-z0-9.\-]{0,251})?)>",
+                  r"\1", text)
     output: list[str] = []
     index = 0
     svg_depth = 0
@@ -1590,8 +1599,10 @@ def _render_invisible_markup_expanded(text: str, _depth: int = 0) -> str:
                         output.append(text[tag_end:])
                         index = len(text)
                         continue
-                    close_probe = text.lower().find(f"</{tag_name}", tag_end)
-                    end_of_content = close_probe if close_probe >= 0 else len(text)
+                    end_match = re.search(
+                        rf"</{tag_name}(?=[\s/>])", text[tag_end:], re.I)
+                    end_of_content = (tag_end + end_match.start()
+                                      if end_match is not None else len(text))
                     output.append(text[tag_end:end_of_content])
                     index = end_of_content
                     continue
@@ -1654,6 +1665,7 @@ def _render_invisible_markup_expanded(text: str, _depth: int = 0) -> str:
                             # element therefore cannot hide the following sibling's content
                             # unless an intervening non-inline element is still open inside
                             # it; inline formatting elements do not block the implied end.
+                            headings = {"h1", "h2", "h3", "h4", "h5", "h6"}
                             implicit_closers = {
                                 "li": {"li"},
                                 "dt": {"dt", "dd"},
@@ -1668,7 +1680,24 @@ def _render_invisible_markup_expanded(text: str, _depth: int = 0) -> str:
                                 "nobr": {"nobr"},
                                 "select": {"select"},
                                 "table": {"table"},
+                                "tbody": {"tbody", "thead", "tfoot"},
+                                "thead": {"tbody", "thead", "tfoot"},
+                                "tfoot": {"tbody", "thead", "tfoot"},
                             }
+                            for heading in headings:
+                                implicit_closers[heading] = set(headings)
+
+                            def push_inner_open(name: str) -> None:
+                                # A start tag implicitly closes an open sibling-level
+                                # element of its closure class inside the hidden content
+                                # exactly as in the outer tree: the second `<button>`
+                                # closes the first, so a stale open element cannot keep
+                                # blocking the hidden element's own implicit closure.
+                                while (inner_open
+                                       and name in implicit_closers.get(inner_open[-1],
+                                                                        ())):
+                                    inner_open.pop()
+                                inner_open.append(name)
                             # The tree-construction scope check scans the open-element
                             # stack top-down: the target closes unless a special element
                             # other than address/div/p intervenes. Inline formatting
@@ -1723,7 +1752,7 @@ def _render_invisible_markup_expanded(text: str, _depth: int = 0) -> str:
                                         break
                                 elif not inner_text.rstrip().endswith("/>"):
                                     depth += 1
-                                    inner_open.append(inner_lower)
+                                    push_inner_open(inner_lower)
                             elif inner_closing:
                                 if inner_lower in inner_open:
                                     while inner_open and inner_open[-1] != inner_lower:
@@ -1745,7 +1774,7 @@ def _render_invisible_markup_expanded(text: str, _depth: int = 0) -> str:
                                     end_index = scan
                                     break
                             elif not inner_text.rstrip().endswith("/>"):
-                                inner_open.append(inner_lower)
+                                push_inner_open(inner_lower)
                             scan = inner_end
                             continue
                     elif not text[scan].isspace():
@@ -2114,7 +2143,8 @@ def _post_coupling_invalidates_text(window: str, start: int, number: str,
         r"incapable|impossible|uncompleted|incomplete|ineffective|ineffectual|cannot|lacks?|devoid|"
         r"inoperative|inoperable|null|"
         r"won['’]t|will\s+not|shall\s+not|pending|scheduled|unfinalized|"
-        r"can['’]t|couldn['’]t|could\s+not|wouldn['’]t|would\s+not)\b", re.I)
+        r"can['’]t|couldn['’]t|could\s+not|wouldn['’]t|would\s+not|"
+        r"(?:isn|aren|wasn|weren|hasn|haven|hadn|doesn|don|didn)['’]t)\b", re.I)
     # Occurrence, completion and effectiveness of the withdrawal are a closed semantic
     # field: every reversal construction in it negates one of these few tokens. Requiring
     # the field token beside the polarity closes the grammatical-arrangement tail —
@@ -2156,20 +2186,36 @@ def _post_coupling_invalidates_text(window: str, start: int, number: str,
             return True
         # A directly negated withdrawal verb (`it is not withdrawn`) denies the
         # withdrawal rather than merely qualifying it.
+        contractions = (r"(?:isn|aren|wasn|weren|hasn|haven|hadn|don|doesn|didn|couldn|"
+                        r"wouldn|shan|won)['’]t")
         if re.search(r"\b(?:is|are|was|were|has|have|had|do|does|did)\s+"
                      r"(?:not|never)\s+(?:yet\s+)?(?:withdrawn|retracted)\b"
-                     r"|\bnever\s+(?:is|are|was|were)\s+(?:withdrawn|retracted)\b",
+                     r"|\bnever\s+(?:is|are|was|were)\s+(?:withdrawn|retracted)\b"
+                     rf"|\b{contractions}\s+(?:yet\s+)?(?:withdrawn|retracted)\b",
                      sentence, re.I):
             return True
         # A bare negative ellipsis whose only content is a pronoun referent and a
         # negated auxiliary (`Actually it does not.`) can only deny the antecedent
         # withdrawal event; anything more specific would carry content words.
+        # A leading discourse-adverbial clause (`In fact,`, `However,`) does not change
+        # the bareness of the denial: the sentence still carries no content words beyond
+        # the pronoun and the negated auxiliary. Any short comma-terminated leading
+        # clause is stripped for both this ellipsis and the referent test below; the
+        # end-anchored shape and the occurrence-field requirement respectively keep
+        # contentful sentences out.
+        discourse_stripped = re.sub(r"^\s*[^.!?;]{1,60}?,\s+(?=(?:it|this|that)\b)",
+                                    "", sentence, flags=re.I)
         if re.match(r"^\s*(?:actually\s+)?(?:it|this|that)\s+"
                     r"(?:does|did|do|is|was|were|has|had|have|could|would|will|can|shall)"
-                    r"\s+(?:not|never)\s*\.?\s*$", sentence, re.I):
+                    r"\s+(?:not|never)\s*\.?\s*$", discourse_stripped, re.I):
             return True
+        verb_follow = (r"(?:is|are|was|were|does|did|do|has|have|had|never|not|"
+                       r"remains?|stands?|seems?|appears?|fails?|lacks?|cannot|"
+                       r"can['’]t|couldn['’]t|isn['’]t|wasn['’]t)\b")
+        pronoun = (r"\s*(?:(?:it|that|these|such)\b|(?:this|that)\b(?=\s+" + verb_follow + "))")
         referent = (withdrawal_word.search(sentence)
-                    or re.match(r"\s*(?:it|this|that|these|such)\b", sentence, re.I))
+                    or re.match(pronoun, sentence, re.I)
+                    or re.match(pronoun, discourse_stripped, re.I))
         if (referent and polarity_catchall.search(sentence)
                 and occurrence_field.search(sentence)):
             return True

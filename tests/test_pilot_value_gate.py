@@ -164,6 +164,29 @@ def test_d197_repairs_close_d196_verification_findings() -> None:
         b"<svg><foreignObject hidden><div>7.568</div></foreignObject></svg>")
     assert not validate.pilot_hits(
         "docs/X.md", b'<svg style="display:none"><text>7.568</text></svg>')
+    # Headings close sibling headings, table sections close sibling sections, and a
+    # nested button implicitly closes the prior button inside hidden content.
+    assert validate.pilot_hits("docs/X.md", b"<h1 hidden>secret<h2>7.568</h2>")
+    assert validate.pilot_hits(
+        "docs/X.md",
+        b"<table><tbody hidden><tr><td>secret</td></tr>"
+        b"<tbody><tr><td>7.568</td></tr></tbody></table>")
+    assert validate.pilot_hits(
+        "docs/X.md",
+        b"<ul><li hidden>secret<button>a<button>b</button><li>7.568</ul>")
+    # Rawtext ends only at a real end tag, never at a prefix of one.
+    assert validate.pilot_hits(
+        "docs/X.md", b"<xmp>aa</xmpx><span hidden>7.568</span></xmp>")
+    # HTML character references in attribute values decode before CSS classification.
+    assert validate.pilot_hits(
+        "docs/X.md", b'7.<span style="display:&#110;one">x</span>568')
+    # Simple backslash escapes decode to their character in CSS tokenization.
+    assert validate.pilot_hits("docs/X.md", b'7.<span style="display:\\none">x</span>568')
+    assert not validate.pilot_hits(
+        "docs/X.md", b'<span style="display:\\6e\\6f\\6e\\65">7.568</span>')
+    # Scheme-general and email Markdown autolinks contribute their visible label.
+    assert validate.pilot_hits("docs/X.md", b"<ab:7.568>")
+    assert validate.pilot_hits("docs/X.md", b"<a@7.568>")
     # Rawtext script/style elements never nest: the first matching end tag closes them.
     assert validate.pilot_hits("docs/X.md", b"<script>secret<script></script>7.568</script>")
     assert validate.pilot_hits("docs/X.md", b"<style>secret<style></style>7.568</style>")
