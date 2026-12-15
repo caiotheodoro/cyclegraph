@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import copy
 import hashlib
 import json
 import shutil
@@ -9,7 +10,7 @@ import subprocess
 import sys
 import types
 from pathlib import Path
-from typing import cast
+from typing import Any, cast
 
 import pytest
 
@@ -17,8 +18,16 @@ ROOT = Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(ROOT / "scripts"))
 
 import reproduce  # noqa: E402
+import reproduction_evidence  # noqa: E402
 import canonical_numeric_probes as numeric_probes  # noqa: E402
 import canonical_numeric_runtime as canonical_runtime  # noqa: E402
+from tests.machine_fixtures import (  # noqa: E402
+    canonical_runtime_corroboration_pass,
+    fake_successful_command_record,
+    passing_package_wheel_identities,
+    passing_raft_checkpoint_preflight,
+    synthetic_machine_fingerprint,
+)
 from canonical_numeric_runtime import (  # noqa: E402
     CANONICAL_CONTAINER,
     CANONICAL_ENV,
@@ -74,10 +83,32 @@ def _pin_reproducing_runtime(monkeypatch: pytest.MonkeyPatch, tmp_path: Path) ->
     fake_torch = types.SimpleNamespace(__version__=_declared_raft_torch_version())
     monkeypatch.setitem(sys.modules, "torch", fake_torch)
     monkeypatch.setattr(reproduce, "runtime_platform", lambda: ("Linux", "x86_64"))
+    monkeypatch.setattr(reproduce, "host_fingerprint", synthetic_machine_fingerprint)
+    monkeypatch.setattr(reproduction_evidence, "host_fingerprint", synthetic_machine_fingerprint)
+    monkeypatch.setattr(reproduction_evidence.platform, "python_version",
+                        lambda: CANONICAL_CONTAINER["python"])
     marker = tmp_path / "canonical-container.json"
     marker.write_text(json.dumps(CANONICAL_CONTAINER))
     monkeypatch.setattr(canonical_runtime, "CANONICAL_CONTAINER_FILE", marker)
+    monkeypatch.setattr(canonical_runtime, "canonical_container_runtime_corroboration",
+                         lambda: {"mismatches": []})
+    monkeypatch.setattr(
+        reproduction_evidence, "canonical_container_runtime_corroboration",
+        lambda: canonical_runtime_corroboration_pass(CANONICAL_CONTAINER))
+    monkeypatch.setattr(
+        reproduction_evidence, "package_wheel_identities",
+        lambda: passing_package_wheel_identities(reproduction_evidence.PACKAGE_IDENTITY_KEYS))
     monkeypatch.setattr(reproduce, "canonical_cpu_mismatches", lambda: [])
+    monkeypatch.setattr(reproduce, "raft_checkpoint_preflight", lambda root: ([], passing_raft_checkpoint_preflight()))
+    image_id = "sha256:" + "a" * 64
+    monkeypatch.setenv("CYCLEGRAPH_REPRO_IMAGE_ID", image_id)
+    monkeypatch.setenv("CYCLEGRAPH_REPRO_IMAGE_REPO_DIGESTS", "[]")
+    monkeypatch.setenv("CYCLEGRAPH_REPRO_IMAGE_CONFIG", json.dumps({"Env": ["PATH=/usr/local/bin"], "Labels": {}}))
+    monkeypatch.setenv(
+        "CYCLEGRAPH_REPRO_IMAGE_ROOTFS",
+        json.dumps({"Type": "layers", "Layers": [image_id]}))
+    monkeypatch.setenv("CYCLEGRAPH_REPRO_IMAGE_METADATA", json.dumps({"LastTagTime": "test"}))
+    monkeypatch.setenv("CYCLEGRAPH_REPRO_DOCKER_ENGINE_VERSION", json.dumps("test-engine"))
 
 
 def _copy_protected_tree(destination: Path) -> None:
@@ -131,8 +162,11 @@ def test_numeric_runtime_comparison_negative_control_detects_contract_drift(tmp_
     assert reproduce.declared_numeric_runtime_refusals(tmp_path)
 
 
-def test_canonical_container_marker_is_exact_and_negative_controlled(tmp_path: Path) -> None:
+def test_canonical_container_marker_is_exact_and_negative_controlled(
+        tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
     """The exact OS/libc boundary is checked, not inferred from merely running in Docker."""
+    monkeypatch.setattr(canonical_runtime, "canonical_container_runtime_corroboration",
+                         lambda: {"mismatches": []})
     missing = tmp_path / "absent.json"
     assert canonical_runtime.canonical_container_mismatches(missing)
 
@@ -363,13 +397,15 @@ def test_reproduce_command_order_isolated_copy_and_real_bytes_unchanged(
     _pin_reproducing_runtime(monkeypatch, tmp_path)
 
     def fake_run(argv: list[str], cwd: Path, env: dict[str, str] | None = None,
-                 **kwargs: object) -> None:
+                 **kwargs: object) -> dict[str, object] | None:
         assert cwd != ROOT
         assert cwd.is_dir()
         commands.append(argv)
         workspaces.append(cwd)
         envs.append(env)
         _regenerate_expected_outputs(argv, cwd)
+        return fake_successful_command_record(
+            argv, cwd, kwargs.get("evidence_dir"), str(kwargs.get("step_name", "command")))
 
     monkeypatch.setattr(reproduce, "run", fake_run)
     before = reproduce.fingerprint_protected(ROOT)
@@ -394,7 +430,7 @@ def test_reproduce_command_order_isolated_copy_and_real_bytes_unchanged(
     assert execution_record["independence"] == "implementation-generated; independent verification not implied"
     assert execution_record["machine_class_scope_only"] is True
     assert execution_record["arbitrary_host_byte_equality_claimed"] is False
-    assert execution_record["host_fingerprint"]["schema_version"] == 1
+    assert execution_record["host_fingerprint"]["schema_version"] == 2
     assert "hostname" not in json.dumps(execution_record["host_fingerprint"]).lower()
     assert execution_record["input_custody"]["method"].startswith("git archive HEAD")
     assert execution_record["input_custody"]["working_tree_bytes_copied"] is False
@@ -411,6 +447,31 @@ def test_reproduce_command_order_isolated_copy_and_real_bytes_unchanged(
     assert "local_image_id" in execution_record["image_identity"]
     assert execution_record["environment_identity"]["ambient_environment_recorded"] is False
     assert "canonical_env_sha256" in execution_record["environment_identity"]
+    assert execution_record["environment_identity"]["canonical_environment_admission"]["closed_world"] is True
+    assert "package_wheel_identities" in execution_record["environment_identity"]
+    assert execution_record["host_fingerprint_stability"]["stable"] is True
+    assert reproduction_evidence.machine_class_evidence_failures(
+        execution_record, reproduction_evidence.BYTE_REPRODUCTION_LANE) == []
+    wrong_verdict = json.loads(json.dumps(execution_record))
+    wrong_verdict["verdict"] = "pass"
+    assert reproduction_evidence.machine_class_evidence_failures(
+        wrong_verdict, reproduction_evidence.BYTE_REPRODUCTION_LANE)
+    overclaiming = json.loads(json.dumps(execution_record))
+    overclaiming["scientific_or_exposure_claimed"] = True
+    assert reproduction_evidence.machine_class_evidence_failures(
+        overclaiming, reproduction_evidence.BYTE_REPRODUCTION_LANE)
+    reduced_host = json.loads(json.dumps(execution_record))
+    reduced_host["host_fingerprint"]["cpu"].pop("cache_size")
+    assert reproduction_evidence.machine_class_evidence_failures(
+        reduced_host, reproduction_evidence.BYTE_REPRODUCTION_LANE)
+    wrong_host_schema = json.loads(json.dumps(execution_record))
+    wrong_host_schema["host_fingerprint"]["schema_version"] = True
+    assert reproduction_evidence.machine_class_evidence_failures(
+        wrong_host_schema, reproduction_evidence.BYTE_REPRODUCTION_LANE)
+    unstable_host = json.loads(json.dumps(execution_record))
+    unstable_host["host_fingerprint_stability"]["stable"] = False
+    assert reproduction_evidence.machine_class_evidence_failures(
+        unstable_host, reproduction_evidence.BYTE_REPRODUCTION_LANE)
     assert rendered[1].endswith("scripts/summarise_seed_intervals.py")
     assert rendered[2].endswith("scripts/make_readme_figure.py")
     assert any(command.endswith("scripts/export_paper_tables.py --check")
@@ -659,22 +720,26 @@ def test_raft_checkpoint_preflight_wrong_bytes_fail_before_measurement(
     monkeypatch.setattr(reproduce, "declared_raft_weights_sha256", lambda root: "0" * 64)
     refusals, record = reproduce.raft_checkpoint_preflight(ROOT)
     assert refusals
-    assert "does not match" in refusals[0]
+    assert "not registered" in refusals[0]
     assert record["status"] == "mismatch"
 
     data = b"checkpoint bytes for the positive control"
     checkpoint.write_bytes(data)
     digest = hashlib.sha256(data).hexdigest()
+    import raft_checkpoint
+    monkeypatch.setattr(raft_checkpoint, "RAFT_CHECKPOINT_SHA256", digest)
+    monkeypatch.setattr(raft_checkpoint, "RAFT_CHECKPOINT_BYTES", len(data))
     monkeypatch.setattr(reproduce, "declared_raft_weights_sha256", lambda root: digest)
     refusals, record = reproduce.raft_checkpoint_preflight(ROOT)
     assert refusals == []
     assert record["status"] == "pass"
-    assert record["actual_cached_sha256"] == digest
+    assert record["actual_sha256"] == digest
 
     checkpoint.unlink()
     refusals, record = reproduce.raft_checkpoint_preflight(ROOT)
-    assert refusals == []
-    assert record["status"] == "absent-download-required"
+    assert refusals
+    assert "absent before model construction" in refusals[0]
+    assert record["status"] == "absent"
 
 
 def test_canonical_numeric_runtime_covers_each_dynamic_dispatch_family() -> None:
@@ -702,3 +767,251 @@ def test_canonical_numeric_runtime_covers_each_dynamic_dispatch_family() -> None
     assert "cv2.setNumThreads" in measurement
     assert "cv2.getNumThreads() != CANONICAL_OPENCV_THREADS" in measurement
     assert "requires one OpenCV thread" in measurement
+
+
+def test_raft_checkpoint_admission_is_before_construction_and_write_once(
+        tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    """The pinned checkpoint reader verifies local bytes before any model object exists."""
+    import raft_checkpoint
+
+    payload = b"synthetic checkpoint fixture"
+    digest = hashlib.sha256(payload).hexdigest()
+    monkeypatch.setattr(raft_checkpoint, "RAFT_CHECKPOINT_SHA256", digest)
+    monkeypatch.setattr(raft_checkpoint, "RAFT_CHECKPOINT_BYTES", len(payload))
+    target = raft_checkpoint.checkpoint_path(tmp_path)
+    target.parent.mkdir(parents=True)
+
+    refusals, record = raft_checkpoint.inspect_checkpoint(target)
+    assert refusals and record["status"] == "absent"
+
+    target.write_bytes(payload + b"corrupt")
+    refusals, record = raft_checkpoint.inspect_checkpoint(target)
+    assert refusals and record["status"] == "mismatch"
+
+    target.write_bytes(payload)
+    refusals, record = raft_checkpoint.inspect_checkpoint(target)
+    assert refusals == []
+    assert record["verified_before_model_construction"] is True
+    loaded, loaded_record = raft_checkpoint.verified_checkpoint_bytes(tmp_path)
+    assert loaded == payload
+    assert loaded_record["actual_sha256"] == digest
+
+    target.unlink()
+    target.symlink_to(tmp_path / "elsewhere")
+    refusals, record = raft_checkpoint.inspect_checkpoint(target)
+    assert refusals and record["status"] == "not-regular-file"
+
+
+def test_raft_checkpoint_write_once_admission_never_replaces_existing_bytes(tmp_path: Path) -> None:
+    import raft_checkpoint
+
+    target = tmp_path / "checkpoint.pth"
+    assert raft_checkpoint._write_once(target, b"first") is True
+    assert raft_checkpoint._write_once(target, b"second") is False
+    assert target.read_bytes() == b"first"
+
+
+
+@pytest.mark.parametrize("component", ["hub", "checkpoints"])
+def test_raft_checkpoint_rejects_symlinked_cache_parent_components(
+        tmp_path: Path, monkeypatch: pytest.MonkeyPatch, component: str) -> None:
+    import raft_checkpoint
+
+    payload = b"parent symlink fixture"
+    digest = hashlib.sha256(payload).hexdigest()
+    monkeypatch.setattr(raft_checkpoint, "RAFT_CHECKPOINT_SHA256", digest)
+    monkeypatch.setattr(raft_checkpoint, "RAFT_CHECKPOINT_BYTES", len(payload))
+    cache = tmp_path / "cache"
+    outside = tmp_path / "outside"
+    target_tree = outside / "hub" / "checkpoints"
+    target_tree.mkdir(parents=True)
+    (target_tree / raft_checkpoint.RAFT_CHECKPOINT_NAME).write_bytes(payload)
+    if component == "hub":
+        cache.mkdir()
+        (cache / "hub").symlink_to(outside / "hub", target_is_directory=True)
+    else:
+        (cache / "hub").mkdir(parents=True)
+        (cache / "hub" / "checkpoints").symlink_to(target_tree, target_is_directory=True)
+
+    refusals, record = raft_checkpoint.inspect_checkpoint(
+        raft_checkpoint.checkpoint_path(cache), cache)
+
+    assert refusals
+    assert record["status"] == "invalid-cache-component"
+
+
+def test_raft_preflight_refuses_parent_symlink_without_writing_outside_cache(
+        tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    import raft_checkpoint
+
+    payload = b"preflight parent symlink fixture"
+    digest = hashlib.sha256(payload).hexdigest()
+    monkeypatch.setattr(raft_checkpoint, "RAFT_CHECKPOINT_SHA256", digest)
+    monkeypatch.setattr(raft_checkpoint, "RAFT_CHECKPOINT_BYTES", len(payload))
+    cache = tmp_path / "cache"
+    outside_hub = tmp_path / "outside" / "hub"
+    outside_hub.mkdir(parents=True)
+    cache.mkdir()
+    (cache / "hub").symlink_to(outside_hub, target_is_directory=True)
+
+    class Response:
+        def __enter__(self) -> "Response":
+            return self
+
+        def __exit__(self, *_args: object) -> None:
+            return None
+
+        def read(self, _length: int) -> bytes:
+            return payload
+
+    monkeypatch.setattr("urllib.request.urlopen", lambda *_args, **_kwargs: Response())
+
+    refusals, record = raft_checkpoint.ensure_checkpoint(cache)
+
+    assert refusals
+    assert record["status"] == "invalid-cache-component"
+    assert record["acquisition"] == "refused-existing-invalid-cache-entry"
+    assert not (outside_hub / "checkpoints" / raft_checkpoint.RAFT_CHECKPOINT_NAME).exists()
+
+
+def test_machine_class_instability_turns_a_byte_pass_into_a_typed_failure(
+        tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    _pin_reproducing_runtime(monkeypatch, tmp_path)
+    before_fp = cast(Any, reproduce).host_fingerprint()
+    changed_fp = json.loads(json.dumps(before_fp))
+    changed_fp["cpu"]["stepping"] = "changed-during-run"
+    fingerprints = iter([before_fp, changed_fp])
+    monkeypatch.setattr(cast(Any, reproduce), "host_fingerprint", lambda: next(fingerprints))
+
+    def fake_run(argv: list[str], cwd: Path, env: dict[str, str] | None = None,
+                 **kwargs: object) -> None:
+        _regenerate_expected_outputs(argv, cwd)
+
+    monkeypatch.setattr(reproduce, "run", fake_run)
+    evidence_base = tmp_path / "evidence"
+    assert reproduce.main(["--evidence-dir", str(evidence_base)]) == 1
+    execution_record = json.loads(
+        (next(evidence_base.iterdir()) / "execution-record.json").read_text())
+    assert execution_record["verdict"] == "fail-machine-class-changed-during-run"
+    assert execution_record["host_fingerprint_stability"]["stable"] is False
+    assert any("machine-class fingerprint changed" in failure
+               for failure in execution_record["failures"])
+
+
+def test_missing_image_identity_turns_a_byte_pass_into_typed_evidence_failure(
+        tmp_path: Path, monkeypatch: pytest.MonkeyPatch,
+        capsys: pytest.CaptureFixture[str]) -> None:
+    _pin_reproducing_runtime(monkeypatch, tmp_path)
+    monkeypatch.delenv("CYCLEGRAPH_REPRO_IMAGE_ID", raising=False)
+
+    def fake_run(argv: list[str], cwd: Path, env: dict[str, str] | None = None,
+                 **kwargs: object) -> None:
+        _regenerate_expected_outputs(argv, cwd)
+
+    monkeypatch.setattr(reproduce, "run", fake_run)
+    evidence_base = tmp_path / "evidence"
+    assert reproduce.main(["--evidence-dir", str(evidence_base)]) == 1
+    execution_record = json.loads(
+        (next(evidence_base.iterdir()) / "execution-record.json").read_text())
+    assert execution_record["verdict"] == "fail-machine-class-evidence-incomplete"
+    assert any("immutable local image ID is absent" in failure
+               for failure in execution_record["failures"])
+    assert "protected headline artifacts reproduced exactly" not in capsys.readouterr().out
+
+
+def test_raft_dangling_symlink_is_refused_before_acquisition(
+        tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    import raft_checkpoint
+
+    cache = tmp_path / "cache"
+    target = raft_checkpoint.checkpoint_path(cache)
+    target.parent.mkdir(parents=True)
+    target.symlink_to(tmp_path / "missing-target")
+
+    def forbidden_urlopen(*_args: object, **_kwargs: object) -> object:
+        raise AssertionError("dangling cache symlink must not enter acquisition")
+
+    monkeypatch.setattr("urllib.request.urlopen", forbidden_urlopen)
+    refusals, record = raft_checkpoint.ensure_checkpoint(cache)
+
+    assert refusals
+    assert record["status"] == "not-regular-file"
+    assert record["acquisition"] == "refused-existing-invalid-cache-entry"
+
+
+def test_raft_oversized_checkpoint_read_is_bounded_before_rejection(
+        tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    import raft_checkpoint
+
+    payload = b"short checkpoint fixture"
+    monkeypatch.setattr(raft_checkpoint, "RAFT_CHECKPOINT_BYTES", len(payload))
+    monkeypatch.setattr(raft_checkpoint, "RAFT_CHECKPOINT_SHA256", hashlib.sha256(payload).hexdigest())
+    target = raft_checkpoint.checkpoint_path(tmp_path)
+    target.parent.mkdir(parents=True)
+    target.write_bytes(payload + b"extra")
+
+    refusals, record = raft_checkpoint.inspect_checkpoint(target)
+
+    assert refusals and "length exceeds" in refusals[0]
+    assert record["status"] == "mismatch"
+    assert record["sha256_computed"] is False
+    assert record["actual_bytes"] == len(payload) + len(b"extra")
+    assert "actual_sha256" not in record
+
+
+@pytest.mark.parametrize("component", ["cache", "hub", "checkpoints"])
+def test_raft_invalid_parent_cache_component_is_refused_before_acquisition(
+        tmp_path: Path, monkeypatch: pytest.MonkeyPatch, component: str) -> None:
+    import raft_checkpoint
+
+    cache = tmp_path / "cache"
+    outside = tmp_path / "outside"
+    if component == "cache":
+        outside.mkdir()
+        cache.symlink_to(outside, target_is_directory=True)
+    elif component == "hub":
+        target = outside / "hub"
+        (target / "checkpoints").mkdir(parents=True)
+        cache.mkdir()
+        (cache / "hub").symlink_to(target, target_is_directory=True)
+    else:
+        target = outside / "checkpoints"
+        target.mkdir(parents=True)
+        (cache / "hub").mkdir(parents=True)
+        (cache / "hub" / "checkpoints").symlink_to(target, target_is_directory=True)
+
+    def forbidden_urlopen(*_args: object, **_kwargs: object) -> object:
+        raise AssertionError("invalid cache parent must not enter acquisition")
+
+    monkeypatch.setattr("urllib.request.urlopen", forbidden_urlopen)
+    refusals, record = raft_checkpoint.ensure_checkpoint(cache)
+
+    assert refusals
+    assert record["status"] == "invalid-cache-component"
+    assert record["acquisition"] == "refused-existing-invalid-cache-entry"
+
+
+def test_numeric_runtime_comparison_rejects_exact_type_laundering(tmp_path: Path) -> None:
+    scripts = tmp_path / "scripts"
+    scripts.mkdir()
+    shutil.copyfile(ROOT / "scripts/canonical_numeric_probe_contract.json",
+                    scripts / "canonical_numeric_probe_contract.json")
+    current = json.loads((ROOT / "results" / "flow_gain_seeds.json").read_text())
+    target = tmp_path / "results" / "flow_gain_seeds.json"
+    target.parent.mkdir(parents=True)
+
+    baseline = copy.deepcopy(current)
+    target.write_text(json.dumps(baseline) + "\n")
+    assert reproduce.declared_numeric_runtime_refusals(tmp_path) == []
+
+    laundered_probe = copy.deepcopy(current)
+    probe = laundered_probe["numerical_runtime"]["numeric_probe_pre_measurement"]["probes"][
+        "control_state_behavior"]
+    probe["input_bytes"] = float(probe["input_bytes"])
+    target.write_text(json.dumps(laundered_probe) + "\n")
+    assert reproduce.declared_numeric_runtime_refusals(tmp_path)
+
+    laundered_torch = copy.deepcopy(current)
+    laundered_torch["raft"]["torch_deterministic_algorithms"] = 1
+    target.write_text(json.dumps(laundered_torch) + "\n")
+    assert reproduce.declared_numeric_runtime_refusals(tmp_path)

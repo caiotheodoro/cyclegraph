@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import builtins
 import json
+import os
 import sys
 from pathlib import Path
 from types import SimpleNamespace
@@ -70,6 +71,13 @@ def test_cpuinfo_absent_fields_and_empty_input_fail_closed() -> None:
     assert partial["stepping"] == "absent"
     assert partial["microcode"] == "absent"
     assert partial["vendor_id"] == "AuthenticAMD"
+
+
+def test_platforms_without_sched_getaffinity_record_absence(
+        monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.delattr(os, "sched_getaffinity", raising=False)
+    summary = host_fingerprint.affinity_summary()
+    assert summary["parse_error"] == "sched_getaffinity unavailable on this platform"
 
 
 def test_fingerprint_mismatch_negative_controls() -> None:
@@ -298,6 +306,7 @@ def test_semantic_driver_reaches_measurement_when_only_exact_probe_output_bytes_
     monkeypatch.setattr(reproduce, "runtime_platform", lambda: ("Linux", "x86_64"))
     monkeypatch.setattr(reproduce, "runtime_refusals", lambda *args: [])
     monkeypatch.setattr(reproduce, "declared_numeric_runtime_refusals", lambda root: [])
+    monkeypatch.setattr(reproduce, "raft_checkpoint_preflight", lambda root: ([], {}))
     monkeypatch.setattr(replicate_semantic, "canonical_container_mismatches", lambda: [])
     monkeypatch.setattr(replicate_semantic, "canonical_cpu_mismatches", lambda: [])
 
@@ -367,6 +376,7 @@ def test_semantic_driver_rejects_malformed_preflight_output_before_measurement(
     monkeypatch.setattr(reproduce, "runtime_platform", lambda: ("Linux", "x86_64"))
     monkeypatch.setattr(reproduce, "runtime_refusals", lambda *args: [])
     monkeypatch.setattr(reproduce, "declared_numeric_runtime_refusals", lambda root: [])
+    monkeypatch.setattr(reproduce, "raft_checkpoint_preflight", lambda root: ([], {}))
     monkeypatch.setattr(replicate_semantic, "canonical_container_mismatches", lambda: [])
     monkeypatch.setattr(replicate_semantic, "canonical_cpu_mismatches", lambda: [])
 
@@ -399,6 +409,7 @@ def test_semantic_driver_rejects_malformed_preflight_output_before_measurement(
     cases: list[tuple[str, object]] = [
         ("no-file", None),
         ("unparseable", "{not-json"),
+        ("duplicate-keys", '{"verdict":"pass","verdict":"pass"}'),
         ("non-object", []),
         ("missing-verdict", {"exact_contract": valid_record()["exact_contract"]}),
         ("missing-exact-contract", {"verdict": "pass"}),

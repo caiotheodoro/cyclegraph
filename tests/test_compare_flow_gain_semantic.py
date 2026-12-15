@@ -169,7 +169,7 @@ def test_nan_and_infinity_fail_closed(
         before, after = _write_pair(tmp_path, reference, regenerated)
         report = compare.compare_artifact_files(before, after, spec)
         assert report["verdict"] == "fail"
-        assert any("never reproduction evidence" in failure for failure in report["failures"])
+        assert any("nonstandard JSON numeric constant" in failure for failure in report["failures"])
 
 
 def test_null_movement_fails(contract: tuple[dict[str, Any], str], seeds_payload: dict[str, Any], tmp_path: Path) -> None:
@@ -406,6 +406,8 @@ def test_contract_rejects_duplicate_and_overlapping_rule_patterns(tmp_path: Path
     first["rule"] = second["rule"] = "exact"
     first.pop("tolerance", None)
     second.pop("tolerance", None)
+    first.pop("justification", None)
+    second.pop("justification", None)
     overlap["artifacts"][artifact]["rules"] = [first, second]
     target.write_text(json.dumps(overlap))
     with pytest.raises(compare.SemanticContractError, match="overlapping rule patterns"):
@@ -420,3 +422,149 @@ def test_semantic_artifact_duplicate_keys_fail_before_comparison(tmp_path: Path)
     report = compare.compare_artifact_files(duplicate, duplicate, spec)
     assert report["verdict"] == "fail"
     assert any("duplicate JSON object key" in failure for failure in report["failures"])
+
+
+def test_contract_schema_is_closed_to_unknown_keys(tmp_path: Path) -> None:
+    base = json.loads(CONTRACT.read_text())
+    mutated = copy.deepcopy(base)
+    mutated["operator_note"] = "not governed input"
+    target = tmp_path / "semantic-contract-extra-key.json"
+    target.write_text(json.dumps(mutated))
+    with pytest.raises(compare.SemanticContractError, match="keys are"):
+        compare.load_semantic_contract(target, expected_sha256=None)
+
+    mutated = copy.deepcopy(base)
+    artifact = "results/flow_gain_seeds.json"
+    mutated["artifacts"][artifact]["rules"][0]["operator_note"] = "not governed input"
+    target.write_text(json.dumps(mutated))
+    with pytest.raises(compare.SemanticContractError, match="required exactly"):
+        compare.load_semantic_contract(target, expected_sha256=None)
+
+
+
+def test_contract_wrong_typed_rule_kind_is_a_typed_schema_failure(tmp_path: Path) -> None:
+    base = json.loads(CONTRACT.read_text())
+    artifact = "results/flow_gain_seeds.json"
+    base["artifacts"][artifact]["rules"][0]["rule"] = []
+    target = tmp_path / "semantic-contract-hostile-rule-type.json"
+    target.write_text(json.dumps(base))
+    with pytest.raises(compare.SemanticContractError, match="unknown rule kind"):
+        compare.load_semantic_contract(target, expected_sha256=None)
+
+
+
+def test_contract_boolean_quantized_tolerance_is_a_typed_schema_failure(tmp_path: Path) -> None:
+    base = json.loads(CONTRACT.read_text())
+    artifact = "results/flow_gain_seeds.json"
+    quantized = next(rule for rule in base["artifacts"][artifact]["rules"] if rule["rule"] == "quantized")
+    quantized["tolerance"] = True
+    target = tmp_path / "semantic-contract-hostile-tolerance.json"
+    target.write_text(json.dumps(base))
+    with pytest.raises(compare.SemanticContractError, match="has no numeric tolerance"):
+        compare.load_semantic_contract(target, expected_sha256=None)
+
+
+def test_derived_spread_recomputation_uses_exact_numeric_types() -> None:
+    expected_values = [1.0]
+    exact = {"mean": 1.0, "sd": 0.0, "min": 1.0, "max": 1.0}
+    assert compare._spread_leaf_mismatches(dict(exact), expected_values, "/x", "reference") == []
+    for key in exact:
+        for mutated_value in (1, True) if exact[key] == 1.0 else (0, False):
+            mutated = dict(exact)
+            mutated[key] = mutated_value
+            assert compare._spread_leaf_mismatches(mutated, expected_values, "/x", "reference")
+
+
+def test_quantized_numeric_comparison_rejects_numeric_type_changes(tmp_path: Path, contract: tuple[dict[str, Any], str]) -> None:
+    reference = json.loads(SEEDS.read_text())
+    regenerated = copy.deepcopy(reference)
+    leaf = regenerated["farneback_by_width"]["1440"]["knee_px"]
+    leaf["sd"] = int(leaf["sd"]) if float(leaf["sd"]).is_integer() else int(leaf["sd"])
+    before, after = _write_pair(tmp_path, reference, regenerated)
+    report = compare.compare_artifact_files(
+        before, after, _spec(contract, "results/flow_gain_seeds.json"))
+    assert report["verdict"] == "fail"
+    assert any("type changed" in failure for failure in report["failures"])
+
+
+def test_derived_spread_source_leaves_require_producer_float_types(seeds_payload: dict[str, Any]) -> None:
+    arm = copy.deepcopy(seeds_payload["farneback_fine_960"])
+    row = arm["per_seed"][0]
+    row["half_crossing_px"] = int(row["half_crossing_px"])
+    assert compare._arm_spread_consistency_failures(arm, "/x", "reference")
+
+    arm = copy.deepcopy(seeds_payload["farneback_fine_960"])
+    gains = arm["per_seed"][0]["gains"]
+    gains[0] = int(gains[0])
+    assert compare._arm_spread_consistency_failures(arm, "/x", "reference")
+
+
+def test_zero_source_aggregate_carrying_spread_leaves_is_producer_impossible(
+        contract: tuple[dict[str, Any], str], tmp_path: Path) -> None:
+    """An empty per-seed source yields only the count key from the producer; a zero-source
+    aggregate carrying spread leaves is internally impossible and must not pass."""
+    payload = json.loads(SEEDS.read_text())
+
+    def zero_source_aggregates(node: object, path: str = "") -> list[tuple[str, dict[str, Any]]]:
+        found: list[tuple[str, dict[str, Any]]] = []
+        if isinstance(node, dict):
+            count_keys = {"n_with_knee", "n_with_crossing", "n_with_floor"}
+            if count_keys & set(node):
+                count_key = next(iter(count_keys & set(node)))
+                if node.get(count_key) == 0:
+                    found.append((path, node))
+            for key, value in node.items():
+                found.extend(zero_source_aggregates(value, f"{path}/{key}"))
+        elif isinstance(node, list):
+            for index, value in enumerate(node):
+                found.extend(zero_source_aggregates(value, f"{path}/{index}"))
+        return found
+
+    def first_knee_node(node: object) -> dict[str, Any] | None:
+        if isinstance(node, dict):
+            if "n_with_knee" in node and isinstance(node.get("n_with_knee"), int):
+                return node
+            for value in node.values():
+                found = first_knee_node(value)
+                if found is not None:
+                    return found
+        elif isinstance(node, list):
+            for value in node:
+                found = first_knee_node(value)
+                if found is not None:
+                    return found
+        return None
+
+    def null_knee_sources(node: object) -> None:
+        if isinstance(node, dict):
+            if "knee_px" in node and isinstance(node.get("knee_px"), (int, float)):
+                node["knee_px"] = None
+            for value in node.values():
+                null_knee_sources(value)
+        elif isinstance(node, list):
+            for value in node:
+                null_knee_sources(value)
+
+    null_knee_sources(payload)
+    aggregate = first_knee_node(payload)
+    assert aggregate is not None, "fixture carries no knee aggregate; the regression is vacuous"
+    count_key = "n_with_knee"
+    aggregate[count_key] = 0
+    for leaf in ("mean", "sd", "min", "max"):
+        aggregate[leaf] = 999.0
+    reference = tmp_path / "reference.json"
+    regenerated = tmp_path / "regenerated.json"
+    reference.write_text(json.dumps(payload))
+    regenerated.write_text(json.dumps(payload))
+    report = compare.compare_artifact_files(reference, regenerated, _spec(contract, "results/flow_gain_seeds.json"))
+    assert report["verdict"] == "fail"
+    assert any("producer-impossible" in failure for failure in report["failures"])
+
+
+def test_zero_source_count_only_aggregate_is_clean(
+        contract: tuple[dict[str, Any], str], tmp_path: Path) -> None:
+    payload = json.loads(SEEDS.read_text())
+    reference = tmp_path / "reference.json"
+    reference.write_text(json.dumps(payload))
+    report = compare.compare_artifact_files(reference, reference, _spec(contract, "results/flow_gain_seeds.json"))
+    assert report["verdict"] == "pass"

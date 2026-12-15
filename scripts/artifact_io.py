@@ -170,8 +170,9 @@ def strict_json_loads_bytes(raw: bytes) -> Any:
     Python's default parser silently keeps the last duplicate key. That is an object-binding
     hazard for custody evidence because a parser-visible value can differ from the value an
     auditor believes the bytes carried. This loader is deliberately small and total: decoding
-    is strict UTF-8, duplicate keys are rejected recursively by `object_pairs_hook`, and the
-    caller receives a typed failure instead of a parser-dependent shadowing result.
+    is strict UTF-8, duplicate keys are rejected recursively by `object_pairs_hook`,
+    nonstandard non-finite constants, overflowing finite-float literals and integer literals beyond the canonical representable range are rejected, and
+    the caller receives a typed failure instead of a parser-dependent shadowing result.
     """
     def object_hook(pairs: list[tuple[str, Any]]) -> dict[str, Any]:
         result: dict[str, Any] = {}
@@ -181,14 +182,41 @@ def strict_json_loads_bytes(raw: bytes) -> Any:
             result[key] = value
         return result
 
+    def reject_constant(token: str) -> Any:
+        raise StrictJsonError(f"nonstandard JSON numeric constant: {token}")
+
+    def finite_float(token: str) -> float:
+        value = float(token)
+        import math
+        if not math.isfinite(value):
+            raise StrictJsonError("JSON numeric literal exceeds the finite range")
+        return value
+
+    def strict_int(token: str) -> int:
+        digit_count = len(token.lstrip("-"))
+        if digit_count > 4300:
+            raise StrictJsonError("JSON integer literal exceeds the representable range")
+        try:
+            return int(token)
+        except ValueError as exc:
+            raise StrictJsonError("JSON integer literal exceeds the representable range") from exc
+
     try:
         text = raw.decode("utf-8", errors="strict")
     except UnicodeDecodeError as exc:
         raise StrictJsonError(f"JSON input is not strict UTF-8: {exc}") from exc
     try:
-        return json.loads(text, object_pairs_hook=object_hook)
+        return json.loads(
+            text,
+            object_pairs_hook=object_hook,
+            parse_constant=reject_constant,
+            parse_float=finite_float,
+            parse_int=strict_int,
+        )
     except json.JSONDecodeError as exc:
         raise StrictJsonError(f"JSON input cannot be parsed: {exc}") from exc
+    except RecursionError as exc:
+        raise StrictJsonError("JSON input exceeds the parser nesting-depth boundary") from exc
 
 
 def strict_json_loads_file(path: Path) -> Any:

@@ -8,6 +8,7 @@ import hashlib
 import json
 import os
 import py_compile
+import shutil
 import subprocess
 import sys
 import tempfile
@@ -369,34 +370,41 @@ def test_source_asset_custody_never_inspects_mutable_git_filters(tmp_path: Path)
     third.mkdir()
     repo = _freeze_repo(third)
     head = _git(repo, "rev-parse", "HEAD")
-    marker = tmp_path / "filter-executed"
-    filter_exec = tmp_path / "filter.sh"
-    filter_exec.write_text(
-        "#!/bin/sh\n"
-        f"echo executed > {marker}\n"
-        "cat\n")
-    filter_exec.chmod(0o755)
-    with (repo / ".git" / "config").open("a") as handle:
-        handle.write(f'[filter "evil"]\n\tclean={filter_exec}\n')
-    info = repo / ".git" / "info"
-    info.mkdir(exist_ok=True)
-    (info / "attributes").write_text("file.txt filter=evil\n")
-    (repo / "file.txt").write_text("evil\n")
+    custody_repo = third / "custody-repo"
+    shutil.copytree(repo, custody_repo)
+
+    def poison(target: Path, marker: Path, name: str) -> None:
+        filter_exec = tmp_path / f"filter-{name}.sh"
+        filter_exec.write_text(
+            "#!/bin/sh\n"
+            f"echo executed > {marker}\n"
+            "cat\n")
+        filter_exec.chmod(0o755)
+        with (target / ".git" / "config").open("a") as handle:
+            handle.write(f'[filter "evil"]\n\tclean={filter_exec}\n')
+        info = target / ".git" / "info"
+        info.mkdir(exist_ok=True)
+        (info / "attributes").write_text("file.txt filter=evil\n")
+        (target / "file.txt").write_text("evil\n")
+
+    demonstration_marker = tmp_path / "demonstration-filter-executed"
+    custody_marker = tmp_path / "custody-filter-executed"
+    poison(repo, demonstration_marker, "demonstration")
+    poison(custody_repo, custody_marker, "custody")
 
     subprocess.run(["git", "status", "--porcelain=v1"], cwd=repo,
                    capture_output=True, check=True)
-    assert marker.read_text() == "executed\n"
-    marker.unlink()
+    assert demonstration_marker.read_text() == "executed\n"
 
     spec = {
-        "path": Path("third_party/repo"),
+        "path": Path("third_party/custody-repo"),
         "commit": head,
         "licence_evidence_key": "unimatch_source_license",
     }
     with pytest.raises(comparator_assets.AssetGovernanceError,
                        match="pinned-tree object identity"):
         comparator_assets._verify_source_asset(tmp_path, "unimatch", spec)
-    assert not marker.exists()
+    assert not custody_marker.exists()
 
 
 def test_freeze_gate_accepts_the_exact_annotated_tag_object(tmp_path: Path) -> None:
@@ -577,10 +585,10 @@ def test_container_runner_executes_an_exact_clone_without_ignored_payloads(tmp_p
         "site-packages")
     site_packages.mkdir(parents=True)
     site_marker = tmp_path / "site-marker"
-    (site_packages / "sitecustomize.py").write_text(
-        "import os\n"
-        "from pathlib import Path\n"
-        "Path(os.environ['SITE_MARKER']).write_text('executed')\n")
+    # A system `sitecustomize` can shadow a venv-local module before site-packages is
+    # reached; `.pth` interpretation is the reliable positive control here.
+    (site_packages / "hostile.pth").write_text(
+        "import os;open(os.environ['SITE_MARKER'], 'w').write('executed')\n")
     site_env = os.environ.copy()
     site_env["SITE_MARKER"] = str(site_marker)
     subprocess.run([str(python_link), "-I", "-c", "pass"], env=site_env, check=True)
@@ -602,6 +610,9 @@ def test_container_runner_executes_an_exact_clone_without_ignored_payloads(tmp_p
         "    raise SystemExit(0)\n"
         "if len(sys.argv) > 2 and sys.argv[1] == 'image' and sys.argv[2] == 'inspect':\n"
         "    print('[]' if 'RepoDigests' in ' '.join(sys.argv) else 'sha256:fake')\n"
+        "    raise SystemExit(0)\n"
+        "if len(sys.argv) > 1 and sys.argv[1] == 'version':\n"
+        "    print(json.dumps('29.10.0'))\n"
         "    raise SystemExit(0)\n"
         "if len(sys.argv) > 1 and sys.argv[1] == 'run':\n"
         "    argv = sys.argv[1:]\n"
@@ -912,6 +923,23 @@ def test_postfreeze_missing_assets_fail_loudly_not_with_the_freeze_refusal(
     monkeypatch.setattr(prior, "load_registered_estimators_with_provenance", missing_assets)
     assert prior.main([]) == 1
     assert "after the freeze gate" in capsys.readouterr().err
+
+
+@pytest.mark.parametrize("payload", [[], None, True, 0, "x", {"a": 1}])
+def test_check_artifact_wrong_top_level_json_types_fail_typed(payload: object) -> None:
+    failures = prior.check_artifact(payload)
+    assert failures
+    if not isinstance(payload, dict):
+        assert failures == ["artifact payload is not a JSON object"]
+
+
+def test_check_artifact_deeply_nested_json_is_a_typed_schema_failure() -> None:
+    nested: object = 0
+    for _depth in range(400):
+        nested = [nested]
+    failures = prior.check_artifact({"what_this_is": nested})
+    assert failures
+    assert "artifact payload contains nonfinite or non-JSON numeric values" not in failures
 
 
 def test_recursive_tracked_seed_scan_sees_nested_json_and_ignores_untracked(
@@ -1498,6 +1526,14 @@ def _first_row(payload: dict[str, Any], arm: str = "gmflow") -> dict[str, Any]:
     ("renderer arm missing", lambda p: p["arms"]["gmflow"].pop("v2"), "row-level"),
     ("arm summary drift", lambda p: p["arms"]["gmflow"]["v1"]["by_displacement"][0].update({
         "mean": 0.0}), "row-level"),
+    ("float seed identity laundering", lambda p: p["arms"]["gmflow"]["v1"]["per_seed"][0].update(
+        {"seed": float(p["arms"]["gmflow"]["v1"]["per_seed"][0]["seed"])}), "row-level"),
+    ("float displacement count laundering", lambda p: p["arms"]["gmflow"]["v1"][
+        "by_displacement"][0].update({"n_valid": 20.0}), "row-level"),
+    ("float summary count laundering", lambda p: p["arms"]["gmflow"]["v1"]["knee_px"].update(
+        {"n": 20.0}), "row-level"),
+    ("float runtime count laundering", lambda p: p["arms"]["gmflow"]["v1"][
+        "estimator_runtime_s"].update({"n_cases": 180.0}), "row-level"),
     ("registration mismatch", lambda p: p["registration"].update({"runner_head_commit": "2" * 40}),
      "registration commit binding"),
     ("freeze-registration mismatch", lambda p: p["freeze"].update({"target_commit": "2" * 40}),
@@ -2435,6 +2471,10 @@ def test_strict_json_loader_rejects_duplicate_keys_recursively_and_non_utf8() ->
     assert strict_json_loads_bytes(b'{"a": {"seed": 3}}') == {"a": {"seed": 3}}
     for raw in (b'{"seed": 1000, "seed": 3}',
                 b'{"outer": {"seed": 1000, "seed": 3}}',
+                b'{"seed": NaN}',
+                b'{"seed": Infinity}',
+                b'{"seed": -Infinity}',
+                b'{"seed": 1e999}',
                 b'{"seed": "\xff"}'):
         with pytest.raises(StrictJsonError):
             strict_json_loads_bytes(raw)
@@ -2576,6 +2616,27 @@ def test_licence_attestation_v2_exact_schema_and_duplicate_rejection(tmp_path: P
     target.write_bytes(b'{"schema": "x", "schema": "x"}')
     with pytest.raises(comparator_assets.AssetGovernanceError, match="duplicate"):
         comparator_assets.licence_attestation(tmp_path)
+
+
+def test_licence_attestation_rejects_exact_type_laundering(tmp_path: Path) -> None:
+    third = tmp_path / "third_party"
+    third.mkdir()
+    target = third / "licence-attestation.json"
+    base = _licence_attestation_payload()
+    mutations = (
+        lambda payload: cast(dict[str, Any], payload["scope"]).update(
+            redistribution_or_vendoring=0),
+        lambda payload: cast(dict[str, Any], payload["scope"]).update(
+            scientific_or_legal_conclusion=0),
+        lambda payload: cast(dict[str, Any], payload["upstream_evidence"])[
+            "cotracker_source_license"].update(bytes=19332.0),
+    )
+    for mutate in mutations:
+        payload = copy.deepcopy(base)
+        mutate(payload)
+        target.write_text(json.dumps(payload))
+        with pytest.raises(comparator_assets.AssetGovernanceError):
+            comparator_assets.licence_attestation(tmp_path)
 
 
 def test_licence_attestation_symlinked_parent_fails_closed(tmp_path: Path) -> None:
@@ -2897,3 +2958,272 @@ def test_seed_scan_json_shaped_nonjson_suffix_parse_failure_fails_closed(tmp_pat
     assert scan["malformed_json"] == ["results/extensionless"]
     with pytest.raises(RuntimeError, match="malformed"):
         prior.committed_seed_values(repo, "HEAD")
+
+
+def test_parser_representable_oversized_integers_are_typed_schema_failures() -> None:
+    huge = 10 ** 10000
+    for key in ("hand_displacement_px", "estimator_elapsed_s", "recovered_px", "gain",
+                "endpoint_error_px"):
+        payload = _mutated_artifact(lambda p, key=key: _first_row(p).update({key: huge}))
+        failures = prior.check_artifact(payload)
+        assert failures, key
+        assert any("schema" in failure or "nonfinite" in failure for failure in failures), failures
+    assert not prior._json_finite({"value": huge})
+    assert not prior._finite_number(huge)
+    assert prior._finite_number(3)
+
+
+def test_mixed_type_malformed_seed_scan_entries_are_typed_schema_failures() -> None:
+    malformed_cases: list[list[Any]] = [["a", 0], [{}, {}]]
+    for malformed in malformed_cases:
+        payload = _mutated_artifact(
+            lambda p, malformed=malformed: p["seed_scan"].update({"malformed_json": malformed}))
+        failures = prior.check_artifact(payload)
+        assert failures
+        assert any("seed scan" in failure for failure in failures), failures
+
+
+def test_boolean_counts_are_not_integer_schema_values() -> None:
+    payload = _mutated_artifact(
+        lambda p: p["seed_scan"].update({"distinct_seed_value_count": False}))
+    assert any("seed scan" in failure for failure in prior.check_artifact(payload))
+
+    payload = _mutated_artifact(
+        lambda p: p["asset_manifest"]["files"]["gmflow_checkpoint"].update({"bytes": True}))
+    assert any("asset manifest" in failure for failure in prior.check_artifact(payload))
+
+
+def test_unhashable_censoring_values_are_typed_schema_failures_not_crashes() -> None:
+    hostile_cases: tuple[Any, ...] = ([], {})
+    for hostile in hostile_cases:
+        payload = _mutated_artifact(
+            lambda p, hostile=hostile: [
+                seed_payload.update({"half_crossing_censoring": copy.deepcopy(hostile)})
+                for arm in p["arms"].values()
+                for version in arm.values()
+                for seed_payload in version["per_seed"]
+            ])
+        failures = prior.check_artifact(payload)
+        assert failures
+
+
+def test_cotracker_numeric_metrics_require_exact_types_and_row_invariants() -> None:
+    seed_payload = _schema_seed_payload(1, "cotracker3")
+    base = seed_payload["rows"][0]
+    translation = base["translation_m_per_pair"]
+    assert prior._valid_outcome_row(copy.deepcopy(base), translation, "cotracker3")
+
+    visible_bool = copy.deepcopy(base)
+    visible_bool["track_metrics"]["visible_fraction"] = True
+    assert not prior._valid_outcome_row(visible_bool, translation, "cotracker3")
+
+    visible_int = copy.deepcopy(base)
+    visible_int["track_metrics"]["visible_fraction"] = 1
+    assert not prior._valid_outcome_row(visible_int, translation, "cotracker3")
+
+    accuracy_bool = copy.deepcopy(base)
+    first_delta = str(int(prior.TRACK_DELTAS_PX[0]))
+    accuracy_bool["track_metrics"]["visible_finite"]["delta_accuracy"][first_delta] = True
+    assert not prior._valid_outcome_row(accuracy_bool, translation, "cotracker3")
+
+    negative_recovered = copy.deepcopy(base)
+    negative_recovered["recovered_px"] = -1.0
+    assert not prior._valid_outcome_row(negative_recovered, translation, "cotracker3")
+
+    negative_endpoint = copy.deepcopy(base)
+    negative_endpoint["track_endpoint_error_px"] = -1.0
+    assert not prior._valid_outcome_row(negative_endpoint, translation, "cotracker3")
+
+    inconsistent_endpoint = copy.deepcopy(base)
+    inconsistent_endpoint["track_endpoint_error_px"] = 999.0
+    assert not prior._valid_outcome_row(inconsistent_endpoint, translation, "cotracker3")
+
+
+def test_track_metrics_schema_is_closed_and_cyclic_metrics_are_not_json() -> None:
+    seed_payload = _schema_seed_payload(1, "cotracker3")
+    base = seed_payload["rows"][0]
+    translation = base["translation_m_per_pair"]
+
+    extra = copy.deepcopy(base)
+    extra["track_metrics"]["operator_note"] = "covert"
+    assert not prior._valid_outcome_row(extra, translation, "cotracker3")
+
+    cyclic_metrics = copy.deepcopy(base)
+    cyclic_metrics["track_metrics"]["self"] = cyclic_metrics["track_metrics"]
+    assert not prior._json_finite(cyclic_metrics)
+    assert not prior._valid_outcome_row(cyclic_metrics, translation, "cotracker3")
+
+    cyclic_list: list[Any] = []
+    cyclic_list.append(cyclic_list)
+    assert not prior._json_finite(cyclic_list)
+
+
+def test_numeric_schema_constants_require_exact_types_not_python_equality() -> None:
+    mutations: list[tuple[str, Any, str]] = [
+        ("torch threads bool", lambda p: p["numerical_runtime"].update(
+            {"torch_num_threads": True}), "torch intraop thread count"),
+        ("torch threads float", lambda p: p["numerical_runtime"].update(
+            {"torch_num_threads": 1.0}), "torch intraop thread count"),
+        ("raft threads bool", lambda p: p["numerical_runtime"]["model_provenance"][
+            "raft_small"].update({"torch_num_threads": True}), "raft runtime readback"),
+        ("zero motion bool", lambda p: p["negative_controls"].update(
+            {"zero_motion_exact_gain": False}), "negative controls"),
+        ("registered zero bool", lambda p: p["registered_configuration"]["farneback"].update(
+            {"flags": False}), "registered configuration"),
+        ("registered one bool", lambda p: p["registered_configuration"]["gmflow"].update(
+            {"num_head": True}), "registered configuration"),
+        ("geometry zero bool", lambda p: p["geometry"]["v2"].update(
+            {"truth_scoring_edge_category_mismatch_pixels": False}), "geometry provenance"),
+        ("probe schema bool", lambda p: p["numerical_runtime"][
+            "numeric_probe_pre_measurement"].update({"schema_version": True}),
+         "pre-measurement probe schema/hashes"),
+        ("checkpoint bytes bool", lambda p: p["numerical_runtime"]["model_provenance"][
+            "raft_small"]["preconstruction_checkpoint"].update({"bytes": True}),
+         "raft preconstruction checkpoint evidence"),
+    ]
+    for label, mutate, expected in mutations:
+        failures = prior.check_artifact(_mutated_artifact(mutate))
+        assert failures, label
+        assert any(expected in failure for failure in failures), (label, failures)
+
+
+def test_finite_recomputation_overflow_is_a_typed_schema_failure() -> None:
+    def inflate(value: Any) -> None:
+        if isinstance(value, dict):
+            for key, child in value.items():
+                if key in {"gain", "estimator_elapsed_s"} and isinstance(child, int | float):
+                    value[key] = 1e308
+                else:
+                    inflate(child)
+        elif isinstance(value, list):
+            for child in value:
+                inflate(child)
+
+    payload = _mutated_artifact(inflate)
+    failures = prior.check_artifact(payload)
+    assert failures
+    assert any("row-level" in failure or "audit error" in failure for failure in failures), failures
+
+
+def test_seed_payload_rejects_boolean_and_float_count_type_laundering() -> None:
+    seed_payload = _schema_seed_payload(prior.HELDOUT_SEEDS[0], "gmflow")
+    rows = cast(list[dict[str, Any]], seed_payload["rows"])
+    rows[0].update({
+        "flow_returned_none": True,
+        "recovered_px": None,
+        "gain": None,
+        "endpoint_error_px": None,
+        "abstention_reason": "schema fixture abstention",
+    })
+    valid = prior._seed_summary(prior.HELDOUT_SEEDS[0], rows)
+    assert valid["n_abstained"] == 1
+    assert prior._valid_seed_payload(valid, prior.HELDOUT_SEEDS[0], "gmflow")
+
+    boolean_count = copy.deepcopy(valid)
+    boolean_count["n_abstained"] = True
+    assert not prior._valid_seed_payload(boolean_count, prior.HELDOUT_SEEDS[0], "gmflow")
+
+    float_count = copy.deepcopy(valid)
+    float_count["n_abstained"] = 1.0
+    assert not prior._valid_seed_payload(float_count, prior.HELDOUT_SEEDS[0], "gmflow")
+
+
+def test_comparator_exact_recursive_equality_is_total_on_cyclic_and_shared_objects() -> None:
+    cyclic: list[Any] = []
+    cyclic.append(cyclic)
+    assert not prior._exact_json_equal(cyclic, cyclic)
+    shared: Any = {"leaf": 1}
+    for _ in range(23):
+        shared = [shared, shared]
+    assert prior._exact_json_equal(shared, shared)
+
+
+def test_producer_float_row_leaves_reject_integer_encodings() -> None:
+    seed_payload = _schema_seed_payload(1, "gmflow")
+    base = seed_payload["rows"][0]
+    translation = base["translation_m_per_pair"]
+    assert prior._valid_outcome_row(copy.deepcopy(base), translation, "gmflow")
+    for key in ("hand_displacement_px", "estimator_elapsed_s", "recovered_px", "gain",
+                "endpoint_error_px"):
+        mutated = copy.deepcopy(base)
+        mutated[key] = int(mutated[key])
+        assert not prior._valid_outcome_row(mutated, translation, "gmflow"), key
+    mutated_translation = copy.deepcopy(base)
+    mutated_translation["translation_m_per_pair"] = int(translation) if float(translation).is_integer() else 1
+    assert not prior._valid_outcome_row(mutated_translation, translation, "gmflow")
+
+
+def test_top_level_registered_integer_constants_reject_float_encodings() -> None:
+    float_seeds = _mutated_artifact(
+        lambda p: p.update({"seeds": [float(seed) for seed in p["seeds"]]}))
+    assert any("seeds" in failure for failure in prior.check_artifact(float_seeds))
+
+    float_frame = _mutated_artifact(
+        lambda p: p.update({"frame_size": [float(value) for value in p["frame_size"]]}))
+    assert any("frame size" in failure for failure in prior.check_artifact(float_frame))
+
+    float_bootstrap = _mutated_artifact(
+        lambda p: p["bootstrap"].update({"B": float(p["bootstrap"]["B"]),
+                                         "seed": float(p["bootstrap"]["seed"])}))
+    assert any("bootstrap registration" in failure
+               for failure in prior.check_artifact(float_bootstrap))
+
+
+def test_execution_wall_clock_readbacks_reject_integer_encodings() -> None:
+    for key in ("wall_clock_s", "monotonic_s"):
+        payload = _mutated_artifact(lambda p, key=key: p["execution"].update({key: 0}))
+        assert any(key in failure for failure in prior.check_artifact(payload)), key
+
+
+def test_asset_manifest_nested_numeric_and_boolean_leaves_require_exact_types() -> None:
+    scope_bool = _mutated_artifact(
+        lambda p: p["asset_manifest"]["licence_attestation"]["scope"].update(
+            {"redistribution_or_vendoring": 0}))
+    assert any("asset manifest" in failure for failure in prior.check_artifact(scope_bool))
+
+    evidence_float = _mutated_artifact(
+        lambda p: p["asset_manifest"]["licence_attestation"]["upstream_evidence"]
+        ["cotracker_source_license"].update({"bytes": 19332.0}))
+    assert any("asset manifest" in failure for failure in prior.check_artifact(evidence_float))
+
+
+def test_d191_comparator_pre_write_json_admission_rejects_builtin_type_laundering() -> None:
+    class LaunderingString(str):
+        def __eq__(self, other: object) -> bool:
+            return True
+
+        def __ne__(self, other: object) -> bool:
+            return False
+
+        def __hash__(self) -> int:
+            return str.__hash__(self)
+
+    class SubclassedDict(dict[str, object]):
+        pass
+
+    class SubclassedList(list[object]):
+        pass
+
+    laundering_key = LaunderingString("not-a-schema-key")
+    assert not prior._json_finite({"schema": laundering_key})
+    assert not prior._json_finite({"schema": LaunderingString("wrong")})
+    assert not prior._json_finite(SubclassedDict(schema=1))
+    assert not prior._json_finite(SubclassedList([1]))
+    assert prior._json_finite({"schema": {"nested": [1, 2.0, "x", True, None]}})
+
+
+
+def test_d191_comparator_hostile_subclass_key_failure_is_typed_before_schema_equality() -> None:
+    class HostileKey(str):
+        calls = 0
+
+        def __hash__(self) -> int:
+            type(self).calls += 1
+            if type(self).calls > 1:
+                raise RuntimeError("hostile hash must not run during schema admission")
+            return str.__hash__(self)
+
+    key = HostileKey("what_this_is")
+    assert prior.check_artifact({key: object()}) == [
+        "artifact payload contains nonfinite or non-JSON numeric values"]
+    assert HostileKey.calls == 1

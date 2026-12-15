@@ -78,17 +78,34 @@ def load_semantic_contract(path: Path, *, expected_sha256: str | None = SEMANTIC
             "semantic reproduction contract hash is not the governed pinned bytes")
     if not isinstance(contract, dict):
         raise SemanticContractError("semantic reproduction contract is not a JSON object")
+    allowed_top_level = {
+        "artifacts", "contract_name", "decision", "quantization_basis",
+        "schema_version", "what_this_is", "what_this_is_not",
+    }
+    if set(contract) != allowed_top_level:
+        raise SemanticContractError(
+            f"semantic reproduction contract keys are {sorted(contract)!r}, required exactly "
+            f"{sorted(allowed_top_level)!r}")
     if contract.get("schema_version") != 2:
         raise SemanticContractError("semantic reproduction contract schema_version is not 2")
     artifacts = contract.get("artifacts")
     if not isinstance(artifacts, dict) or not artifacts:
         raise SemanticContractError("semantic reproduction contract has no artifacts object")
     for name, spec in artifacts.items():
+        if isinstance(spec, dict):
+            allowed_artifact_keys = {"default_rule", "rules", "derived_spread_consistency"}
+            if not set(spec).issubset(allowed_artifact_keys):
+                raise SemanticContractError(
+                    f"artifact {name}: unknown contract keys "
+                    f"{sorted(set(spec) - allowed_artifact_keys)!r}")
+            if "derived_spread_consistency" in spec and spec["derived_spread_consistency"] is not True:
+                raise SemanticContractError(
+                    f"artifact {name}: derived_spread_consistency must be true when present")
         rules = spec.get("rules") if isinstance(spec, dict) else None
         if not isinstance(rules, list) or not rules:
             raise SemanticContractError(f"artifact {name}: no rules list")
         default_rule = spec.get("default_rule") if isinstance(spec, dict) else None
-        if not isinstance(default_rule, dict) or default_rule.get("rule") != "exact":
+        if not isinstance(default_rule, dict) or set(default_rule) != {"rule"} or default_rule.get("rule") != "exact":
             raise SemanticContractError(
                 f"artifact {name}: default_rule must be present and exact; an absent or "
                 "tolerant default is not a fail-closed contract")
@@ -107,6 +124,15 @@ def load_semantic_contract(path: Path, *, expected_sha256: str | None = SEMANTIC
                     raise SemanticContractError(
                         f"artifact {name}: overlapping rule patterns {prior_pattern!r} and {pattern!r}")
             kind = rule.get("rule")
+            allowed_rule_keys = {
+                "exact": {"pattern", "rule"},
+                "quantized": {"pattern", "rule", "tolerance", "justification"},
+                "diagnostic": {"pattern", "rule", "justification"},
+            }
+            if isinstance(kind, str) and kind in allowed_rule_keys and set(rule) != allowed_rule_keys[kind]:
+                raise SemanticContractError(
+                    f"artifact {name}: rule {rule.get('pattern')!r} keys are {sorted(rule)!r}, "
+                    f"required exactly {sorted(allowed_rule_keys[kind])!r} for {kind}")
             if kind not in ("exact", "quantized", "diagnostic"):
                 raise SemanticContractError(f"artifact {name}: unknown rule kind {kind!r}")
             if kind == "diagnostic":
@@ -172,6 +198,11 @@ def _is_sha256_hex(value: Any) -> bool:
             and all(character in "0123456789abcdef" for character in value))
 
 
+def _exact_scalar(value: Any, expected: Any) -> bool:
+    """Scalar equality with exact JSON type identity; `True` is not `1` or `1.0`."""
+    return type(value) is type(expected) and value == expected
+
+
 def _spread(values: list[float]) -> dict[str, float]:
     """The exact derived-spread calculation used by scripts/measure_flow_gain_seeds.py."""
     return {
@@ -188,7 +219,7 @@ def _spread_leaf_mismatches(
         return [f"{path}: {side} derived-spread consistency refusal: aggregate is not an object"]
     failures = []
     for key, expected in _spread(values).items():
-        if actual.get(key) != expected:
+        if not _exact_scalar(actual.get(key), expected):
             failures.append(
                 f"{path}/{key}: {side} derived-spread consistency failure: "
                 f"aggregate is {actual.get(key)!r}, recomputed from per-seed rows is {expected!r}")
@@ -224,9 +255,9 @@ def _arm_spread_consistency_failures(node: Any, path: str, side: str) -> list[st
         rows.append(row)
         gains = row.get("gains")
         if (not isinstance(gains, list) or len(gains) != len(by_displacement)
-                or any(not _is_finite_number(value) for value in gains)):
+                or any(type(value) is not float or not math.isfinite(value) for value in gains)):
             failures.append(f"{row_path}/gains: {side} derived-spread consistency refusal: "
-                            "gain row is absent, the wrong length, or contains a non-finite/non-numeric value")
+                            "gain row is absent, the wrong length, or contains a non-finite/non-producer-float value")
             gain_rows.append(None)
         else:
             gain_rows.append([float(value) for value in gains])
@@ -261,10 +292,10 @@ def _arm_spread_consistency_failures(node: Any, path: str, side: str) -> list[st
             value = row[source_key]
             if value is None:
                 continue
-            if not _is_finite_number(value):
+            if type(value) is not float or not math.isfinite(value):
                 malformed = True
                 failures.append(f"{path}/per_seed/{index}/{source_key}: {side} derived-spread "
-                                "consistency refusal: source value is non-finite or non-numeric")
+                                "consistency refusal: source value is non-finite or not a producer float")
                 continue
             aggregate_values.append(float(value))
         aggregate = node.get(aggregate_key)
@@ -272,13 +303,32 @@ def _arm_spread_consistency_failures(node: Any, path: str, side: str) -> list[st
             failures.append(f"{aggregate_path}: {side} derived-spread consistency refusal: "
                             "aggregate is absent or not an object")
             continue
-        if aggregate.get(count_key) != len(aggregate_values):
+        if not _exact_scalar(aggregate.get(count_key), len(aggregate_values)):
             failures.append(f"{aggregate_path}/{count_key}: {side} derived-spread consistency "
                             f"failure: count is {aggregate.get(count_key)!r}, per-seed rows yield "
                             f"{len(aggregate_values)!r}")
         if malformed:
             continue
-        if aggregate_values:
+        # The producer emits exactly the count key for an empty source and exactly the
+        # count plus the four spread leaves for a nonempty one; any other key set is
+        # producer-impossible, so a zero-source aggregate carrying spread leaves is an
+        # internal inconsistency even though no recomputation is possible.
+        spread_keys = {"mean", "sd", "min", "max"}
+        unexpected = sorted(set(aggregate) - {count_key} - spread_keys)
+        if unexpected:
+            failures.append(f"{aggregate_path}: {side} derived-spread consistency refusal: "
+                            f"aggregate carries keys the producer never emits: {unexpected!r}")
+        if not aggregate_values:
+            impossible = sorted(set(aggregate) & spread_keys)
+            if impossible:
+                failures.append(f"{aggregate_path}: {side} derived-spread consistency failure: "
+                                f"zero-source aggregate carries producer-impossible spread leaves: "
+                                f"{impossible!r}")
+        else:
+            missing = sorted(spread_keys - set(aggregate))
+            if missing:
+                failures.append(f"{aggregate_path}: {side} derived-spread consistency refusal: "
+                                f"aggregate is missing spread leaves: {missing!r}")
             failures.extend(_spread_leaf_mismatches(aggregate, aggregate_values, aggregate_path, side))
     return failures
 
@@ -316,6 +366,8 @@ def compare_values(rule: dict[str, Any], path: str, reference: Any, regenerated:
             return None
         return f"{path}: null mismatch ({reference!r} vs {regenerated!r})"
     if _is_number(reference) and _is_number(regenerated):
+        if type(reference) is not type(regenerated):
+            return f"{path}: type changed ({type(reference).__name__} vs {type(regenerated).__name__})"
         if math.isnan(float(reference)) or math.isnan(float(regenerated)):
             return f"{path}: NaN is never reproduction evidence"
         if math.isinf(float(reference)) or math.isinf(float(regenerated)):

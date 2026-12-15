@@ -36,7 +36,7 @@ sys.path.insert(0, str(ROOT / "src"))
 sys.path.insert(0, str(ROOT / "scripts"))
 
 from artifact_io import StrictJsonError, atomic_write_text_once, strict_json_loads_bytes, strict_json_loads_file  # noqa: E402
-from canonical_numeric_probes import expected_probe_manifest  # noqa: E402
+from canonical_numeric_probes import exact_probe_json_equal, expected_probe_manifest  # noqa: E402
 from canonical_numeric_runtime import (  # noqa: E402
     CANONICAL_CONTAINER,
     CANONICAL_CONTRACT,
@@ -1856,6 +1856,16 @@ def release_evidence(environ: Mapping[str, str] = os.environ) -> dict[str, str]:
     return release
 
 
+def _exact_scalar(value: Any, expected: Any) -> bool:
+    """Scalar equality with exact JSON/Python type identity; `True` is not `1`."""
+    return type(value) is type(expected) and value == expected
+
+
+def _exact_json_equal(value: Any, expected: Any) -> bool:
+    """Total recursive equality requiring exact scalar types at every nested JSON leaf."""
+    return exact_probe_json_equal(value, expected)
+
+
 def artifact_seed_scan(scan: Mapping[str, Any]) -> dict[str, Any]:
     """The seed-scan manifest without the in-memory seed-value set."""
     return {key: value for key, value in scan.items() if key != "_seed_values"}
@@ -1863,23 +1873,70 @@ def artifact_seed_scan(scan: Mapping[str, Any]) -> dict[str, Any]:
 
 
 def _finite_number(value: Any) -> bool:
-    return isinstance(value, int | float) and not isinstance(value, bool) and np.isfinite(value)
+    """Whether a JSON numeric leaf is finite and safely representable in float64 scoring."""
+    if isinstance(value, bool) or not isinstance(value, int | float):
+        return False
+    try:
+        return bool(np.isfinite(value))
+    except (TypeError, ValueError, OverflowError):
+        return False
+
+
+def _json_exact_types(value: Any) -> bool:
+    """Whether an in-memory object graph consists only of exact builtin JSON types.
+
+    Iterative DFS keeps parser-depth hostile input total. `active` is the current object
+    graph path: a repeated active container is cyclic and therefore not JSON-representable.
+    `done` permits shared acyclic objects, which ordinary generated evidence may contain.
+    """
+    pending: list[tuple[Any, bool]] = [(value, True)]
+    active_containers: set[int] = set()
+    done_containers: set[int] = set()
+    while pending:
+        current, entering = pending.pop()
+        if type(current) not in (list, dict):
+            if type(current) in (str, int, float, bool) or current is None:
+                continue
+            return False
+        marker = id(current)
+        if not entering:
+            active_containers.remove(marker)
+            done_containers.add(marker)
+            continue
+        if marker in active_containers:
+            return False
+        if marker in done_containers:
+            continue
+        if type(current) is dict and not all(type(key) is str for key in current):
+            return False
+        active_containers.add(marker)
+        pending.append((current, False))
+        pending.extend(
+            (child, True) for child in (
+                current.values() if type(current) is dict else current))
+    return True
 
 
 def _json_finite(value: Any) -> bool:
-    """True when every JSON numeric leaf is finite; bools are not numeric here."""
-    if isinstance(value, bool) or value is None or isinstance(value, str):
-        return True
-    if isinstance(value, int):
-        return True
-    if isinstance(value, float):
-        return bool(np.isfinite(value))
-    if isinstance(value, list):
-        return all(_json_finite(child) for child in value)
-    if isinstance(value, dict):
-        return all(isinstance(key, str) and _json_finite(child)
-                   for key, child in value.items())
-    return False
+    """True when every exact JSON numeric leaf is finite; bools are not numeric here."""
+    if not _json_exact_types(value):
+        return False
+    pending: list[Any] = [value]
+    done_containers: set[int] = set()
+    while pending:
+        current = pending.pop()
+        if type(current) in (list, dict):
+            marker = id(current)
+            if marker in done_containers:
+                continue
+            done_containers.add(marker)
+            pending.extend(current.values() if type(current) is dict else current)
+        elif type(current) is int:
+            if not _finite_number(current):
+                return False
+        elif type(current) is float and not np.isfinite(current):
+            return False
+    return True
 
 
 def _valid_execution_numeric_readbacks(execution: Mapping[str, Any]) -> list[str]:
@@ -1891,14 +1948,13 @@ def _valid_execution_numeric_readbacks(execution: Mapping[str, Any]) -> list[str
 
     def real(key: str) -> float | None:
         value = execution.get(key)
-        if not _finite_number(value):
-            failures.append(f"execution {key} is not a finite nonnegative number")
+        if type(value) is not float or not _finite_number(value):
+            failures.append(f"execution {key} is not a finite nonnegative floating-point number")
             return None
-        numeric = cast(int | float, value)
-        if float(numeric) < 0:
-            failures.append(f"execution {key} is not a finite nonnegative number")
+        if value < 0:
+            failures.append(f"execution {key} is not a finite nonnegative floating-point number")
             return None
-        return float(numeric)
+        return value
 
     def integer(key: str) -> int | None:
         value = execution.get(key)
@@ -1986,13 +2042,13 @@ def _valid_outcome_row(row: Any, translation: float, arm: str) -> bool:
         return False
     if arm != "cotracker3" and ({"track_metrics", "track_endpoint_error_px"} & set(row)):
         return False
-    if row["translation_m_per_pair"] != translation:
+    if not _exact_scalar(row["translation_m_per_pair"], translation):
         return False
-    if not _finite_number(row["hand_displacement_px"]) or float(row["hand_displacement_px"]) <= 0:
+    if type(row["hand_displacement_px"]) is not float or float(row["hand_displacement_px"]) <= 0:
         return False
     if not isinstance(row["flow_returned_none"], bool):
         return False
-    if not _finite_number(row["estimator_elapsed_s"]) or float(row["estimator_elapsed_s"]) < 0:
+    if type(row["estimator_elapsed_s"]) is not float or float(row["estimator_elapsed_s"]) < 0:
         return False
     if row["flow_returned_none"]:
         if any(row[key] is not None for key in ("recovered_px", "gain", "endpoint_error_px")):
@@ -2002,9 +2058,9 @@ def _valid_outcome_row(row: Any, translation: float, arm: str) -> bool:
     else:
         if "abstention_reason" in row:
             return False
-        if not all(_finite_number(row[key]) for key in ("recovered_px", "gain", "endpoint_error_px")):
+        if not all(type(row[key]) is float for key in ("recovered_px", "gain", "endpoint_error_px")):
             return False
-        if float(row["gain"]) < 0 or float(row["endpoint_error_px"]) < 0:
+        if float(row["recovered_px"]) < 0 or float(row["gain"]) < 0 or float(row["endpoint_error_px"]) < 0:
             return False
     if arm == "cotracker3":
         metrics = row.get("track_metrics")
@@ -2038,6 +2094,11 @@ def _valid_outcome_row(row: Any, translation: float, arm: str) -> bool:
                 return False
             if not isinstance(metrics, dict):
                 return False
+            expected_metric_keys = {
+                "query_count", "visible_count", "visible_fraction", "finite_track_count",
+                "visible_finite_count", "visible_finite_fraction", "visible_finite", "all_finite"}
+            if set(metrics) != expected_metric_keys:
+                return False
             count_keys = ("query_count", "visible_count", "finite_track_count", "visible_finite_count")
             if not all(type(metrics.get(key)) is int and metrics[key] >= 0 for key in count_keys):
                 return False
@@ -2052,7 +2113,7 @@ def _valid_outcome_row(row: Any, translation: float, arm: str) -> bool:
                 "visible_finite_fraction": round(metrics["visible_finite_count"] / 400, 4),
             }
             for key, expected_fraction in expected_fractions.items():
-                if metrics.get(key) != expected_fraction:
+                if not _exact_scalar(metrics.get(key), expected_fraction):
                     return False
             for section in ("visible_finite", "all_finite"):
                 selected = metrics.get(section)
@@ -2067,7 +2128,7 @@ def _valid_outcome_row(row: Any, translation: float, arm: str) -> bool:
                 if set(selected) != {"count", "median_endpoint_error_px", "mean_endpoint_error_px",
                                      "delta_accuracy", "delta_within_counts"}:
                     return False
-                if not all(_finite_number(selected.get(key)) and float(selected[key]) >= 0
+                if not all(type(selected.get(key)) is float and float(selected[key]) >= 0
                            for key in ("median_endpoint_error_px", "mean_endpoint_error_px")):
                     return False
                 accuracy = selected.get("delta_accuracy")
@@ -2083,7 +2144,7 @@ def _valid_outcome_row(row: Any, translation: float, arm: str) -> bool:
                     count = counts[key]
                     if type(count) is not int or count < previous or count > selected["count"]:
                         return False
-                    if accuracy[key] != round(count / selected["count"], 4):
+                    if not _exact_scalar(accuracy[key], round(count / selected["count"], 4)):
                         return False
                     previous = count
             raw_visible_finite_count = metrics["visible_finite_count"]
@@ -2101,7 +2162,12 @@ def _valid_outcome_row(row: Any, translation: float, arm: str) -> bool:
             endpoint_count = metrics["visible_finite"].get("count", 0)
             endpoint = row.get("track_endpoint_error_px")
             if endpoint_count:
-                if not _finite_number(endpoint):
+                if type(endpoint) is not float:
+                    return False
+                if float(endpoint) < 0:
+                    return False
+                median_endpoint = metrics["visible_finite"].get("median_endpoint_error_px")
+                if not _exact_scalar(endpoint, median_endpoint):
                     return False
             elif "track_endpoint_error_px" in row:
                 return False
@@ -2110,7 +2176,7 @@ def _valid_outcome_row(row: Any, translation: float, arm: str) -> bool:
 
 def _valid_seed_payload(seed_payload: Any, seed: int, arm: str) -> bool:
     """A per-seed object's exact seed, row order, gain shape and censoring fields."""
-    if not isinstance(seed_payload, dict) or seed_payload.get("seed") != seed:
+    if not isinstance(seed_payload, dict) or not _exact_scalar(seed_payload.get("seed"), seed):
         return False
     rows = seed_payload.get("rows")
     if not isinstance(rows, list) or len(rows) != len(TRANSLATIONS_M):
@@ -2128,13 +2194,13 @@ def _valid_seed_payload(seed_payload: Any, seed: int, arm: str) -> bool:
         value = seed_payload[key]
         if value is not None and not _finite_number(value):
             return False
-    if seed_payload.get("half_crossing_censoring") not in {
+    if seed_payload.get("half_crossing_censoring") not in (
             "observed", "left_boundary", "right_censored", "missing_after_abstention",
-            "no_interpolated_crossing"}:
+            "no_interpolated_crossing"):
         return False
     # Derived per-seed fields are not independent prose: they must regenerate exactly from
     # the row list under the registered censoring and curve functions.
-    return seed_payload == _seed_summary(seed, rows)
+    return _exact_json_equal(seed_payload, _seed_summary(seed, rows))
 
 
 def _arms_rows_valid(arms: Mapping[str, Any]) -> bool:
@@ -2155,7 +2221,11 @@ def _arms_rows_valid(arms: Mapping[str, Any]) -> bool:
             if not all(_valid_seed_payload(seed_payload, seed, arm)
                        for seed_payload, seed in zip(per_seed, HELDOUT_SEEDS, strict=True)):
                 return False
-            if payload != _summarise_arm(per_seed):
+            try:
+                recomputed = _summarise_arm(per_seed)
+            except ArithmeticError:
+                return False
+            if not _exact_json_equal(payload, recomputed):
                 return False
     return True
 
@@ -2212,8 +2282,8 @@ def _valid_seed_scan_manifest(scan: Mapping[str, Any]) -> bool:
             or set(scan) != {"treeish", "schema", "seed_key_rule", "file_selection_rule",
                              "files", "malformed_json",
                              "distinct_seed_value_count", "manifest_sha256"}
-            or not isinstance(scan.get("distinct_seed_value_count"), int)
-            or int(scan.get("distinct_seed_value_count", -1)) < 0
+            or type(scan.get("distinct_seed_value_count")) is not int
+            or scan.get("distinct_seed_value_count", -1) < 0
             or "_seed_values" in scan or not _object_name(str(scan.get("treeish", "")))):
         return False
     files = scan.get("files")
@@ -2231,11 +2301,11 @@ def _valid_seed_scan_manifest(scan: Mapping[str, Any]) -> bool:
             return False
         if not _object_name(str(entry["git_object"])) or not _sha256_hex(str(entry["sha256"])):
             return False
-        if not isinstance(entry["seed_value_count"], int) or entry["seed_value_count"] < 0:
+        if type(entry["seed_value_count"]) is not int or entry["seed_value_count"] < 0:
             return False
     if files != sorted(files, key=lambda item: str(item["path"])):
         return False
-    if malformed != sorted(malformed) or not all(isinstance(path, str) for path in malformed):
+    if not all(isinstance(path, str) for path in malformed) or malformed != sorted(malformed):
         return False
     material = {"treeish": scan.get("treeish"), "files": files, "malformed": malformed}
     expected = hashlib.sha256(json.dumps(
@@ -2261,7 +2331,7 @@ def _seed_scan_repo_verification_failures(scan: Mapping[str, Any], root: Path = 
         recomputed = artifact_seed_scan(tracked_seed_scan(root, treeish))
     except (RuntimeError, OSError, TypeError, ValueError) as error:
         return [f"seed scan cannot be recomputed from the object database: {type(error).__name__}"]
-    if recomputed != dict(scan):
+    if not _exact_json_equal(recomputed, dict(scan)):
         return ["seed scan is not the complete canonical enumeration of the recorded freeze tree"]
     if recomputed.get("malformed_json"):
         return ["seed scan contains malformed tracked JSON and fails closed"]
@@ -2299,7 +2369,7 @@ def _asset_manifest_repo_verification_failures(assets: Mapping[str, Any], root: 
         actual = validate_comparator_assets(root)
     except (OSError, RuntimeError, json.JSONDecodeError, TypeError, AttributeError, KeyError) as error:
         return [f"asset manifest is not locally repo/file-verifiable: {type(error).__name__}"]
-    if assets != actual:
+    if not _exact_json_equal(assets, actual):
         return ["asset manifest does not match the locally verified pinned inputs"]
     return []
 
@@ -2325,7 +2395,7 @@ def _valid_asset_manifest_schema(assets: Any) -> bool:
                 or entry["path"] != str(spec.relative_path)
                 or entry["pinned_revision"] != spec.upstream_revision
                 or entry["sha256"] != spec.sha256
-                or not isinstance(entry["bytes"], int) or entry["bytes"] <= 0
+                or type(entry["bytes"]) is not int or entry["bytes"] <= 0
                 or entry["licence_status"] != spec.licence_status):
             return False
     if set(sources) != set(SOURCE_ASSETS):
@@ -2340,14 +2410,15 @@ def _valid_asset_manifest_schema(assets: Any) -> bool:
                 or entry["pinned_revision"] != source_spec["commit"]
                 or entry["observed_revision"] != source_spec["commit"]
                 or entry["licence_status"] != source_spec["licence_status"]
-                or entry["licence_evidence"] != UPSTREAM_LICENSE_EVIDENCE[evidence_key]):
+                or not _exact_json_equal(entry["licence_evidence"],
+                                         UPSTREAM_LICENSE_EVIDENCE[evidence_key])):
             return False
         binding = entry.get("worktree_object_binding")
         if (not isinstance(binding, dict)
                 or set(binding) != {"mode", "tracked_files", "tracked_bytes"}
                 or binding["mode"] != WORKTREE_OBJECT_BINDING_MODE
-                or not isinstance(binding["tracked_files"], int) or binding["tracked_files"] <= 0
-                or not isinstance(binding["tracked_bytes"], int) or binding["tracked_bytes"] <= 0):
+                or type(binding["tracked_files"]) is not int or binding["tracked_files"] <= 0
+                or type(binding["tracked_bytes"]) is not int or binding["tracked_bytes"] <= 0):
             return False
     attestation = assets.get("licence_attestation")
     if (not isinstance(attestation, dict)
@@ -2356,13 +2427,13 @@ def _valid_asset_manifest_schema(assets: Any) -> bool:
                                     "upstream_evidence", "legal_status"}
             or attestation["path"] != "third_party/licence-attestation.json"
             or not _sha256_hex(str(attestation["sha256"]))
-            or not isinstance(attestation["bytes"], int) or attestation["bytes"] <= 0
+            or type(attestation["bytes"]) is not int or attestation["bytes"] <= 0
             or attestation["schema"] != "cyclegraph-comparator-licence-attestation-v2"
             or not isinstance(attestation["decision_id"], str) or not attestation["decision_id"]
             or not isinstance(attestation["decision_date"], str) or not attestation["decision_date"]
             or attestation["outcome"] != LICENCE_OUTCOME
-            or attestation["scope"] != LICENCE_SCOPE
-            or attestation["upstream_evidence"] != UPSTREAM_LICENSE_EVIDENCE
+            or not _exact_json_equal(attestation["scope"], LICENCE_SCOPE)
+            or not _exact_json_equal(attestation["upstream_evidence"], UPSTREAM_LICENSE_EVIDENCE)
             or attestation["legal_status"] != (
                 "owner attestation envelope only; legal status is not resolved by the harness")):
         return False
@@ -2414,7 +2485,7 @@ def _valid_registration_binding(registration: Any) -> bool:
     return (_object_name(commit) and _object_name(head) and commit == head)
 
 
-def check_artifact(payload: Mapping[str, Any]) -> list[str]:
+def check_artifact(payload: Any) -> list[str]:
     """Strict schema plus locally verifiable-provenance audit for the outcome artifact.
 
     This checker binds row identity/order and abstention shape, recomputes registered
@@ -2426,6 +2497,10 @@ def check_artifact(payload: Mapping[str, Any]) -> list[str]:
     evidence by itself.
     """
     failures: list[str] = []
+    if not isinstance(payload, dict):
+        return ["artifact payload is not a JSON object"]
+    if not _json_exact_types(payload):
+        return ["artifact payload contains nonfinite or non-JSON numeric values"]
     if not _json_finite(payload):
         failures.append("artifact payload contains nonfinite or non-JSON numeric values")
     expected_top_level = {
@@ -2443,24 +2518,24 @@ def check_artifact(payload: Mapping[str, Any]) -> list[str]:
         failures.append("what_this_is")
     if payload.get("heldout_tag") != HELDOUT_TAG:
         failures.append("heldout_tag")
-    if payload.get("seeds") != list(HELDOUT_SEEDS):
+    if not _exact_json_equal(payload.get("seeds"), list(HELDOUT_SEEDS)):
         failures.append("seeds")
-    if payload.get("renderers") != list(RENDERERS):
+    if not _exact_json_equal(payload.get("renderers"), list(RENDERERS)):
         failures.append("renderers")
-    if payload.get("frame_size") != [WIDTH, scaled_camera(WIDTH).height]:
+    if not _exact_json_equal(payload.get("frame_size"), [WIDTH, scaled_camera(WIDTH).height]):
         failures.append("frame size")
-    if payload.get("translations_m") != list(TRANSLATIONS_M):
+    if not _exact_json_equal(payload.get("translations_m"), list(TRANSLATIONS_M)):
         failures.append("translations")
-    if payload.get("pair_interval_s") != PAIR_INTERVAL_S:
+    if not _exact_scalar(payload.get("pair_interval_s"), PAIR_INTERVAL_S):
         failures.append("pair interval")
     if payload.get("device") != "cpu":
         failures.append("device")
-    if payload.get("floor_ratio_expected") != FLOOR_RATIO:
+    if not _exact_scalar(payload.get("floor_ratio_expected"), FLOOR_RATIO):
         failures.append("floor ratio")
-    if payload.get("geometry") != registered_geometry():
+    if not _exact_json_equal(payload.get("geometry"), registered_geometry()):
         failures.append("geometry provenance")
-    if payload.get("bootstrap") != {"B": BOOTSTRAP_B, "seed": BOOTSTRAP_SEED,
-                                    "ci_level": CI_LEVEL}:
+    if not _exact_json_equal(payload.get("bootstrap"), {"B": BOOTSTRAP_B, "seed": BOOTSTRAP_SEED,
+                                                        "ci_level": CI_LEVEL}):
         failures.append("bootstrap registration")
     for key in ("arms", "paired_comparisons", "decisions", "decision_rules",
                 "registered_configuration", "asset_manifest", "numerical_runtime",
@@ -2524,9 +2599,9 @@ def check_artifact(payload: Mapping[str, Any]) -> list[str]:
         budgets = execution.get("budgets")
         if (not isinstance(budgets, dict)
                 or set(budgets) != {"wall_clock_s", "rss_bytes", "new_disk_bytes"}
-                or budgets.get("wall_clock_s") != RUN_WALL_CLOCK_BUDGET_S
-                or budgets.get("rss_bytes") != RUN_RSS_BUDGET_BYTES
-                or budgets.get("new_disk_bytes") != RUN_NEW_DISK_BUDGET_BYTES):
+                or not _exact_scalar(budgets.get("wall_clock_s"), RUN_WALL_CLOCK_BUDGET_S)
+                or not _exact_scalar(budgets.get("rss_bytes"), RUN_RSS_BUDGET_BYTES)
+                or not _exact_scalar(budgets.get("new_disk_bytes"), RUN_NEW_DISK_BUDGET_BYTES)):
             failures.append("run budgets")
         else:
             failures.extend(_valid_execution_numeric_readbacks(execution))
@@ -2536,10 +2611,10 @@ def check_artifact(payload: Mapping[str, Any]) -> list[str]:
             or set(controls) != {"oracle_tolerance", "zero_motion_exact_gain",
                                  "background_lock_ratio", "background_lock_tolerance",
                                  "passed_before_write"}
-            or controls.get("oracle_tolerance") != ORACLE_TOLERANCE
-            or controls.get("zero_motion_exact_gain") != 0.0
-            or controls.get("background_lock_ratio") != FLOOR_RATIO
-            or controls.get("background_lock_tolerance") != BACKGROUND_LOCK_TOLERANCE
+            or not _exact_scalar(controls.get("oracle_tolerance"), ORACLE_TOLERANCE)
+            or not _exact_scalar(controls.get("zero_motion_exact_gain"), 0.0)
+            or not _exact_scalar(controls.get("background_lock_ratio"), FLOOR_RATIO)
+            or not _exact_scalar(controls.get("background_lock_tolerance"), BACKGROUND_LOCK_TOLERANCE)
             or controls.get("passed_before_write") is not True):
         failures.append("negative controls")
     completeness = payload.get("publication_completeness")
@@ -2562,19 +2637,20 @@ def check_artifact(payload: Mapping[str, Any]) -> list[str]:
             reference = load_farneback_reference(ROOT)
             expected_comparisons, expected_decisions = expected_comparisons_and_decisions(
                 arms, reference)
-            if payload.get("paired_comparisons") != expected_comparisons:
+            if not _exact_json_equal(payload.get("paired_comparisons"), expected_comparisons):
                 failures.append("renderer comparisons do not recompute from rows")
-            if payload.get("decisions") != expected_decisions:
+            if not _exact_json_equal(payload.get("decisions"), expected_decisions):
                 failures.append("renderer decisions do not recompute from rows")
-        except (KeyError, TypeError, ValueError, RuntimeError, OSError, json.JSONDecodeError) as error:
+        except (KeyError, TypeError, ValueError, RuntimeError, OSError, json.JSONDecodeError,
+                ArithmeticError) as error:
             failures.append(f"renderer comparison audit error: {type(error).__name__}")
 
     config = payload.get("registered_configuration")
-    if not isinstance(config, dict) or config != REGISTERED_CONFIGURATION:
+    if not isinstance(config, dict) or not _exact_json_equal(config, REGISTERED_CONFIGURATION):
         failures.append("registered configuration")
-    if payload.get("decision_rules") != DECISION_RULES:
+    if not _exact_json_equal(payload.get("decision_rules"), DECISION_RULES):
         failures.append("decision rules")
-    if payload.get("failure_taxonomy") != FAILURE_TAXONOMY:
+    if not _exact_json_equal(payload.get("failure_taxonomy"), FAILURE_TAXONOMY):
         failures.append("failure taxonomy")
 
     runtime = payload.get("numerical_runtime")
@@ -2589,11 +2665,11 @@ def check_artifact(payload: Mapping[str, Any]) -> list[str]:
         }
         if set(runtime) != expected_runtime_keys:
             failures.append("numerical runtime keys")
-        if runtime.get("contract") != expected_canonical_numeric_contract():
+        if not _exact_json_equal(runtime.get("contract"), expected_canonical_numeric_contract()):
             failures.append("canonical runtime contract")
-        if runtime.get("torch_num_threads") != CANONICAL_TORCH_THREADS:
+        if not _exact_scalar(runtime.get("torch_num_threads"), CANONICAL_TORCH_THREADS):
             failures.append("torch intraop thread count")
-        if runtime.get("torch_num_interop_threads") != CANONICAL_TORCH_THREADS:
+        if not _exact_scalar(runtime.get("torch_num_interop_threads"), CANONICAL_TORCH_THREADS):
             failures.append("torch interop thread count")
         if runtime.get("torch_deterministic_algorithms") is not True:
             failures.append("torch deterministic algorithms")
@@ -2601,17 +2677,17 @@ def check_artifact(payload: Mapping[str, Any]) -> list[str]:
         if (not isinstance(cpu, dict) or set(cpu) != {
                 "model_name", "flag_count", "x86_64_v2_baseline_checked"}
                 or not isinstance(cpu.get("model_name"), str) or not cpu.get("model_name")
-                or not isinstance(cpu.get("flag_count"), int)
-                or int(cpu.get("flag_count", 0)) <= 0
+                or type(cpu.get("flag_count")) is not int
+                or cpu.get("flag_count", 0) <= 0
                 or cpu.get("x86_64_v2_baseline_checked") is not True):
             failures.append("cpu provenance")
         try:
-            if runtime.get("numeric_probe_pre_measurement") != expected_probe_manifest(ROOT):
+            if not _exact_json_equal(runtime.get("numeric_probe_pre_measurement"), expected_probe_manifest(ROOT)):
                 failures.append("pre-measurement probe schema/hashes")
-            if runtime.get("numeric_probe_pre_artifact_write") != expected_probe_manifest(ROOT):
+            if not _exact_json_equal(runtime.get("numeric_probe_pre_artifact_write"), expected_probe_manifest(ROOT)):
                 failures.append("pre-write probe schema/hashes")
-            if runtime.get("numeric_probe_torch_pre_artifact_write") != expected_probe_manifest(
-                    ROOT, torch_only=True):
+            if not _exact_json_equal(runtime.get("numeric_probe_torch_pre_artifact_write"),
+                                     expected_probe_manifest(ROOT, torch_only=True)):
                 failures.append("torch probe schema/hashes")
         except (OSError, RuntimeError, ValueError, TypeError) as error:
             failures.append(f"probe contract audit error: {type(error).__name__}")
@@ -2634,8 +2710,8 @@ def check_artifact(payload: Mapping[str, Any]) -> list[str]:
                 failures.append("raft checkpoint hash")
             elif raft.get("torch_version") != CANONICAL_PACKAGE_VERSIONS["torch"]:
                 failures.append("raft torch version")
-            elif (raft.get("torch_num_threads") != CANONICAL_TORCH_THREADS
-                    or raft.get("torch_num_interop_threads") != CANONICAL_TORCH_THREADS
+            elif (not _exact_scalar(raft.get("torch_num_threads"), CANONICAL_TORCH_THREADS)
+                    or not _exact_scalar(raft.get("torch_num_interop_threads"), CANONICAL_TORCH_THREADS)
                     or raft.get("torch_deterministic_algorithms") is not True):
                 failures.append("raft runtime readback")
             else:
@@ -2646,14 +2722,14 @@ def check_artifact(payload: Mapping[str, Any]) -> list[str]:
                         or not isinstance(preconstruction["path"], str)
                         or Path(str(preconstruction["path"])).name != RAFT_CHECKPOINT_NAME
                         or preconstruction["sha256"] != RAFT_CHECKPOINT_SHA256
-                        or preconstruction["bytes"] != RAFT_CHECKPOINT_BYTES
+                        or not _exact_scalar(preconstruction["bytes"], RAFT_CHECKPOINT_BYTES)
                         or preconstruction["verified_before_model_construction"] is not True):
                     failures.append("raft preconstruction checkpoint evidence")
                 else:
                     failures.extend(_raft_preconstruction_verification_failures(preconstruction))
                 try:
-                    if raft.get("numeric_probe_torch") != expected_probe_manifest(
-                            ROOT, torch_only=True):
+                    if not _exact_json_equal(raft.get("numeric_probe_torch"),
+                                             expected_probe_manifest(ROOT, torch_only=True)):
                         failures.append("raft pre-inference torch probe")
                 except (OSError, RuntimeError, ValueError, TypeError):
                     failures.append("raft pre-inference torch probe")

@@ -129,7 +129,9 @@ during ordinary content inspection, so executable status machinery is not part o
 input custody. The image build context is the audited harness clone; the mutable launcher
 checkout is not mounted as `/work`, and no linked-worktree common-git overlay exists. Docker
 is launched by the immutable image ID written by `docker build --iidfile`, not by a mutable
-tag that can be re-resolved between build and run.
+tag that can be re-resolved between build and run. Build tags are unique to commit and
+invocation because overwriting one shared tag can make the just-built digest unavailable in
+the local image store before launch.
 
 Inside the container, each driver repeats its closed-world source check over the fresh audited
 harness before measurement: any dirty tracked file, staged change, status anomaly, or
@@ -170,10 +172,15 @@ exercise the flow runtime.
 
 **Input-custody and execution-audit correction, 2026-12-12 (D131):** the reproduction machinery now
 uses the strict clean-tree refusal and immutable `HEAD` extraction described above, and both
-lanes preflight an already cached RAFT checkpoint against the committed artifact's
-`weights_sha256` before spending the sweep. A missing cache entry remains a first-run download
-case; a present checkpoint whose bytes differ is a cheap refusal. The byte container wrapper
-mounts a persistent evidence directory outside the read-only repository. For every invocation
+lanes preflight the RAFT checkpoint against the committed artifact's `weights_sha256` before
+spending the sweep. Under the D176 checkpoint boundary, acquisition is only an explicit
+preflight act outside the measurement container; absent or wrong checkpoint bytes refuse the
+run, the measurement container has no network capability, and the verified cache mounts
+read-only. On the canonical Linux boundary the cache root, `hub`, `checkpoints` and final
+checkpoint path are admitted as a descriptor-pinned non-symlink chain; symlinked cache
+components refuse admission and preflight writes cannot be redirected through them. The byte
+container wrapper mounts a persistent evidence directory outside the
+read-only repository. For every invocation
 the byte driver preserves complete raw stdout/stderr byte logs for each regeneration command
 plus a machine-readable `execution-record.json` containing input custody, command exit codes,
 log hashes and byte lengths, durations, protected before/after fingerprints, the sanitized host
@@ -203,6 +210,103 @@ semantic wrapper writes in a fresh per-run report directory. These are machinery
 validated by focused synthetic negative controls only. No corrected-custody end-to-end byte or
 semantic lane execution is claimed here, no historical artifact or measured value is edited,
 and the trusted-entrypoint/host-git/Docker/object-database residual remains explicit.
+
+**Evidence hardening, 2026-12-13 (D175, D176, D177, D178, D179):** canonical measurement subprocesses
+are now closed-world rather than ambient copies with overrides. Only explicitly allowlisted
+operational variables pass through, canonical numerical controls dominate collisions, and
+environment admission evidence records secret-free digests/counts rather than variable values.
+The wrappers pass Docker-inspected config, rootfs and metadata identity for the exact immutable
+image object launched, with environment/label values represented by digest and length rather than
+published in evidence and Docker engine identity recorded as builder-environment provenance;
+schema-v2 machine-class evidence also records package/wheel metadata
+digests, expanded sanitized host identity and start/end host-fingerprint stability. Python
+distributions are version-pinned and installed metadata/RECORD digests are recorded, but
+upstream wheel bytes are not hash-locked in `constraints.txt`; package evidence is local-image
+provenance, not independent supply-chain proof. The base image digest, kernel, hypervisor and
+physical hardware remain residuals: they are fingerprinted or declared, not independently
+proven from inside the container. Strict custody JSON rejects
+duplicate keys recursively, non-UTF8 input, nonstandard non-finite constants, overflowing
+float literals, integer literals beyond the canonical parser's fixed 4300-digit
+representability boundary, and inputs exceeding Python's parser nesting-depth boundary; the
+semantic contract remains hash-pinned with overlapping/shadowing rules rejected, its schema is
+closed to unknown keys, and no tolerance byte changed. The canonical probe contract, container
+marker and torch preflight records use the same strict measurement-admission boundary. The
+comparator outcome schema checker refuses well-formed non-object JSON as a typed schema
+failure rather than crashing on attribute access.
+Validation gates likewise fail closed when scanned text or the deposited PDF cannot be
+inspected, and a retracted wording is excused only by withdrawal language carrying the exact
+numbered retraction label rather than a withdrawal coupled only to a different label; coordinated
+or plural parenthesized label lists count only when the withdrawal grammar couples the whole list.
+D180 closes the machine-class schema further: shared source/image/environment evidence requires exact
+key sets and typed integer schema versions, custody blob membership is exact, source object IDs match
+the declared Git object-format length, sentinel engine identity is not a version, malformed image
+config is redacted and invalid for pass admission, and arbitrary config keys are digest-bound rather
+than copied. Parser-representable oversized integers that the float64 scoring boundary cannot
+evaluate as finite are typed comparator artifact failures rather than untyped admission crashes.
+Wrapper-supplied machine-evidence JSON is admitted through the strict custody JSON parser, and machine evidence emission refuses non-finite numeric values rather than emitting nonstandard JSON.
+D180 also closes validation admission gaps found by the same probes: negated or selective
+withdrawal prose is not a retraction excuse, invisible format characters do not split scanned
+withdrawn wording, standard YAML explicit/anchored pilot-key spellings are scanned, malformed
+CSV/TSV input becomes typed fail-closed evidence rather than an uncaught parser exception, and
+allowlisted pilot files are bound to the exact bytes accounted for by sha256. D181 closes the next
+verification round's residuals: lane evidence emission itself refuses non-finite JSON and machine-class pass admission rejects in-memory values that cannot serialize as strict custody JSON, malformed
+image `Env`/`Labels` shapes and unexpected rootfs/metadata members are invalid rather than
+pass-admissible, output-path validation and writing use one canonical target with typed canonicalization failures, negation before a
+withdrawal verb is not an excuse, multiline/commented YAML explicit keys are scanned, mixed-type
+seed-scan entries are typed failures before sorting, and finite-overflowing recomputation is typed
+schema/audit failure evidence rather than a traceback. D182 closes the following round: YAML `\xNN`
+key spellings are scanned, Unicode format/whitespace and HTML character-reference spellings do not hide exact pilot figures; UTF-8 structured keys are not cleared by opaque image/media suffixes,
+malformed JSON `\uXXXX` keys are scanned lexically, fullwidth hyphen line splits are joined,
+post-target predicates and ambiguous/selective retraction coordination do
+not excuse a hit, the retraction control file is itself tracked-regular input, PDF text extraction
+is bounded, redacted image-config
+and host/machine/environment evidence are closed-shape admission objects with internal key/digest/count
+and rootfs recomputation consistency without recursion escape; absent numerical package rows, duplicate repository
+digests and nonempty canonical-runtime mismatches are not pass-admissible; complete lane records also enforce exact pass verdicts,
+empty failures, stable complete host fingerprints whose start/end bytes recompute as consistent, and machine-class/nonclaim boundaries; platform-unavailable host probes are explicit absence evidence rather than validation-host type failures; comparator rows enforce
+exact numeric types, nonnegative vector-norm recoveries and CoTracker endpoint-median consistency;
+probe contracts enforce exact governed metadata values; withdrawal excuses require positive grammatical coupling
+with consistent distinct-label plural lists and no further exact-label reference or explicit continued-validity/contrastive
+clause after the list; validation control files are admitted as tracked
+regular UTF-8 inputs with duplicate allowlist paths rejected; validation Git enumeration is isolated from
+ambient repository-selection/config/fsmonitor state; HTML-decoded Unicode marks/control-use characters do
+not split exact visible text, PDF dehyphenation covers Unicode dash punctuation, flow-mapping explicit YAML
+keys are scanned, unhashable hostile comparator values are typed schema failures; non-JSON serialization
+failures are typed refusals, comparator/probe numeric constants use exact-type equality rather
+than Python boolean/float equality, null-only and backslash-continuation YAML explicit keys are scanned,
+modal/conditional/partial withdrawal wordings and malformed or count-inconsistent coordination do not excuse a hit,
+machine-evidence runtime corroboration facts must match the canonical contract rather than merely carrying an empty mismatch list,
+track-metrics objects are closed to their exact registered keys, cyclic auxiliary objects are not finite JSON evidence,
+probe descriptors use their declared vocabulary before exact contract comparison, byte-lane probe verification shape-admits actual readbacks before comparison,
+sentence punctuation and commonplace intervening adverbs do not launder a later direct denial or continued-validity qualification of a withdrawal, while mere citation of the retraction record remains admissible,
+probe input-schema comparison uses exact JSON types, exact-figure whitespace scanning collapses repeated/CRLF whitespace, ordinary future/intent withdrawal phrasing is not a completed withdrawal, semantic comparison diagnostic/movement rows and downstream artifact membership are closed to producer shapes, host fingerprints reject internally inconsistent homogeneity/container-marker facts and require an exact canonical container marker, input custody cross-binds custody-input blob paths/object identities to source identity,
+repository digest names use the declared grammar, cyclic machine evidence is a typed admission failure rather than an equality-comparison crash, copied torch contract digests must agree within preflight provenance, byte-equality booleans must agree with their paired artifact digests in semantic and downstream rows, impossible CPU affinity/topology combinations are rejected, heterogeneous CPU identity value sets must contain the first processor's scalar value, scheduled/future `is to withdraw` wording is not completed withdrawal, rescinded withdrawal or continued accurate/correct validity is not an excuse, comment lines inside multiline block/flow YAML explicit keys are scanned, comparator seed/count recomputation uses recursive exact-type equality, verb-object withdrawal denials invalidate excuses, RAFT acquisition refuses dangling or otherwise invalid non-absent cache entries before download, and checkpoint inspection reads at most one byte beyond the registered length before length rejection. Semantic evidence now also requires the exact governed semantic contract digest and canonical numerical-probe contract digest rather than merely well-formed hexadecimal digests; the canonical probe contract is a custody-input blob, torch exact-probe mismatch rows must correspond to the actual readback against the pinned reference with all non-output control fields exact, copied artifact probe diagnostics must match their comparison-row sources byte for byte, semantic comparison side paths must be canonical absolute paths, distinct and path-segment-bound to their artifact, and tolerated movement/diagnostic rows must match the pinned semantic contract's patterns, tolerances and justifications while remaining nonzero and inside tolerance. RAFT cache parent-chain custody is validated before an absent leaf can trigger acquisition, CPU topology value-set cardinality may not exceed the visible processor count, CRLF YAML explicit null/continuation spellings are scanned, and later direct withdrawal denial or rescission wording includes contractions, perfect-tense participles, label-first rescissions and direct same-sentence denials without an arbitrary short character window. Comparator outcome audit also exact-types registered top-level seed/frame/bootstrap constants, producer-float measurement leaves, wall-clock execution readbacks and nested asset/licence evidence leaves, applies exact numeric-type identity before quantized semantic tolerance comparison and exact recursive equality for protected-artifact numerical-runtime/torch-probe admission, uses shape-validated cycle/memoization-safe recursive equality, exact-types semantic derived spread/count consistency, and scans block-sequence forms inside explicit YAML keys. Non-finite intended/planned/future-in-the-past withdrawal wording, split non-finite infinitives, matrix-clause denials, malformed subject-verb number agreement and bare count/label coordination mismatches are not completed withdrawals. Byte-lane lane/command duration evidence requires floating-point producer readbacks; the closed semantic-lane schema has no duration or command-row leaves at this head, so any future producer timing leaf in either lane must use the same exact JSON floating-point typing. Pre-measurement licence-attestation custody uses exact recursive JSON type equality for governed nested scope/upstream evidence, semantic byte-equal comparison rows may not carry nonzero movement or diagnostic difference rows, semantic derived-spread source rows use exact producer-float leaf types, and the conservative pilot scan applies NFKC compatibility normalization and covers the indented subtree of verified anchored/tagged, sequence, bare-dash continuation and block-scalar YAML explicit-key spellings. D184 closes full lane-record operational custody shapes as well: a pass may not carry arbitrary strings or objects in input-tree status, RAFT preflight, input custody, command rows, protected fingerprints, probe provenance, semantic comparisons or downstream consistency; critical digest/count/path/object shapes and pass-internal consistency are validated before success. D188 further requires custody entries to reconstruct the claimed regular-file Git tree by pure content addressing, scans flow YAML explicit keys with quote/comment/bracket awareness, applies NFKC after conservative JSON/YAML Unicode escape decoding for pilot keys and figures, rejects qualified partial/provisional/tentative withdrawal wordings as non-completions, and evaluates later direct withdrawal reversals without a fixed-radius blind spot. These lane-record and lexical checks are internal consistency controls, not independent proof of host time, command output, object-database truth, measurement correctness or natural-language meaning. The gates remain
+lexical tripwires, not natural-language proof or a complete YAML parser. D179 further requires a passing byte or semantic lane to carry a
+complete schema-v2 evidence object for its exact lane; malformed or incomplete evidence turns
+an otherwise positive numerical comparison into `fail-machine-class-evidence-incomplete`, and
+success is printed only after that admission.
+Probe reference/readback entries have exact shape admission before comparison, and comparator
+artifact finiteness checking is iterative so deeply nested hostile payloads remain typed schema
+failures. Tracked-file enumeration is NUL-delimited and fail-closed; missing, symlinked or
+nonregular scan inputs are typed failures, UTF-8 text is scanned even under binary-looking
+suffixes, every tracked PDF is scanned, PDF extraction is checked raw and dehyphenated, and
+opaque non-UTF8 image/model/archive bytes remain a documented lexical-scanner residual rather
+than clearance of UTF-8 text by suffix. Pilot-field readers catch JSON Unicode escapes, YAML Unicode escape spellings, unspaced YAML flow mappings and UTF-8 BOMs;
+semantically valid JSON beyond the scanner parser boundary is an uninspectable-input failure.
+D189 further requires the canonical numerical probe contract bytes themselves to hash to the
+governed pin before use, adjudicates semantic movement tolerance with independently recomputed
+exact decimal differences rather than binary-rounded producer rows, bounds YAML explicit-key
+scanning with typed failure at the work boundary, scans valid non-delimiting-colon explicit
+keys, separates PDF container bytes from the checked extracted text layer, rejects malformed
+bare-count subject coordination and negative/evidential/modal/attributed withdrawal forms, invalidates
+nominal/unwithdrawn/modal-negative/continued-in-force reversals, and prevents shared in-memory
+object references from masking depth violations in both machine-evidence admission and canonical
+probe JSON shape validation. D190 further exact-types scalar/container custody values, bounds CPU
+model-name cardinality by visible processor count, rejects imperative/quoted/malformed withdrawal
+actor forms, covers pending/incapacity/nominal/operative reversal wording, scans render-invisible
+HTML/Markdown split variants (including empty inline links/images, inline images and simple hidden or
+non-rendered element content), and strips decoded invisible control characters from pilot keys while
+preserving raw NUL parser-boundary evidence. D191 further binds every command-log path to one byte/digest identity, requires the empty-byte digest for zero-byte logs, exact-types comparator pre-write JSON admission, scans basic nonempty Markdown link/code/strikethrough/emphasis and quoted-attribute or bogus-comment HTML boundaries, CSS-comment/escape hidden-element spellings, NFKC retraction spellings, and simple YAML anchor/alias keys without erasing malformed visible prose, scans compact YAML flow-sequence explicit keys and standard control escapes, and corrects standing-withdrawal polarity plus irregular-past/pending/nominal/continued-validity reversals. D193 further requires exact attribute/CSS-declaration parsing for hidden-element classification with nested depth-tracked close matching, scans SVG foreign-content CDATA text, scans extracted PDF text layers in the pilot-value gate, expands tagged YAML anchor spellings, rejects impossible NUL/surrogate custody pathnames as typed failures, lstats every parent directory component for symlink custody, keeps explicit-key/tag scanning near-linear, enforces counted-lead copula discipline and inversion/nominal-incapacity withdrawal reversal, and discloses the pre-merge decision-renumbering custody defect without further editing. D194 further applies browser-order CSS cascade with quoted-string-aware declaration splitting and first-duplicate attributes, visibility-override and hidden-paragraph auto-close approximation, end-of-hiding for unlexable tag-shaped openers, empty-PDF-text-layer refusal and hyphen-joining scan variants, Unicode hyphen folding, typed oversized-anchor failures, linear YAML explicit-key scanning, and modal-adverb withdrawal reversal closure. D195 further models CSS string escapes, unclosed-comment termination and invalid-declaration dropping, ancestor-implied inline closure, end-of-input explicit-key windows, U+2212/U+2043 PDF hyphen reconstruction, comma-parenthetical/active-rescission/that-clause withdrawal reversal closure, and typed huge-integer admission failures. D196 further unifies CSS comment/string tokenization, ends hidden content at unmatched end tags at any inner depth, expands multiline anchor scalars, types huge-duration custody failures, and closes direct-occurrence and scheduled-withdrawal reversal families. These are machinery controls, not new measurement evidence.
 
 **Execution status, 2026-12-10 D117 correction:** the D116 execution record is
 historical evidence for the pre-glibc-probe boundary only; it does not adjudicate the corrected

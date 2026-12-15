@@ -3,13 +3,17 @@
 from __future__ import annotations
 
 import hashlib
+import typing
+import copy
 import json
 import re
 import shutil
 import struct
 import subprocess
 import sys
+from collections.abc import Callable
 from pathlib import Path
+from typing import Any, cast
 
 import pytest
 
@@ -20,7 +24,9 @@ import canonical_numeric_probes as probes  # noqa: E402
 import reproduce  # noqa: E402
 from canonical_numeric_runtime import (  # noqa: E402
     CANONICAL_ENV,
+    canonical_container_mismatches,
     canonical_env_mismatches,
+    canonical_environment_admission,
     canonical_subprocess_env,
 )
 
@@ -50,6 +56,32 @@ def test_canonical_subprocess_env_reaches_process_initial_environment() -> None:
         [sys.executable, "-c", "import os; print(os.environ.get('GLIBC_TUNABLES', ''))"],
         env=canonical_subprocess_env(), check=True, capture_output=True, text=True)
     assert child.stdout.strip() == EXACT_GLIBC_TUNABLES
+
+
+def test_canonical_subprocess_env_is_closed_world_and_admission_is_secret_free() -> None:
+    parent = {
+        "PATH": "/pinned-bin",
+        "LD_PRELOAD": "/hostile.so",
+        "PYTHONPATH": "/hostile-python",
+        "CYCLEGRAPH_HELDOUT_RELEASE_ID": "release-synthetic",
+        "SECRET_TOKEN": "do-not-propagate",
+    }
+    env = canonical_subprocess_env(parent)
+    assert env["PATH"] == "/pinned-bin"
+    assert env["CYCLEGRAPH_HELDOUT_RELEASE_ID"] == "release-synthetic"
+    assert "LD_PRELOAD" not in env
+    assert "PYTHONPATH" not in env
+    assert "SECRET_TOKEN" not in env
+    assert env["PYTHONNOUSERSITE"] == "1"
+    assert env["PYTHONDONTWRITEBYTECODE"] == "1"
+    admission = canonical_environment_admission(parent)
+    assert admission["closed_world"] is True
+    assert admission["unexpected_variables_propagated"] is False
+    admitted_keys = admission["admitted_passthrough_keys"]
+    assert isinstance(admitted_keys, list)
+    assert "SECRET_TOKEN" not in admitted_keys
+    assert admission["dropped_parent_key_count"] == 3
+    assert "do-not-propagate" not in str(admission)
 
 
 class _FakeTorchCapability:
@@ -132,6 +164,33 @@ def _entry(payload: bytes, *, output_bytes: int | None = None) -> dict[str, obje
         "output_bytes": len(payload) if output_bytes is None else output_bytes,
         "output_descriptors": [{"dtype": "uint8", "shape": [len(payload)], "endianness": "not-applicable"}],
     }
+
+
+def test_probe_input_schema_comparison_uses_exact_json_types() -> None:
+    contract, _ = probes.load_contract(ROOT)
+    probes._check_contract_static(contract)
+    expected = {
+        name: value for name, value in contract["probes"].items()
+        if not name.startswith(probes.TORCH_PROBE_PREFIX)
+    }
+    name = next(iter(expected))
+    schema = expected[name]["input_schema"]
+    assert isinstance(schema, dict)
+
+    def with_scalar(value: object) -> tuple[dict[str, Any], dict[str, Any]]:
+        actual = json.loads(json.dumps(expected))
+        actual[name]["input_schema"] = {"probe_scalar": value}
+        expected_schema = {"probe_scalar": True if value != 0 else False}
+        expected_copy = json.loads(json.dumps(expected))
+        expected_copy[name]["input_schema"] = expected_schema
+        return actual, expected_copy
+
+    for confused in (1, 1.0):
+        actual, expected_copy = with_scalar(confused)
+        assert probes.compare_probe_entry_differences(expected_copy, actual)
+
+    bool_actual, bool_expected = with_scalar(True)
+    assert probes.compare_probe_entry_differences(bool_expected, bool_actual) == []
 
 
 def test_probe_comparison_detects_bit_mutation_truncation_and_absent_key() -> None:
@@ -238,3 +297,213 @@ def test_numpy_probe_coverage_is_exact_for_required_ufuncs_and_dtypes() -> None:
         assert entry["output_bytes"] > 0
         assert entry["output_descriptors"][0]["memory_order"] == "C"
         assert entry["output_descriptors"][0]["endianness"] == "little"
+
+
+def test_canonical_container_marker_must_be_a_strict_json_object(tmp_path: Path) -> None:
+    marker = tmp_path / "marker.json"
+    marker.write_text('[]')
+    assert any("not a JSON object" in item for item in canonical_container_mismatches(marker))
+    marker.write_text('{"glibc":"2.36","glibc":"2.36"}')
+    assert any("duplicate JSON object key" in item for item in canonical_container_mismatches(marker))
+    marker.write_text('{"glibc":"2.36","image":"x","platform":"linux/amd64","python":"3.11.18","extra":true}')
+    assert any("required exactly" in item for item in canonical_container_mismatches(marker))
+
+
+def test_canonical_probe_contract_duplicate_keys_fail_strictly(tmp_path: Path) -> None:
+    import canonical_numeric_probes as probe_module
+
+    root = tmp_path / "probe-root"
+    scripts = root / "scripts"
+    scripts.mkdir(parents=True)
+    (scripts / "canonical_numeric_probe_contract.json").write_text(
+        '{"schema_version":1,"schema_version":1}')
+    with pytest.raises(probe_module.ProbeContractError, match="duplicate JSON object key"):
+        probe_module.load_contract(root)
+
+
+@pytest.mark.parametrize("bad_entry", [None, [], "x"])
+def test_probe_contract_wrong_typed_entries_fail_typed(bad_entry: object) -> None:
+    source = json.loads((ROOT / probes.CONTRACT_RELATIVE_PATH).read_text())
+    first = next(iter(source["probes"]))
+    source["probes"][first] = bad_entry
+    with pytest.raises(probes.ProbeContractError, match="exact declared key set|not an object"):
+        probes._check_contract_static(source)
+
+
+def test_shape_valid_but_unpinned_probe_contract_bytes_are_refused(tmp_path: Path) -> None:
+    source = json.loads((ROOT / probes.CONTRACT_RELATIVE_PATH).read_text())
+    source["limits"] = list(source["limits"]) + ["shape-valid but unauthorized mutation"]
+    contract_path = tmp_path / probes.CONTRACT_RELATIVE_PATH
+    contract_path.parent.mkdir(parents=True)
+    contract_path.write_text(json.dumps(source))
+    with pytest.raises(probes.ProbeContractError, match="not the governed pinned bytes"):
+        probes.expected_probe_manifest(tmp_path)
+
+
+def test_probe_contract_wrong_output_descriptor_shape_fails_typed() -> None:
+    source = json.loads((ROOT / probes.CONTRACT_RELATIVE_PATH).read_text())
+    first = next(iter(source["probes"]))
+    source["probes"][first]["output_descriptors"] = [{"dtype": "float32"}]
+    with pytest.raises(probes.ProbeContractError, match="exact declared key set"):
+        probes._check_contract_static(source)
+
+
+def test_byte_probe_verification_applies_shape_admission_before_comparison(
+        monkeypatch: pytest.MonkeyPatch) -> None:
+    contract, _ = probes.load_contract(ROOT)
+    probes._check_contract_static(contract)
+
+    def entries(torch_only: bool) -> dict[str, Any]:
+        return cast(dict[str, Any], json.loads(json.dumps({
+            name: value for name, value in contract["probes"].items()
+            if name.startswith(probes.TORCH_PROBE_PREFIX) == torch_only
+        })))
+
+    non_torch = entries(False)
+    first_non_torch = next(iter(non_torch))
+    non_torch[first_non_torch]["unexpected_control"] = "hostile"
+    monkeypatch.setattr(probes, "non_torch_probe_entries", lambda: non_torch)
+    with pytest.raises(probes.ProbeContractError,
+                       match="actual non-torch probe readback is malformed"):
+        probes.verify_non_torch_probes(ROOT)
+
+    torch_entries = entries(True)
+    first_torch = next(iter(torch_entries))
+    shape = torch_entries[first_torch]["output_descriptors"][0]["shape"]
+    shape[0] = bool(shape[0])
+    monkeypatch.setattr(probes, "torch_probe_entries", lambda torch: torch_entries)
+    with pytest.raises(probes.ProbeContractError,
+                       match="actual torch probe readback is malformed"):
+        probes.verify_torch_probes(object(), ROOT)
+
+
+def test_probe_contract_descriptor_values_use_the_declared_vocabulary() -> None:
+    source = json.loads((ROOT / probes.CONTRACT_RELATIVE_PATH).read_text())
+    first = next(iter(source["probes"]))
+    for key, value in (
+            ("dtype", "complex256"),
+            ("endianness", "middle"),
+            ("memory_order", "astral"),
+            ("nan_rule", "sometimes")):
+        payload = json.loads(json.dumps(source))
+        payload["probes"][first]["output_descriptors"][0][key] = value
+        with pytest.raises(probes.ProbeContractError,
+                           match="outside the declared descriptor vocabulary"):
+            probes._check_contract_static(payload)
+
+
+def test_probe_contract_schema_versions_and_top_level_keys_are_closed_and_exactly_typed() -> None:
+    source = json.loads((ROOT / "scripts" / "canonical_numeric_probe_contract.json").read_text())
+
+    def rejected(mutate: Callable[[dict[str, Any]], None]) -> None:
+        payload = json.loads(json.dumps(source))
+        mutate(payload)
+        with pytest.raises(probes.ProbeContractError):
+            probes._check_contract_static(payload)
+
+    rejected(lambda payload: payload.update({"schema_version": True}))
+    rejected(lambda payload: payload.update({"schema_version": 1.0}))
+    rejected(lambda payload: payload.update({"input_generation_schema_version": True}))
+    rejected(lambda payload: payload.update({"unexpected_shadow_evidence": True}))
+    rejected(lambda payload: payload.pop("contract_name"))
+    rejected(lambda payload: payload.pop("bit_rules"))
+    rejected(lambda payload: payload.pop("limits"))
+    rejected(lambda payload: payload.update({"contract_name": False}))
+    rejected(lambda payload: payload.update({"bit_rules": "x"}))
+    rejected(lambda payload: payload.update({"limits": {}}))
+    rejected(lambda payload: payload.update({"limits": [False]}))
+
+
+def test_probe_shape_shared_reference_cannot_mask_deep_logical_expansion() -> None:
+    shared: dict[str, object] = {"x": 1}
+    branch: dict[str, object] = shared
+    for _ in range(63):
+        branch = {"x": branch}
+    assert not probes.probe_json_value_shape_valid(
+        {"shared": shared, "deep": branch})
+    assert not probes.probe_json_value_shape_valid(
+        {"deep": branch, "shared": shared})
+
+
+def test_probe_shape_and_exact_equality_reject_container_subclasses() -> None:
+    class HostileDict(dict[str, object]):
+        pass
+
+    assert not probes.probe_json_value_shape_valid(HostileDict(a=1))
+    assert not probes.exact_probe_json_equal(
+        HostileDict(a=1), HostileDict(a=1))
+
+
+def test_probe_scalar_and_schema_position_subclasses_are_not_exact_values() -> None:
+    class LieStr(str):
+        def __eq__(self, other: object) -> bool:
+            return True
+
+        def __ne__(self, other: object) -> bool:
+            return False
+
+        def __hash__(self) -> int:
+            return str.__hash__(self)
+
+    class HostileDict(dict[str, object]):
+        pass
+
+    class HostileList(list[object]):
+        pass
+
+    assert not probes.probe_json_value_shape_valid({"x": LieStr("abc")})
+    assert not probes.exact_probe_json_equal({"x": LieStr("abc")}, {"x": LieStr("def")})
+    assert probes.probe_entry_shape_failures(HostileDict())
+    contract = json.loads((ROOT / "scripts/canonical_numeric_probe_contract.json").read_text())
+    entry = copy.deepcopy(next(iter(contract["probes"].values())))
+    entry["output_descriptors"] = HostileList(entry["output_descriptors"])
+    assert probes.probe_entry_shape_failures({"probe": entry})
+
+
+def test_d192_probe_entry_keys_and_digests_require_exact_builtin_str() -> None:
+    """Subclassed keys or digest strings may not launder exact probe custody."""
+    import canonical_numeric_probes as cnp
+
+    entry = {
+        "input_bytes": 1,
+        "input_schema": {},
+        "input_sha256": "a" * 64,
+        "output_bytes": 1,
+        "output_descriptors": [{
+            "dtype": "float32", "endianness": "little", "memory_order": "C",
+            "nan_rule": "exact IEEE-754 bit patterns; NaN payload bits are preserved",
+            "shape": [1],
+        }],
+        "output_sha256": "b" * 64,
+    }
+    assert cnp.probe_entry_shape_failures({"p": dict(entry)}) == []
+
+    class LaunderingKey(str):
+        def __eq__(self, other: object) -> bool:
+            return True
+
+        def __ne__(self, other: object) -> bool:
+            return False
+
+        def __hash__(self) -> int:
+            return str.__hash__(self)
+
+    laundered = {LaunderingKey("input_bytes_UNEXPECTED"): 1,
+                 **{key: value for key, value in entry.items() if key != "input_bytes"}}
+    assert cnp.probe_entry_shape_failures({"p": laundered})
+
+    class SubclassedString(str):
+        pass
+
+    subclassed_digest = dict(entry)
+    subclassed_digest["input_sha256"] = SubclassedString("a" * 64)
+    assert cnp.probe_entry_shape_failures({"p": subclassed_digest})
+
+    subclassed_descriptor_key = dict(entry)
+    subclassed_descriptor_key["output_descriptors"] = [{
+        LaunderingKey("dtype_UNEXPECTED"): "float32",
+        **{key: value for key, value in
+           typing.cast(list[dict[str, object]], entry["output_descriptors"])[0].items()
+           if key != "dtype"},
+    }]
+    assert cnp.probe_entry_shape_failures({"p": subclassed_descriptor_key})

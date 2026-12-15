@@ -14,11 +14,13 @@ use in every dependency, unexercised dispatch paths, MXCSR state, or CPU errata.
 
 from __future__ import annotations
 
-import json
 import os
+import platform
 import sys
 from collections.abc import Mapping
 from pathlib import Path
+
+from artifact_io import StrictJsonError, strict_json_loads_file
 
 CANONICAL_ENV = {
     # glibc 2.36 reads this exact negative-mask namespace before libm/libmvec IFUNC
@@ -100,10 +102,87 @@ def canonical_cpu_mismatches(cpuinfo: str | None = None) -> list[str]:
     return []
 
 
-def canonical_subprocess_env() -> dict[str, str]:
-    env = os.environ.copy()
+# Measurement children are closed-world: only these operational variables may pass through
+# the parent process. Everything else is dropped before execution, so variables such as
+# LD_PRELOAD, PYTHONPATH, compiler flags, credential-bearing variables, or ad-hoc dependency
+# overrides cannot become unrecorded numerical inputs. PYTHONPATH is not admitted here; the
+# reproduction drivers set it explicitly to the audited isolated source extraction.
+CANONICAL_CUSTODY_ENV = {
+    "PYTHONNOUSERSITE": "1",
+    "PYTHONDONTWRITEBYTECODE": "1",
+}
+
+CANONICAL_PASSTHROUGH_ENV_KEYS = frozenset({
+    "PATH",
+    "HOME",
+    "TMPDIR",
+    "TEMP",
+    "TMP",
+    "LANG",
+    "LC_ALL",
+    "LC_CTYPE",
+    "TZ",
+    "TORCH_HOME",
+    "XDG_CACHE_HOME",
+    "GIT_OPTIONAL_LOCKS",
+    "GIT_NO_REPLACE_OBJECTS",
+    "CYCLEGRAPH_HELDOUT_RELEASE_ID",
+    "CYCLEGRAPH_HELDOUT_RELEASE_URL",
+    "CYCLEGRAPH_HELDOUT_RELEASE_CREATED_AT",
+})
+
+
+def canonical_subprocess_env(parent: Mapping[str, str] | None = None) -> dict[str, str]:
+    """A closed-world canonical measurement environment.
+
+    The canonical numerical controls dominate any colliding parent value. Non-allowlisted
+    parent variables are dropped rather than propagated and merely documented later.
+    """
+    source = os.environ if parent is None else parent
+    env = {key: source[key] for key in sorted(CANONICAL_PASSTHROUGH_ENV_KEYS) if key in source}
     env.update(CANONICAL_ENV)
+    # Import-path hygiene is fixed rather than inherited. These are custody controls, not
+    # numerical-contract variables, so they do not alter the registered CANONICAL_ENV artifact.
+    env.update(CANONICAL_CUSTODY_ENV)
     return env
+
+
+def canonical_environment_admission(environ: Mapping[str, str] | None = None) -> dict[str, object]:
+    """Secret-free evidence about how the parent environment was admitted.
+
+    Key names can themselves be operator-chosen, so non-admitted names are represented only
+    by digests. Admitted values are never copied into evidence; their digests and lengths are
+    enough to detect a changed operational input without publishing paths or accidental secrets.
+    """
+    import hashlib
+
+    source = os.environ if environ is None else environ
+    admitted = {
+        key: {
+            "value_sha256": hashlib.sha256(source[key].encode("utf-8", "surrogateescape")).hexdigest(),
+            "value_bytes": len(source[key].encode("utf-8", "surrogateescape")),
+        }
+        for key in sorted(CANONICAL_PASSTHROUGH_ENV_KEYS)
+        if key in source
+    }
+    dropped = sorted(
+        hashlib.sha256(key.encode("utf-8", "surrogateescape")).hexdigest()
+        for key in source
+        if key not in CANONICAL_PASSTHROUGH_ENV_KEYS
+        and key not in CANONICAL_ENV
+        and key not in CANONICAL_CUSTODY_ENV
+    )
+    return {
+        "closed_world": True,
+        "admitted_passthrough_keys": sorted(admitted),
+        "admitted_passthrough_values": admitted,
+        "canonical_control_keys": sorted(CANONICAL_ENV),
+        "fixed_custody_control_keys": sorted(CANONICAL_CUSTODY_ENV),
+        "dropped_parent_key_count": len(dropped),
+        "dropped_parent_key_sha256": dropped,
+        "unexpected_variables_propagated": False,
+        "values_recorded": False,
+    }
 
 
 def canonical_env_mismatches(environ: Mapping[str, str]) -> list[str]:
@@ -114,18 +193,79 @@ def canonical_env_mismatches(environ: Mapping[str, str]) -> list[str]:
     ]
 
 
+def canonical_container_runtime_corroboration() -> dict[str, object]:
+    """Independent runtime facts that corroborate the self-attested container marker.
+
+    The base-image digest itself cannot be proven from inside the container; that residual is
+    explicit. Python, glibc, operating system and machine architecture can be measured rather
+    than trusted from the marker literal.
+    """
+    try:
+        libc_text = os.confstr("CS_GNU_LIBC_VERSION")
+    except (AttributeError, OSError, ValueError):
+        libc_text = ""
+    libc_version = ""
+    parts = (libc_text or "").split()
+    if len(parts) >= 2 and parts[0] == "glibc":
+        libc_version = parts[1]
+    actual = {
+        "python": platform.python_version(),
+        "glibc": libc_version or "absent",
+        "system": platform.system(),
+        "machine": platform.machine(),
+    }
+    mismatches: list[str] = []
+    if actual["python"] != CANONICAL_CONTAINER["python"]:
+        mismatches.append(
+            f"runtime python={actual['python']!r}, required {CANONICAL_CONTAINER['python']!r}")
+    if actual["glibc"] != CANONICAL_CONTAINER["glibc"]:
+        mismatches.append(
+            f"runtime glibc={actual['glibc']!r}, required {CANONICAL_CONTAINER['glibc']!r}")
+    if actual["system"] != "Linux":
+        mismatches.append(f"runtime system={actual['system']!r}, required 'Linux'")
+    if actual["machine"] not in ("x86_64", "AMD64"):
+        mismatches.append(f"runtime machine={actual['machine']!r}, required linux/amd64-compatible x86_64")
+    return {
+        **actual,
+        "mismatches": mismatches,
+        "corroborated_fields": ["python", "glibc", "system", "machine"],
+        "self_attested_residual_fields": ["image", "platform"],
+        "base_image_digest_independently_proven_inside_container": False,
+    }
+
+
 def canonical_container_mismatches(path: Path | None = None) -> list[str]:
-    """Reasons the running container marker is not the exact numerical OS boundary."""
+    """Reasons the running container is not the exact numerical OS boundary.
+
+    The marker exactness check is necessary but not sufficient: a static literal can be copied
+    into the wrong image. Runtime Python/glibc/system/machine facts are therefore measured as
+    far as the container can measure them. The base-image digest remains self-attested inside
+    the container and is corroborated only by wrapper-supplied image identity evidence.
+    """
     marker = CANONICAL_CONTAINER_FILE if path is None else path
     try:
-        actual = json.loads(marker.read_text())
-    except (OSError, json.JSONDecodeError) as exc:
-        return [f"canonical container marker {marker} cannot be parsed: {exc}"]
-    return [
+        actual = strict_json_loads_file(marker)
+    except StrictJsonError as exc:
+        return [f"canonical container marker {marker} cannot be parsed strictly: {exc}"]
+    if not isinstance(actual, dict):
+        return [f"canonical container marker {marker} is not a JSON object"]
+    expected_keys = set(CANONICAL_CONTAINER)
+    actual_keys = set(actual)
+    if actual_keys != expected_keys:
+        return [
+            f"canonical container marker keys are {sorted(actual_keys)!r}, "
+            f"required exactly {sorted(expected_keys)!r}"
+        ]
+    mismatches = [
         f"container {name}={actual.get(name)!r}, required {required!r}"
         for name, required in CANONICAL_CONTAINER.items()
         if actual.get(name) != required
     ]
+    corroboration = canonical_container_runtime_corroboration()
+    runtime_mismatches = corroboration.get("mismatches")
+    if isinstance(runtime_mismatches, list):
+        mismatches.extend(str(item) for item in runtime_mismatches)
+    return mismatches
 
 
 def provenance(environ: Mapping[str, str]) -> dict[str, object]:

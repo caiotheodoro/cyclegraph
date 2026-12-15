@@ -40,3 +40,21 @@ def test_comparator_cmp_namespace_does_not_map_to_registered_pilot_h_family() ->
         (ROOT / "docs" / "DECISIONS.md").read_text())}
     assert {"CMP-H1", "CMP-H2", "CMP-H3"}.issubset(rows["D129"]["claims"])
     assert not {"H1", "H2", "H2a", "H2b", "H2c", "H3"} & set(rows["D129"]["claims"])
+
+
+def test_newest_decision_entry_carries_a_conventional_date_line() -> None:
+    """The index derives dates from bare `YYYY-MM-DD.` body lines; the git-log fallback is
+    chicken-and-egg for an entry committed together with its index row, so the newest entry
+    must never depend on it."""
+    import re
+    import sys
+    sys.path.insert(0, str(ROOT / "scripts"))
+    import validate
+
+    text = (ROOT / "docs" / "DECISIONS.md").read_text()
+    heads = list(validate.DECISION_HEADING.finditer(text))
+    assert heads
+    newest = heads[-1]
+    body = text[newest.end():]
+    assert re.search(r"^\d{4}-\d{2}-\d{2}\.", body, re.M), (
+        f"{newest.group(1)} has no bare date line; the index would depend on the git fallback")

@@ -174,3 +174,4 @@ append-only, and the entries themselves are the authority.
 | [D172](DECISIONS.md#d172--lsa-closed-enum-validation-is-type-safe-before-set-membership) | 2026-12-12 | LSA closed-enum validation is type-safe before set membership | H1a | — |
 | [D173](DECISIONS.md#d173--lsa-failure-detail-ordering-is-deterministic-across-processes) | 2026-12-12 | LSA failure-detail ordering is deterministic across processes | H1a | — |
 | [D174](DECISIONS.md#d174--coverage-claim-status-rendering-is-generated-from-the-measurement-card) | 2026-12-13 | Coverage claim-status rendering is generated from the measurement card | — | — |
+| [D175](DECISIONS.md#d175--issue-40-split-acceptance-bounded-custodyschema-lane-successor-scanner-expansion-rejected-byte-reproduction-fixed-machine-class) | 2026-12-15 | Issue #40 split acceptance: bounded custody/schema lane successor, scanner expansion rejected, byte reproduction fixed-machine-class | — | — |

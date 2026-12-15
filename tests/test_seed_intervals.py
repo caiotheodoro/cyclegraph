@@ -81,6 +81,8 @@ def test_the_seeds_script_itself_keeps_the_raft_arm_when_it_is_skipped(
     marker = tmp_path / "canonical-container.json"
     marker.write_text(json.dumps(CANONICAL_CONTAINER))
     monkeypatch.setattr(canonical_runtime, "CANONICAL_CONTAINER_FILE", marker)
+    monkeypatch.setattr(canonical_runtime, "canonical_container_runtime_corroboration",
+                         lambda: {"mismatches": []})
     monkeypatch.setattr(seeds_script, "canonical_cpu_mismatches", lambda: [])
     monkeypatch.setattr(seeds_script, "ROOT", tmp_path)
     monkeypatch.setattr(seeds_script, "_arm", stub_arm)

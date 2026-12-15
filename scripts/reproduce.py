@@ -64,12 +64,19 @@ from protected_outputs import (
     protected_output_alias,
     tracked_input_alias,
 )
-from reproduction_evidence import environment_identity, image_identity
+from reproduction_evidence import (
+    BYTE_REPRODUCTION_LANE,
+    custody_input_blobs,
+    machine_class_evidence,
+    machine_class_evidence_failures,
+)
+from raft_checkpoint import RAFT_CHECKPOINT_NAME, inspect_checkpoint
 
 from diff_flow_gain_scalars import scalar_delta
-from host_fingerprint import host_fingerprint
+from host_fingerprint import fingerprint_stability_mismatches, host_fingerprint
 from canonical_numeric_probes import (
     ProbeContractError,
+    exact_probe_json_equal,
     expected_probe_manifest,
 )
 from canonical_numeric_runtime import (
@@ -165,56 +172,34 @@ def declared_raft_weights_sha256(root: Path) -> str | None:
     return value if isinstance(value, str) and value else None
 
 
-# This filename is the checkpoint selected by `Raft_Small_Weights.DEFAULT` in the pinned
-# torchvision line. It is only a cheap cache-preflight lookup: the measurement still hashes
-# the exact checkpoint torch actually loaded and byte equality remains the final gate.
-RAFT_SMALL_CHECKPOINT_NAME = "raft_small_C_T_V2-01064c6d.pth"
+# Backwards-compatible test/import alias for the pinned checkpoint name. The operational
+# constants live in raft_checkpoint.py so acquisition, preflight and measurement cannot drift.
+RAFT_SMALL_CHECKPOINT_NAME = RAFT_CHECKPOINT_NAME
 
 
 def raft_checkpoint_preflight(root: Path) -> tuple[list[str], dict[str, object]]:
-    """Cheaply reject wrong cached RAFT bytes before the sweep when a cache entry exists.
+    """Require exact verified RAFT checkpoint bytes before the reproduction sweep.
 
-    An absent checkpoint is not a refusal because the pinned first run may download it. A
-    present checkpoint with bytes differing from the committed artifact can never regenerate
-    the declared provenance or measurement evidence, so waiting tens of minutes for the byte
-    comparison would waste the sweep.
+    Acquisition is a wrapper/preflight act. Once reproduction starts, an absent or wrong cache
+    entry is a refusal rather than a reason to let torchvision download or substitute bytes.
     """
     expected = declared_raft_weights_sha256(root)
     torch_home = Path(os.environ.get("TORCH_HOME", str(Path.home() / ".cache" / "torch")))
-    checkpoint = torch_home / "hub" / "checkpoints" / RAFT_SMALL_CHECKPOINT_NAME
-    record: dict[str, object] = {
-        "checkpoint_name": RAFT_SMALL_CHECKPOINT_NAME,
+    checkpoint = torch_home / "hub" / "checkpoints" / RAFT_CHECKPOINT_NAME
+    refusals, record = inspect_checkpoint(checkpoint)
+    record.update({
         "checkpoint_location": "TORCH_HOME/hub/checkpoints",
         "expected_artifact_sha256": expected,
-    }
-    refusals: list[str] = []
+        "acquisition_boundary": "wrapper preflight only; measurement has no network capability",
+    })
     if expected is None:
         refusals.append(
             f"the protected artifact {FLOW_GAIN_SEEDS} declares no raft.weights_sha256; "
             "the checkpoint preflight has no committed reference")
-        record["status"] = "no-reference"
-        return refusals, record
-    if not checkpoint.exists():
-        record["status"] = "absent-download-required"
-        return refusals, record
-    if checkpoint.is_symlink() or not checkpoint.is_file():
+    elif expected != record.get("registered_sha256"):
         refusals.append(
-            "the cached RAFT checkpoint is absent as a regular file or is a symlink; "
-            "wrong cache bytes are refused before measurement")
-        record["status"] = "not-regular-file"
-        return refusals, record
-    data = checkpoint.read_bytes()
-    actual = hashlib.sha256(data).hexdigest()
-    record.update({
-        "status": "pass" if actual == expected else "mismatch",
-        "actual_cached_sha256": actual,
-        "actual_cached_bytes": len(data),
-    })
-    if actual != expected:
-        refusals.append(
-            f"cached RAFT checkpoint sha256 {actual} does not match the committed artifact "
-            f"weights_sha256 {expected}; remove or replace the wrong cache bytes before "
-            "spending the reproduction sweep")
+            f"the protected artifact raft.weights_sha256 {expected} is not the registered "
+            f"checkpoint pin {record.get('registered_sha256')}")
     return refusals, record
 
 
@@ -223,12 +208,14 @@ def _git_environment() -> dict[str, str]:
     env = {key: value for key, value in os.environ.items() if not key.startswith("GIT_")}
     env["GIT_OPTIONAL_LOCKS"] = "0"
     env["GIT_NO_REPLACE_OBJECTS"] = "1"
+    env["GIT_CONFIG_NOSYSTEM"] = "1"
+    env["GIT_CONFIG_GLOBAL"] = "/dev/null"
     return env
 
 
 def _completed(argv: list[str]) -> subprocess.CompletedProcess[bytes]:
     if argv and argv[0] == "git":
-        argv = ["git", "--no-replace-objects", *argv[1:]]
+        argv = ["git", "--no-replace-objects", "-c", "core.fsmonitor=false", *argv[1:]]
     return subprocess.run(argv, cwd=ROOT, check=False, capture_output=True,
                           env=_git_environment())
 
@@ -363,7 +350,7 @@ def declared_numeric_runtime_refusals(root: Path) -> list[str]:
     reasons = []
     if probe_error is not None:
         reasons.append(f"the canonical numerical probe contract cannot be enforced: {probe_error}")
-    if actual != expected:
+    if not exact_probe_json_equal(actual, expected):
         reasons.append(
             f"the protected artifact {FLOW_GAIN_SEEDS} does not declare exact numerical_runtime "
             "provenance for the canonical CPU ISA/thread contract; its measured bytes are not "
@@ -378,11 +365,12 @@ def declared_numeric_runtime_refusals(root: Path) -> list[str]:
             "torch_deterministic_algorithms": True,
         }
         actual_raft = {key: raft.get(key) for key in expected_raft}
-        if actual_raft != expected_raft:
+        if not exact_probe_json_equal(actual_raft, expected_raft):
             reasons.append(
                 f"the protected artifact {FLOW_GAIN_SEEDS} does not declare the pinned torch "
                 f"execution values {expected_raft!r}; got {actual_raft!r}.")
-        if expected_torch_probe is not None and raft.get("numeric_probe_torch") != expected_torch_probe:
+        if (expected_torch_probe is not None
+                and not exact_probe_json_equal(raft.get("numeric_probe_torch"), expected_torch_probe)):
             reasons.append(
                 f"the protected artifact {FLOW_GAIN_SEEDS} does not declare exact torch "
                 "numerical-probe readbacks for the committed probe contract.")
@@ -715,16 +703,23 @@ def main(argv: list[str] | None = None) -> int:
     source_commit = None
     source_tree_id = None
     source_object_format = None
+    source_entries: dict[str, dict[str, str]] = {}
     try:
         source_commit, source_tree_id, source_object_format = git_head_identity()
-        source_input_paths = committed_regular_entries(source_tree_id, source_object_format).keys()
+        source_entries = committed_regular_entries(source_tree_id, source_object_format)
+        source_input_paths = source_entries.keys()
         source_input_error = None
     except ProtectedArtifactError as exc:
         source_input_paths = ()
         source_input_error = str(exc)
-    evidence_base = Path(args.evidence_dir)
     try:
-        evidence_base.expanduser().resolve(strict=False).relative_to(ROOT.resolve(strict=False))
+        evidence_base = Path(args.evidence_dir).expanduser().resolve(strict=False)
+    except (OSError, RuntimeError) as exc:
+        print(f"REFUSING: reproduction evidence output is not admitted: path cannot be "
+              f"canonicalized: {exc}", file=sys.stderr)
+        return 2
+    try:
+        evidence_base.relative_to(ROOT.resolve(strict=False))
         inside_repository = True
     except ValueError:
         inside_repository = False
@@ -747,23 +742,33 @@ def main(argv: list[str] | None = None) -> int:
     started_monotonic = time.monotonic()
     started_at = datetime.now(timezone.utc).isoformat().replace("+00:00", "Z")
     try:
-        evidence_dir = prepare_evidence_dir(Path(args.evidence_dir))
+        evidence_dir = prepare_evidence_dir(evidence_base)
     except OSError as exc:
         print(f"REFUSING: reproduction evidence directory cannot be created before measurement: {exc}",
               file=sys.stderr)
         return 2
 
-    record: dict[str, object] = {
-        "schema_version": 1,
-        "lane": "machine-class-scoped byte reproduction",
-        "what_this_is": (
+    started_host_fingerprint = host_fingerprint()
+    source_identity = {
+        "commit": source_commit or "unresolved",
+        "tree": source_tree_id or "unresolved",
+        "object_format": source_object_format or "unresolved",
+        "replacement_objects_disabled": True,
+        "resolution_error": source_input_error,
+        "custody_input_blobs": custody_input_blobs(source_entries),
+    }
+    record: dict[str, object] = machine_class_evidence(
+        BYTE_REPRODUCTION_LANE,
+        source_identity,
+        what_this_is=(
             "Implementation-generated execution record for one byte-reproduction driver invocation. "
             "It preserves raw command stdout/stderr byte logs, immutable HEAD input-custody metadata, "
             "protected before/after fingerprints, command exit codes, durations and the final verdict. "
             "It is not independent verification: an independent auditor must inspect it or regenerate "
             "under the same declared boundary. A pass is repeatability evidence only for the machine "
             "class and exact runtime on which it ran; it is not arbitrary-host evidence, not macOS "
-            "evidence, and not a scientific, exposure or corpus measurement claim."),
+            "evidence, and not a scientific, exposure or corpus measurement claim."))
+    record.update({
         "independence": "implementation-generated; independent verification not implied",
         "machine_class_scope_only": True,
         "arbitrary_host_byte_equality_claimed": False,
@@ -772,26 +777,40 @@ def main(argv: list[str] | None = None) -> int:
         "evidence_directory": str(evidence_dir),
         "raw_logs_preserved": True,
         "environment_recorded": False,
-        "host_fingerprint": host_fingerprint(),
-        "source_identity": {
-            "commit": source_commit or "unresolved",
-            "tree": source_tree_id or "unresolved",
-            "object_format": source_object_format or "unresolved",
-            "replacement_objects_disabled": True,
-            "resolution_error": source_input_error,
-        },
-        "image_identity": image_identity(),
-        "environment_identity": environment_identity(),
-    }
+        "host_fingerprint": started_host_fingerprint,
+    })
     command_records: list[dict[str, object]] = []
     failures: list[str] = []
 
     def finish(verdict: str, code: int) -> int:
+        ended_host_fingerprint = host_fingerprint()
+        stability_mismatches = fingerprint_stability_mismatches(
+            started_host_fingerprint, ended_host_fingerprint)
+        record["host_fingerprint_end"] = ended_host_fingerprint
+        record["host_fingerprint_stability"] = {
+            "compared": True,
+            "mismatches": stability_mismatches,
+            "stable": not stability_mismatches,
+        }
+        if stability_mismatches and verdict == "pass-machine-class-scoped-byte-equality":
+            failures.append(
+                "machine-class fingerprint changed during reproduction: "
+                + "; ".join(stability_mismatches))
+            verdict = "fail-machine-class-changed-during-run"
+            code = 1
         record["verdict"] = verdict
         record["failures"] = failures
         record["commands"] = command_records
         record["ended_at_utc"] = datetime.now(timezone.utc).isoformat().replace("+00:00", "Z")
         record["duration_seconds"] = time.monotonic() - started_monotonic
+        if verdict == "pass-machine-class-scoped-byte-equality":
+            evidence_failures = machine_class_evidence_failures(record, BYTE_REPRODUCTION_LANE)
+            if evidence_failures:
+                failures.extend(evidence_failures)
+                verdict = "fail-machine-class-evidence-incomplete"
+                code = 1
+                record["verdict"] = verdict
+                record["failures"] = failures
         record_path = evidence_dir / "execution-record.json"
         write_protected = protected_output_alias(ROOT, record_path)
         write_tracked = tracked_input_alias(ROOT, record_path, source_input_paths)
@@ -802,8 +821,9 @@ def main(argv: list[str] | None = None) -> int:
                   "evidence was not written", file=sys.stderr)
             return 1
         try:
-            atomic_write_text_once(record_path, json.dumps(record, indent=1, sort_keys=True) + "\n")
-        except OSError as exc:
+            atomic_write_text_once(
+                record_path, json.dumps(record, allow_nan=False, indent=1, sort_keys=True) + "\n")
+        except (OSError, ValueError, TypeError, RecursionError) as exc:
             print(f"REFUSING: execution record could not be written: {exc}", file=sys.stderr)
             return 1 if code == 0 else code
         print(f"reproduce execution evidence written to {evidence_dir}", file=sys.stderr)
@@ -969,8 +989,10 @@ def main(argv: list[str] | None = None) -> int:
             message += "\nscalar diagnostic: " + flow_diagnostic
         print(message, file=sys.stderr)
         return finish("fail-byte-mismatch", 1)
-    print("reproduce: protected headline artifacts reproduced exactly in an isolated immutable-HEAD copy.")
-    return finish("pass-machine-class-scoped-byte-equality", 0)
+    result = finish("pass-machine-class-scoped-byte-equality", 0)
+    if result == 0:
+        print("reproduce: protected headline artifacts reproduced exactly in an isolated immutable-HEAD copy.")
+    return result
 
 if __name__ == "__main__":
     raise SystemExit(main(sys.argv[1:]))

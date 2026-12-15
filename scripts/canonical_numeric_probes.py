@@ -23,7 +23,7 @@ from typing import Any, cast
 import numpy as np
 import numpy.typing as npt
 
-from artifact_io import atomic_write_text
+from artifact_io import StrictJsonError, atomic_write_text, strict_json_loads_bytes
 from canonical_numeric_runtime import (
     CANONICAL_CONTAINER,
     CANONICAL_ENV,
@@ -35,8 +35,23 @@ ROOT = Path(__file__).resolve().parent.parent
 # verification therefore resolves the tracked source tree exactly as the measurement script does.
 sys.path.insert(0, str(ROOT / "src"))
 CONTRACT_RELATIVE_PATH = "scripts/canonical_numeric_probe_contract.json"
+CANONICAL_NUMERIC_PROBE_CONTRACT_SHA256 = (
+    "95171900fca2f31c15b8bd41585a58a3003ad3c32e47caec7f62c8c305ef1044")
 CONTRACT_SCHEMA_VERSION = 1
 INPUT_GENERATION_SCHEMA_VERSION = 1
+CONTRACT_NAME = "cyclegraph-canonical-numeric-probes-v1"
+CONTRACT_BIT_RULES = {
+    "scalar": "concatenated little-endian IEEE-754 binary64 struct.pack('<d') values",
+    "array": "exact C-order bytes of the contiguous output array; NaN payloads preserved",
+    "comparison": "SHA256 plus exact byte length and metadata equality; never float equality",
+    "endianness": "little-endian x86-64 linux/amd64 canonical boundary",
+}
+CONTRACT_LIMITS = [
+    "tripwires over exercised paths only, not proof that all dependency dispatch is controlled",
+    "raw CPUID in dependencies, unexercised dispatch paths, MXCSR transient mutation, "
+    "CPU errata or emulation, and dependency behavior outside probe coverage remain residual",
+    "the torch probe is not a full RAFT inference probe",
+]
 TORCH_PROBE_PREFIX = "torch_"
 
 # The verifier-sensitive projection range recorded in round84 verification. These bounds are
@@ -506,6 +521,108 @@ def torch_probe_entries(torch: Any) -> dict[str, dict[str, object]]:
     }
 
 
+def exact_probe_json_equal(expected: object, actual: object) -> bool:
+    """Iterative exact-type equality for JSON-shaped probe metadata.
+
+    Python equality deliberately is not enough here: JSON booleans, integers and floats are
+    distinct schema values even when `True == 1` or `1 == 1.0`. Pair memoization keeps shared
+    acyclic metadata from exponential retraversal; cyclic input is simply not exact JSON.
+    """
+    if not probe_json_value_shape_valid(expected) or not probe_json_value_shape_valid(actual):
+        return False
+    pending: list[tuple[object, object]] = [(expected, actual)]
+    compared_pairs: set[tuple[int, int]] = set()
+    while pending:
+        left, right = pending.pop()
+        if type(left) is not type(right):
+            return False
+        if type(left) is dict:
+            assert isinstance(right, dict)
+            pair = (id(left), id(right))
+            if pair in compared_pairs:
+                continue
+            compared_pairs.add(pair)
+            if (set(left) != set(right)
+                    or not all(type(key) is str for key in left)
+                    or not all(type(key) is str for key in right)):
+                return False
+            pending.extend((left[key], right[key]) for key in left)
+            continue
+        if type(left) is list:
+            assert isinstance(right, list)
+            pair = (id(left), id(right))
+            if pair in compared_pairs:
+                continue
+            compared_pairs.add(pair)
+            if len(left) != len(right):
+                return False
+            pending.extend(zip(left, right, strict=True))
+            continue
+        if isinstance(left, float) and isinstance(right, float):
+            if left != right:
+                return False
+            continue
+        if left != right:
+            return False
+    return True
+
+
+def probe_json_value_shape_valid(value: object, depth: int = 0) -> bool:
+    """Whether an in-memory value is finite, acyclic, shallow JSON-shaped data.
+
+    Object heights are memoized rather than occurrences being treated as shallow merely
+    because a shared acyclic object was first seen near the root. Shared identity is not
+    JSON data; its duplicated logical expansion must satisfy the same depth boundary.
+    """
+    active: set[int] = set()
+    heights: dict[int, int] = {}
+    stack: list[tuple[object, int, bool]] = [(value, depth, True)]
+    while stack:
+        current, current_depth, entering = stack.pop()
+        if type(current) not in (dict, list):
+            if current is None or type(current) in (str, bool):
+                continue
+            if type(current) is int:
+                if abs(current) >= 10 ** 4300:
+                    return False
+                continue
+            if type(current) is float and math.isfinite(current):
+                continue
+            return False
+        marker = id(current)
+        if not entering:
+            active.remove(marker)
+            if type(current) is dict:
+                assert isinstance(current, dict)
+                children = list(current.values())
+            else:
+                assert isinstance(current, list)
+                children = list(current)
+            child_heights = [heights.get(id(child), 0) for child in children
+                             if type(child) in (dict, list)]
+            height = max(child_heights, default=0) + (1 if child_heights else 0)
+            heights[marker] = height
+            if current_depth + height >= 64:
+                return False
+            continue
+        if marker in active or current_depth >= 64:
+            return False
+        if marker in heights:
+            continue
+        if type(current) is dict and not all(type(key) is str for key in current):
+            return False
+        active.add(marker)
+        stack.append((current, current_depth, False))
+        if type(current) is dict:
+            assert isinstance(current, dict)
+            children = list(current.values())
+        else:
+            assert isinstance(current, list)
+            children = list(current)
+        stack.extend((child, current_depth + 1, True) for child in children)
+    return True
+
+
 def compare_probe_entry_differences(
         expected: dict[str, dict[str, object]],
         actual: dict[str, dict[str, object]]) -> list[dict[str, object]]:
@@ -530,7 +647,7 @@ def compare_probe_entry_differences(
     )
     for name in sorted(set(expected) & set(actual)):
         for key in keys:
-            if actual[name].get(key) != expected[name].get(key):
+            if not exact_probe_json_equal(expected[name].get(key), actual[name].get(key)):
                 differences.append({
                     "probe": name,
                     "key": key,
@@ -560,8 +677,88 @@ def compare_probe_entries(
 
 
 def _sha256_hex(value: object) -> bool:
-    return (isinstance(value, str) and len(value) == 64
+    return (type(value) is str and len(value) == 64
             and all(character in "0123456789abcdef" for character in value))
+
+
+PROBE_ENTRY_KEYS = frozenset({
+    "input_bytes",
+    "input_schema",
+    "input_sha256",
+    "output_bytes",
+    "output_descriptors",
+    "output_sha256",
+})
+PROBE_OUTPUT_DESCRIPTOR_KEYS = frozenset({
+    "dtype",
+    "endianness",
+    "memory_order",
+    "nan_rule",
+    "shape",
+})
+PROBE_OUTPUT_DTYPES = frozenset({"float32", "float64", "uint8"})
+PROBE_OUTPUT_ENDIANNESS = frozenset({"little", "not-applicable"})
+PROBE_OUTPUT_MEMORY_ORDERS = frozenset({"C", "packed-struct-<d"})
+PROBE_OUTPUT_NAN_RULES = frozenset({
+    "exact IEEE-754 bit patterns; NaN payload bits are preserved",
+    "exact output bytes; NaN payload bits are preserved and never float-compared",
+})
+
+
+def probe_entry_shape_failures(
+        entries: object, source: str = "probe contract") -> list[str]:
+    """Typed closed shape validation for measurement-admission probe entries."""
+    if type(entries) is not dict:
+        return [f"{source} probe entries are not an object"]
+    failures: list[str] = []
+    for name, entry in entries.items():
+        label = f"{source} probe entry {name!r}"
+        if type(name) is not str or not name:
+            failures.append(f"{source} probe entry name is absent or not a string")
+            continue
+        if (type(entry) is not dict
+                or not all(type(key) is str for key in entry)
+                or set(entry) != PROBE_ENTRY_KEYS):
+            failures.append(f"{label} does not have the exact declared key set")
+            continue
+        for key in ("input_bytes", "output_bytes"):
+            if type(entry[key]) is not int or entry[key] < 0:
+                failures.append(f"{label} {key} is not a nonnegative integer")
+        for key in ("input_sha256", "output_sha256"):
+            if not _sha256_hex(entry[key]):
+                failures.append(f"{label} {key} is not a sha256 hex digest")
+        if type(entry["input_schema"]) is not dict:
+            failures.append(f"{label} input_schema is not an object")
+        elif not probe_json_value_shape_valid(entry["input_schema"]):
+            failures.append(f"{label} input_schema is not finite acyclic JSON-shaped data")
+        descriptors = entry["output_descriptors"]
+        if type(descriptors) is not list or not descriptors:
+            failures.append(f"{label} output_descriptors is not a nonempty list")
+            continue
+        for index, descriptor in enumerate(descriptors):
+            descriptor_label = f"{label} output descriptor {index}"
+            if (type(descriptor) is not dict
+                    or not all(type(key) is str for key in descriptor)
+                    or set(descriptor) != PROBE_OUTPUT_DESCRIPTOR_KEYS):
+                failures.append(f"{descriptor_label} does not have the exact declared key set")
+                continue
+            for key in ("dtype", "endianness", "memory_order", "nan_rule"):
+                if type(descriptor[key]) is not str or not descriptor[key]:
+                    failures.append(f"{descriptor_label} {key} is not a nonempty string")
+                    continue
+                allowed = {
+                    "dtype": PROBE_OUTPUT_DTYPES,
+                    "endianness": PROBE_OUTPUT_ENDIANNESS,
+                    "memory_order": PROBE_OUTPUT_MEMORY_ORDERS,
+                    "nan_rule": PROBE_OUTPUT_NAN_RULES,
+                }[key]
+                if descriptor[key] not in allowed:
+                    failures.append(f"{descriptor_label} {key} is outside the declared descriptor vocabulary")
+            shape = descriptor["shape"]
+            if (type(shape) is not list
+                    or not all(type(dimension) is int and dimension >= 0 for dimension in shape)):
+                failures.append(f"{descriptor_label} shape is not a nonnegative integer list")
+    return failures
 
 
 def split_probe_differences(
@@ -593,28 +790,57 @@ def load_contract(root: Path | None = None) -> tuple[dict[str, Any], str]:
     path = contract_path(root)
     try:
         raw = path.read_bytes()
-        contract = json.loads(raw)
-    except (OSError, json.JSONDecodeError) as exc:
-        raise ProbeContractError(f"canonical numerical probe contract cannot be parsed: {exc}") from exc
+    except OSError as exc:
+        raise ProbeContractError(f"canonical numerical probe contract cannot be read: {exc}") from exc
+    try:
+        contract = strict_json_loads_bytes(raw)
+    except StrictJsonError as exc:
+        raise ProbeContractError(f"canonical numerical probe contract cannot be parsed strictly: {exc}") from exc
     if not isinstance(contract, dict):
         raise ProbeContractError("canonical numerical probe contract is not a JSON object")
-    return contract, hashlib.sha256(raw).hexdigest()
+    contract_sha256 = hashlib.sha256(raw).hexdigest()
+    if contract_sha256 != CANONICAL_NUMERIC_PROBE_CONTRACT_SHA256:
+        raise ProbeContractError(
+            "canonical numerical probe contract hash is not the governed pinned bytes")
+    return contract, contract_sha256
 
 
 def _check_contract_static(contract: dict[str, Any]) -> None:
-    required = {
-        "schema_version": CONTRACT_SCHEMA_VERSION,
-        "input_generation_schema_version": INPUT_GENERATION_SCHEMA_VERSION,
-        "canonical_container": CANONICAL_CONTAINER,
-        "glibc_tunables": CANONICAL_ENV["GLIBC_TUNABLES"],
+    expected_keys = {
+        "bit_rules", "canonical_container", "contract_name", "glibc_tunables",
+        "input_generation_schema_version", "limits", "probes", "schema_version",
     }
-    mismatches = [
-        f"probe contract {name} expected {value!r}, got {contract.get(name)!r}"
-        for name, value in required.items()
-        if contract.get(name) != value
-    ]
+    mismatches: list[str] = []
+    if set(contract) != expected_keys:
+        mismatches.append("probe contract top-level keys are not the exact closed schema set")
+    if type(contract.get("schema_version")) is not int or contract.get("schema_version") != CONTRACT_SCHEMA_VERSION:
+        mismatches.append(
+            f"probe contract schema_version expected {CONTRACT_SCHEMA_VERSION!r}, "
+            f"got {contract.get('schema_version')!r}")
+    if (type(contract.get("input_generation_schema_version")) is not int
+            or contract.get("input_generation_schema_version") != INPUT_GENERATION_SCHEMA_VERSION):
+        mismatches.append(
+            f"probe contract input_generation_schema_version expected "
+            f"{INPUT_GENERATION_SCHEMA_VERSION!r}, got "
+            f"{contract.get('input_generation_schema_version')!r}")
+    if contract.get("canonical_container") != CANONICAL_CONTAINER:
+        mismatches.append(
+            f"probe contract canonical_container expected {CANONICAL_CONTAINER!r}, "
+            f"got {contract.get('canonical_container')!r}")
+    if contract.get("glibc_tunables") != CANONICAL_ENV["GLIBC_TUNABLES"]:
+        mismatches.append(
+            f"probe contract glibc_tunables expected {CANONICAL_ENV['GLIBC_TUNABLES']!r}, "
+            f"got {contract.get('glibc_tunables')!r}")
+    if contract.get("contract_name") != CONTRACT_NAME:
+        mismatches.append("probe contract contract_name is not the exact governed value")
+    if contract.get("bit_rules") != CONTRACT_BIT_RULES:
+        mismatches.append("probe contract bit_rules are not the exact governed object")
+    if contract.get("limits") != CONTRACT_LIMITS:
+        mismatches.append("probe contract limits are not the exact governed list")
     if not isinstance(contract.get("probes"), dict):
         mismatches.append("probe contract has no probes object")
+    else:
+        mismatches.extend(probe_entry_shape_failures(contract["probes"]))
     if mismatches:
         raise ProbeContractError("; ".join(mismatches))
 
@@ -663,6 +889,9 @@ def _probe_entries_from_manifest(manifest: dict[str, object]) -> dict[str, dict[
     probes = manifest.get("probes")
     if not isinstance(probes, dict):
         raise ProbeContractError("actual probe manifest has no probes object")
+    failures = probe_entry_shape_failures(probes, "actual probe manifest")
+    if failures:
+        raise ProbeContractError("; ".join(failures))
     return cast(dict[str, dict[str, object]], probes)
 
 
@@ -688,6 +917,10 @@ def verify_non_torch_probes(root: Path | None = None) -> dict[str, object]:
     _check_contract_static(contract)
     expected = _expected_entries(contract, torch_only=False)
     actual = non_torch_probe_entries()
+    shape_failures = probe_entry_shape_failures(actual, "actual non-torch probe readback")
+    if shape_failures:
+        raise ProbeContractError("actual non-torch probe readback is malformed: "
+                                 + "; ".join(shape_failures))
     failures = compare_probe_entries(expected, actual)
     if failures:
         raise ProbeContractError("canonical numerical probe mismatch: " + "; ".join(failures))
@@ -727,6 +960,10 @@ def verify_torch_probes(torch: Any, root: Path | None = None) -> dict[str, objec
     _check_contract_static(contract)
     expected = _expected_entries(contract, torch_only=True)
     actual = torch_probe_entries(torch)
+    shape_failures = probe_entry_shape_failures(actual, "actual torch probe readback")
+    if shape_failures:
+        raise ProbeContractError("actual torch probe readback is malformed: "
+                                 + "; ".join(shape_failures))
     failures = compare_probe_entries(expected, actual)
     if failures:
         raise ProbeContractError("canonical torch numerical probe mismatch: " + "; ".join(failures))
@@ -742,22 +979,12 @@ def generate_contract() -> dict[str, object]:
     entries.update(torch_probe_entries(torch))
     return {
         "schema_version": CONTRACT_SCHEMA_VERSION,
-        "contract_name": "cyclegraph-canonical-numeric-probes-v1",
+        "contract_name": CONTRACT_NAME,
         "canonical_container": CANONICAL_CONTAINER,
         "glibc_tunables": CANONICAL_ENV["GLIBC_TUNABLES"],
         "input_generation_schema_version": INPUT_GENERATION_SCHEMA_VERSION,
-        "bit_rules": {
-            "scalar": "concatenated little-endian IEEE-754 binary64 struct.pack('<d') values",
-            "array": "exact C-order bytes of the contiguous output array; NaN payloads preserved",
-            "comparison": "SHA256 plus exact byte length and metadata equality; never float equality",
-            "endianness": "little-endian x86-64 linux/amd64 canonical boundary",
-        },
-        "limits": [
-            "tripwires over exercised paths only, not proof that all dependency dispatch is controlled",
-            "raw CPUID in dependencies, unexercised dispatch paths, MXCSR transient mutation, "
-            "CPU errata or emulation, and dependency behavior outside probe coverage remain residual",
-            "the torch probe is not a full RAFT inference probe",
-        ],
+        "bit_rules": dict(CONTRACT_BIT_RULES),
+        "limits": list(CONTRACT_LIMITS),
         "probes": entries,
     }
 
